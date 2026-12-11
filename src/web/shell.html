@@ -18,6 +18,48 @@
       function passen() { c.width = window.innerWidth; c.height = window.innerHeight; }
       passen(); window.addEventListener('resize', passen);
     })();
+    // Android-App (android/): Tastatur ueber die App zeigen, sobald das
+    // versteckte Eingabefeld der Runtime (#aiml_kbd) den Fokus bekommt, und
+    // lange druecken = Zwischenablage einfuegen.  Im Browser ohne Wirkung.
+    (function () {
+      var app = window.AndroidTastatur;
+      if (!app) return;
+      function feld(e) { return e.target && e.target.id === 'aiml_kbd'; }
+      document.addEventListener('focusin', function (e) { if (feld(e)) app.zeigen(); });
+      document.addEventListener('focusout', function (e) {
+        if (!feld(e)) return;
+        setTimeout(function () {
+          var el = document.getElementById('aiml_kbd');
+          if (!el || document.activeElement !== el) app.verbergen();
+        }, 150);
+      });
+      var uhr = null;
+      function abbrechen() { if (uhr) { clearTimeout(uhr); uhr = null; } }
+      window.addEventListener('touchstart', function () {
+        abbrechen();
+        uhr = setTimeout(function () {
+          uhr = null;
+          var el = document.getElementById('aiml_kbd');
+          if (!el || document.activeElement !== el) return;
+          var text = app.zwischenablage();
+          if (text && Module.cwrap) {
+            Module.cwrap('aiml_input_web_text', null, ['string'])(text.trim());
+            if (navigator.vibrate) navigator.vibrate(30);
+          }
+        }, 700);
+      }, { capture: true, passive: true });
+      // Nach jedem Antippen: steht der Fokus (wieder) im Eingabefeld, Tastatur
+      // zeigen (auch wenn sie vorher mit Zurueck weggewischt wurde).
+      window.addEventListener('touchend', function () {
+        abbrechen();
+        setTimeout(function () {
+          var el = document.getElementById('aiml_kbd');
+          if (el && document.activeElement === el) app.zeigen();
+        }, 120);
+      }, { capture: true, passive: true });
+      window.addEventListener('touchmove', abbrechen, { capture: true, passive: true });
+      window.addEventListener('touchcancel', abbrechen, { capture: true, passive: true });
+    })();
     var Module = { canvas: document.getElementById('canvas'),
                    print: function (t) { console.log(t); },
                    printErr: function (t) { console.warn(t); } };
