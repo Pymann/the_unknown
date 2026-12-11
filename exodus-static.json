@@ -4,7 +4,7 @@
     "version": "0.1.0",
     "output_type": "executable",
     "sources": [
-        "sources/static/static_main.aiml"
+        "src/static/static_main.aiml"
     ],
     "compiler": {
         "name": "$AIML",

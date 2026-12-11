@@ -2,7 +2,7 @@
 # angenommen werden, ein kaputtes Fragment muss genau die erwarteten Fehler
 # liefern.  Kein Netz, keine Datenbank.
 
-- import: "sources/server/welt_validator.aiml"
+- import: "src/server/welt_validator.aiml"
 
 - def:
     name: neuer_validator

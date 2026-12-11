@@ -3,10 +3,10 @@
 # (data/welt/startort.json) ebenfalls benutzt.
 #
 # Ein Fragment ist eine Zone samt ihren Orten und NPCs.  Es wird erst nach dem
-# Validator (sources/server/welt_validator.aiml) in die Welt uebernommen.
+# Validator (src/server/welt_validator.aiml) in die Welt uebernommen.
 
-- import: "sources/shared/welt/zone.aiml"
-- import: "sources/shared/welt/ort.aiml"
+- import: "src/shared/welt/zone.aiml"
+- import: "src/shared/welt/ort.aiml"
 
 - model:
     name: WeltFragment

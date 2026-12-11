@@ -1,13 +1,13 @@
 # WeltDienst: haelt die Welt im Speicher und nimmt neue Fragmente an.
 #
 # Heute: Weltbibel-Kataloge laden, Startort laden und pruefen.
-# Naechste Schritte (doc/plan_durchstich.md): Fragmente in AionDB speichern
+# Naechste Schritte (doc/spec/plan_durchstich.md): Fragmente in AionDB speichern
 # (Schritt 4), Generierungsauftraege fuer leere Ausgaenge (Schritt 5).
 #
 # Zonen liegen als JSON-Text je zone_id vor; das ist dasselbe Format, das per
 # RPC an die Clients geht und das der Generator liefert.
 
-- import: "sources/server/welt_validator.aiml"
+- import: "src/server/welt_validator.aiml"
 
 - class:
     name: WeltDienst

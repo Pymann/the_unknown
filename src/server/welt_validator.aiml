@@ -6,7 +6,7 @@
 # zurueck, damit es einmal reparieren kann.  Deshalb sind sie kurz und
 # beschreiben, was zu aendern ist.
 
-- import: "sources/shared/welt/welt_fragment.aiml"
+- import: "src/shared/welt/welt_fragment.aiml"
 
 - class:
     name: WeltValidator
