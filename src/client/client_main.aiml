@@ -30,6 +30,14 @@
 - def:
     name: zeichnen
     body:
+      # Maus/Touch an die Szene geben (Hover, Klicks auf Knoepfe und Felder).
+      # In den UI-Tests macht das der ui_test-Treiber.
+      - decl: [maus_x, f32, { call: [input.mouse_pos_x] }]
+      - decl: [maus_y, f32, { call: [input.mouse_pos_y] }]
+      - decl: [gedrueckt, i32, { call: [input.mouse_pressed, 0] }]
+      - decl: [losgelassen, i32, { call: [input.mouse_released, 0] }]
+      - call: [engine.update_hover, maus_x, maus_y]
+      - call: [engine.update_drag, maus_x, maus_y, gedrueckt, losgelassen]
       - call: [g_app.spiel.takt]
 
 - def:

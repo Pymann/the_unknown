@@ -52,6 +52,7 @@
             - if: [{ neq: [zeilen.len, 12] }, true]
               then:
                 - return: "${zeilen.len} Zeilen statt 12"
+            - decl: [erlaubt, string, ".#abcr"]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, 12] }
@@ -60,9 +61,15 @@
                   - if: [{ neq: [zeile.len, 12] }, true]
                     then:
                       - return: "Zeile '${zeile}' hat ${zeile.len} Zeichen statt 12"
-                  - if: [{ eq: [{ call: [regex.match, "[.#abcr]+", zeile] }, 0] }, true]
-                    then:
-                      - return: "Zeile '${zeile}' enthaelt fremde Zeichen"
+                  # Von Hand statt regex.match: die WASM-Runtime hat (noch) kein Regex.
+                  - decl: [spalte, i32, 0]
+                  - while:
+                      condition: { lt: [spalte, zeile.len] }
+                      body:
+                        - if: [{ eq: [{ call: [erlaubt.contains, { call: [zeile.substr, spalte, 1] }] }, 0] }, true]
+                          then:
+                            - return: "Zeile '${zeile}' enthaelt fremde Zeichen"
+                        - set: [spalte, { +: [spalte, 1] }]
                   - set: [idx, { +: [idx, 1] }]
             - return: ""
 
