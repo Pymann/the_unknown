@@ -95,6 +95,12 @@ denselben Gegner gemeinsam angreifen.
   entsteht der Rhythmus ohne Schadenszahlen.
 - **Gegner** greifen nach demselben Wurf an; die Vorraete des Spielers stammen
   aus seiner Ausdauer.
+- **Keine Pause.**  Die Welt laeuft immer weiter, auch waehrend ein Spieler
+  einen Zauber oder Gegenstand auswaehlt.  Die Auswahl ist ein Overlay ueber dem
+  laufenden Spiel; wer waehlt, bleibt angreifbar.  Damit das geht, liegen
+  Zauber und Gegenstaende auf Schnelltasten (z. B. vier Plaetze), und das
+  Auswahlmenue dient nur zum Belegen dieser Plaetze.  Ein Zauber hat eine
+  Wirkzeit, in der er unterbrochen werden kann.
 
 ### Wer rechnet was
 
@@ -129,4 +135,4 @@ an ein Konto; der Login-Code wird aus DataCreatures/The9Rooms uebernommen.
   Gewichte je Markengruppe
 - Ladezeit und Wirkung des Aufladens auf `p` und `w` (Zahlen)
 - Waffenarten mit eigener Reichweite und Schlagzone?
-- Magie und Faehigkeiten im Echtzeitkampf
+- Magie und Faehigkeiten im Echtzeitkampf: Wirkzeiten, Unterbrechung, Anzahl der Schnelltasten
