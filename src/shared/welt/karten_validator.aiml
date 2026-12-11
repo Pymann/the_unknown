@@ -12,7 +12,8 @@
 #     ist von dort aus erreichbar.
 #
 # Die Meldungen gehen wie beim WeltValidator an das Modell zurueck, also kurz
-# und so, dass klar ist, was zu aendern ist.
+# und so, dass klar ist, was zu aendern ist.  Liegt in shared/, weil auch der
+# Client seine selbst erzeugten Zonen damit prueft (der Server prueft erneut).
 
 - import: "src/shared/welt/welt_fragment.aiml"
 
@@ -219,13 +220,15 @@
             - decl: [ras, list<i32>, { call: [<.kollision.raster, karte] }]
             - decl: [erreicht, list<i32>]
             - decl: [geflutet, bool, false]
-            - decl: [seiten, map<string:i32>, {nord: 0, ost: 1, sued: 2, west: 3}]
+            # Reihenfolge = Seitennummer (0 nord, 1 ost, 2 sued, 3 west).  Liste
+            # statt Map-Literal: das Map-Literal gibt in wasm32 Speicher falsch frei.
+            - decl: [seiten, list<string>, ["nord", "ost", "sued", "west"]]
             - decl: [a_idx, i32, 0]
             - while:
                 condition: { lt: [a_idx, ausgaenge.len] }
                 body:
                   - decl: [aus, ZoneExit, { at: [ausgaenge, a_idx] }]
-                  - decl: [rand, list<i32>, { call: [<.rand_kacheln, karte, ras, { call: [seiten.get, aus.richtung, -1] }] }]
+                  - decl: [rand, list<i32>, { call: [<.rand_kacheln, karte, ras, { call: [seiten.index_of, aus.richtung] }] }]
                   - if: [{ eq: [rand.len, 0] }, true]
                     then:
                       - call: [fehler.push, "Ausgang '${aus.richtung}' hat keine freie Kachel am Kartenrand"]

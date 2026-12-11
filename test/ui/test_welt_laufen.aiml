@@ -28,10 +28,11 @@
       - call: [drv.wait_frames, 1]
 
 # Taste halten, bis der Held am Ort `ziel` ist ("" = draussen), hoechstens
-# `grenze` Bilder (headless sind Bilder sehr kurz, engine.dt klein).
+# `grenze` Bilder (headless sind Bilder sehr kurz, engine.dt klein).  Ist
+# `weg_von` gesetzt: bis er in einer anderen Zone als `weg_von` steht.
 - def:
     name: laufen_bis
-    args: [[drv, ref<ui_test.UiTest>], [taste, string], [ziel, string], [grenze, i32]]
+    args: [[drv, ref<ui_test.UiTest>], [taste, string], [ziel, string], [weg_von, string], [grenze, i32]]
     return: bool
     body:
       - call: [input.post_key_down, taste]
@@ -41,7 +42,11 @@
           condition: { and: [{ lt: [bild, grenze] }, { eq: [angekommen, false] }] }
           body:
             - call: [drv.wait_frames, 1]
-            - set: [angekommen, { eq: [{ call: [g_welt.spiel.welt.ort_id] }, ziel] }]
+            - if: [{ gt: [weg_von.len, 0] }, true]
+              then:
+                - set: [angekommen, { neq: [g_welt.spiel.welt.fragment.zone.zone_id, weg_von] }]
+              else:
+                - set: [angekommen, { eq: [{ call: [g_welt.spiel.welt.ort_id] }, ziel] }]
             - set: [bild, { +: [bild, 1] }]
       - call: [input.post_key_up, taste]
       - call: [drv.wait_frames, 1]
@@ -82,7 +87,7 @@
       - call: [spiel.welt.stellen, 4, 7, "nord"]
       - call: [drv.wait_frames, 2]
       - call: [drv.screenshot, "logs/ui/welt_01_draussen.png"]
-      - if: [{ eq: [{ call: [laufen_bis, drv, "Up", "startort_herberge", 2000] }, false] }, true]
+      - if: [{ eq: [{ call: [laufen_bis, drv, "Up", "startort_herberge", "", 2000] }, false] }, true]
         then:
           - print: ["FAIL nicht in die Herberge gekommen"]
           - return: 1
@@ -90,11 +95,41 @@
       - call: [drv.screenshot, "logs/ui/welt_02_herberge.png"]
 
       # Wieder hinaus.
-      - if: [{ eq: [{ call: [laufen_bis, drv, "Down", "", 4000] }, false] }, true]
+      - if: [{ eq: [{ call: [laufen_bis, drv, "Down", "", "", 4000] }, false] }, true]
         then:
           - print: ["FAIL nicht hinausgekommen"]
           - return: 1
       - call: [halten, drv, "Right", 200]
       - call: [drv.screenshot, "logs/ui/welt_03_wieder_draussen.png"]
+
+      # Auf dem Nordpfad aus der Karte: eine neue Zone entsteht (ohne
+      # PixelLab-Schluessel mit den mitgelieferten Kacheln).
+      - call: [spiel.welt.stellen, 9, 1, "nord"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ eq: [{ call: [laufen_bis, drv, "Up", "", "startort", 2000] }, false] }, true]
+        then:
+          - print: ["FAIL keine neue Zone im Norden"]
+          - return: 1
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/welt_04_neue_zone.png"]
+      - if: [{ eq: [spiel.held.zone_id, "startort"] }, true]
+        then:
+          - print: ["FAIL Held steht noch im Startort (HUD/Zonenliste)"]
+          - return: 1
+      # Kopie: ein String-Argument zeigt sonst auf das Feld, das sich beim Wechsel aendert.
+      - decl: [neue_zone_id, string, "${spiel.welt.fragment.zone.zone_id}"]
+      - if: [{ eq: [{ call: [laufen_bis, drv, "Down", "", neue_zone_id, 4000] }, false] }, true]
+        then:
+          - call: [drv.screenshot, "logs/ui/welt_fehler_rueckweg.png"]
+          - decl: [fehl_x, i32, { call: [spiel.welt.held.spalte] }]
+          - decl: [fehl_y, i32, { call: [spiel.welt.held.reihe] }]
+          - print: ["FAIL nicht zurueck in den Startort (Held auf ${fehl_x},${fehl_y}, wartet ${spiel.reise.wartet})"]
+          - return: 1
+      - if: [{ neq: [spiel.welt.fragment.zone.zone_id, "startort"] }, true]
+        then:
+          - print: ["FAIL nach Sueden in '${spiel.welt.fragment.zone.zone_id}' statt im Startort"]
+          - return: 1
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/welt_05_zurueck.png"]
       - print: ["PASS test_welt_laufen"]
       - return: 0

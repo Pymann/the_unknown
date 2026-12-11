@@ -1,0 +1,133 @@
+# Unit-Test fuer den Zonenwechsel am Rand (ohne Fenster, ohne Netz): vom
+# Startort nach Norden hinaus entsteht eine neue Zone, man steht an ihrem
+# Suedrand; nach Sueden geht es zurueck in den Startort an den Nordrand.
+# Dazu: Masken aus einer (gekuerzten) echten PixelLab-Antwort.
+
+- import: "src/client/welt/zonen_reise.aiml"
+
+- def:
+    name: laufen
+    args: [[szene, ref<WeltSzene>], [reise, ref<ZonenReise>], [rich_x, f32], [rich_y, f32], [schritte, i32]]
+    return: string
+    body:
+      - decl: [letzte, string, ""]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, schritte] }
+          body:
+            - decl: [meldung, string, { call: [szene.schritt, rich_x, rich_y, 0.05] }]
+            - if: [{ eq: [{ call: [meldung.substr, 0, 9] }, "@ausgang:"] }, true]
+              then:
+                - set: [meldung, { call: [reise.aufbrechen, szene, { call: [meldung.substr, 9] }, 1234] }]
+                # Nach dem Wechsel stehen bleiben.
+                - set: [idx, schritte]
+            - if: [{ gt: [meldung.len, 0] }, true]
+              then:
+                - set: [letzte, meldung]
+            - set: [idx, { +: [idx, 1] }]
+      - return: letzte
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [rot, i32, 0]
+      - decl: [text, string, { call: [io.read_file, "data/welt/startort.json"] }]
+      - decl: [frag, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+      - decl: [szene, ptr<WeltSzene>, { new: WeltSzene }]
+      - call: [szene.laden, frag, 0]
+      - decl: [reise, ptr<ZonenReise>, { new: ZonenReise }]
+      - call: [reise.merken, frag]
+
+      # 1. Kein Ausgang: am Westrand nach Westen druecken meldet nichts.
+      - call: [szene.stellen, 0, 7, "west"]
+      - decl: [west, string, { call: [szene.rand_ausgang, 0, 7, -1.0, 0.0] }]
+      - if: [{ neq: [west.len, 0] }, true]
+        then:
+          - print: ["FAIL Westrand meldet Ausgang '${west}'"]
+          - set: [rot, { +: [rot, 1] }]
+
+      # 2. Auf dem Nordpfad (Spalte 9) hinaus: neue Zone, Held am Suedrand.
+      - call: [szene.stellen, 9, 2, "nord"]
+      - decl: [hinaus, string, { call: [laufen, szene, reise, 0.0, -1.0, 30] }]
+      - decl: [neue_id, string, szene.fragment.zone.zone_id]
+      - if: [{ eq: [neue_id, "startort"] }, true]
+        then:
+          - print: ["FAIL keine neue Zone (Meldung '${hinaus}')"]
+          - set: [rot, { +: [rot, 1] }]
+        else:
+          - decl: [unten, i32, { -: [szene.karte.hoehe, 2] }]
+          - decl: [reihe_jetzt, i32, { call: [szene.held.reihe] }]
+          - if: [{ lt: [reihe_jetzt, unten] }, true]
+            then:
+              - print: ["FAIL Held in Reihe ${reihe_jetzt}, erwartet am Suedrand"]
+              - set: [rot, { +: [rot, 1] }]
+          - if: [{ neq: [reise.fragmente.len, 2] }, true]
+            then:
+              - print: ["FAIL ${reise.fragmente.len} Zonen gemerkt statt 2"]
+              - set: [rot, { +: [rot, 1] }]
+          - decl: [start_idx, i32, { call: [reise.finden, "startort"] }]
+          - decl: [start, WeltFragment, { at: [reise.fragmente, start_idx] }]
+          - decl: [nord, ZoneExit, { at: [start.zone.ausgaenge, 0] }]
+          - if: [{ neq: [nord.ziel_zone_id, neue_id] }, true]
+            then:
+              - print: ["FAIL Nordausgang des Startorts zeigt auf '${nord.ziel_zone_id}'"]
+              - set: [rot, { +: [rot, 1] }]
+
+      # 3. Zurueck nach Sueden: wieder im Startort, am Nordrand.
+      - decl: [zurueck, string, { call: [laufen, szene, reise, 0.0, 1.0, 30] }]
+      - if: [{ neq: [szene.fragment.zone.zone_id, "startort"] }, true]
+        then:
+          - print: ["FAIL nicht zurueck im Startort (Meldung '${zurueck}', Zone ${szene.fragment.zone.zone_id})"]
+          - set: [rot, { +: [rot, 1] }]
+        else:
+          - decl: [reihe_dort, i32, { call: [szene.held.reihe] }]
+          - if: [{ gt: [reihe_dort, 1] }, true]
+            then:
+              - print: ["FAIL Held in Reihe ${reihe_dort}, erwartet am Nordrand"]
+              - set: [rot, { +: [rot, 1] }]
+          - if: [{ neq: [reise.fragmente.len, 2] }, true]
+            then:
+              - print: ["FAIL nach Rueckweg ${reise.fragmente.len} Zonen"]
+              - set: [rot, { +: [rot, 1] }]
+
+      # 4. PixelLab-Antwort: 16 Kacheln, jede Maske 0..15 genau einmal.
+      - decl: [dienst, ptr<PixelLabDienst>, { new: PixelLabDienst }]
+      - decl: [antwort, string, { call: [io.read_file, "test/fixtures/pixellab_tileset.json"] }]
+      - decl: [masken, list<i32>, { call: [dienst.masken, antwort] }]
+      - if: [{ neq: [masken.len, 16] }, true]
+        then:
+          - print: ["FAIL ${masken.len} Kacheln statt 16"]
+          - set: [rot, { +: [rot, 1] }]
+      - decl: [wert, i32, 0]
+      - while:
+          condition: { lt: [wert, 16] }
+          body:
+            - if: [{ eq: [{ call: [masken.contains, wert] }, false] }, true]
+              then:
+                - print: ["FAIL Maske ${wert} fehlt"]
+                - set: [rot, { +: [rot, 1] }]
+            - set: [wert, { +: [wert, 1] }]
+      - decl: [erste, i32, { at: [masken, 0] }]
+      - if: [{ neq: [erste, 13] }, true]
+        then:
+          - print: ["FAIL erste Kachel Maske ${erste} statt 13 (NW, NE, SE oben)"]
+          - set: [rot, { +: [rot, 1] }]
+      # Anfrage enthaelt keinen Schluessel; Kopfzeile traegt ihn.
+      - set: [dienst.schluessel, "geheim_123"]
+      - decl: [koerper, string, { call: [dienst.anfrage, "fels", "QUJD"] }]
+      - if: [{ eq: [{ call: [koerper.contains, "geheim"] }, 1] }, true]
+        then:
+          - print: ["FAIL Schluessel im Anfrage-Koerper"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ eq: [{ call: [koerper.contains, "\"base64\":\"QUJD\""] }, 0] }, true]
+        then:
+          - print: ["FAIL Referenzbild fehlt in der Anfrage"]
+          - set: [rot, { +: [rot, 1] }]
+
+      - if: [{ gt: [rot, 0] }, true]
+        then:
+          - print: ["test_zonen_reise: ${rot} Fehler"]
+          - return: 1
+      - print: ["test_zonen_reise: PASS"]
+      - return: 0

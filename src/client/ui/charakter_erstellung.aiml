@@ -14,9 +14,9 @@
 - prefab:
     name: ErstellTafel
     width: 320
-    height: 300
+    height: 360
     children:
-      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 300 }
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 360 }
       - { name: titel_schatten, type: label, pos_x: 2, pos_y: 16, width: 320, height: 16, anchor: center,
           label: "THE UNKNOWN", color: 0x0B0B1AFF, font: "press_start", font_size: 16 }
       - { name: titel_text, type: label, pos_x: 0, pos_y: 14, width: 320, height: 16, anchor: center,
@@ -43,9 +43,16 @@
           label: "", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
       - { name: rasse_text, type: label, pos_x: 24, pos_y: 186, width: 272, height: 44, valign: top,
           label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
-      - { name: fehler_text, type: label, pos_x: 24, pos_y: 232, width: 272, height: 14, anchor: center,
+      - { name: schluessel_titel, type: label, pos_x: 24, pos_y: 236, width: 272, height: 10,
+          label: "PIXELLAB-KEY (OPTIONAL)", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: schluessel_feld, type: text_input, pos_x: 24, pos_y: 250, width: 272, height: 24, secret: true,
+          bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0,
+          color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: schluessel_text, type: label, pos_x: 24, pos_y: 278, width: 272, height: 14,
+          label: "Bleibt nur auf diesem Gerät.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: fehler_text, type: label, pos_x: 24, pos_y: 296, width: 272, height: 14, anchor: center,
           label: "", color: 0xFF6B5BFF, font: "pixelify", font_size: 16 }
-      - { name: knopf_start, type: button, pos_x: 70, pos_y: 254, width: 180, height: 32,
+      - { name: knopf_start, type: button, pos_x: 70, pos_y: 318, width: 180, height: 32,
           label: "AUFBRECHEN", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
           border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
 
@@ -59,6 +66,7 @@
       - [fertig, i32, 0, { access: public }]
       - [fehler, string, "", { access: public }]
       - [name,   string, "", { access: public }]
+      - [schluessel, string, "", { access: public }]
     methods:
       - def:
           name: rasse_hinzu
@@ -150,8 +158,12 @@
           body:
             - set: [<.tafel, { call: [engine.instantiate, "ErstellTafel"] }]
             - call: [maler.einrichten, 0]
-            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 320, 300] }]
-            - call: [<.tafel.set_pos, { call: [layout.mitte_x, 320] }, { call: [layout.mitte_y, 300] }]
+            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 320, 360] }]
+            - call: [<.tafel.set_pos, { call: [layout.mitte_x, 320] }, { call: [layout.mitte_y, 360] }]
+            - decl: [gespeichert, string, { call: [storage.get, "pixellab_schluessel", ""] }]
+            - if: [{ gt: [gespeichert.len, 0] }, true]
+              then:
+                - call: [<.tafel.set_text, "schluessel_text", "Gespeichert. Leer lassen = behalten."]
             - call: [<.tafel.set_z, 10]
             - call: [<.rasse_anzeigen]
 
@@ -175,6 +187,8 @@
                 - if: [{ eq: [<.fehler.len, 0] }, true]
                   then:
                     - set: [<.name, { call: [roh.trim] }]
+                    - decl: [key_roh, string, { call: [<.tafel.text_value, "schluessel_feld"] }]
+                    - set: [<.schluessel, { call: [key_roh.trim] }]
                     - set: [<.fertig, 1]
             - return: <.fertig
 

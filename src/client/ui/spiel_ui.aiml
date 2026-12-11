@@ -17,7 +17,7 @@
 - import: "src/client/ui/dialog_box.aiml"
 - import: "src/client/ui/zonen_karte.aiml"
 - import: "src/client/ui/kampf_anzeige.aiml"
-- import: "src/client/welt/welt_szene.aiml"
+- import: "src/client/welt/zonen_reise.aiml"
 
 - class:
     name: SpielUi
@@ -44,6 +44,7 @@
       - [letzter_wurf, i32, -1, { access: public }]
       - [dialog_schritt, i32, 0, { access: public }]
       - [welt,       ptr<WeltSzene>, null, { access: public }]
+      - [reise,      ptr<ZonenReise>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -78,6 +79,7 @@
             - set: [<.ladung, { new: AngriffsLadung }]
             - set: [<.gegner, { new: KampfVorraete }]
             - set: [<.welt, { new: WeltSzene }]
+            - set: [<.reise, { new: ZonenReise }]
             - call: [<.hud.aufbauen, <.maler, <.symbole]
             - call: [<.hud.platzieren, <.start.layout]
             - call: [<.hud.zeigen, 0]
@@ -97,6 +99,7 @@
           body:
             - call: [<.welt.laden, frag, 1]
             - call: [<.welt.zeigen, <.zustand]
+            - call: [<.reise.merken, frag]
 
       # Nach dem Laden der Voelker (rasse_hinzu) aufrufen.
       - def:
@@ -130,12 +133,78 @@
             - set: [<.held.name, req.name]
             - set: [<.held.rasse, req.rasse]
             - call: [<.erstellung.verbergen]
+            - call: [<.schluessel_uebernehmen]
             - set: [<.zustand, 1]
             - call: [<.hud.fuellen, <.held, <.werte, { call: [<.zone_name] }]
             - call: [<.hud.zeigen, 1]
             - call: [<.welt.zeigen, 1]
             - decl: [ort, string, { call: [<.zone_name] }]
             - call: [<.hud.melden, "Du erwachst in ${ort}."]
+
+      # PixelLab-Schluessel: neu eingegeben -> im Browser-Speicher ablegen,
+      # sonst den gespeicherten nehmen.  Er verlaesst das Geraet nur Richtung
+      # api.pixellab.ai (CLAUDE.md: Schluessel gehoeren dem Spieler).
+      - def:
+          name: schluessel_uebernehmen
+          access: public
+          body:
+            - decl: [neu, string, <.erstellung.schluessel]
+            - if: [{ gt: [neu.len, 0] }, true]
+              then:
+                - call: [storage.set, "pixellab_schluessel", neu]
+              else:
+                - set: [neu, { call: [storage.get, "pixellab_schluessel", ""] }]
+            - set: [<.reise.schluessel, neu]
+            - set: [<.reise.referenz, { call: [io.read_asset, "gras_referenz"] }]
+
+      # Meldung der Welt auswerten: "@ausgang:<richtung>" startet den
+      # Zonenwechsel, alles andere geht ans HUD.
+      - def:
+          name: welt_meldung
+          access: public
+          args: [[meldung, string]]
+          body:
+            - if: [{ eq: [meldung.len, 0] }, true]
+              then:
+                - return:
+            - decl: [text, string, meldung]
+            - if: [{ eq: [{ call: [meldung.substr, 0, 9] }, "@ausgang:"] }, true]
+              then:
+                - decl: [seed, i32, { call: [math.random_int, 1, 2000000000] }]
+                - set: [text, { call: [<.reise.aufbrechen, <.welt, { call: [meldung.substr, 9] }, seed] }]
+            - if: [{ gt: [text.len, 0] }, true]
+              then:
+                - call: [<.hud.melden, text]
+            - call: [<.zone_nachziehen]
+
+      # Nach einem Zonenwechsel: Held, Zonenliste und HUD auf die neue Zone.
+      - def:
+          name: zone_nachziehen
+          access: public
+          body:
+            - if: [{ eq: [<.reise.neue_zone, 0] }, true]
+              then:
+                - return:
+            - if: [{ eq: [<.reise.wartet, 1] }, true]
+              then:
+                - return:
+            - set: [<.reise.neue_zone, 0]
+            - decl: [zone, Zone, <.welt.fragment.zone]
+            - set: [<.held.zone_id, "${zone.zone_id}"]
+            - decl: [idx, i32, 0]
+            - decl: [schon_da, bool, false]
+            - while:
+                condition: { lt: [idx, <.zonen.len] }
+                body:
+                  - decl: [andere, Zone, { at: [<.zonen, idx] }]
+                  - if: [{ eq: [andere.zone_id, zone.zone_id] }, true]
+                    then:
+                      - set: [schon_da, true]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [schon_da, false] }, true]
+              then:
+                - call: [<.zonen.push, zone]
+            - call: [<.hud.fuellen, <.held, <.werte, zone.name]
 
       - def:
           name: fenster_schliessen
@@ -281,10 +350,8 @@
           name: spiel_takt
           access: public
           body:
-            - decl: [welt_meldung, string, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
-            - if: [{ gt: [welt_meldung.len, 0] }, true]
-              then:
-                - call: [<.hud.melden, welt_meldung]
+            - call: [<.welt_meldung, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
+            - call: [<.welt_meldung, { call: [<.reise.takt, <.welt, { call: [engine.dt] }] }]
             - call: [<.ladung.takt]
             - call: [<.hud.ladung_zeigen, <.ladung.wert]
             - call: [<.kampf.takt]

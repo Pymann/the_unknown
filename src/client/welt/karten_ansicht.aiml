@@ -143,6 +143,21 @@
           body:
             - return: { call: [<.ebenen.get, zeichen, ""] }
 
+      # Bildname einer Kachel: eigener Satz der Karte, wenn geladen, sonst Standard.
+      - def:
+          name: kachel_stamm
+          access: public
+          args: [[karte, KachelKarte], [ebene, string], [maske, i32]]
+          return: string
+          body:
+            - if: [{ and: [{ gt: [karte.satz_stamm.len, 0] }, { eq: [karte.satz_ebene, ebene] }] }, true]
+              then:
+                - decl: [eigen, string, "${karte.satz_stamm}_${maske}"]
+                - if: [{ eq: [{ call: [gl.has_texture, eigen] }, 1] }, true]
+                  then:
+                    - return: eigen
+            - return: "kachel_${ebene}_${maske}"
+
       - def:
           name: kachel_setzen
           access: public
@@ -238,7 +253,7 @@
                                   - set: [maske, { +: [maske, 1] }]
                               - if: [{ gt: [maske, 0] }, true]
                                 then:
-                                  - call: [<.kachel_setzen, "kachel_${ebene}_${maske}", bild_x, bild_y]
+                                  - call: [<.kachel_setzen, { call: [<.kachel_stamm, karte, ebene, maske] }, bild_x, bild_y]
                                   - set: [gemalt, true]
                               - set: [e_idx, { +: [e_idx, 1] }]
                         - if: [{ eq: [gemalt, false] }, true]

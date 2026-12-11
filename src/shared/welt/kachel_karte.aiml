@@ -38,6 +38,11 @@
       - [hoehe,   i32]
       - [boden,   list<string>]
       - [objekte, list<KartenObjekt>]
+      # Eigene Grafik fuer eine Boden-Ebene (z. B. von PixelLab fuer eine neu
+      # erzeugte Zone): Kacheln der Ebene `satz_ebene` heissen dann
+      # "<satz_stamm>_<maske>" statt "kachel_<ebene>_<maske>".  Leer = Standard.
+      - [satz_ebene, string]
+      - [satz_stamm, string]
 
 # Kollision: aus der Karte ein Raster machen, das Client (Laufen) und Server
 # (Validator) gleich auslegen.  Werte: 0 frei, 1 blockiert, 2 Tuer (Ausloeser).
