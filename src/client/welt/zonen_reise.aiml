@@ -1,0 +1,178 @@
+# ZonenReise: Wechsel zwischen Zonen am Kartenrand.
+#
+# Kennt alle bisher betretenen Zonen (WeltFragmente).  Fuehrt ein Ausgang in
+# eine bekannte Zone, geht es sofort hinueber.  Fuehrt er ins Unbekannte, baut
+# der ZonenErzeuger eine neue Zone (Daten, durch den KartenValidator geprueft)
+# und - wenn der Spieler einen PixelLab-Schluessel hinterlegt hat - malt
+# PixelLab ihren Boden.  Solange PixelLab malt, wartet der Held am Rand; ohne
+# Schluessel oder bei Fehlern gibt es die mitgelieferten Kacheln.
+#
+# Die Zonen leben heute nur im Client (bis zum Zonen-Sync mit dem Server);
+# der Server prueft sie spaeter erneut mit dem Validator (CLAUDE.md).
+
+- import: "src/shared/welt/zonen_erzeuger.aiml"
+- import: "src/client/welt/welt_szene.aiml"
+- import: "src/client/welt/pixellab_dienst.aiml"
+
+- class:
+    name: ZonenReise
+    members:
+      - [fragmente,  list<WeltFragment>, null, { access: public }]
+      - [erzeuger,   ptr<ZonenErzeuger>, null, { access: public }]
+      - [dienst,     ptr<PixelLabDienst>, null, { access: public }]
+      - [schluessel, string, "", { access: public }]
+      - [referenz,   string, "", { access: public }]
+      - [wartet,     i32, 0, { access: public }]
+      - [warte_frag, WeltFragment, null, { access: public }]
+      - [warte_richtung, string, "", { access: public }]
+      - [neue_zone,  i32, 0, { access: public }]
+    methods:
+      - def:
+          name: einrichten
+          access: public
+          body:
+            - if: [{ eq: [<.erzeuger, null] }, true]
+              then:
+                - set: [<.erzeuger, { new: ZonenErzeuger }]
+                - set: [<.dienst, { new: PixelLabDienst }]
+
+      - def:
+          name: finden
+          access: public
+          args: [[zone_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragmente.len] }
+                body:
+                  - decl: [frag, WeltFragment, { at: [<.fragmente, idx] }]
+                  - if: [{ eq: [frag.zone.zone_id, zone_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Fragment ablegen (ersetzt eine Zone mit derselben zone_id).
+      - def:
+          name: merken
+          access: public
+          args: [[frag, WeltFragment]]
+          body:
+            - decl: [idx, i32, { call: [<.finden, frag.zone.zone_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - call: [<.fragmente.push, frag]
+              else:
+                - idx: [<.fragmente, idx, frag]
+
+      # Boden-Ebene, die PixelLab fuer eine Zone malen soll.
+      - def:
+          name: ebene_fuer
+          access: public
+          args: [[terrain, string]]
+          return: string
+          body:
+            - decl: [terrains, list<string>, ["wald", "huegel", "sumpf"]]
+            - decl: [ebenen, list<string>, ["wald", "fels", "wasser"]]
+            - decl: [idx, i32, { call: [terrains.index_of, terrain] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - set: [idx, 0]
+            - return: { at: [ebenen, idx] }
+
+      # Der Held drueckt am Rand nach `richtung`.  Rueckgabe: Meldung fuers HUD.
+      - def:
+          name: aufbrechen
+          access: public
+          args: [[welt, ref<WeltSzene>], [richtung, string], [seed, i32]]
+          return: string
+          body:
+            - if: [{ eq: [<.wartet, 1] }, true]
+              then:
+                - return: ""
+            - call: [<.einrichten]
+            - decl: [hier, WeltFragment, welt.fragment]
+            - decl: [a_idx, i32, -1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, hier.zone.ausgaenge.len] }
+                body:
+                  - decl: [aus, ZoneExit, { at: [hier.zone.ausgaenge, idx] }]
+                  - if: [{ eq: [aus.richtung, richtung] }, true]
+                    then:
+                      - set: [a_idx, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ lt: [a_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [ausgang, ZoneExit, { at: [hier.zone.ausgaenge, a_idx] }]
+            - decl: [bekannt, i32, -1]
+            - if: [{ gt: [ausgang.ziel_zone_id.len, 0] }, true]
+              then:
+                - set: [bekannt, { call: [<.finden, ausgang.ziel_zone_id] }]
+            - if: [{ ge: [bekannt, 0] }, true]
+              then:
+                - call: [<.merken, hier]
+                - return: { call: [<.betreten, welt, { at: [<.fragmente, bekannt] }, richtung] }
+            # Unbekannt: neue Zone bauen und den Ausgang auf sie zeigen lassen.
+            - decl: [neu, WeltFragment, { call: [<.erzeuger.erzeugen, seed, hier.zone.zone_id, richtung] }]
+            - if: [{ gt: [ausgang.ziel_zone_id.len, 0] }, true]
+              then:
+                - set: [neu.zone.zone_id, "${ausgang.ziel_zone_id}"]
+            - set: [ausgang.ziel_zone_id, "${neu.zone.zone_id}"]
+            - idx: [hier.zone.ausgaenge, a_idx, ausgang]
+            - set: [welt.fragment, hier]
+            - call: [<.merken, hier]
+            - set: [neu.karte.satz_ebene, { call: [<.ebene_fuer, neu.zone.terrain] }]
+            - set: [neu.karte.satz_stamm, "@zone_${neu.zone.zone_id}"]
+            - set: [<.neue_zone, 1]
+            - if: [{ eq: [<.schluessel.len, 0] }, true]
+              then:
+                - return: { call: [<.betreten, welt, neu, richtung] }
+            - if: [{ eq: [{ call: [<.dienst.starten, <.schluessel, neu.karte.satz_ebene, <.referenz, neu.karte.satz_stamm] }, 0] }, true]
+              then:
+                - decl: [grund, string, <.dienst.meldung]
+                - decl: [weiter, string, { call: [<.betreten, welt, neu, richtung] }]
+                - return: "${grund}. ${weiter}"
+            - set: [<.warte_frag, neu]
+            - set: [<.warte_richtung, "${richtung}"]
+            - set: [<.wartet, 1]
+            - return: "Der Nebel lichtet sich ... PixelLab malt ${neu.zone.name}."
+
+      # Ein Takt waehrend PixelLab malt.  Rueckgabe: Meldung oder "".
+      - def:
+          name: takt
+          access: public
+          args: [[welt, ref<WeltSzene>], [delta, f32]]
+          return: string
+          body:
+            - if: [{ eq: [<.wartet, 0] }, true]
+              then:
+                - return: ""
+            - decl: [stand, i32, { call: [<.dienst.takt, delta] }]
+            - if: [{ eq: [stand, 1] }, true]
+              then:
+                - return: ""
+            - set: [<.wartet, 0]
+            - set: [<.dienst.zustand, 0]
+            - set: [<.neue_zone, 1]
+            - decl: [weiter, string, { call: [<.betreten, welt, <.warte_frag, <.warte_richtung] }]
+            - if: [{ eq: [stand, 3] }, true]
+              then:
+                - return: "${<.dienst.meldung}. ${weiter}"
+            - return: weiter
+
+      # Zone betreten: von der Gegenseite her ankommen.
+      - def:
+          name: betreten
+          access: public
+          args: [[welt, ref<WeltSzene>], [frag, WeltFragment], [richtung, string]]
+          return: string
+          body:
+            - call: [<.merken, frag]
+            - set: [<.neue_zone, 1]
+            - call: [welt.laden, frag, welt.mit_grafik]
+            - call: [welt.am_rand_stellen, { call: [<.erzeuger.gegenrichtung, richtung] }]
+            - call: [welt.zeigen, welt.sichtbar]
+            - return: "Du erreichst ${frag.zone.name}."

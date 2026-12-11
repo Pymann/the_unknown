@@ -1,0 +1,20 @@
+# Antwort von PixelLab GET /v2/tilesets/{id}, nur die Felder, die der Client
+# braucht (sys.deserialize ueberliest den Rest).  Die Bilder sind Daten
+# (PNG, base64), kein Code; sie gehen nur in den Textur-Speicher.
+
+- model:
+    name: PixelLabBild
+    fields:
+      - [base64, string]
+
+# corners: NW/NE/SW/SE -> "lower" (Gras) oder "upper" (Zonen-Boden).
+- model:
+    name: PixelLabKachel
+    fields:
+      - [image,   PixelLabBild]
+      - [corners, map<string:string>]
+
+- model:
+    name: PixelLabSatz
+    fields:
+      - [tiles, list<PixelLabKachel>]

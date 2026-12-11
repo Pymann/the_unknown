@@ -6,7 +6,8 @@
 # Reihe betritt, steht wieder vor der Tuer (doc/spec/karten_kollision.md).
 #
 # `schritt` ist die testbare Logik ohne Tasten; `takt` liest Tasten
-# (WASD/Pfeile) und zeichnet.
+# (WASD/Pfeile) oder Tippen/Halten auf der Karte (Handy) und zeichnet.  Ein
+# Tippen setzt ein Ziel, der Held laeuft hin, bis er da ist oder anstoesst.
 
 - import: "src/shared/welt/welt_fragment.aiml"
 - import: "src/client/welt/held_bewegung.aiml"
@@ -28,6 +29,10 @@
       - [letzte_y,   i32, -1, { access: public }]
       - [mit_grafik, i32, 1, { access: public }]
       - [sichtbar,   i32, 0, { access: public }]
+      - [ziel_aktiv, i32, 0, { access: public }]
+      - [ziel_x,     f32, 0.0, { access: public }]
+      - [ziel_y,     f32, 0.0, { access: public }]
+      - [ausgang_gemeldet, string, "", { access: public }]
     methods:
       # Wo ist der Held gerade?  "" = draussen, sonst die ort_id.
       - def:
@@ -173,6 +178,17 @@
             - call: [<.held.schritt, <.karte, <.raster, rich_x, rich_y, delta]
             - decl: [spalte, i32, { call: [<.held.spalte] }]
             - decl: [reihe, i32, { call: [<.held.reihe] }]
+            # Am Rand nach aussen gedrueckt und dort ist ein Ausgang: melden.
+            - decl: [hinaus_r, string, { call: [<.rand_ausgang, spalte, reihe, rich_x, rich_y] }]
+            - if: [{ eq: [hinaus_r.len, 0] }, true]
+              then:
+                - set: [<.ausgang_gemeldet, ""]
+              else:
+                - if: [{ neq: [hinaus_r, <.ausgang_gemeldet] }, true]
+                  then:
+                    - set: [<.ausgang_gemeldet, hinaus_r]
+                    - set: [<.ziel_aktiv, 0]
+                    - return: "@ausgang:${hinaus_r}"
             # Nur beim Betreten einer neuen Kachel ausloesen.
             - if: [{ and: [{ eq: [spalte, <.letzte_x] }, { eq: [reihe, <.letzte_y] }] }, true]
               then:
@@ -191,6 +207,113 @@
                     - return: { call: [<.hinaus] }
             - return: ""
 
+      # Richtung des Ausgangs, wenn der Held draussen auf einer Randkachel nach
+      # aussen drueckt und die Zone dort einen Ausgang hat; sonst "".
+      - def:
+          name: rand_ausgang
+          access: public
+          args: [[spalte, i32], [reihe, i32], [rich_x, f32], [rich_y, f32]]
+          return: string
+          body:
+            - if: [{ ge: [<.ort_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [richtung, string, ""]
+            - if: [{ and: [{ eq: [reihe, 0] }, { lt: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [richtung, "nord"]
+            - if: [{ and: [{ eq: [reihe, { -: [<.karte.hoehe, 1] }] }, { gt: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [richtung, "sued"]
+            - if: [{ and: [{ eq: [spalte, 0] }, { lt: [rich_x, 0.0] }] }, true]
+              then:
+                - set: [richtung, "west"]
+            - if: [{ and: [{ eq: [spalte, { -: [<.karte.breite, 1] }] }, { gt: [rich_x, 0.0] }] }, true]
+              then:
+                - set: [richtung, "ost"]
+            - if: [{ eq: [richtung.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.zone.ausgaenge.len] }
+                body:
+                  - decl: [aus, ZoneExit, { at: [<.fragment.zone.ausgaenge, idx] }]
+                  - if: [{ eq: [aus.richtung, richtung] }, true]
+                    then:
+                      - return: richtung
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      # Held an den Rand `richtung` stellen (Ankunft aus einer Nachbarzone):
+      # freie Randkachel nahe der Mitte der Seite, eine Kachel nach innen.
+      - def:
+          name: am_rand_stellen
+          access: public
+          args: [[richtung, string]]
+          body:
+            - decl: [seiten, list<string>, ["nord", "ost", "sued", "west"]]
+            - decl: [seite, i32, { call: [seiten.index_of, richtung] }]
+            - if: [{ lt: [seite, 0] }, true]
+              then:
+                - set: [seite, 2]
+            - decl: [laenge, i32, <.karte.breite]
+            - if: [{ or: [{ eq: [seite, 1] }, { eq: [seite, 3] }] }, true]
+              then:
+                - set: [laenge, <.karte.hoehe]
+            - decl: [bester, i32, -1]
+            - decl: [abstand, i32, 100000]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, laenge] }
+                body:
+                  - decl: [feld, list<i32>, { call: [<.randfeld, seite, pos, 0] }]
+                  - decl: [wert, i32, { at: [<.raster, { +: [{ "*": [{ at: [feld, 1] }, <.karte.breite] }, { at: [feld, 0] }] }] }]
+                  - decl: [weit, i32, { call: [math.abs, { -: [pos, { "/": [laenge, 2] }] }] }]
+                  # Wege zuerst: dort fuehrt der Ausgang hin.
+                  - decl: [zeile, string, { at: [<.karte.boden, { at: [feld, 1] }] }]
+                  - if: [{ neq: [{ call: [zeile.substr, { at: [feld, 0] }, 1] }, "="] }, true]
+                    then:
+                      - set: [weit, { +: [weit, 1000] }]
+                  - if: [{ and: [{ eq: [wert, 0] }, { lt: [weit, abstand] }] }, true]
+                    then:
+                      - set: [bester, pos]
+                      - set: [abstand, weit]
+                  - set: [pos, { +: [pos, 1] }]
+            - if: [{ lt: [bester, 0] }, true]
+              then:
+                - return:
+            - decl: [blicke, list<string>, ["sued", "west", "nord", "ost"]]
+            - decl: [innen, list<i32>, { call: [<.randfeld, seite, bester, 1] }]
+            - decl: [i_wert, i32, { at: [<.raster, { +: [{ "*": [{ at: [innen, 1] }, <.karte.breite] }, { at: [innen, 0] }] }] }]
+            - if: [{ eq: [i_wert, 0] }, true]
+              then:
+                - call: [<.stellen, { at: [innen, 0] }, { at: [innen, 1] }, { at: [blicke, seite] }]
+              else:
+                - decl: [rand, list<i32>, { call: [<.randfeld, seite, bester, 0] }]
+                - call: [<.stellen, { at: [rand, 0] }, { at: [rand, 1] }, { at: [blicke, seite] }]
+            # Kein Sperr-Merker: wer ankommt, drueckt in die Gegenrichtung.
+            - set: [<.ausgang_gemeldet, ""]
+
+      # Kachel [x, y] an Position `pos` entlang der Seite (0 nord, 1 ost,
+      # 2 sued, 3 west), `tiefe` Kacheln vom Rand nach innen.
+      - def:
+          name: randfeld
+          access: public
+          args: [[seite, i32], [pos, i32], [tiefe, i32]]
+          return: list<i32>
+          body:
+            - if: [{ eq: [seite, 0] }, true]
+              then:
+                - return: [pos, tiefe]
+            - if: [{ eq: [seite, 1] }, true]
+              then:
+                - return: [{ -: [{ -: [<.karte.breite, 1] }, tiefe] }, pos]
+            - if: [{ eq: [seite, 2] }, true]
+              then:
+                - return: [pos, { -: [{ -: [<.karte.hoehe, 1] }, tiefe] }]
+            - return: [tiefe, pos]
+
       - def:
           name: zeigen
           access: public
@@ -200,6 +323,77 @@
             - if: [{ and: [{ eq: [<.mit_grafik, 1] }, { neq: [<.ansicht, null] }] }, true]
               then:
                 - call: [<.ansicht.zeigen, sicht]
+
+      # Ziel in Karten-Pixeln setzen (Tippen); der Held laeuft dorthin.
+      - def:
+          name: ziel_setzen
+          access: public
+          args: [[karte_x, f32], [karte_y, f32]]
+          body:
+            - set: [<.ziel_x, karte_x]
+            - set: [<.ziel_y, karte_y]
+            - set: [<.ziel_aktiv, 1]
+
+      # Richtung zum Ziel als [x, y] (je -1..1); [0, 0] = angekommen.
+      - def:
+          name: ziel_richtung
+          access: public
+          return: list<f32>
+          body:
+            - decl: [d_x, f32, { -: [<.ziel_x, <.held.pos_x] }]
+            - decl: [d_y, f32, { -: [<.ziel_y, <.held.pos_y] }]
+            - decl: [abstand, f32, { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }]
+            - if: [{ lt: [abstand, 3.0] }, true]
+              then:
+                - return: [0.0, 0.0]
+            - return: [{ "/": [d_x, abstand] }, { "/": [d_y, abstand] }]
+
+      # Ein Schritt zum Ziel; haelt an, wenn angekommen oder blockiert.
+      - def:
+          name: ziel_schritt
+          access: public
+          args: [[delta, f32]]
+          return: string
+          body:
+            - decl: [richtung, list<f32>, { call: [<.ziel_richtung] }]
+            - decl: [rich_x, f32, { at: [richtung, 0] }]
+            - decl: [rich_y, f32, { at: [richtung, 1] }]
+            - if: [{ and: [{ eq: [rich_x, 0.0] }, { eq: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [<.ziel_aktiv, 0]
+                # Angekommen auf einer Randkachel: weiter hinaus (Ausgang?).
+                - decl: [spalte, i32, { call: [<.held.spalte] }]
+                - decl: [reihe, i32, { call: [<.held.reihe] }]
+                - decl: [raus_x, f32, 0.0]
+                - decl: [raus_y, f32, 0.0]
+                - if: [{ eq: [spalte, 0] }, true]
+                  then:
+                    - set: [raus_x, -1.0]
+                - if: [{ eq: [spalte, { -: [<.karte.breite, 1] }] }, true]
+                  then:
+                    - set: [raus_x, 1.0]
+                - if: [{ eq: [reihe, 0] }, true]
+                  then:
+                    - set: [raus_y, -1.0]
+                - if: [{ eq: [reihe, { -: [<.karte.hoehe, 1] }] }, true]
+                  then:
+                    - set: [raus_y, 1.0]
+                - decl: [raus, string, { call: [<.rand_ausgang, spalte, reihe, raus_x, raus_y] }]
+                - if: [{ gt: [raus.len, 0] }, true]
+                  then:
+                    - set: [<.ausgang_gemeldet, raus]
+                    - return: "@ausgang:${raus}"
+                - return: ""
+            - decl: [vorher_x, f32, <.held.pos_x]
+            - decl: [vorher_y, f32, <.held.pos_y]
+            - decl: [ort_vorher, i32, <.ort_idx]
+            - decl: [meldung, string, { call: [<.schritt, rich_x, rich_y, delta] }]
+            # Angestossen (kaum Bewegung) oder Karte gewechselt: Ziel aufgeben.
+            - decl: [bewegt, f32, { +: [{ call: [math.abs, { -: [<.held.pos_x, vorher_x] }] }, { call: [math.abs, { -: [<.held.pos_y, vorher_y] }] }] }]
+            - if: [{ or: [{ lt: [bewegt, { "*": [{ "*": [<.held.tempo, delta] }, 0.3] }] }, { neq: [ort_vorher, <.ort_idx] }] }, true]
+              then:
+                - set: [<.ziel_aktiv, 0]
+            - return: meldung
 
       # Tasten lesen, laufen, Kamera setzen.  Rueckgabe: Meldung oder "".
       - def:
@@ -225,6 +419,21 @@
             - if: [{ or: [{ call: [input.key_down, "W"] }, { call: [input.key_down, "Up"] }] }, true]
               then:
                 - set: [rich_y, { -: [rich_y, 1.0] }]
-            - decl: [meldung, string, { call: [<.schritt, rich_x, rich_y, { call: [engine.dt] }] }]
+            # Tippen oder Halten auf der Karte (nicht auf einem Knopf): Ziel.
+            - if: [{ call: [input.mouse_button, 0] }, true]
+              then:
+                - decl: [treffer, prefab_instance, { call: [engine.hit_test, { call: [input.mouse_pos_x] }, { call: [input.mouse_pos_y] }] }]
+                - if: [{ eq: [treffer, null] }, true]
+                  then:
+                    - call: [<.ziel_setzen, { +: [{ call: [engine.mouse_design_x] }, <.ansicht.kamera_x] }, { +: [{ +: [{ call: [engine.mouse_design_y] }, <.ansicht.kamera_y] }, 8.0] }]
+            - decl: [meldung, string, ""]
+            - if: [{ or: [{ neq: [rich_x, 0.0] }, { neq: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [<.ziel_aktiv, 0]
+                - set: [meldung, { call: [<.schritt, rich_x, rich_y, { call: [engine.dt] }] }]
+              else:
+                - if: [{ eq: [<.ziel_aktiv, 1] }, true]
+                  then:
+                    - set: [meldung, { call: [<.ziel_schritt, { call: [engine.dt] }] }]
             - call: [<.ansicht.kamera, <.held.pos_x, <.held.pos_y, <.held.blick, sicht_b, sicht_h]
             - return: meldung

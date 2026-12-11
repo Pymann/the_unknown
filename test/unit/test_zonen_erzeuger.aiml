@@ -1,0 +1,71 @@
+# Unit-Test fuer den ZonenErzeuger: viele Seeds muessen gueltige Zonen
+# ergeben (KartenValidator ohne Fehler), der erste Ausgang fuehrt zurueck,
+# gleicher Seed ergibt dieselbe Karte.
+
+- import: "src/shared/welt/zonen_erzeuger.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [erzeuger, ptr<ZonenErzeuger>, { new: ZonenErzeuger }]
+      - decl: [fehlschlaege, i32, 0]
+      - decl: [seed, i32, 1]
+      - decl: [rund, list<string>, ["nord", "ost", "sued", "west"]]
+      - while:
+          condition: { le: [seed, 40] }
+          body:
+            - decl: [hinaus, string, { at: [rund, { "%": [seed, 4] }] }]
+            - decl: [frag, WeltFragment, { call: [erzeuger.erzeugen, { "*": [seed, 7919] }, "startort", hinaus] }]
+            - if: [{ gt: [erzeuger.letzte_fehler.len, 0] }, true]
+              then:
+                - decl: [erster, string, { at: [erzeuger.letzte_fehler, 0] }]
+                - print: ["FAIL seed ${seed}: ${erster}"]
+                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+            - decl: [zurueck, ZoneExit, { at: [frag.zone.ausgaenge, 0] }]
+            - if: [{ neq: [zurueck.ziel_zone_id, "startort"] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: erster Ausgang fuehrt nach '${zurueck.ziel_zone_id}'"]
+                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+            - decl: [gegen, string, { call: [erzeuger.gegenrichtung, hinaus] }]
+            - if: [{ neq: [zurueck.richtung, gegen] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: Rueckweg liegt im ${zurueck.richtung}, erwartet ${gegen}"]
+                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+            - if: [{ lt: [frag.zone.ausgaenge.len, 2] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: nur ${frag.zone.ausgaenge.len} Ausgang"]
+                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+            - set: [seed, { +: [seed, 1] }]
+      # Gleicher Seed, gleiche Karte.
+      - decl: [eins, WeltFragment, { call: [erzeuger.erzeugen, 4242, "startort", "ost"] }]
+      - decl: [zwei, WeltFragment, { call: [erzeuger.erzeugen, 4242, "startort", "ost"] }]
+      - decl: [reihe, i32, 0]
+      - while:
+          condition: { lt: [reihe, eins.karte.hoehe] }
+          body:
+            - decl: [z_eins, string, { at: [eins.karte.boden, reihe] }]
+            - decl: [z_zwei, string, { at: [zwei.karte.boden, reihe] }]
+            - if: [{ neq: [z_eins, z_zwei] }, true]
+              then:
+                - print: ["FAIL gleicher Seed, andere Reihe ${reihe}"]
+                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+            - set: [reihe, { +: [reihe, 1] }]
+      - if: [{ neq: [eins.zone.name, zwei.zone.name] }, true]
+        then:
+          - print: ["FAIL gleicher Seed, anderer Name"]
+          - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+      - decl: [zeile, i32, 0]
+      - while:
+          condition: { lt: [zeile, eins.karte.hoehe] }
+          body:
+            - decl: [text, string, { at: [eins.karte.boden, zeile] }]
+            - print: [text]
+            - set: [zeile, { +: [zeile, 1] }]
+      - print: ["${eins.zone.name} (${eins.zone.terrain}), ${eins.zone.ausgaenge.len} Ausgaenge"]
+      - if: [{ gt: [fehlschlaege, 0] }, true]
+        then:
+          - print: ["test_zonen_erzeuger: ${fehlschlaege} Fehler"]
+          - return: 1
+      - print: ["test_zonen_erzeuger: PASS"]
+      - return: 0

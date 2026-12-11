@@ -77,6 +77,34 @@
               - print: ["FAIL draussen falsch: Karte ${szene.karte.breite}, Reihe ${reihe_jetzt} (Meldung '${raus}')"]
               - set: [rot, { +: [rot, 1] }]
 
+      # 5. Tippen: Ziel auf (12, 10) setzen, Held laeuft hin und haelt an.
+      - call: [szene.stellen, 9, 10, "sued"]
+      - call: [szene.ziel_setzen, 400.0, 344.0]
+      - decl: [runden, i32, 0]
+      - while:
+          condition: { and: [{ eq: [szene.ziel_aktiv, 1] }, { lt: [runden, 200] }] }
+          body:
+            - call: [szene.ziel_schritt, 0.05]
+            - set: [runden, { +: [runden, 1] }]
+      - decl: [ziel_spalte, i32, { call: [szene.held.spalte] }]
+      - if: [{ or: [{ eq: [szene.ziel_aktiv, 1] }, { neq: [ziel_spalte, 12] }] }, true]
+        then:
+          - print: ["FAIL Tippziel: Spalte ${ziel_spalte}, aktiv ${szene.ziel_aktiv}"]
+          - set: [rot, { +: [rot, 1] }]
+      # 6. Ziel im Fluss: Held stoesst an, Ziel erlischt.
+      - call: [szene.stellen, 13, 9, "ost"]
+      - call: [szene.ziel_setzen, 520.0, 312.0]
+      - set: [runden, 0]
+      - while:
+          condition: { and: [{ eq: [szene.ziel_aktiv, 1] }, { lt: [runden, 200] }] }
+          body:
+            - call: [szene.ziel_schritt, 0.05]
+            - set: [runden, { +: [runden, 1] }]
+      - if: [{ eq: [szene.ziel_aktiv, 1] }, true]
+        then:
+          - print: ["FAIL Ziel im Wasser bleibt aktiv"]
+          - set: [rot, { +: [rot, 1] }]
+
       - if: [{ gt: [rot, 0] }, true]
         then:
           - print: ["FAIL test_welt_szene: ${rot} Fall/Faelle rot"]

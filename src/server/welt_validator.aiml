@@ -6,7 +6,7 @@
 # zurueck, damit es einmal reparieren kann.  Deshalb sind sie kurz und
 # beschreiben, was zu aendern ist.
 
-- import: "src/server/karten_validator.aiml"
+- import: "src/shared/welt/karten_validator.aiml"
 
 - class:
     name: WeltValidator

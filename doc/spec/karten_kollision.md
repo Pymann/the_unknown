@@ -57,7 +57,7 @@ nennt das Objekt, dessen Tuer auf einer Kachel liegt.
 
 ## Validator
 
-`src/server/karten_validator.aiml`, aufgerufen vom `WeltValidator`, wenn
+`src/shared/welt/karten_validator.aiml`, aufgerufen vom `WeltValidator`, wenn
 `karte.breite > 0`:
 
 1. Groesse 8..128 je Seite; genau `hoehe` Zeilen zu je `breite` Zeichen aus
@@ -100,17 +100,48 @@ Innenraum fuehren (noch) nirgends hin.
   Grundflaeche, Held in vier Richtungen.  Kamera folgt dem Helden und bleibt
   in der Karte; kleinere Karten stehen mittig.  Objekte wechseln die
   Zeichenebene, je nachdem ob ihre Fusslinie unter oder ueber dem Helden liegt.
-- `WeltSzene`: Tasten WASD/Pfeile, Tuer betreten → Innenraum des Orts (Held
-  unten, Blick nach Norden), unterste Reihe drinnen → zurueck vor die Tuer.
-  Meldungen gehen ins HUD.
+- `WeltSzene`: Tasten WASD/Pfeile oder Tippen/Halten auf die Karte (der Held
+  laeuft zum Ziel, bis er ankommt oder anstoesst), Tuer betreten → Innenraum
+  des Orts (Held unten, Blick nach Norden), unterste Reihe drinnen → zurueck
+  vor die Tuer.  Meldungen gehen ins HUD.
 
 Die Grafik in `assets/karte/` ist mit PixelLab erzeugt (11.12.2026):
 Tilesets weg, wasser, wald, fels (je Gras ↔ Boden) und innen (Dielen ↔
 Wand), Objekte haus, baum, brunnen, zaun, theke, tisch, fass, der Held.
 
+## Zonen am Rand
+
+Wer draussen auf einer Randkachel nach aussen drueckt (oder dorthin tippt)
+und die Zone dort einen Ausgang hat, meldet `WeltSzene` `@ausgang:<richtung>`;
+`ZonenReise` (`src/client/welt/zonen_reise.aiml`) uebernimmt:
+
+- Ausgang mit bekanntem Ziel → hinueber, Ankunft an der Gegenseite (auf dem
+  Weg, eine Kachel nach innen).
+- Ausgang ins Unbekannte → `ZonenErzeuger` (`src/shared/welt/zonen_erzeuger.aiml`)
+  baut aus einem Seed eine 20 × 15-Zone: Gras, Flecken des Zonen-Bodens (wald
+  `^`, huegel `#`, sumpf `~`), Wege von jedem Ausgang zur Mitte, Baeume.  Der
+  erste Ausgang fuehrt zurueck.  Jede Zone geht durch den `KartenValidator`;
+  faellt sie durch, wird mit dem naechsten Seed neu gebaut (bis zu 10 Mal).
+  Gleicher Seed = gleiche Zone, nativ wie in WASM (Zufall ganz in i32).
+- Hat der Spieler einen PixelLab-Schluessel hinterlegt (Feld in der
+  Charaktererstellung, gespeichert nur im Browser unter
+  `pixellab_schluessel`), malt `PixelLabDienst` den Zonen-Boden als
+  Wang-Tileset (`POST /v2/create-tileset` mit Gras-Referenzbild
+  `assets/karte/gras_referenz.txt`, dann `GET /v2/tilesets/{id}` alle 5 s,
+  423 = malt noch, ~1–1,5 min).  Die Kacheln landen als Texturen
+  `@zone_<zone_id>_<maske>`; die Karte merkt sich das in `satz_ebene` /
+  `satz_stamm` (neue Felder am Ende von `KachelKarte`).  Solange gemalt wird,
+  steht der Held am Rand ("Der Nebel lichtet sich ...").
+- Ohne Schluessel oder bei Fehlern (401 ungueltig, 402 Guthaben, 429
+  beschaeftigt, Zeitueberschreitung nach ~5 min) gibt es die mitgelieferten
+  Kacheln; die Meldung nennt den Grund, nie den Schluessel.
+
+Die erzeugten Zonen leben bis zum Zonen-Sync nur im Client (ein Neuladen
+vergisst sie); der Server prueft sie dann erneut mit dem Validator.
+
 ## Offen
 
-- Laufen per Tippen/Wischen auf dem Telefon (heute nur Tasten).
 - Laufanimation (PixelLab `animate-character`), NPCs auf der Karte.
-- Uebergang in Nachbarzonen ueber die Ausgaenge am Kartenrand.
+- Erzeugte Zonen speichern und mit dem Server teilen; Zonenplan vom
+  Sprachmodell statt nur aus dem Seed.
 - Objekte, die nur teilweise blockieren (Baumkrone ueber dem Weg).
