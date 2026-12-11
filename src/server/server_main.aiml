@@ -5,7 +5,7 @@
 #
 # KI-Schluessel liegen nur hier im Server (Umgebungsvariablen), nie im Client.
 
-- import: "sources/server/welt_dienst.aiml"
+- import: "src/server/welt_dienst.aiml"
 
 - def:
     name: main

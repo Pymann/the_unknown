@@ -1,5 +1,11 @@
 # Plan: der kleinste vertikale Durchstich
 
+Architektur-Entscheidung (11.12.2026): eigener API-Schluessel pro Spieler, im
+Browser gespeichert; der WASM-Client ruft Claude direkt, der Server bleibt
+autoritativ fuer die gemeinsame Welt (doc/charts/arch/architektur.md).  Der
+LLM-Client aus Schritt 2 laeuft deshalb im Client; Schritt 3 bleibt als
+Headless-Werkzeug fuer Tests und Messungen.
+
 Ziel: Zwei Browser verbinden sich, jeder benennt seinen Charakter und waehlt eine
 Rasse, beide erscheinen in Nebelfurt und sehen sich.  Einer geht durch einen
 Ausgang, und die Nachbarzone entsteht in diesem Moment per Claude.  Der andere
@@ -13,7 +19,7 @@ folgt und sieht dieselbe Zone.  Jeder Schritt endet mit einem Test.
       Schreiben des Request-JSON: `sys.serialize` mit `JsonStyle.bare = 1`;
       Felder mit Namen unter drei Zeichen (`id`) ueber Aliase (spec/15).
 - [ ] **2. LLM-Client, nicht streamend.**  `llm.anthropic(request) -> response`
-      ueber `rest`, Schluessel aus der Umgebung, Retry mit `retry-after` bei
+      ueber `rest`, Schluessel vom Spieler (im Client) bzw. aus der Umgebung (Headless-Werkzeug), Header `anthropic-dangerous-direct-browser-access: true` im Browser, Retry mit `retry-after` bei
       429/5xx, `stop_reason` inkl. `refusal` pruefen.  In der CI gegen einen
       AIML-Mock-Server; ein Live-Rauchtest von Hand.  OpenAI als zweiter Adapter.
 - [ ] **3. Headless-Generator `worldgen`.**  `worldgen zone --from startort --exit nord`:

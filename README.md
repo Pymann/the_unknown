@@ -12,18 +12,24 @@ demselben Muster.
 
 ## Architektur
 
-```
-Browser-Client (WASM, 2D-Prefabs)      kein KI-Schluessel, keine Spielregeln
-        |  WebSocket (mirror: Delta-Sync + RPCs)
-        v
-Spielserver (AIML, autoritativ)
-  WeltDienst ........ Welt im Speicher, nimmt gepruefte Fragmente an
-  WeltValidator ..... prueft jedes Fragment gegen die Weltbibel
-  (Schritt 3-5) LLM-Client, Tool-Registry, Generierungs-Warteschlange
-        |                         |
-        v HTTPS                   v
-  Claude API / OpenAI API       AionDB (Zonen, Kanon, Generierungs-Log)
-```
+Jeder Spieler hinterlegt nach der Account-Anlage seinen eigenen API-Schluessel.
+Der Schluessel bleibt im Browser; der WASM-Client ruft Claude direkt auf und
+schickt das erzeugte Fragment an den Server.  Der Server prueft es, speichert
+das erste gueltige und verteilt es an alle.  Diagramm:
+[doc/charts/arch/architektur.md](doc/charts/arch/architektur.md).
+
+## Ordner
+
+| Ordner | Inhalt |
+| --- | --- |
+| `src/` | AIML-Quellen; `main.aiml` ist der (noch leere) Einstieg |
+| `src/shared/` | Models, die Client und Server teilen |
+| `src/server/`, `src/static/` | Spielserver und Static-Host |
+| `test/unit/` | Unit-Tests |
+| `data/welt/` | Weltbibel und Startort |
+| `doc/spec/` | Plan, Machbarkeit, Spezifikation |
+| `doc/issues/{backlog,fixed,postponed}/` | Issues nach Stand |
+| `doc/charts/arch/` | Architektur-Diagramme |
 
 Grundsatz: Das Modell erzeugt **Daten in einem festen Regelwerk**
 (`WeltFragment`: Zone, Orte, NPCs aus Katalogen der Weltbibel), keinen
@@ -34,29 +40,30 @@ Teil der Welt wird.
 
 | Teil | Datei | Stand |
 | --- | --- | --- |
-| Weltmodell | `sources/shared/welt/` | Zone, Ausgang, Ort, NPC, WeltFragment |
-| Charakter | `sources/shared/spieler/charakter.aiml` | Name, Rasse, Klasse (leer) |
-| Validator | `sources/server/welt_validator.aiml` | getestet |
-| Weltdienst | `sources/server/welt_dienst.aiml` | laedt Weltbibel und Startort |
-| Server | `sources/server/server_main.aiml` | lauscht auf ws://0.0.0.0:8765 |
-| Static-Host | `sources/static/static_main.aiml` | HTTP auf 8080 fuer den Client |
+| Weltmodell | `src/shared/welt/` | Zone, Ausgang, Ort, NPC, WeltFragment |
+| Charakter | `src/shared/spieler/charakter.aiml` | Name, Rasse, Klasse (leer) |
+| Validator | `src/server/welt_validator.aiml` | getestet |
+| Weltdienst | `src/server/welt_dienst.aiml` | laedt Weltbibel und Startort |
+| Server | `src/server/server_main.aiml` | lauscht auf ws://0.0.0.0:8765 |
+| Static-Host | `src/static/static_main.aiml` | HTTP auf 8080 fuer den Client |
 | Weltbibel | `data/welt/weltbibel.yaml` | Ton, Rassen, Kataloge (Platzhalter) |
 | Startort | `data/welt/startort.json` | Nebelfurt, handgeschrieben |
+| Einstieg | `src/main.aiml` | leer |
 | Client | – | Schritt 6 |
 | KI-Anbindung | – | Schritt 2 bis 5 |
 
-Der Plan steht in [doc/plan_durchstich.md](doc/plan_durchstich.md), die
-Machbarkeitsanalyse in [doc/machbarkeit.md](doc/machbarkeit.md).
+Der Plan steht in [doc/spec/plan_durchstich.md](doc/spec/plan_durchstich.md), die
+Machbarkeitsanalyse in [doc/spec/machbarkeit.md](doc/spec/machbarkeit.md).
 
 ## Starten
 
 ```bash
 . ~/aiml-venv/env              # aiml auf PATH (aiml venv, spec/68)
 ./run_tests.sh                 # Unit-Tests + Server-Rauchtest, ohne Netz
-aiml sources/server/server_main.aiml   # Server per JIT
+aiml src/server/server_main.aiml   # Server per JIT
 ```
 
-Bauen als Binary: `exodus build -c exodus-server.json` (analog `exodus-static.json`).
+Bauen: `exodus build` (Root-`exodus.json`, baut `src/main.aiml`); Server und Static-Host mit `-c exodus-server.json` bzw. `-c exodus-static.json`.
 
-KI-Schluessel (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) gehoeren nur in die
-Umgebung des Servers, nie in den Client und nie ins Repo.
+API-Schluessel gehoeren dem Spieler und bleiben in seinem Browser.  Der Server
+speichert keine Schluessel, und ins Repo kommt nie einer.
