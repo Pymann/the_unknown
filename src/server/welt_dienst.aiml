@@ -48,6 +48,7 @@
             - call: [<.liste_lesen, { call: [yaml.get, kat, "ort_typen"] }, <.validator.ort_typen]
             - call: [<.liste_lesen, { call: [yaml.get, kat, "rollen"] }, <.validator.rollen]
             - call: [<.liste_lesen, { call: [yaml.get, kat, "richtungen"] }, <.validator.richtungen]
+            - call: [<.liste_lesen, { call: [yaml.get, kat, "objekt_arten"] }, <.validator.objekt_arten]
             - call: [<.liste_lesen, { call: [yaml.get, wurzel, "rassen"] }, <.rassen]
             - call: [log.info, "[welt] Weltbibel geladen: ${<.validator.terrains.len} Terrains, ${<.validator.ort_typen.len} Ort-Typen, ${<.validator.rollen.len} Rollen, ${<.rassen.len} Rassen"]
             - return: 0

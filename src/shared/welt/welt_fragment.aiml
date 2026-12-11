@@ -4,9 +4,13 @@
 #
 # Ein Fragment ist eine Zone samt ihren Orten und NPCs.  Es wird erst nach dem
 # Validator (src/server/welt_validator.aiml) in die Welt uebernommen.
+#
+# `karte` ist (noch) optional: breite 0 heisst, die Zone hat keine Kachelkarte.
+# Neue Felder nur am ENDE anhaengen.
 
 - import: "src/shared/welt/zone.aiml"
 - import: "src/shared/welt/ort.aiml"
+- import: "src/shared/welt/kachel_karte.aiml"
 
 - model:
     name: WeltFragment
@@ -14,3 +18,4 @@
       - [zone, Zone]
       - [orte, list<Ort>]
       - [npcs, list<Npc>]
+      - [karte, KachelKarte]

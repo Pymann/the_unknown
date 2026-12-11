@@ -1,0 +1,289 @@
+# Karten-Validator: prueft die Kachelkarte eines WeltFragments.
+#
+# Regeln (doc/spec/karten_kollision.md):
+#   - Groesse 8..128 Kacheln, jede Bodenzeile genau `breite` Zeichen aus dem
+#     Bodenkatalog (KartenKollision.alle_boeden).
+#   - Objekte: eindeutige id, Art aus dem Katalog, ganz auf der Karte, keine
+#     Ueberlappung.
+#   - Tuer: am Rand der Grundflaeche, die Kachel davor liegt auf der Karte,
+#     Ziel ist ein Ort dieser Zone.
+#   - Erreichbarkeit (Flutfuellung ueber freie Kacheln): jeder Ausgang hat eine
+#     freie Kachel an seinem Rand, alle Ausgaenge haengen zusammen, jede Tuer
+#     ist von dort aus erreichbar.
+#
+# Die Meldungen gehen wie beim WeltValidator an das Modell zurueck, also kurz
+# und so, dass klar ist, was zu aendern ist.
+
+- import: "src/shared/welt/welt_fragment.aiml"
+
+- class:
+    name: KartenValidator
+    members:
+      - [objekt_arten, list<string>, null, { access: public }]
+      - [kollision,    ptr<KartenKollision>, null, { access: public }]
+    methods:
+      - def:
+          name: zeilen_pruefen
+          args: [[fehler, list<string>], [karte, KachelKarte]]
+          body:
+            - if: [{ neq: [karte.boden.len, karte.hoehe] }, true]
+              then:
+                - call: [fehler.push, "Karte hat ${karte.boden.len} Bodenzeilen statt ${karte.hoehe}"]
+                - return: null
+            - decl: [reihe, i32, 0]
+            - while:
+                condition: { lt: [reihe, karte.hoehe] }
+                body:
+                  - decl: [zeile, string, { at: [karte.boden, reihe] }]
+                  - if: [{ neq: [zeile.len, karte.breite] }, true]
+                    then:
+                      - call: [fehler.push, "Bodenzeile ${reihe} hat ${zeile.len} Zeichen statt ${karte.breite}"]
+                    else:
+                      - decl: [spalte, i32, 0]
+                      - decl: [gemeldet, bool, false]
+                      - while:
+                          condition: { and: [{ lt: [spalte, zeile.len] }, { eq: [gemeldet, false] }] }
+                          body:
+                            - decl: [zeichen, string, { call: [zeile.substr, spalte, 1] }]
+                            - if: [{ eq: [{ call: [<.kollision.boden_bekannt, zeichen] }, false] }, true]
+                              then:
+                                - call: [fehler.push, "Bodenzeile ${reihe}: Zeichen '${zeichen}' steht nicht im Bodenkatalog"]
+                                - set: [gemeldet, true]
+                            - set: [spalte, { +: [spalte, 1] }]
+                  - set: [reihe, { +: [reihe, 1] }]
+
+      - def:
+          name: objekte_pruefen
+          args: [[fehler, list<string>], [karte, KachelKarte], [ort_ids, list<string>]]
+          body:
+            - decl: [ids, list<string>]
+            - decl: [belegt, list<i32>]
+            - decl: [zelle, i32, 0]
+            - while:
+                condition: { lt: [zelle, { "*": [karte.breite, karte.hoehe] }] }
+                body:
+                  - call: [belegt.push, -1]
+                  - set: [zelle, { +: [zelle, 1] }]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, karte.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [karte.objekte, o_idx] }]
+                  - decl: [name, string, "Objekt '${obj.objekt_id}'"]
+                  - if: [{ or: [{ eq: [obj.objekt_id.len, 0] }, { gt: [obj.objekt_id.len, 64] }] }, true]
+                    then:
+                      - call: [fehler.push, "Objekt ${o_idx}: objekt_id fehlt oder ist zu lang"]
+                  - if: [{ call: [ids.contains, obj.objekt_id] }, true]
+                    then:
+                      - call: [fehler.push, "${name} ist doppelt"]
+                  - call: [ids.push, obj.objekt_id]
+                  - if: [{ eq: [{ call: [<.objekt_arten.contains, obj.art] }, false] }, true]
+                    then:
+                      - call: [fehler.push, "${name}: Art '${obj.art}' steht nicht im Katalog"]
+                  - decl: [drauf, bool, { and: [{ ge: [obj.pos_x, 0] }, { ge: [obj.pos_y, 0] }, { ge: [obj.breite, 1] }, { ge: [obj.hoehe, 1] }, { le: [{ +: [obj.pos_x, obj.breite] }, karte.breite] }, { le: [{ +: [obj.pos_y, obj.hoehe] }, karte.hoehe] }] }]
+                  - if: [{ eq: [drauf, false] }, true]
+                    then:
+                      - call: [fehler.push, "${name} liegt nicht ganz auf der Karte"]
+                    else:
+                      # Ueberlappung: jede Kachel merkt sich das erste Objekt.
+                      - decl: [gemeldet, bool, false]
+                      - decl: [o_y, i32, obj.pos_y]
+                      - while:
+                          condition: { lt: [o_y, { +: [obj.pos_y, obj.hoehe] }] }
+                          body:
+                            - decl: [o_x, i32, obj.pos_x]
+                            - while:
+                                condition: { lt: [o_x, { +: [obj.pos_x, obj.breite] }] }
+                                body:
+                                  - decl: [pos, i32, { +: [{ "*": [o_y, karte.breite] }, o_x] }]
+                                  - decl: [vorher, i32, { at: [belegt, pos] }]
+                                  - if: [{ and: [{ ge: [vorher, 0] }, { eq: [gemeldet, false] }] }, true]
+                                    then:
+                                      - decl: [anderes, KartenObjekt, { at: [karte.objekte, vorher] }]
+                                      - call: [fehler.push, "${name} ueberlappt '${anderes.objekt_id}'"]
+                                      - set: [gemeldet, true]
+                                  - if: [{ lt: [vorher, 0] }, true]
+                                    then:
+                                      - idx: [belegt, pos, o_idx]
+                                  - set: [o_x, { +: [o_x, 1] }]
+                            - set: [o_y, { +: [o_y, 1] }]
+                  - if: [{ eq: [obj.hat_tuer, true] }, true]
+                    then:
+                      - call: [<.tuer_pruefen, fehler, karte, obj, ort_ids]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+
+      - def:
+          name: tuer_pruefen
+          args: [[fehler, list<string>], [karte, KachelKarte], [obj, KartenObjekt], [ort_ids, list<string>]]
+          body:
+            - decl: [vorne, list<i32>, { call: [<.kollision.tuer_vorne, obj] }]
+            - decl: [v_x, i32, { at: [vorne, 0] }]
+            - decl: [v_y, i32, { at: [vorne, 1] }]
+            - if: [{ and: [{ eq: [v_x, -1] }, { eq: [v_y, -1] }] }, true]
+              then:
+                - call: [fehler.push, "Tuer von '${obj.objekt_id}' liegt nicht am Rand des Objekts"]
+              else:
+                - if: [{ or: [{ lt: [v_x, 0] }, { lt: [v_y, 0] }, { ge: [v_x, karte.breite] }, { ge: [v_y, karte.hoehe] }] }, true]
+                  then:
+                    - call: [fehler.push, "Tuer von '${obj.objekt_id}' fuehrt aus der Karte hinaus"]
+            - if: [{ eq: [{ call: [ort_ids.contains, obj.tuer_ziel_ort_id] }, false] }, true]
+              then:
+                - call: [fehler.push, "Tuer von '${obj.objekt_id}' fuehrt zu unbekanntem Ort '${obj.tuer_ziel_ort_id}'"]
+
+      # Freie Randkacheln einer Kartenseite (0 nord, 1 ost, 2 sued, 3 west),
+      # als Indizes ins Raster.
+      - def:
+          name: rand_kacheln
+          args: [[karte, KachelKarte], [ras, list<i32>], [seite, i32]]
+          return: list<i32>
+          body:
+            - decl: [treffer, list<i32>]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, ras.len] }
+                body:
+                  - decl: [spalte, i32, { "%": [pos, karte.breite] }]
+                  - decl: [reihe, i32, { "/": [pos, karte.breite] }]
+                  - decl: [am_rand, bool, false]
+                  - if: [{ and: [{ eq: [seite, 0] }, { eq: [reihe, 0] }] }, true]
+                    then:
+                      - set: [am_rand, true]
+                  - if: [{ and: [{ eq: [seite, 2] }, { eq: [reihe, { -: [karte.hoehe, 1] }] }] }, true]
+                    then:
+                      - set: [am_rand, true]
+                  - if: [{ and: [{ eq: [seite, 3] }, { eq: [spalte, 0] }] }, true]
+                    then:
+                      - set: [am_rand, true]
+                  - if: [{ and: [{ eq: [seite, 1] }, { eq: [spalte, { -: [karte.breite, 1] }] }] }, true]
+                    then:
+                      - set: [am_rand, true]
+                  - if: [{ and: [am_rand, { eq: [{ at: [ras, pos] }, 0] }] }, true]
+                    then:
+                      - call: [treffer.push, pos]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: treffer
+
+      # Flutfuellung ueber freie Kacheln (0).  Tuerkacheln loesen aus und
+      # werden nicht durchlaufen.  Rueckgabe: 1 = erreicht, je Kachel.
+      - def:
+          name: fluten
+          args: [[karte, KachelKarte], [ras, list<i32>], [start, list<i32>]]
+          return: list<i32>
+          body:
+            - decl: [erreicht, list<i32>]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, ras.len] }
+                body:
+                  - call: [erreicht.push, 0]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [schlange, list<i32>]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, start.len] }
+                body:
+                  - decl: [kachel, i32, { at: [start, s_idx] }]
+                  - idx: [erreicht, kachel, 1]
+                  - call: [schlange.push, kachel]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - decl: [kopf, i32, 0]
+            - decl: [schritt_x, list<i32>, [0, 1, 0, -1]]
+            - decl: [schritt_y, list<i32>, [-1, 0, 1, 0]]
+            - while:
+                condition: { lt: [kopf, schlange.len] }
+                body:
+                  - decl: [aktuell, i32, { at: [schlange, kopf] }]
+                  - set: [kopf, { +: [kopf, 1] }]
+                  - decl: [spalte, i32, { "%": [aktuell, karte.breite] }]
+                  - decl: [reihe, i32, { "/": [aktuell, karte.breite] }]
+                  - decl: [richt, i32, 0]
+                  - while:
+                      condition: { lt: [richt, 4] }
+                      body:
+                        - decl: [n_x, i32, { +: [spalte, { at: [schritt_x, richt] }] }]
+                        - decl: [n_y, i32, { +: [reihe, { at: [schritt_y, richt] }] }]
+                        - if: [{ and: [{ ge: [n_x, 0] }, { ge: [n_y, 0] }, { lt: [n_x, karte.breite] }, { lt: [n_y, karte.hoehe] }] }, true]
+                          then:
+                            - decl: [nachbar, i32, { +: [{ "*": [n_y, karte.breite] }, n_x] }]
+                            - if: [{ and: [{ eq: [{ at: [ras, nachbar] }, 0] }, { eq: [{ at: [erreicht, nachbar] }, 0] }] }, true]
+                              then:
+                                - idx: [erreicht, nachbar, 1]
+                                - call: [schlange.push, nachbar]
+                        - set: [richt, { +: [richt, 1] }]
+            - return: erreicht
+
+      - def:
+          name: erreichbarkeit_pruefen
+          args: [[fehler, list<string>], [karte, KachelKarte], [ausgaenge, list<ZoneExit>]]
+          body:
+            - decl: [ras, list<i32>, { call: [<.kollision.raster, karte] }]
+            - decl: [erreicht, list<i32>]
+            - decl: [geflutet, bool, false]
+            - decl: [seiten, map<string:i32>, {nord: 0, ost: 1, sued: 2, west: 3}]
+            - decl: [a_idx, i32, 0]
+            - while:
+                condition: { lt: [a_idx, ausgaenge.len] }
+                body:
+                  - decl: [aus, ZoneExit, { at: [ausgaenge, a_idx] }]
+                  - decl: [rand, list<i32>, { call: [<.rand_kacheln, karte, ras, { call: [seiten.get, aus.richtung, -1] }] }]
+                  - if: [{ eq: [rand.len, 0] }, true]
+                    then:
+                      - call: [fehler.push, "Ausgang '${aus.richtung}' hat keine freie Kachel am Kartenrand"]
+                    else:
+                      - if: [{ eq: [geflutet, false] }, true]
+                        then:
+                          - set: [erreicht, { call: [<.fluten, karte, ras, rand] }]
+                          - set: [geflutet, true]
+                        else:
+                          - decl: [verbunden, bool, false]
+                          - decl: [r_idx, i32, 0]
+                          - while:
+                              condition: { lt: [r_idx, rand.len] }
+                              body:
+                                - if: [{ eq: [{ at: [erreicht, { at: [rand, r_idx] }] }, 1] }, true]
+                                  then:
+                                    - set: [verbunden, true]
+                                - set: [r_idx, { +: [r_idx, 1] }]
+                          - if: [{ eq: [verbunden, false] }, true]
+                            then:
+                              - call: [fehler.push, "Ausgang '${aus.richtung}' ist von den anderen Ausgaengen aus nicht erreichbar"]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            - if: [{ eq: [geflutet, false] }, true]
+              then:
+                - return: null
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, karte.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [karte.objekte, o_idx] }]
+                  - if: [{ eq: [obj.hat_tuer, true] }, true]
+                    then:
+                      - decl: [vorne, list<i32>, { call: [<.kollision.tuer_vorne, obj] }]
+                      - decl: [v_x, i32, { at: [vorne, 0] }]
+                      - decl: [v_y, i32, { at: [vorne, 1] }]
+                      - if: [{ and: [{ ge: [v_x, 0] }, { ge: [v_y, 0] }, { lt: [v_x, karte.breite] }, { lt: [v_y, karte.hoehe] }] }, true]
+                        then:
+                          - if: [{ eq: [{ at: [erreicht, { +: [{ "*": [v_y, karte.breite] }, v_x] }] }, 0] }, true]
+                            then:
+                              - call: [fehler.push, "Tuer von '${obj.objekt_id}' ist nicht erreichbar"]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+
+      # Einstieg.  Haengt Fehler an `fehler` an.
+      - def:
+          name: pruefen
+          args: [[fehler, list<string>], [karte, KachelKarte], [ausgaenge, list<ZoneExit>], [ort_ids, list<string>]]
+          body:
+            - if: [{ eq: [<.kollision, null] }, true]
+              then:
+                - set: [<.kollision, { new: KartenKollision }]
+            - if: [{ or: [{ lt: [karte.breite, 8] }, { lt: [karte.hoehe, 8] }, { gt: [karte.breite, 128] }, { gt: [karte.hoehe, 128] }] }, true]
+              then:
+                - call: [fehler.push, "Karte ist ${karte.breite} x ${karte.hoehe} Kacheln, erlaubt sind 8 bis 128 je Seite"]
+                - return: null
+            - decl: [vorher, i32, fehler.len]
+            - call: [<.zeilen_pruefen, fehler, karte]
+            - call: [<.objekte_pruefen, fehler, karte, ort_ids]
+            # Erst bei sauberer Form lohnt die Erreichbarkeit.
+            - if: [{ eq: [fehler.len, vorher] }, true]
+              then:
+                - call: [<.erreichbarkeit_pruefen, fehler, karte, ausgaenge]
