@@ -1,0 +1,115 @@
+# HeldBewegung: wo der Held auf der Kachelkarte steht und wie er laeuft.
+#
+# Reine Logik ohne Grafik und ohne Tasten, damit sie ohne Display testbar ist.
+# Position ist der Fusspunkt in Karten-Pixeln (Kachel = 32 px).  Kollision
+# prueft ein kleines Fussrechteck (20 x 8 px) gegen das Raster aus
+# KartenKollision: 1 blockiert, 0 frei, 2 Tuer (betretbar, loest aus).
+# Waagrecht und senkrecht werden getrennt geprueft, so gleitet der Held an
+# Waenden entlang, statt haengen zu bleiben.
+
+- import: "src/shared/welt/kachel_karte.aiml"
+
+- class:
+    name: HeldBewegung
+    members:
+      - [pos_x,    f32, 0.0, { access: public }]
+      - [pos_y,    f32, 0.0, { access: public }]
+      - [blick,    string, "sued", { access: public }]
+      - [tempo,    f32, 88.0, { access: public }]
+      - [halb_b,   f32, 9.0, { access: public }]
+      - [fuss_h,   f32, 7.0, { access: public }]
+      - [kollision, ptr<KartenKollision>, null, { access: public }]
+    methods:
+      # Auf die Mitte einer Kachel stellen (Fuesse knapp ueber der Unterkante).
+      - def:
+          name: auf_kachel
+          access: public
+          args: [[spalte, i32], [reihe, i32], [richtung, string]]
+          body:
+            - set: [<.pos_x, { +: [{ cast: [{ "*": [spalte, 32] }, f32] }, 16.0] }]
+            - set: [<.pos_y, { +: [{ cast: [{ "*": [reihe, 32] }, f32] }, 24.0] }]
+            - set: [<.blick, "${richtung}"]
+
+      - def:
+          name: spalte
+          access: public
+          return: i32
+          body:
+            - return: { cast: [{ call: [math.floor, { "/": [<.pos_x, 32.0] }] }, i32] }
+
+      - def:
+          name: reihe
+          access: public
+          return: i32
+          body:
+            - return: { cast: [{ call: [math.floor, { "/": [{ -: [<.pos_y, 1.0] }, 32.0] }] }, i32] }
+
+      # Passt das Fussrechteck mit Fusspunkt (fx, fy) auf die Karte?
+      - def:
+          name: frei
+          access: public
+          args: [[karte, KachelKarte], [ras, list<i32>], [fuss_x, f32], [fuss_y, f32]]
+          return: bool
+          body:
+            - if: [{ eq: [<.kollision, null] }, true]
+              then:
+                - set: [<.kollision, { new: KartenKollision }]
+            - decl: [links,  i32, { cast: [{ call: [math.floor, { "/": [{ -: [fuss_x, <.halb_b] }, 32.0] }] }, i32] }]
+            - decl: [rechts, i32, { cast: [{ call: [math.floor, { "/": [{ +: [fuss_x, <.halb_b] }, 32.0] }] }, i32] }]
+            - decl: [oben,   i32, { cast: [{ call: [math.floor, { "/": [{ -: [fuss_y, <.fuss_h] }, 32.0] }] }, i32] }]
+            - decl: [unten,  i32, { cast: [{ call: [math.floor, { "/": [{ -: [fuss_y, 1.0] }, 32.0] }] }, i32] }]
+            - if: [{ eq: [{ call: [<.kollision.betretbar, karte, ras, links, oben] }, false] }, true]
+              then:
+                - return: false
+            - if: [{ eq: [{ call: [<.kollision.betretbar, karte, ras, rechts, oben] }, false] }, true]
+              then:
+                - return: false
+            - if: [{ eq: [{ call: [<.kollision.betretbar, karte, ras, links, unten] }, false] }, true]
+              then:
+                - return: false
+            - return: { call: [<.kollision.betretbar, karte, ras, rechts, unten] }
+
+      # Ein Schritt.  rx, ry in -1..1 (Tasten oder Tippen); delta in Sekunden.
+      # Rueckgabe: true, wenn der Held sich bewegt hat.
+      - def:
+          name: schritt
+          access: public
+          args: [[karte, KachelKarte], [ras, list<i32>], [rich_x, f32], [rich_y, f32], [delta, f32]]
+          return: bool
+          body:
+            - if: [{ and: [{ eq: [rich_x, 0.0] }, { eq: [rich_y, 0.0] }] }, true]
+              then:
+                - return: false
+            # Blickrichtung: die staerkere Achse gewinnt.
+            - decl: [betrag_x, f32, { call: [math.abs, rich_x] }]
+            - decl: [betrag_y, f32, { call: [math.abs, rich_y] }]
+            - if: [{ gt: [betrag_x, betrag_y] }, true]
+              then:
+                - if: [{ gt: [rich_x, 0.0] }, true]
+                  then:
+                    - set: [<.blick, "ost"]
+                  else:
+                    - set: [<.blick, "west"]
+              else:
+                - if: [{ gt: [rich_y, 0.0] }, true]
+                  then:
+                    - set: [<.blick, "sued"]
+                  else:
+                    - set: [<.blick, "nord"]
+            # Schraeg nicht schneller als gerade.
+            - decl: [laenge, f32, { call: [math.sqrt, { +: [{ "*": [rich_x, rich_x] }, { "*": [rich_y, rich_y] }] }] }]
+            - decl: [weg, f32, { "*": [<.tempo, delta] }]
+            - decl: [schritt_x, f32, { "/": [{ "*": [rich_x, weg] }, laenge] }]
+            - decl: [schritt_y, f32, { "/": [{ "*": [rich_y, weg] }, laenge] }]
+            - decl: [bewegt, bool, false]
+            - decl: [neu_x, f32, { +: [<.pos_x, schritt_x] }]
+            - if: [{ and: [{ neq: [schritt_x, 0.0] }, { call: [<.frei, karte, ras, neu_x, <.pos_y] }] }, true]
+              then:
+                - set: [<.pos_x, neu_x]
+                - set: [bewegt, true]
+            - decl: [neu_y, f32, { +: [<.pos_y, schritt_y] }]
+            - if: [{ and: [{ neq: [schritt_y, 0.0] }, { call: [<.frei, karte, ras, <.pos_x, neu_y] }] }, true]
+              then:
+                - set: [<.pos_y, neu_y]
+                - set: [bewegt, true]
+            - return: bewegt

@@ -8,6 +8,7 @@
 #   .  Gras    begehbar          ~  Wasser       blockiert
 #   =  Weg     begehbar          #  Fels         blockiert
 #   :  Sand    begehbar          ^  Dichter Wald blockiert
+#   _  Dielen  begehbar (innen)  |  Wand (innen) blockiert
 #
 # Ein Objekt (Haus, Baum, Zaun ...) blockiert seine ganze Grundflaeche.  Hat es
 # eine Tuer, liegt die Tuerkachel (`tuer_dx`, `tuer_dy`, relativ zur linken
@@ -43,8 +44,8 @@
 - class:
     name: KartenKollision
     members:
-      - [begehbare_boeden, string, ".=:", { access: public }]
-      - [alle_boeden,      string, ".=:~#^", { access: public }]
+      - [begehbare_boeden, string, ".=:_", { access: public }]
+      - [alle_boeden,      string, ".=:~#^_|", { access: public }]
     methods:
       - def:
           name: boden_bekannt

@@ -80,8 +80,37 @@ WeltValidator an das Modell zurueck.
   `create-1-direction-object`), Groesse = Grundflaeche × 32 px.  Die
   Tuerposition geht als Text in den Prompt; massgeblich sind die Daten.
 
+## Innenraeume
+
+Ein Ort kann einen Innenraum haben: `Ort.innen` ist eine eigene Kachelkarte
+(Boden `_` Dielen, `|` Wand).  Der Ausgang liegt immer am **unteren Rand**:
+Der Validator prueft den Innenraum wie eine Zone mit einem Ausgang `sued`.
+Seine Meldungen beginnen mit `Innenraum von '<ort_id>':`.  Tueren im
+Innenraum fuehren (noch) nirgends hin.
+
+## Client
+
+`src/client/welt/`:
+
+- `HeldBewegung`: Fusspunkt in Karten-Pixeln, Fussrechteck 18 × 7 px,
+  Achsen getrennt gegen das Kollisionsraster (gleitet an Waenden entlang),
+  88 px/s, Blickrichtung nach der staerkeren Achse.
+- `KartenAnsicht`: Doppelraster aus Wang-Kacheln (`assets/karte/kachel_<satz>_<maske>`,
+  Maske NW 8, NE 4, SW 2, SE 1), Objekte unten mittig auf ihrer
+  Grundflaeche, Held in vier Richtungen.  Kamera folgt dem Helden und bleibt
+  in der Karte; kleinere Karten stehen mittig.  Objekte wechseln die
+  Zeichenebene, je nachdem ob ihre Fusslinie unter oder ueber dem Helden liegt.
+- `WeltSzene`: Tasten WASD/Pfeile, Tuer betreten → Innenraum des Orts (Held
+  unten, Blick nach Norden), unterste Reihe drinnen → zurueck vor die Tuer.
+  Meldungen gehen ins HUD.
+
+Die Grafik in `assets/karte/` ist mit PixelLab erzeugt (11.12.2026):
+Tilesets weg, wasser, wald, fels (je Gras ↔ Boden) und innen (Dielen ↔
+Wand), Objekte haus, baum, brunnen, zaun, theke, tisch, fass, der Held.
+
 ## Offen
 
-- Innenraeume: eigene Zone je Haus oder Ort mit eigener kleiner Karte?
-- Rueckweg aus dem Innenraum (Tuer innen fuehrt auf den Zugang aussen).
+- Laufen per Tippen/Wischen auf dem Telefon (heute nur Tasten).
+- Laufanimation (PixelLab `animate-character`), NPCs auf der Karte.
+- Uebergang in Nachbarzonen ueber die Ausgaenge am Kartenrand.
 - Objekte, die nur teilweise blockieren (Baumkrone ueber dem Weg).

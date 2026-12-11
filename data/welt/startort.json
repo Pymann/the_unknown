@@ -15,7 +15,28 @@
     { "ort_id": "startort_brunnen", "zone_id": "startort", "name": "Dorfbrunnen", "ort_typ": "platz",
       "beschreibung": "Ein alter Brunnen, an dem die Neuankoemmlinge zu sich kommen." },
     { "ort_id": "startort_herberge", "zone_id": "startort", "name": "Herberge zur Furt", "ort_typ": "herberge",
-      "beschreibung": "Warm, laut und voller Geruechte ueber das Land jenseits des Nebels." }
+      "beschreibung": "Warm, laut und voller Geruechte ueber das Land jenseits des Nebels.",
+      "innen": {
+        "breite": 10, "hoehe": 8,
+        "boden": [
+          "||||||||||",
+          "|________|",
+          "|________|",
+          "|________|",
+          "|________|",
+          "|________|",
+          "|________|",
+          "||||__||||"
+        ],
+        "objekte": [
+          { "objekt_id": "theke", "art": "theke", "pos_x": 3, "pos_y": 1, "breite": 3, "hoehe": 1, "hat_tuer": false, "tuer_dx": 0, "tuer_dy": 0, "tuer_ziel_ort_id": "" },
+          { "objekt_id": "fass_1", "art": "fass", "pos_x": 1, "pos_y": 1, "breite": 1, "hoehe": 1, "hat_tuer": false, "tuer_dx": 0, "tuer_dy": 0, "tuer_ziel_ort_id": "" },
+          { "objekt_id": "fass_2", "art": "fass", "pos_x": 8, "pos_y": 1, "breite": 1, "hoehe": 1, "hat_tuer": false, "tuer_dx": 0, "tuer_dy": 0, "tuer_ziel_ort_id": "" },
+          { "objekt_id": "tisch_1", "art": "tisch", "pos_x": 2, "pos_y": 4, "breite": 1, "hoehe": 1, "hat_tuer": false, "tuer_dx": 0, "tuer_dy": 0, "tuer_ziel_ort_id": "" },
+          { "objekt_id": "tisch_2", "art": "tisch", "pos_x": 7, "pos_y": 4, "breite": 1, "hoehe": 1, "hat_tuer": false, "tuer_dx": 0, "tuer_dy": 0, "tuer_ziel_ort_id": "" }
+        ]
+      }
+    }
   ],
   "npcs": [
     { "npc_id": "startort_wirtin", "zone_id": "startort", "ort_id": "startort_herberge",

@@ -17,6 +17,7 @@
 - import: "src/client/ui/dialog_box.aiml"
 - import: "src/client/ui/zonen_karte.aiml"
 - import: "src/client/ui/kampf_anzeige.aiml"
+- import: "src/client/welt/welt_szene.aiml"
 
 - class:
     name: SpielUi
@@ -42,6 +43,7 @@
       - [gegner_name, string, "", { access: public }]
       - [letzter_wurf, i32, -1, { access: public }]
       - [dialog_schritt, i32, 0, { access: public }]
+      - [welt,       ptr<WeltSzene>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -75,6 +77,7 @@
             - set: [<.kampf, { new: KampfAnzeige }]
             - set: [<.ladung, { new: AngriffsLadung }]
             - set: [<.gegner, { new: KampfVorraete }]
+            - set: [<.welt, { new: WeltSzene }]
             - call: [<.hud.aufbauen, <.maler, <.symbole]
             - call: [<.hud.platzieren, <.start.layout]
             - call: [<.hud.zeigen, 0]
@@ -85,6 +88,15 @@
             - call: [<.kampf.aufbauen]
             - call: [<.hud.skill_setzen, <.symbole, 0, "schwert"]
             - call: [<.hud.skill_setzen, <.symbole, 1, "trank"]
+
+      # Begehbare Karte der Zone (WeltFragment mit `karte`); sichtbar ab Spielbeginn.
+      - def:
+          name: welt_laden
+          access: public
+          args: [[frag, WeltFragment]]
+          body:
+            - call: [<.welt.laden, frag, 1]
+            - call: [<.welt.zeigen, <.zustand]
 
       # Nach dem Laden der Voelker (rasse_hinzu) aufrufen.
       - def:
@@ -121,6 +133,7 @@
             - set: [<.zustand, 1]
             - call: [<.hud.fuellen, <.held, <.werte, { call: [<.zone_name] }]
             - call: [<.hud.zeigen, 1]
+            - call: [<.welt.zeigen, 1]
             - decl: [ort, string, { call: [<.zone_name] }]
             - call: [<.hud.melden, "Du erwachst in ${ort}."]
 
@@ -268,6 +281,10 @@
           name: spiel_takt
           access: public
           body:
+            - decl: [welt_meldung, string, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
+            - if: [{ gt: [welt_meldung.len, 0] }, true]
+              then:
+                - call: [<.hud.melden, welt_meldung]
             - call: [<.ladung.takt]
             - call: [<.hud.ladung_zeigen, <.ladung.wert]
             - call: [<.kampf.takt]

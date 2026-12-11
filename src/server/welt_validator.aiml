@@ -102,6 +102,42 @@
                   - call: [<.text_pruefen, fehler, "Name von NPC '${npc.npc_id}'", npc.name, 60]
                   - set: [idx, { +: [idx, 1] }]
 
+      # Innenraeume: eigene Kachelkarte je Ort, Ausgang am unteren Rand,
+      # Tueren darin fuehren (noch) nirgends hin.
+      - def:
+          name: innenraeume_pruefen
+          args: [[fehler, list<string>], [frag, WeltFragment]]
+          body:
+            - decl: [unten, list<ZoneExit>]
+            - decl: [aus, ZoneExit]
+            - set: [aus.richtung, "sued"]
+            - call: [unten.push, aus]
+            - decl: [keine_orte, list<string>]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, frag.orte.len] }
+                body:
+                  - decl: [ort, Ort, { at: [frag.orte, o_idx] }]
+                  - if: [{ gt: [ort.innen.breite, 0] }, true]
+                    then:
+                      - decl: [innen_fehler, list<string>]
+                      - decl: [karten, ptr<KartenValidator>, { new: KartenValidator }]
+                      - decl: [k_idx, i32, 0]
+                      - while:
+                          condition: { lt: [k_idx, <.objekt_arten.len] }
+                          body:
+                            - call: [karten.objekt_arten.push, { at: [<.objekt_arten, k_idx] }]
+                            - set: [k_idx, { +: [k_idx, 1] }]
+                      - call: [karten.pruefen, innen_fehler, ort.innen, unten, keine_orte]
+                      - decl: [f_idx, i32, 0]
+                      - while:
+                          condition: { lt: [f_idx, innen_fehler.len] }
+                          body:
+                            - decl: [zeile, string, { at: [innen_fehler, f_idx] }]
+                            - call: [fehler.push, "Innenraum von '${ort.ort_id}': ${zeile}"]
+                            - set: [f_idx, { +: [f_idx, 1] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+
       # Einstieg.  Die Kataloge kommen aus der Weltbibel und werden vorher in
       # die Member geschrieben; so bleibt der Validator ohne Dateizugriff testbar.
       - def:
@@ -131,4 +167,5 @@
                       - call: [karten.objekt_arten.push, { at: [<.objekt_arten, k_idx] }]
                       - set: [k_idx, { +: [k_idx, 1] }]
                 - call: [karten.pruefen, fehler, frag.karte, frag.zone.ausgaenge, ort_ids]
+            - call: [<.innenraeume_pruefen, fehler, frag]
             - return: fehler

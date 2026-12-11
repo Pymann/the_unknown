@@ -26,7 +26,7 @@ kataloge:
   terrains:   [flussufer, wald, wiese, huegel, gebirge, sumpf, kueste, ruinen, hoehle]
   ort_typen:  [platz, herberge, haendler, schmiede, tempel, ruine, lager, hoehleneingang, aussichtspunkt]
   rollen:     [wirt, haendler, wache, gelehrter, wanderer, handwerker, einsiedler]
-  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg]
+  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg, theke, tisch, fass]
 
 grenzen:
   zonenbeschreibung_max: 1200
