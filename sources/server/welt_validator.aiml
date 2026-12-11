@@ -1,0 +1,122 @@
+# Welt-Validator: prueft ein WeltFragment, bevor es Teil der Welt wird.
+#
+# Alles, was das Sprachmodell liefert, laeuft hier durch.  Die Funktion gibt
+# eine Liste von Fehlermeldungen zurueck; leer heisst angenommen.  Die
+# Meldungen gehen in Schritt 4 unveraendert als Tool-Ergebnis an das Modell
+# zurueck, damit es einmal reparieren kann.  Deshalb sind sie kurz und
+# beschreiben, was zu aendern ist.
+
+- import: "sources/shared/welt/welt_fragment.aiml"
+
+- class:
+    name: WeltValidator
+    members:
+      - [terrains,   list<string>, null, { access: public }]
+      - [ort_typen,  list<string>, null, { access: public }]
+      - [rollen,     list<string>, null, { access: public }]
+      - [richtungen, list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: text_pruefen
+          args: [[fehler, list<string>], [was, string], [text, string], [max_len, i32]]
+          body:
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - call: [fehler.push, "${was} ist leer"]
+            - if: [{ gt: [text.len, max_len] }, true]
+              then:
+                - call: [fehler.push, "${was} ist laenger als ${max_len} Zeichen"]
+
+      - def:
+          name: ausgaenge_pruefen
+          args: [[fehler, list<string>], [zone, Zone]]
+          body:
+            - decl: [gesehen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, zone.ausgaenge.len] }
+                body:
+                  - decl: [aus, ZoneExit, { at: [zone.ausgaenge, idx] }]
+                  - if: [{ eq: [{ call: [<.richtungen.contains, aus.richtung] }, false] }, true]
+                    then:
+                      - call: [fehler.push, "Ausgang '${aus.richtung}': Richtung nicht erlaubt"]
+                  - if: [{ call: [gesehen.contains, aus.richtung] }, true]
+                    then:
+                      - call: [fehler.push, "Ausgang '${aus.richtung}' ist doppelt"]
+                  - call: [gesehen.push, aus.richtung]
+                  - call: [<.text_pruefen, fehler, "Bezeichnung von Ausgang '${aus.richtung}'", aus.bezeichnung, 80]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [zone.ausgaenge.len, 0] }, true]
+              then:
+                - call: [fehler.push, "Zone hat keinen Ausgang"]
+
+      - def:
+          name: orte_pruefen
+          args: [[fehler, list<string>], [frag, WeltFragment], [ort_ids, list<string>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, frag.orte.len] }
+                body:
+                  - decl: [ort, Ort, { at: [frag.orte, idx] }]
+                  - call: [<.text_pruefen, fehler, "ort_id", ort.ort_id, 64]
+                  - if: [{ call: [ort_ids.contains, ort.ort_id] }, true]
+                    then:
+                      - call: [fehler.push, "Ort '${ort.ort_id}' ist doppelt"]
+                  - call: [ort_ids.push, ort.ort_id]
+                  - if: [{ neq: [ort.zone_id, frag.zone.zone_id] }, true]
+                    then:
+                      - call: [fehler.push, "Ort '${ort.ort_id}' gehoert zu Zone '${ort.zone_id}' statt '${frag.zone.zone_id}'"]
+                  - if: [{ eq: [{ call: [<.ort_typen.contains, ort.ort_typ] }, false] }, true]
+                    then:
+                      - call: [fehler.push, "Ort '${ort.ort_id}': Typ '${ort.ort_typ}' steht nicht im Katalog"]
+                  - call: [<.text_pruefen, fehler, "Name von Ort '${ort.ort_id}'", ort.name, 80]
+                  - call: [<.text_pruefen, fehler, "Beschreibung von Ort '${ort.ort_id}'", ort.beschreibung, 600]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: npcs_pruefen
+          args: [[fehler, list<string>], [frag, WeltFragment], [ort_ids, list<string>]]
+          body:
+            - decl: [npc_ids, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, frag.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [frag.npcs, idx] }]
+                  - call: [<.text_pruefen, fehler, "npc_id", npc.npc_id, 64]
+                  - if: [{ call: [npc_ids.contains, npc.npc_id] }, true]
+                    then:
+                      - call: [fehler.push, "NPC '${npc.npc_id}' ist doppelt"]
+                  - call: [npc_ids.push, npc.npc_id]
+                  - if: [{ neq: [npc.zone_id, frag.zone.zone_id] }, true]
+                    then:
+                      - call: [fehler.push, "NPC '${npc.npc_id}' gehoert zu Zone '${npc.zone_id}' statt '${frag.zone.zone_id}'"]
+                  - if: [{ eq: [{ call: [ort_ids.contains, npc.ort_id] }, false] }, true]
+                    then:
+                      - call: [fehler.push, "NPC '${npc.npc_id}' steht an unbekanntem Ort '${npc.ort_id}'"]
+                  - if: [{ eq: [{ call: [<.rollen.contains, npc.rolle] }, false] }, true]
+                    then:
+                      - call: [fehler.push, "NPC '${npc.npc_id}': Rolle '${npc.rolle}' steht nicht im Katalog"]
+                  - call: [<.text_pruefen, fehler, "Name von NPC '${npc.npc_id}'", npc.name, 60]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Einstieg.  Die Kataloge kommen aus der Weltbibel und werden vorher in
+      # die Member geschrieben; so bleibt der Validator ohne Dateizugriff testbar.
+      - def:
+          name: pruefen
+          args: [[frag, WeltFragment]]
+          return: list<string>
+          body:
+            - decl: [fehler, list<string>]
+            - call: [<.text_pruefen, fehler, "zone_id", frag.zone.zone_id, 64]
+            - call: [<.text_pruefen, fehler, "Zonenname", frag.zone.name, 80]
+            - call: [<.text_pruefen, fehler, "Zonenbeschreibung", frag.zone.beschreibung, 1200]
+            - if: [{ eq: [{ call: [<.terrains.contains, frag.zone.terrain] }, false] }, true]
+              then:
+                - call: [fehler.push, "Terrain '${frag.zone.terrain}' steht nicht im Katalog"]
+            - call: [<.ausgaenge_pruefen, fehler, frag.zone]
+            - decl: [ort_ids, list<string>]
+            - call: [<.orte_pruefen, fehler, frag, ort_ids]
+            - call: [<.npcs_pruefen, fehler, frag, ort_ids]
+            - return: fehler

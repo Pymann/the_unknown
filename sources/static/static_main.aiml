@@ -1,0 +1,29 @@
+# the_unknown Static-Host — serves the WASM client artifacts.
+#
+# Liefert den WASM-Client aus out/client/ aus (Schritt 6). Laeuft neben dem
+# Spielserver (ws auf 8765); dieser hier bedient HTTP auf 8080.
+#
+# Auto-called by the C entry-point (AIML_STRICT_TOPLEVEL=1).
+
+- def:
+    name: main
+    args: []
+    return: i32
+    body:
+      - decl: [srv, http_server_handle]
+      - set: [srv, { call: [http.server, "0.0.0.0", 8080] }]
+
+      - decl: [dirs, list<path>]
+      - decl: [www, path]
+      - set: [www, "out/client"]
+      - call: [dirs.push, www]
+
+      - decl: [opts, fs_options]
+      - set: [opts, { call: [http.fs_options] }]
+
+      - call: [srv.filesystem, "/", dirs, opts]
+
+      - call: [log.info, "serving out/client/ on http://127.0.0.1:8080/"]
+      - call: [log.info, "  open http://127.0.0.1:8080/client.html"]
+      - call: [srv.start]
+      - return: 0

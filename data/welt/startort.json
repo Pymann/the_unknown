@@ -1,0 +1,24 @@
+{
+  "zone": {
+    "zone_id": "startort",
+    "name": "Nebelfurt",
+    "realm_id": "erstes_land",
+    "terrain": "flussufer",
+    "beschreibung": "Ein Dorf an einer seichten Furt. Morgens liegt Nebel ueber dem Wasser, und niemand weiss genau, was auf der anderen Seite beginnt. Hier tauchen alle Neuankoemmlinge auf.",
+    "zone_tags": ["start", "sicher", "dorf"],
+    "ausgaenge": [
+      { "richtung": "nord", "bezeichnung": "Pfad in den Nebel", "ziel_zone_id": "" },
+      { "richtung": "ost",  "bezeichnung": "Die Furt hinueber",  "ziel_zone_id": "" }
+    ]
+  },
+  "orte": [
+    { "ort_id": "startort_brunnen", "zone_id": "startort", "name": "Dorfbrunnen", "ort_typ": "platz",
+      "beschreibung": "Ein alter Brunnen, an dem die Neuankoemmlinge zu sich kommen." },
+    { "ort_id": "startort_herberge", "zone_id": "startort", "name": "Herberge zur Furt", "ort_typ": "herberge",
+      "beschreibung": "Warm, laut und voller Geruechte ueber das Land jenseits des Nebels." }
+  ],
+  "npcs": [
+    { "npc_id": "startort_wirtin", "zone_id": "startort", "ort_id": "startort_herberge",
+      "name": "Maren", "rolle": "wirt", "wesen": "freundlich, neugierig, kennt jedes Geruecht" }
+  ]
+}

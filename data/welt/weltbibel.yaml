@@ -1,0 +1,27 @@
+# Weltbibel: der feste Rahmen, in dem die KI die Welt erzeugt.
+#
+# Alles hier ist Platzhalter und bewusst knapp.  Die Generierungs-Pipeline
+# legt diese Datei jedem Aufruf als (gecachten) Kontext bei; der Validator
+# prueft gegen die Kataloge.  Neue Katalogeintraege brauchen Spielregeln,
+# deshalb erfindet das Modell keine eigenen.
+
+ton: >
+  Raetselhaft und freundlich zugleich. Die Welt ist unbekannt, auch fuer ihre
+  Bewohner; Neues entsteht dort, wo Spieler hingehen.
+
+rassen:            # waehlbar beim Beitritt (Platzhalter)
+  - mensch
+  - elf
+  - zwerg
+  - nebelgeborene
+
+kataloge:
+  richtungen: [nord, ost, sued, west]
+  terrains:   [flussufer, wald, wiese, huegel, gebirge, sumpf, kueste, ruinen, hoehle]
+  ort_typen:  [platz, herberge, haendler, schmiede, tempel, ruine, lager, hoehleneingang, aussichtspunkt]
+  rollen:     [wirt, haendler, wache, gelehrter, wanderer, handwerker, einsiedler]
+
+grenzen:
+  zonenbeschreibung_max: 1200
+  orte_pro_zone: [1, 5]
+  npcs_pro_zone: [0, 4]

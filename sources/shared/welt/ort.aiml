@@ -1,0 +1,24 @@
+# Ort und NPC: was in einer Zone steht und wer dort lebt.
+#
+# `ort_typ` und `rolle` kommen aus einem festen Katalog (data/welt/weltbibel.yaml),
+# das Modell waehlt daraus und erfindet keine neuen Typen.  So bleibt alles, was
+# die KI erzeugt, an Spielregeln gebunden.
+
+- model:
+    name: Ort
+    fields:
+      - [ort_id,       string]
+      - [zone_id,      string]
+      - [name,         string]
+      - [ort_typ,      string]
+      - [beschreibung, string]
+
+- model:
+    name: Npc
+    fields:
+      - [npc_id,       string]
+      - [zone_id,      string]
+      - [ort_id,       string]
+      - [name,         string]
+      - [rolle,        string]
+      - [wesen,        string]

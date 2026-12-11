@@ -1,0 +1,85 @@
+# WeltDienst: haelt die Welt im Speicher und nimmt neue Fragmente an.
+#
+# Heute: Weltbibel-Kataloge laden, Startort laden und pruefen.
+# Naechste Schritte (doc/plan_durchstich.md): Fragmente in AionDB speichern
+# (Schritt 4), Generierungsauftraege fuer leere Ausgaenge (Schritt 5).
+#
+# Zonen liegen als JSON-Text je zone_id vor; das ist dasselbe Format, das per
+# RPC an die Clients geht und das der Generator liefert.
+
+- import: "sources/server/welt_validator.aiml"
+
+- class:
+    name: WeltDienst
+    members:
+      - [validator, ptr<WeltValidator>, null, { access: public }]
+      - [zonen,     map<string:string>, null, { access: public }]
+      - [rassen,    list<string>,       null, { access: public }]
+    methods:
+      # Liest eine Liste von Skalaren aus `kataloge.<name>` bzw. `<name>`.
+      - def:
+          name: liste_lesen
+          args: [[knoten, ref<yaml_node>], [ziel, list<string>]]
+          body:
+            - decl: [anzahl, i32, { call: [yaml.len, knoten] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, anzahl] }
+                body:
+                  - decl: [item, ref<yaml_node>, { call: [yaml.item, knoten, idx] }]
+                  - decl: [wert, string, { call: [yaml.scalar, item] }]
+                  - call: [ziel.push, "${wert}"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: bibel_laden
+          args: [[pfad, string]]
+          return: i32
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, pfad] }]
+            - decl: [wurzel, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [kat, ref<yaml_node>, { call: [yaml.get, wurzel, "kataloge"] }]
+            - if: [{ neq: [{ call: [yaml.kind, kat] }, yaml.mapping] }, true]
+              then:
+                - call: [log.error, "[welt] ${pfad}: Abschnitt 'kataloge' fehlt"]
+                - return: 1
+            - set: [<.validator, { new: WeltValidator }]
+            - call: [<.liste_lesen, { call: [yaml.get, kat, "terrains"] }, <.validator.terrains]
+            - call: [<.liste_lesen, { call: [yaml.get, kat, "ort_typen"] }, <.validator.ort_typen]
+            - call: [<.liste_lesen, { call: [yaml.get, kat, "rollen"] }, <.validator.rollen]
+            - call: [<.liste_lesen, { call: [yaml.get, kat, "richtungen"] }, <.validator.richtungen]
+            - call: [<.liste_lesen, { call: [yaml.get, wurzel, "rassen"] }, <.rassen]
+            - call: [log.info, "[welt] Weltbibel geladen: ${<.validator.terrains.len} Terrains, ${<.validator.ort_typen.len} Ort-Typen, ${<.validator.rollen.len} Rollen, ${<.rassen.len} Rassen"]
+            - return: 0
+
+      # Prueft ein Fragment und nimmt es bei Erfolg in die Welt auf.
+      # Rueckgabe: Fehlerliste (leer = aufgenommen).
+      - def:
+          name: fragment_annehmen
+          args: [[text, string]]
+          return: list<string>
+          body:
+            - decl: [frag, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+            - decl: [fehler, list<string>, { call: [<.validator.pruefen, frag] }]
+            - if: [{ eq: [fehler.len, 0] }, true]
+              then:
+                - call: [<.zonen.set, frag.zone.zone_id, text]
+                - call: [log.info, "[welt] Zone '${frag.zone.zone_id}' aufgenommen (${frag.orte.len} Orte, ${frag.npcs.len} NPCs)"]
+            - return: fehler
+
+      - def:
+          name: starten
+          args: [[bibel_pfad, string], [start_pfad, string]]
+          return: i32
+          body:
+            - if: [{ neq: [{ call: [<.bibel_laden, bibel_pfad] }, 0] }, true]
+              then:
+                - return: 1
+            - decl: [text, string, { call: [io.read_file, start_pfad] }]
+            - decl: [fehler, list<string>, { call: [<.fragment_annehmen, text] }]
+            - if: [{ neq: [fehler.len, 0] }, true]
+              then:
+                - decl: [erster, string, { at: [fehler, 0] }]
+                - call: [log.error, "[welt] Startort abgelehnt (${fehler.len} Fehler), erster: ${erster}"]
+                - return: 1
+            - return: 0

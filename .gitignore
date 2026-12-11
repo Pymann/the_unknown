@@ -1,0 +1,26 @@
+# Bauergebnisse (exodus legt Binaries mit artifact_in_cwd in die Wurzel)
+/out/
+/server
+/static
+*.o
+*.wasm
+*.data
+__aiml_cache/
+__exodus_cache/
+.cache/
+.toolchain/
+
+# Laufzeitzustand
+/aiondb/
+/aiondb_*/
+/logs/
+core
+core.*
+
+# Schluessel: nie einchecken (ANTHROPIC_API_KEY, OPENAI_API_KEY)
+.env
+*.key
+
+*.swp
+*~
+.DS_Store
