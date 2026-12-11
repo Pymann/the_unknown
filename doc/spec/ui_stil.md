@@ -58,10 +58,16 @@ Telefon (Hoch- und Querformat, Touch) und am Rechner (Maus, Tasten).
 | Dialog mit Namensschild, Schreibmaschine, Antworten | `dialog_box.aiml` | `test/ui/test_spiel_ui.aiml` |
 | Karte (5x5 um die aktuelle Zone, Nebel = noch nicht erzeugt) | `zonen_karte.aiml` + `karten_raster.aiml` | `test/unit/test_karten_raster.aiml`, `test/ui/test_spiel_ui.aiml` |
 | Kampfanzeige (Echtzeit): aufsteigende Trefferanzeigen, Gegner-Plakette | `kampf_anzeige.aiml` + `src/shared/kampf/kampf_zustand.aiml` | `test/unit/test_kampf_zustand.aiml`, `test/ui/test_spiel_ui.aiml` |
+| Steuerpad unten links (Daumen-Joystick zum Laufen) | `steuer_pad.aiml` | `test/unit/test_steuer_pad.aiml`, `test/ui/test_welt_laufen.aiml` |
 | Alles zusammen | `spiel_ui.aiml`, Demo: `src/client/client_main.aiml` | `run_tests.sh` (Rauchtest) |
 
 Steuerung: Tippen/Klicken ueberall; Tasten B (Beutel), C (Held), M (Karte),
-1-4 (Faehigkeiten).  Das Kampfsystem ist Echtzeit-Action; die Kampfformel
+1-4 (Faehigkeiten).  Laufen: WASD/Pfeile, auf dem Handy das Steuerpad unten
+links (aufsetzen und ziehen, Richtung frei, Totzone in der Mitte; der Daumen
+darf aus dem Pad hinauswandern).  Tippen auf die Karte setzt weiterhin ein
+Laufziel.  Die Engine kennt nur einen Finger (spec/44_0 §2.2): ein zweiter
+Finger bricht den Druck ab, Pad und Knopf gehen also nacheinander, nicht
+gleichzeitig.  Das Kampfsystem ist Echtzeit-Action; die Kampfformel
 selbst steht in `doc/spec/charaktersystem.md` (Entwurf, eigener Thread).
 
 ## Tests

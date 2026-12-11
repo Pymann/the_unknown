@@ -105,6 +105,36 @@
       - call: [halten, drv, "Right", 200]
       - call: [drv.screenshot, "logs/ui/welt_03_wieder_draussen.png"]
 
+      # Steuerpad unten links: Daumen aufsetzen und nach rechts ziehen.
+      - call: [spiel.welt.stellen, 3, 8, "sued"]
+      - call: [drv.wait_frames, 2]
+      - decl: [skala, f32, { cast: [spiel.start.layout.skala, f32] }]
+      - decl: [pad_px, f32, { "*": [spiel.pad.mitte_x, skala] }]
+      - decl: [pad_py, f32, { "*": [spiel.pad.mitte_y, skala] }]
+      - call: [drv.move_at, pad_px, pad_py]
+      - call: [drv.down_frame]
+      - call: [drv.move_at, { +: [pad_px, 60.0] }, { +: [pad_py, 4.0] }]
+      - decl: [pad_bild, i32, 0]
+      - while:
+          condition: { and: [{ lt: [pad_bild, 3000] }, { lt: [{ call: [spiel.welt.held.spalte] }, 6] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [pad_bild, { +: [pad_bild, 1] }]
+      - call: [drv.screenshot, "logs/ui/welt_03b_steuerpad.png"]
+      - decl: [pad_spalte, i32, { call: [spiel.welt.held.spalte] }]
+      - if: [{ or: [{ lt: [pad_spalte, 6] }, { neq: [spiel.welt.held.blick, "ost"] }, { neq: [spiel.welt.ziel_aktiv, 0] }] }, true]
+        then:
+          - print: ["FAIL Steuerpad: Held auf Spalte ${pad_spalte}, Blick ${spiel.welt.held.blick}, Tipp-Ziel ${spiel.welt.ziel_aktiv}"]
+          - return: 1
+      - call: [drv.up_frame]
+      - call: [drv.wait_frames, 2]
+      - decl: [steht_x, f32, spiel.welt.held.pos_x]
+      - call: [drv.wait_frames, 10]
+      - if: [{ or: [{ neq: [spiel.pad.aktiv, 0] }, { neq: [spiel.welt.held.pos_x, steht_x] }] }, true]
+        then:
+          - print: ["FAIL Steuerpad: Held laeuft nach dem Loslassen weiter"]
+          - return: 1
+
       # Auf dem Nordpfad aus der Karte: eine neue Zone entsteht (ohne
       # PixelLab-Schluessel mit den mitgelieferten Kacheln).
       - call: [spiel.welt.stellen, 9, 1, "nord"]

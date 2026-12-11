@@ -19,6 +19,7 @@
 - import: "src/client/ui/kampf_anzeige.aiml"
 - import: "src/client/welt/zonen_reise.aiml"
 - import: "src/client/welt/spiel_speicher.aiml"
+- import: "src/client/ui/steuer_pad.aiml"
 
 - class:
     name: SpielUi
@@ -50,6 +51,7 @@
       - [speicher_uhr, f32, 0.0, { access: public }]
       - [gemerkt_x,  i32, -1, { access: public }]
       - [gemerkt_y,  i32, -1, { access: public }]
+      - [pad,        ptr<SteuerPad>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -89,6 +91,8 @@
             - call: [<.hud.aufbauen, <.maler, <.symbole]
             - call: [<.hud.platzieren, <.start.layout]
             - call: [<.hud.zeigen, 0]
+            - set: [<.pad, { new: SteuerPad }]
+            - call: [<.pad.aufbauen, <.start.layout]
             - call: [<.inventar_fenster.aufbauen, <.maler, <.inventar]
             - call: [<.bogen.aufbauen, <.maler]
             - call: [<.dialog.aufbauen, <.maler]
@@ -143,6 +147,7 @@
             - set: [<.zustand, 1]
             - call: [<.hud.fuellen, <.held, <.werte, { call: [<.zone_name] }]
             - call: [<.hud.zeigen, 1]
+            - call: [<.pad.zeigen, 1]
             - call: [<.welt.zeigen, 1]
             - decl: [ort, string, { call: [<.zone_name] }]
             - call: [<.hud.melden, "Du erwachst in ${ort}."]
@@ -198,6 +203,7 @@
             - set: [<.reise.neue_zone, 1]
             - call: [<.zone_nachziehen]
             - call: [<.hud.zeigen, 1]
+            - call: [<.pad.zeigen, 1]
             - call: [<.welt.zeigen, 1]
             - call: [<.hud.melden, "Willkommen zurück, ${stand.name}."]
             - return: 1
@@ -463,6 +469,8 @@
           name: spiel_takt
           access: public
           body:
+            - call: [<.pad.takt]
+            - call: [<.welt.steuern, <.pad.aktiv, <.pad.rich_x, <.pad.rich_y]
             - call: [<.welt_meldung, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
             - call: [<.welt_meldung, { call: [<.reise.takt, <.welt, { call: [engine.dt] }] }]
             - call: [<.speicher_takt]

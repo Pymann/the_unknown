@@ -8,6 +8,8 @@
 # `schritt` ist die testbare Logik ohne Tasten; `takt` liest Tasten
 # (WASD/Pfeile) oder Tippen/Halten auf der Karte (Handy) und zeichnet.  Ein
 # Tippen setzt ein Ziel, der Held laeuft hin, bis er da ist oder anstoesst.
+# Das Steuerpad (SteuerPad) setzt pad_aktiv/pad_x/pad_y vor `takt`.
+
 
 - import: "src/shared/welt/welt_fragment.aiml"
 - import: "src/client/welt/held_bewegung.aiml"
@@ -33,6 +35,9 @@
       - [ziel_x,     f32, 0.0, { access: public }]
       - [ziel_y,     f32, 0.0, { access: public }]
       - [ausgang_gemeldet, string, "", { access: public }]
+      - [pad_aktiv,  i32, 0, { access: public }]
+      - [pad_x,      f32, 0.0, { access: public }]
+      - [pad_y,      f32, 0.0, { access: public }]
     methods:
       # Wo ist der Held gerade?  "" = draussen, sonst die ort_id.
       - def:
@@ -324,6 +329,20 @@
               then:
                 - call: [<.ansicht.zeigen, sicht]
 
+      # Richtung vom Steuerpad fuer den naechsten Takt (aktiv 0 = keins).
+      # Wer das Pad nimmt, gibt ein laufendes Tipp-Ziel auf.
+      - def:
+          name: steuern
+          access: public
+          args: [[aktiv, i32], [rich_x, f32], [rich_y, f32]]
+          body:
+            - set: [<.pad_aktiv, aktiv]
+            - set: [<.pad_x, rich_x]
+            - set: [<.pad_y, rich_y]
+            - if: [{ eq: [aktiv, 1] }, true]
+              then:
+                - set: [<.ziel_aktiv, 0]
+
       # Ziel in Karten-Pixeln setzen (Tippen); der Held laeuft dorthin.
       - def:
           name: ziel_setzen
@@ -419,8 +438,13 @@
             - if: [{ or: [{ call: [input.key_down, "W"] }, { call: [input.key_down, "Up"] }] }, true]
               then:
                 - set: [rich_y, { -: [rich_y, 1.0] }]
+            # Steuerpad (SteuerPad, unten links): wie Tasten.
+            - if: [{ eq: [<.pad_aktiv, 1] }, true]
+              then:
+                - set: [rich_x, { +: [rich_x, <.pad_x] }]
+                - set: [rich_y, { +: [rich_y, <.pad_y] }]
             # Tippen oder Halten auf der Karte (nicht auf einem Knopf): Ziel.
-            - if: [{ call: [input.mouse_button, 0] }, true]
+            - if: [{ and: [{ eq: [<.pad_aktiv, 0] }, { call: [input.mouse_button, 0] }] }, true]
               then:
                 - decl: [treffer, prefab_instance, { call: [engine.hit_test, { call: [input.mouse_pos_x] }, { call: [input.mouse_pos_y] }] }]
                 - if: [{ eq: [treffer, null] }, true]
