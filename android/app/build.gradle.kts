@@ -14,14 +14,28 @@ android {
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
 
-    // Fester Debug-Schluessel (Android-Standard, Passwort "android"), damit
-    // eine neue APK ueber die alte installiert werden kann.  Kein Geheimnis.
+    // Fester Schluessel (selbst erzeugt, Passwort "android", kein Geheimnis),
+    // damit eine neue APK ueber die alte installiert werden kann.  Signiert
+    // mit v1+v2+v3, damit jeder Paketinstaller die APK annimmt.
     signingConfigs {
-        getByName("debug") {
+        create("spiel") {
             storeFile = file("../debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("spiel")
+        }
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("spiel")
         }
     }
 

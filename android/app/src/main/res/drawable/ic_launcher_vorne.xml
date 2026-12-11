@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-Symbol: goldenes Fragezeichen aus Pixeln (Vordergrund, 108x108 mit Rand). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFD86B"
+        android:pathData="M42,32h24v6h-24z M36,38h6v6h-6z M66,38h6v12h-6z M60,50h6v6h-6z M54,56h6v8h-6z M54,70h6v6h-6z"/>
+    <path android:fillColor="#E8D9A8"
+        android:pathData="M42,32h6v6h-6z"/>
+</vector>
