@@ -1,0 +1,230 @@
+# DialogBox: Textfenster am unteren Rand mit Namensschild, Schreibmaschinen-
+# Effekt und bis zu drei Antworten.
+#
+# Tippen auf das Textfenster zeigt erst den ganzen Text, beim zweiten Tippen
+# geht es weiter (ohne Antworten: Dialog zu).  Antworten erscheinen in einem
+# eigenen Fenster darueber, sobald der Text ganz da ist.  Text und Antworten
+# kommen spaeter vom NPC-Dialog (plan_durchstich Schritt 7); sie sind Daten
+# und werden nur angezeigt.
+#
+# Der Schreibmaschinen-Effekt zaehlt Bytes, springt aber nie in ein UTF-8-
+# Zeichen hinein: `grenzen` haelt die Byte-Positionen, an denen ein Zeichen beginnt.
+
+- import: "src/client/ui/rahmen_maler.aiml"
+
+- prefab:
+    name: DialogFenster
+    width: 344
+    height: 92
+    children:
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 92 }
+      - { name: dialog_text, type: label, pos_x: 14, pos_y: 14, width: 316, height: 64, valign: top,
+          label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: weiter_zeichen, type: label, pos_x: 320, pos_y: 74, width: 12, height: 10,
+          label: "v", color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
+      - { name: weiter_flaeche, type: button, pos_x: 0, pos_y: 0, width: 344, height: 92, label: "" }
+
+- prefab:
+    name: DialogSchild
+    width: 132
+    height: 22
+    input_transparent: true
+    children:
+      - { name: schild_grund, type: rect, pos_x: 0, pos_y: 0, width: 132, height: 22 }
+      - { name: sprecher_name, type: label, pos_x: 0, pos_y: 4, width: 132, height: 14, anchor: center,
+          label: "", color: 0x2A1A0AFF, font: "pixelify", font_size: 16 }
+
+- prefab:
+    name: DialogWahl
+    width: 220
+    height: 112
+    children:
+      - { name: wahl_grund, type: rect, pos_x: 0, pos_y: 0, width: 220, height: 112 }
+      - { name: wahl_0, type: button, pos_x: 8, pos_y: 8, width: 204, height: 30, label: "",
+          bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: wahl_1, type: button, pos_x: 8, pos_y: 41, width: 204, height: 30, label: "",
+          bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: wahl_2, type: button, pos_x: 8, pos_y: 74, width: 204, height: 30, label: "",
+          bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: DialogBox
+    members:
+      - [fenster,   prefab_instance, null, { access: public }]
+      - [schild,    prefab_instance, null, { access: public }]
+      - [wahl,      prefab_instance, null, { access: public }]
+      - [text,      string, "", { access: public }]
+      - [grenzen,   list<i32>, null, { access: public }]
+      - [gezeigt,   i32, 0, { access: public }]
+      - [tempo,     i32, 2, { access: public }]
+      - [optionen,  list<string>, null, { access: public }]
+      - [takte,     i32, 0, { access: public }]
+    methods:
+      - def:
+          name: aufbauen
+          access: public
+          args: [[maler, ref<RahmenMaler>]]
+          body:
+            - set: [<.fenster, { call: [engine.instantiate, "DialogFenster"] }]
+            - set: [<.schild, { call: [engine.instantiate, "DialogSchild"] }]
+            - set: [<.wahl, { call: [engine.instantiate, "DialogWahl"] }]
+            - call: [maler.einrichten, 0]
+            - call: [<.fenster.set_texture, "fenster_grund", { call: [maler.textur, 344, 92] }]
+            - call: [<.wahl.set_texture, "wahl_grund", { call: [maler.textur, 220, 112] }]
+            - call: [maler.einrichten, 2]
+            - call: [<.schild.set_texture, "schild_grund", { call: [maler.textur, 132, 22] }]
+            - call: [<.fenster.set_z, 60]
+            - call: [<.schild.set_z, 61]
+            - call: [<.wahl.set_z, 62]
+            - call: [<.fenster.set_input_blocking, 1]
+            - call: [<.wahl.set_input_blocking, 1]
+            - call: [<.verbergen]
+
+      # Byte-Positionen, an denen ein UTF-8-Zeichen beginnt, plus das Ende.
+      - def:
+          name: grenzen_berechnen
+          access: public
+          body:
+            - call: [<.grenzen.clear]
+            - decl: [roh, buffer]
+            - call: [roh.alloc, { +: [<.text.len, 1] }]
+            - call: [roh.write_string, <.text]
+            - call: [roh.seek, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.text.len] }
+                body:
+                  - decl: [byte, u8, { call: [roh.read, u8] }]
+                  - decl: [wert, i32, byte]
+                  - if: [{ neq: [{ band: [wert, 192] }, 128] }, true]
+                    then:
+                      - call: [<.grenzen.push, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.grenzen.push, <.text.len]
+
+      - def:
+          name: zeigen
+          access: public
+          args: [[sprecher, string], [neuer_text, string], [antworten, list<string>],
+                 [pos_x, f32], [pos_y, f32]]
+          body:
+            - set: [<.text, "${neuer_text}"]
+            - call: [<.grenzen_berechnen]
+            - set: [<.gezeigt, 0]
+            - set: [<.takte, 0]
+            - call: [<.optionen.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { and: [{ lt: [idx, antworten.len] }, { lt: [idx, 3] }] }
+                body:
+                  - decl: [antwort, string, { at: [antworten, idx] }]
+                  - call: [<.optionen.push, "${antwort}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.fenster.set_pos, pos_x, pos_y]
+            - call: [<.schild.set_pos, { +: [pos_x, 10.0] }, { -: [pos_y, 14.0] }]
+            - call: [<.wahl.set_pos, { -: [{ +: [pos_x, 344.0] }, 220.0] }, { -: [pos_y, 134.0] }]
+            - call: [<.schild.set_text, "sprecher_name", sprecher]
+            - call: [<.fenster.set_text, "dialog_text", ""]
+            - call: [<.fenster.set_child_visible, "weiter_zeichen", 0]
+            - call: [<.fenster.set_visible, 1]
+            - call: [<.schild.set_visible, 1]
+            - call: [<.wahl.set_visible, 0]
+
+      - def:
+          name: verbergen
+          access: public
+          body:
+            - call: [<.fenster.set_visible, 0]
+            - call: [<.schild.set_visible, 0]
+            - call: [<.wahl.set_visible, 0]
+
+      - def:
+          name: sichtbar
+          access: public
+          return: i32
+          body:
+            - return: { call: [<.fenster.get_visible] }
+
+      - def:
+          name: fertig_geschrieben
+          access: public
+          return: i32
+          body:
+            - if: [{ ge: [<.gezeigt, { -: [<.grenzen.len, 1] }] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      - def:
+          name: alles_zeigen
+          access: public
+          body:
+            - set: [<.gezeigt, { -: [<.grenzen.len, 1] }]
+            - call: [<.fenster.set_text, "dialog_text", <.text]
+            - if: [{ gt: [<.optionen.len, 0] }, true]
+              then:
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { lt: [idx, 3] }
+                    body:
+                      - if: [{ lt: [idx, <.optionen.len] }, true]
+                        then:
+                          - decl: [antwort, string, { at: [<.optionen, idx] }]
+                          - decl: [nummer, i32, { +: [idx, 1] }]
+                          - call: [<.wahl.set_text, "wahl_${idx}", "${nummer}. ${antwort}"]
+                          - call: [<.wahl.set_child_visible, "wahl_${idx}", 1]
+                        else:
+                          - call: [<.wahl.set_child_visible, "wahl_${idx}", 0]
+                      - set: [idx, { +: [idx, 1] }]
+                - call: [<.wahl.set_visible, 1]
+
+      # Ein Takt.  Rueckgabe: -1 laeuft, -2 weiter/zu (ohne Antworten), 0..2 gewaehlte Antwort.
+      - def:
+          name: takt
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.fenster.get_visible] }, 0] }, true]
+              then:
+                - return: -1
+            - set: [<.takte, { +: [<.takte, 1] }]
+            - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 0] }, true]
+              then:
+                - set: [<.gezeigt, { +: [<.gezeigt, <.tempo] }]
+                - if: [{ ge: [<.gezeigt, { -: [<.grenzen.len, 1] }] }, true]
+                  then:
+                    - call: [<.alles_zeigen]
+                  else:
+                    - decl: [ende, i32, { at: [<.grenzen, <.gezeigt] }]
+                    - call: [<.fenster.set_text, "dialog_text", { call: [<.text.substr, 0, ende] }]
+            - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 1] }, true]
+              then:
+                # blinkendes Weiter-Zeichen, nur ohne Antworten
+                - decl: [blinkt, i32, 0]
+                - if: [{ and: [{ eq: [<.optionen.len, 0] }, { lt: [{ "%": [<.takte, 40] }, 24] }] }, true]
+                  then:
+                    - set: [blinkt, 1]
+                - call: [<.fenster.set_child_visible, "weiter_zeichen", blinkt]
+            - if: [{ call: [<.fenster.child_clicked, "weiter_flaeche"] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 0] }, true]
+                  then:
+                    - call: [<.alles_zeigen]
+                    - return: -1
+                - if: [{ eq: [<.optionen.len, 0] }, true]
+                  then:
+                    - return: -2
+            - if: [{ eq: [{ call: [<.wahl.get_visible] }, 1] }, true]
+              then:
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { lt: [idx, <.optionen.len] }
+                    body:
+                      - if: [{ call: [<.wahl.child_clicked, "wahl_${idx}"] }, true]
+                        then:
+                          - return: idx
+                      - set: [idx, { +: [idx, 1] }]
+            - return: -1

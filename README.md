@@ -25,6 +25,9 @@ das erste gueltige und verteilt es an alle.  Diagramm:
 | `src/` | AIML-Quellen; `main.aiml` ist der (noch leere) Einstieg |
 | `src/shared/` | Models, die Client und Server teilen |
 | `src/server/`, `src/static/` | Spielserver und Static-Host |
+| `src/client/` | Client: Retro-UI (`ui/`), Demo-Daten, Einstieg |
+| `assets/` | Pixelschriften (SIL OFL), Pixel-Symbole |
+| `test/ui/` | UI-Tests mit echten Klicks (xvfb), Fotos nach `logs/ui/` |
 | `test/unit/` | Unit-Tests |
 | `data/welt/` | Weltbibel und Startort |
 | `doc/spec/` | Plan, Machbarkeit, Spezifikation |
@@ -49,7 +52,8 @@ Teil der Welt wird.
 | Weltbibel | `data/welt/weltbibel.yaml` | Ton, Rassen, Kataloge (Platzhalter) |
 | Startort | `data/welt/startort.json` | Nebelfurt, handgeschrieben |
 | Einstieg | `src/main.aiml` | leer |
-| Client | – | Schritt 6 |
+| Client-UI | `src/client/` | Retro-UI mit Demo-Daten, alle Bildschirme getestet ([doc/spec/ui_stil.md](doc/spec/ui_stil.md)) |
+| Client-Welt | – | Schritt 6 |
 | KI-Anbindung | – | Schritt 2 bis 5 |
 
 Der Plan steht in [doc/spec/plan_durchstich.md](doc/spec/plan_durchstich.md), die
@@ -61,9 +65,10 @@ Machbarkeitsanalyse in [doc/spec/machbarkeit.md](doc/spec/machbarkeit.md).
 . ~/aiml-venv/env              # aiml auf PATH (aiml venv, spec/68)
 ./run_tests.sh                 # Unit-Tests + Server-Rauchtest, ohne Netz
 aiml src/server/server_main.aiml   # Server per JIT
+aiml --asset-roots=assets src/client/client_main.aiml   # Client-UI (Demo), TU_HOCHFORMAT=1 fuer Hochformat
 ```
 
-Bauen: `exodus build` (Root-`exodus.json`, baut `src/main.aiml`); Server und Static-Host mit `-c exodus-server.json` bzw. `-c exodus-static.json`.
+Bauen: `exodus build` (Root-`exodus.json`, baut `src/main.aiml`); Server, Static-Host und Client mit `-c exodus-server.json`, `-c exodus-static.json` bzw. `-c exodus-client.json`.
 
 API-Schluessel gehoeren dem Spieler und bleiben in seinem Browser.  Der Server
 speichert keine Schluessel, und ins Repo kommt nie einer.

@@ -15,6 +15,12 @@ rassen:            # waehlbar beim Beitritt (Platzhalter)
   - zwerg
   - nebelgeborene
 
+rassen_texte:      # Kurztext fuer die Charaktererstellung (Spielertext, mit Umlauten)
+  mensch: "Anpassungsfähig und neugierig.\nWo Menschen sind, entstehen Wege."
+  elf: "Alt und geduldig, mit scharfen Sinnen.\nSie erinnern sich an mehr, als sie sagen."
+  zwerg: "Zäh und standhaft, Kinder der Berge.\nWas sie bauen, steht noch lange."
+  nebelgeborene: "Aus dem Nebel gekommen.\nNiemand weiß, woher. Sie selbst auch nicht."
+
 kataloge:
   richtungen: [nord, ost, sued, west]
   terrains:   [flussufer, wald, wiese, huegel, gebirge, sumpf, kueste, ruinen, hoehle]

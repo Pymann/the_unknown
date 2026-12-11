@@ -1,0 +1,22 @@
+# Charakterwerte nach doc/spec/charaktersystem.md (Entwurf, PR 3): drei
+# Attribute plus Stufe, dazu die drei Vorraete, die Treffer aufbrauchen.
+# Es gibt keine Schadenszahlen: ein Treffer verbraucht einen Vorrat seiner Art.
+#
+# Getrennt von `Charakter`, damit dessen gespeicherte Form unveraendert bleibt.
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: CharakterWerte
+    fields:
+      - [stufe,              i32]
+      - [erfahrung,          i32]
+      - [erfahrung_naechste, i32]
+      - [staerke,            i32]
+      - [geschick,           i32]
+      - [ausdauer,           i32]
+      - [streifer,           i32]
+      - [streifer_max,       i32]
+      - [treffer,            i32]
+      - [treffer_max,        i32]
+      - [kritisch,           i32]
+      - [kritisch_max,       i32]

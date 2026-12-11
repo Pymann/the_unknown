@@ -1,0 +1,69 @@
+# Unit-Test KartenRaster: Startort in der Mitte, bekannte Nachbarn an der
+# richtigen Stelle, leere Ausgaenge als Nebel "?", Verbindungen gesetzt.
+
+- import: "src/client/ui/karten_raster.aiml"
+
+- def:
+    name: ausgang
+    args: [[richtung, string], [ziel, string]]
+    return: ZoneExit
+    body:
+      - decl: [neu, ZoneExit]
+      - set: [neu.richtung, "${richtung}"]
+      - set: [neu.ziel_zone_id, "${ziel}"]
+      - return: neu
+
+- def:
+    name: main
+    return: i32
+    body:
+      # startort: nord -> wald (bekannt), ost -> leer.  wald: sued -> startort, west -> leer
+      - decl: [zonen, list<Zone>]
+      - decl: [start, Zone]
+      - set: [start.zone_id, "startort"]
+      - call: [start.ausgaenge.push, { call: [ausgang, "nord", "wald"] }]
+      - call: [start.ausgaenge.push, { call: [ausgang, "ost", ""] }]
+      - call: [zonen.push, start]
+      - decl: [wald, Zone]
+      - set: [wald.zone_id, "wald"]
+      - call: [wald.ausgaenge.push, { call: [ausgang, "sued", "startort"] }]
+      - call: [wald.ausgaenge.push, { call: [ausgang, "west", ""] }]
+      - call: [zonen.push, wald]
+
+      - decl: [raster, ptr<KartenRaster>, { new: KartenRaster }]
+      - call: [raster.legen, zonen, "startort"]
+      - decl: [mitte, string, { at: [raster.zellen, 12] }]
+      - decl: [oben, string, { at: [raster.zellen, 7] }]
+      - decl: [rechts, string, { at: [raster.zellen, 13] }]
+      - decl: [oben_links, string, { at: [raster.zellen, 6] }]
+      - if: [{ neq: [mitte, "startort"] }, true]
+        then:
+          - print: ["FAIL Mitte '${mitte}'"]
+          - return: 1
+      - if: [{ neq: [oben, "wald"] }, true]
+        then:
+          - print: ["FAIL nord '${oben}'"]
+          - return: 1
+      - if: [{ or: [{ neq: [rechts, "?"] }, { neq: [oben_links, "?"] }] }, true]
+        then:
+          - print: ["FAIL Nebel: ost '${rechts}', wald-west '${oben_links}'"]
+          - return: 1
+      # Verbindungen: startort-wald (unten von Zelle 7), startort-ost (rechts von 12),
+      # wald-west (rechts von 6)
+      - if: [{ or: [{ neq: [{ at: [raster.unten, 7] }, 1] }, { neq: [{ at: [raster.rechts, 12] }, 1] }, { neq: [{ at: [raster.rechts, 6] }, 1] }] }, true]
+        then:
+          - print: ["FAIL Verbindungen fehlen"]
+          - return: 1
+      - if: [{ neq: [{ at: [raster.rechts, 11] }, 0] }, true]
+        then:
+          - print: ["FAIL falsche Verbindung nach west"]
+          - return: 1
+      # Unbekannte aktuelle Zone: leeres Raster
+      - call: [raster.legen, zonen, "gibt_es_nicht"]
+      - decl: [leer, string, { at: [raster.zellen, 12] }]
+      - if: [{ gt: [leer.len, 0] }, true]
+        then:
+          - print: ["FAIL unbekannte Zone gelegt"]
+          - return: 1
+      - print: ["PASS karten_raster"]
+      - return: 0

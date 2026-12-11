@@ -1,0 +1,99 @@
+# DemoDaten: fuellt die SpielUi mit Beispieldaten, solange Client und Server
+# noch nicht verbunden sind (plan_durchstich Schritt 5/6).  Voelker kommen aus
+# der Weltbibel, die Startzone aus data/welt/startort.json; die Nachbarzone
+# "Nebelwald" steht fuer eine spaeter erzeugte Zone.  Alles hier sind Daten.
+
+- import: "src/shared/welt/welt_fragment.aiml"
+- import: "src/client/ui/spiel_ui.aiml"
+
+- class:
+    name: DemoDaten
+    methods:
+      - def:
+          name: voelker
+          access: public
+          args: [[spiel, ref<SpielUi>], [bibel_pfad, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, bibel_pfad] }]
+            - decl: [wurzel, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [rassen, ref<yaml_node>, { call: [yaml.get, wurzel, "rassen"] }]
+            - decl: [texte, ref<yaml_node>, { call: [yaml.get, wurzel, "rassen_texte"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, rassen] }] }
+                body:
+                  - decl: [rasse, string, { call: [yaml.scalar, { call: [yaml.item, rassen, idx] }] }]
+                  - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, texte, rasse] }] }]
+                  - call: [spiel.erstellung.rasse_hinzu, rasse, text]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: ausgang
+          access: public
+          args: [[richtung, string], [ziel, string]]
+          return: ZoneExit
+          body:
+            - decl: [neu, ZoneExit]
+            - set: [neu.richtung, "${richtung}"]
+            - set: [neu.ziel_zone_id, "${ziel}"]
+            - return: neu
+
+      - def:
+          name: ding
+          access: public
+          args: [[name, string], [platz, string], [symbol, string], [text, string], [marke, string]]
+          return: Gegenstand
+          body:
+            - decl: [neu, Gegenstand]
+            - set: [neu.gegenstand_id, { call: [name.lower] }]
+            - set: [neu.name, "${name}"]
+            - set: [neu.platz, "${platz}"]
+            - set: [neu.symbol, "${symbol}"]
+            - set: [neu.beschreibung, "${text}"]
+            - call: [neu.marken.push, "${marke}"]
+            - return: neu
+
+      - def:
+          name: fuellen
+          access: public
+          args: [[spiel, ref<SpielUi>]]
+          body:
+            - call: [<.voelker, spiel, "data/welt/weltbibel.yaml"]
+            # Zonen: Nebelfurt, noerdlich davon der Nebelwald (bekannt), sonst Nebel
+            - decl: [text, string, { call: [io.read_file, "data/welt/startort.json"] }]
+            - decl: [frag, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+            - decl: [start, Zone, frag.zone]
+            - call: [start.ausgaenge.clear]
+            - call: [start.ausgaenge.push, { call: [<.ausgang, "nord", "nebelwald"] }]
+            - call: [start.ausgaenge.push, { call: [<.ausgang, "ost", ""] }]
+            - call: [spiel.zonen.push, start]
+            - decl: [wald, Zone]
+            - set: [wald.zone_id, "nebelwald"]
+            - set: [wald.name, "Nebelwald"]
+            - set: [wald.terrain, "wald"]
+            - call: [wald.ausgaenge.push, { call: [<.ausgang, "sued", "startort"] }]
+            - call: [wald.ausgaenge.push, { call: [<.ausgang, "west", ""] }]
+            - call: [wald.ausgaenge.push, { call: [<.ausgang, "nord", ""] }]
+            - call: [spiel.zonen.push, wald]
+            - set: [spiel.held.zone_id, "startort"]
+            # Werte nach doc/spec/charaktersystem.md (Startwerte noch offen)
+            - set: [spiel.werte.stufe, 1]
+            - set: [spiel.werte.erfahrung, 30]
+            - set: [spiel.werte.erfahrung_naechste, 100]
+            - set: [spiel.werte.staerke, 6]
+            - set: [spiel.werte.geschick, 5]
+            - set: [spiel.werte.ausdauer, 7]
+            - set: [spiel.werte.streifer, 4]
+            - set: [spiel.werte.streifer_max, 5]
+            - set: [spiel.werte.treffer, 3]
+            - set: [spiel.werte.treffer_max, 3]
+            - set: [spiel.werte.kritisch, 2]
+            - set: [spiel.werte.kritisch_max, 2]
+            # Startausruestung
+            - call: [spiel.inventar.aufnehmen, { call: [<.ding, "Kurzschwert", "waffe", "schwert", "Schartig, aber treu.", "klinge"] }]
+            - call: [spiel.inventar.aufnehmen, { call: [<.ding, "Lederkappe", "kopf", "held", "Weich und warm.", "leder"] }]
+            - call: [spiel.inventar.aufnehmen, { call: [<.ding, "Holzschild", "schild", "schild", "Mit goldenem Kreuz.", "holz"] }]
+            - call: [spiel.inventar.aufnehmen, { call: [<.ding, "Nebeltrank", "", "trank", "Riecht nach Regen.", "trank"] }]
+            - call: [spiel.inventar.aufnehmen, { call: [<.ding, "Alte Karte", "", "karte", "Zeigt nur Nebel.", "papier"] }]
+            - call: [spiel.inventar.aufnehmen, { call: [<.ding, "Kupferring", "schmuck", "ring", "Ein Stein, der glimmt.", "kupfer"] }]
+            - call: [spiel.inventar.anlegen, 0]

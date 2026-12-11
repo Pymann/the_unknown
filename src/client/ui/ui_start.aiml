@@ -1,0 +1,61 @@
+# UiStart: Fenster, Leinwand und Schriften fuer die Retro-UI in einem Aufruf.
+#
+# Schriften (assets/fonts, SIL Open Font License, siehe ofl_*.txt):
+#   press_start  "Press Start 2P", 8 und 16: Titel, Knoepfe, Zahlen
+#   pixelify     "Pixelify Sans", 16: Fliesstext, Namen, Dialoge
+# Kinder waehlen ihre Schrift per `font:` mit dem Dateistamm; die Szene nutzt
+# pixelify als Vorgabe.
+
+- import: "src/client/ui/ui_layout.aiml"
+
+- class:
+    name: UiStart
+    members:
+      - [layout, ptr<UiLayout>, null, { access: public }]
+      - [fenster, window_handle, null, { access: public }]
+    methods:
+      - def:
+          name: schrift
+          access: public
+          args: [[stamm, string], [groesse, f32]]
+          body:
+            - decl: [fnt, ui_font, { call: [gl.font, stamm, groesse] }]
+            - if: [{ neq: [fnt, null] }, true]
+              then:
+                - call: [engine.prefab_add_font, stamm, fnt]
+
+      # 0 = ok, 1 = kein Fenster (kein Display).
+      - def:
+          name: oeffnen
+          access: public
+          args: [[breite, i32], [hoehe, i32], [titel, string]]
+          return: i32
+          body:
+            - set: [<.layout, { new: UiLayout }]
+            - call: [<.layout.berechnen, breite, hoehe]
+            - set: [<.fenster, { call: [engine.create_window, breite, hoehe, titel] }]
+            - if: [{ eq: [<.fenster, null] }, true]
+              then:
+                - call: [log.error, "[ui] kein Fenster (Display fehlt?)"]
+                - return: 1
+            - call: [gl.init]
+            - call: [ui.init]
+            - call: [engine.prefab_scene_init, <.layout.design_b, <.layout.design_h]
+            - call: [input.init, <.fenster]
+            - decl: [basis, ui_font, { call: [gl.font, "pixelify", 16.0] }]
+            - if: [{ neq: [basis, null] }, true]
+              then:
+                - call: [engine.prefab_set_font, basis]
+            - call: [<.schrift, "pixelify", 16.0]
+            - call: [<.schrift, "press_start", 8.0]
+            - call: [<.schrift, "press_start", 16.0]
+            - call: [log.info, "[ui] Leinwand ${<.layout.design_b}x${<.layout.design_h}, Skala ${<.layout.skala}, Hochformat ${<.layout.hochformat}"]
+            - return: 0
+
+      # Hintergrund loeschen und Szene zeichnen; danach `engine.swap` (oder ui_test).
+      - def:
+          name: zeichnen
+          access: public
+          body:
+            - call: [gl.clear_all, 0.04, 0.035, 0.07, 1.0]
+            - call: [engine.draw_scene]
