@@ -66,6 +66,9 @@
       - call: [g_welt.spiel.erstellung_zeigen]
       - call: [io.mkdir_all, "logs/ui"]
       - decl: [spiel, ptr<SpielUi>, g_welt.spiel]
+      # Eigener Speicher-Praefix: kein echter Spielstand wird ueberschrieben.
+      - set: [spiel.speicher.praefix, "tu_uitest_"]
+      - call: [spiel.speicher.loeschen]
       - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, spiel.start.fenster, "post", app_frame] }]
       - call: [drv.wait_frames, 2]
 
@@ -131,5 +134,22 @@
           - return: 1
       - call: [drv.wait_frames, 2]
       - call: [drv.screenshot, "logs/ui/welt_05_zurueck.png"]
+
+      # Speichern und wieder laden: Held steht wieder da, Zonen sind bekannt.
+      - call: [spiel.welt.stellen, 3, 10, "west"]
+      - call: [spiel.speichern]
+      - call: [spiel.welt.stellen, 12, 3, "sued"]
+      - decl: [zonen_vorher, i32, spiel.reise.fragmente.len]
+      - if: [{ neq: [{ call: [spiel.spielstand_laden] }, 1] }, true]
+        then:
+          - print: ["FAIL Spielstand nicht geladen"]
+          - return: 1
+      - decl: [lade_x, i32, { call: [spiel.welt.held.spalte] }]
+      - decl: [lade_y, i32, { call: [spiel.welt.held.reihe] }]
+      - if: [{ or: [{ neq: [lade_x, 3] }, { neq: [lade_y, 10] }, { neq: [spiel.reise.fragmente.len, zonen_vorher] }, { neq: [spiel.held.name, "Jorun"] }] }, true]
+        then:
+          - print: ["FAIL geladen: Held auf ${lade_x},${lade_y}, ${spiel.reise.fragmente.len} Zonen, Name ${spiel.held.name}"]
+          - return: 1
+      - call: [spiel.speicher.loeschen]
       - print: ["PASS test_welt_laufen"]
       - return: 0

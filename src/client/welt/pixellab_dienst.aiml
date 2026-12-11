@@ -11,6 +11,7 @@
 # Kacheln (doc/spec/karten_kollision.md, "Zonen am Rand").
 
 - import: "src/client/welt/pixellab_antwort.aiml"
+- import: "src/client/welt/spielstand.aiml"
 
 - model:
     name: PixelLabAntwort
@@ -37,6 +38,7 @@
       - [meldung,    string, "", { access: public }]
       - [schluessel, string, "", { access: public }]
       - [geladen,    i32, 0, { access: public }]
+      - [gemalt,     KachelSatz, null, { access: public }]
     methods:
       # Beschreibungen fuer die Zonen-Boeden (unsere Daten, kein Spielertext).
       - def:
@@ -207,12 +209,16 @@
           args: [[antwort, string]]
           body:
             - decl: [satz, PixelLabAntwort, { call: [sys.deserialize, antwort, "PixelLabAntwort"] }]
+            - decl: [neu, KachelSatz]
+            - set: [<.gemalt, neu]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, satz.tileset.tiles.len] }
                 body:
                   - decl: [kachel, PixelLabKachel, { at: [satz.tileset.tiles, idx] }]
                   - decl: [wert, i32, { call: [<.maske, kachel] }]
+                  - call: [<.gemalt.masken.push, wert]
+                  - call: [<.gemalt.bilder.push, kachel.image.base64]
                   - decl: [roh, buffer<u8>, { call: [base64.decode, kachel.image.base64] }]
                   - decl: [tex, gl_texture, { call: [gl.decode_texture, roh] }]
                   - if: [{ pneq: [tex, null] }, true]

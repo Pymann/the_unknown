@@ -26,6 +26,9 @@
       - [warte_frag, WeltFragment, null, { access: public }]
       - [warte_richtung, string, "", { access: public }]
       - [neue_zone,  i32, 0, { access: public }]
+      # Terrain, dessen Kachelsatz PixelLab gerade fertig gemalt hat (zum
+      # Speichern durch SpielUi), sonst "".
+      - [neuer_satz, string, "", { access: public }]
     methods:
       - def:
           name: einrichten
@@ -81,6 +84,15 @@
                 - set: [idx, 0]
             - return: { at: [ebenen, idx] }
 
+      # Texturname des Kachelsatzes eines Bodentyps.
+      - def:
+          name: stamm_fuer
+          access: public
+          args: [[terrain, string]]
+          return: string
+          body:
+            - return: "@satz_${terrain}"
+
       # Der Held drueckt am Rand nach `richtung`.  Rueckgabe: Meldung fuers HUD.
       - def:
           name: aufbrechen
@@ -125,9 +137,12 @@
             - set: [welt.fragment, hier]
             - call: [<.merken, hier]
             - set: [neu.karte.satz_ebene, { call: [<.ebene_fuer, neu.zone.terrain] }]
-            - set: [neu.karte.satz_stamm, "@zone_${neu.zone.zone_id}"]
+            # Ein Kachelsatz je Bodentyp: einmal gemalt, fuer jede weitere Zone
+            # dieses Typs wiederverwendet (auch nach Neustart, SpielSpeicher).
+            - set: [neu.karte.satz_stamm, { call: [<.stamm_fuer, neu.zone.terrain] }]
             - set: [<.neue_zone, 1]
-            - if: [{ eq: [<.schluessel.len, 0] }, true]
+            - decl: [schon_da, i32, { call: [gl.has_texture, "${neu.karte.satz_stamm}_15"] }]
+            - if: [{ or: [{ eq: [<.schluessel.len, 0] }, { eq: [schon_da, 1] }] }, true]
               then:
                 - return: { call: [<.betreten, welt, neu, richtung] }
             - if: [{ eq: [{ call: [<.dienst.starten, <.schluessel, neu.karte.satz_ebene, <.referenz, neu.karte.satz_stamm] }, 0] }, true]
@@ -157,6 +172,9 @@
             - set: [<.wartet, 0]
             - set: [<.dienst.zustand, 0]
             - set: [<.neue_zone, 1]
+            - if: [{ eq: [stand, 2] }, true]
+              then:
+                - set: [<.neuer_satz, "${<.warte_frag.zone.terrain}"]
             - decl: [weiter, string, { call: [<.betreten, welt, <.warte_frag, <.warte_richtung] }]
             - if: [{ eq: [stand, 3] }, true]
               then:
