@@ -79,6 +79,38 @@ dem Modell kam und Formfehler des Modells (kurze Marken-Beutel, fehlende
 Ausruestungsteile) als Balance-Probleme auftraten.  Mit der Formel als
 Referenz ist jede Abweichung des Modells messbar.
 
+## Echtzeit-Kampf (Action-RPG)
+
+Gekaempft wird in Echtzeit direkt auf der Karte, ohne eigenen Kampfbildschirm,
+im Stil klassischer 2D-Action-RPGs (Vorbild laut Vorgabe: Secret of Mana).
+Spieler bewegen sich frei, Gegner laufen auf der Karte, mehrere Spieler koennen
+denselben Gegner gemeinsam angreifen.
+
+- **Ein Schlag = ein Wurf.**  Trifft die Schlagzone eines Angriffs den Gegner,
+  wird genau einmal gewuerfelt (fehl, Streifer, normal, kritisch) und der
+  passende Vorrat verbraucht.
+- **Aufladen.**  Nach jedem Schlag laedt eine Leiste in kurzer Zeit wieder auf.
+  Wer vor dem vollen Aufladen erneut zuschlaegt, schlaegt mit verminderter
+  Chance `p`; wer einen Schlag laenger auflaedt, erhoeht die Wucht `w`.  So
+  entsteht der Rhythmus ohne Schadenszahlen.
+- **Gegner** greifen nach demselben Wurf an; die Vorraete des Spielers stammen
+  aus seiner Ausdauer.
+
+### Wer rechnet was
+
+| Teil | Wo | Warum |
+| --- | --- | --- |
+| Bewegung, Animation, Schlagzonen | Client | Echtzeit braucht sofortige Rueckmeldung |
+| Kontakt melden (Gegner, Ladezustand) | Client → Server | per RPC, je Schlag einmal |
+| Wurf und Vorraete der Gegner | Server | mehrere Spieler treffen denselben Gegner; der Ausgang darf nicht vom Client kommen |
+| Gegner-KI und -Position | Server | gemeinsame Welt, per `mirror` an alle Clients in der Zone |
+| Plausibilitaet (Abstand, Ladezeit, Schlagrate) | Server | verwirft unmoegliche Kontakte |
+
+Der Client zeigt den Schlag sofort und den Ausgang, sobald die Antwort kommt
+(bei lokalem Netz wenige Millisekunden).  Das weicht von DataCreatures ab, wo
+der Client den Kampf allein rechnet und der Server nur das Ergebnis prueft:
+dort kaempft jeder fuer sich, hier teilen sich Spieler die Gegner.
+
 ## Charakter ohne Login
 
 Der Charakter wird beim Spielstart angelegt (RPC `beitreten`: Name, Rasse).
@@ -95,5 +127,6 @@ an ein Konto; der Login-Code wird aus DataCreatures/The9Rooms uebernommen.
   Kampf? pro Entdeckung?)
 - Grundformel fuer `p` und `w` aus Marken: Tabelle Marke gegen Marke oder
   Gewichte je Markengruppe
-- Wo der Kampf laeuft: in DataCreatures rechnet der Client den Echtzeitkampf
-  und der Server prueft das Ergebnis.  Fuer the_unknown dieselbe Aufteilung?
+- Ladezeit und Wirkung des Aufladens auf `p` und `w` (Zahlen)
+- Waffenarten mit eigener Reichweite und Schlagzone?
+- Magie und Faehigkeiten im Echtzeitkampf
