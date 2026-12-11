@@ -1,0 +1,294 @@
+# HUD: Statusplakette (Name, Stufe, Vorraete, Angriffsladung), Zonen-Titel,
+# Aktionsleiste mit vier Knoepfen und eine Meldungszeile.
+#
+# Skill-Leiste: vier aktive Faehigkeiten auf den Tasten 1-4 (oder antippen).
+# Tastenkuerzel fuer die Fenster: B Beutel, C Held, M Karte.  Kein Ringmenue
+# (Nikolai, 11.12.2026).
+#
+# Die Teile sind eigene Prefabs, damit UiLayout sie je Format anders stellt:
+# Querformat Leiste als Spalte rechts, Hochformat als Reihe unten.  Knoepfe
+# sind 52x48 Design-Pixel, bei Skala 2 also gut 100 Bildschirm-Pixel: gross
+# genug fuer Daumen.  Das HUD haelt nie etwas an.
+
+- import: "src/shared/spieler/charakter.aiml"
+- import: "src/shared/spieler/werte.aiml"
+- import: "src/client/ui/rahmen_maler.aiml"
+- import: "src/client/ui/pixel_symbole.aiml"
+- import: "src/client/ui/ui_layout.aiml"
+
+- prefab:
+    name: HudStatus
+    width: 176
+    height: 62
+    children:
+      - { name: status_grund, type: rect, pos_x: 0, pos_y: 0, width: 176, height: 62 }
+      - { name: status_name, type: label, pos_x: 8, pos_y: 6, width: 118, height: 14,
+          label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: status_stufe, type: label, pos_x: 112, pos_y: 8, width: 56, height: 10, anchor: right,
+          label: "", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: kuerzel_streifer, type: label, pos_x: 8, pos_y: 23, width: 10, height: 8,
+          label: "S", color: 0xE0B030FF, font: "press_start", font_size: 8 }
+      - { name: balken_streifer, type: bar, pos_x: 20, pos_y: 24, width: 148, height: 6, value: 1.0, max: 1.0,
+          bg_color: 0x0B0B1AFF, fill_color: 0xE0B030FF, border_color: 0x3A4068FF, border_width: 1.0 }
+      - { name: kuerzel_treffer, type: label, pos_x: 8, pos_y: 32, width: 10, height: 8,
+          label: "T", color: 0xD04030FF, font: "press_start", font_size: 8 }
+      - { name: balken_treffer, type: bar, pos_x: 20, pos_y: 33, width: 148, height: 6, value: 1.0, max: 1.0,
+          bg_color: 0x0B0B1AFF, fill_color: 0xD04030FF, border_color: 0x3A4068FF, border_width: 1.0 }
+      - { name: kuerzel_kritisch, type: label, pos_x: 8, pos_y: 41, width: 10, height: 8,
+          label: "K", color: 0xB050D0FF, font: "press_start", font_size: 8 }
+      - { name: balken_kritisch, type: bar, pos_x: 20, pos_y: 42, width: 148, height: 6, value: 1.0, max: 1.0,
+          bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x3A4068FF, border_width: 1.0 }
+      - { name: balken_angriff, type: bar, pos_x: 20, pos_y: 52, width: 148, height: 4, value: 100.0, max: 100.0,
+          bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF }
+      - { name: angriff_zahl, type: label, pos_x: 4, pos_y: 50, width: 16, height: 8,
+          label: "", color: 0x5AC8E0FF, font: "press_start", font_size: 8 }
+
+- prefab:
+    name: HudZone
+    width: 200
+    height: 24
+    input_transparent: true
+    children:
+      - { name: zone_grund, type: rect, pos_x: 0, pos_y: 0, width: 200, height: 24 }
+      - { name: zone_name, type: label, pos_x: 0, pos_y: 5, width: 200, height: 14, anchor: center,
+          label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+
+- prefab:
+    name: HudKnopf
+    width: 52
+    height: 48
+    children:
+      - { name: knopf_flaeche, type: button, pos_x: 0, pos_y: 0, width: 52, height: 48, label: "",
+          bg_color: 0x1A1E36E0, hover_color: 0x2A3060F0, active_color: 0x5A3A1AFF,
+          border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: knopf_bild, type: sprite, pos_x: 14, pos_y: 5, width: 24, height: 24 }
+      - { name: knopf_text, type: label, pos_x: 0, pos_y: 32, width: 52, height: 12, anchor: center,
+          label: "", color: 0xE8D9A8FF, font: "pixelify", font_size: 16 }
+
+- prefab:
+    name: HudMeldung
+    width: 280
+    height: 24
+    input_transparent: true
+    children:
+      - { name: meldung_grund, type: rect, pos_x: 0, pos_y: 0, width: 280, height: 24 }
+      - { name: meldung_text, type: label, pos_x: 0, pos_y: 5, width: 280, height: 14, anchor: center,
+          label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+
+- prefab:
+    name: SkillLeiste
+    width: 164
+    height: 40
+    children:
+      - { name: skill_0, type: button, pos_x: 2, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: skill_bild_0, type: sprite, pos_x: 8, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: skill_taste_0, type: label, pos_x: 5, pos_y: 4, width: 10, height: 8, label: "1", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: skill_1, type: button, pos_x: 42, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: skill_bild_1, type: sprite, pos_x: 48, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: skill_taste_1, type: label, pos_x: 45, pos_y: 4, width: 10, height: 8, label: "2", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: skill_2, type: button, pos_x: 82, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: skill_bild_2, type: sprite, pos_x: 88, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: skill_taste_2, type: label, pos_x: 85, pos_y: 4, width: 10, height: 8, label: "3", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: skill_3, type: button, pos_x: 122, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: skill_bild_3, type: sprite, pos_x: 128, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: skill_taste_3, type: label, pos_x: 125, pos_y: 4, width: 10, height: 8, label: "4", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+
+- class:
+    name: Hud
+    members:
+      - [status,  prefab_instance, null, { access: public }]
+      - [zone,    prefab_instance, null, { access: public }]
+      - [meldung, prefab_instance, null, { access: public }]
+      - [knoepfe, list<prefab_instance>, null, { access: public }]
+      - [meldung_rest, i32, 0, { access: public }]
+      - [skills,  prefab_instance, null, { access: public }]
+      - [skill_gedrueckt, i32, -1, { access: public }]
+    methods:
+      # Knopfreihenfolge: 0 Beutel, 1 Held, 2 Karte, 3 Reden.
+      - def:
+          name: aufbauen
+          access: public
+          args: [[maler, ref<RahmenMaler>], [sym, ref<PixelSymbole>]]
+          body:
+            - set: [<.status, { call: [engine.instantiate, "HudStatus"] }]
+            - set: [<.zone, { call: [engine.instantiate, "HudZone"] }]
+            - set: [<.meldung, { call: [engine.instantiate, "HudMeldung"] }]
+            - call: [maler.einrichten, 1]
+            - call: [<.status.set_texture, "status_grund", { call: [maler.textur, 176, 62] }]
+            - call: [<.zone.set_texture, "zone_grund", { call: [maler.textur, 200, 24] }]
+            - call: [<.meldung.set_texture, "meldung_grund", { call: [maler.textur, 280, 24] }]
+            - call: [<.status.set_z, 20]
+            - call: [<.zone.set_z, 20]
+            - call: [<.meldung.set_z, 30]
+            - call: [<.meldung.set_visible, 0]
+            - set: [<.skills, { call: [engine.instantiate, "SkillLeiste"] }]
+            - call: [<.skills.set_z, 20]
+            - decl: [symbole, list<string>]
+            - call: [symbole.push, "beutel"]
+            - call: [symbole.push, "held"]
+            - call: [symbole.push, "karte"]
+            - call: [symbole.push, "reden"]
+            - decl: [texte, list<string>]
+            - call: [texte.push, "Beutel"]
+            - call: [texte.push, "Held"]
+            - call: [texte.push, "Karte"]
+            - call: [texte.push, "Reden"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 4] }
+                body:
+                  - decl: [knopf, prefab_instance, { call: [engine.instantiate, "HudKnopf"] }]
+                  - call: [knopf.set_texture, "knopf_bild", { call: [sym.holen, { at: [symbole, idx] }] }]
+                  - call: [knopf.set_text, "knopf_text", { at: [texte, idx] }]
+                  - call: [knopf.set_z, 20]
+                  - call: [<.knoepfe.push, knopf]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: platzieren
+          access: public
+          args: [[layout, ref<UiLayout>]]
+          body:
+            - decl: [rand, f32, { cast: [layout.rand, f32] }]
+            - call: [<.status.set_pos, rand, rand]
+            - if: [{ eq: [layout.hochformat, 1] }, true]
+              then:
+                # Hochformat: Zone unter dem Status, Meldung ueber der Leiste
+                - call: [<.zone.set_pos, rand, { +: [rand, 66.0] }]
+                - call: [<.skills.set_pos, { call: [layout.mitte_x, 164] }, { -: [{ call: [layout.unten_y, 48] }, 46.0] }]
+                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [{ call: [layout.unten_y, 48] }, 76.0] }]
+              else:
+                - call: [<.zone.set_pos, { call: [layout.mitte_x, 200] }, rand]
+                - call: [<.skills.set_pos, { call: [layout.mitte_x, 164] }, { call: [layout.unten_y, 40] }]
+                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [{ call: [layout.unten_y, 40] }, 30.0] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.knoepfe.len] }
+                body:
+                  - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
+                  - decl: [pos_x, f32, { call: [layout.leiste_x, idx, 4, 52] }]
+                  - decl: [pos_y, f32, { call: [layout.leiste_y, idx, 4, 52] }]
+                  - call: [knopf.set_pos, pos_x, pos_y]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: vorrat
+          access: public
+          args: [[kind, string], [wert, i32], [hoechst, i32]]
+          body:
+            - decl: [oben, i32, hoechst]
+            - if: [{ lt: [oben, 1] }, true]
+              then:
+                - set: [oben, 1]
+            - call: [<.status.set_bar_max, kind, { cast: [oben, f32] }]
+            - call: [<.status.set_bar_value, kind, { cast: [wert, f32] }]
+
+      - def:
+          name: fuellen
+          access: public
+          args: [[held, Charakter], [werte, CharakterWerte], [zonen_name, string]]
+          body:
+            - call: [<.status.set_text, "status_name", held.name]
+            - call: [<.status.set_text, "status_stufe", "ST ${werte.stufe}"]
+            - call: [<.vorrat, "balken_streifer", werte.streifer, werte.streifer_max]
+            - call: [<.vorrat, "balken_treffer", werte.treffer, werte.treffer_max]
+            - call: [<.vorrat, "balken_kritisch", werte.kritisch, werte.kritisch_max]
+            - call: [<.zone.set_text, "zone_name", zonen_name]
+
+      - def:
+          name: ladung_zeigen
+          access: public
+          args: [[wert, i32]]
+          body:
+            - call: [<.status.set_bar_value, "balken_angriff", { cast: [wert, f32] }]
+            - if: [{ ge: [wert, 100] }, true]
+              then:
+                - call: [<.status.set_bar_fill, "balken_angriff", 0xFFD86BFF]
+              else:
+                - call: [<.status.set_bar_fill, "balken_angriff", 0x5AC8E0FF]
+
+      - def:
+          name: melden
+          access: public
+          args: [[text, string]]
+          body:
+            - call: [<.meldung.set_text, "meldung_text", text]
+            - call: [<.meldung.set_visible, 1]
+            - call: [<.meldung.set_alpha, 1.0]
+            - set: [<.meldung_rest, 150]
+
+      - def:
+          name: zeigen
+          access: public
+          args: [[sichtbar, i32]]
+          body:
+            - call: [<.status.set_visible, sichtbar]
+            - call: [<.zone.set_visible, sichtbar]
+            - call: [<.skills.set_visible, sichtbar]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.knoepfe.len] }
+                body:
+                  - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
+                  - call: [knopf.set_visible, sichtbar]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Faehigkeit auf Platz `platz` (0..3) zeigen; leerer Name = leerer Platz.
+      - def:
+          name: skill_setzen
+          access: public
+          args: [[sym, ref<PixelSymbole>], [platz, i32], [symbol, string]]
+          body:
+            - if: [{ eq: [symbol.len, 0] }, true]
+              then:
+                - call: [<.skills.set_child_visible, "skill_bild_${platz}", 0]
+                - return:
+            - call: [<.skills.set_texture, "skill_bild_${platz}", { call: [sym.holen, symbol] }]
+            - call: [<.skills.set_child_visible, "skill_bild_${platz}", 1]
+
+      # Ein Takt.  Rueckgabe: gedrueckter Knopf 0..3 (Beutel, Held, Karte, Reden)
+      # oder -1.  Eine ausgeloeste Faehigkeit steht danach in `skill_gedrueckt`.
+      - def:
+          name: takt
+          access: public
+          return: i32
+          body:
+            - if: [{ gt: [<.meldung_rest, 0] }, true]
+              then:
+                - set: [<.meldung_rest, { -: [<.meldung_rest, 1] }]
+                - if: [{ lt: [<.meldung_rest, 20] }, true]
+                  then:
+                    - call: [<.meldung.set_alpha, { "/": [{ cast: [<.meldung_rest, f32] }, 20.0] }]
+                - if: [{ eq: [<.meldung_rest, 0] }, true]
+                  then:
+                    - call: [<.meldung.set_visible, 0]
+            - decl: [gedrueckt, i32, -1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.knoepfe.len] }
+                body:
+                  - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
+                  - if: [{ call: [knopf.child_clicked, "knopf_flaeche"] }, true]
+                    then:
+                      - set: [gedrueckt, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ call: [input.key_pressed, "B"] }, true]
+              then:
+                - set: [gedrueckt, 0]
+            - if: [{ call: [input.key_pressed, "C"] }, true]
+              then:
+                - set: [gedrueckt, 1]
+            - if: [{ call: [input.key_pressed, "M"] }, true]
+              then:
+                - set: [gedrueckt, 2]
+            - set: [<.skill_gedrueckt, -1]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, 4] }
+                body:
+                  - decl: [nummer, i32, { +: [idx, 1] }]
+                  - if: [{ or: [{ call: [<.skills.child_clicked, "skill_${idx}"] }, { call: [input.key_pressed, "${nummer}"] }] }, true]
+                    then:
+                      - set: [<.skill_gedrueckt, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: gedrueckt

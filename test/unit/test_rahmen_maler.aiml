@@ -1,0 +1,57 @@
+# Unit-Test fuer den RahmenMaler: Ecken, Kontur, Fase und Verlauf an festen
+# Pixeln, dazu die Groesse des RGBA-Puffers.  Kein Fenster, kein GL.
+
+- import: "src/client/ui/rahmen_maler.aiml"
+
+- def:
+    name: pruefe
+    args: [[was, string], [ist, i64], [soll, i64]]
+    return: i32
+    body:
+      - if: [{ neq: [ist, soll] }, true]
+        then:
+          - print: ["FAIL ${was}: ${ist} statt ${soll}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [maler, ptr<RahmenMaler>, { new: RahmenMaler }]
+      - call: [maler.einrichten, 0]
+      - decl: [fehler, i32, 0]
+      # Ecke abgeschnitten (transparent), Ecken-Diagonale ist Kontur
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Ecke", { call: [maler.farbe, 0, 0, 40, 30] }, 0] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Ecke rechts unten", { call: [maler.farbe, 39, 29, 40, 30] }, 0] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Diagonale", { call: [maler.farbe, 1, 1, 40, 30] }, maler.kontur] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Kontur oben", { call: [maler.farbe, 20, 0, 40, 30] }, maler.kontur] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Fase oben", { call: [maler.farbe, 20, 1, 40, 30] }, maler.fase_hell] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Fase unten", { call: [maler.farbe, 20, 28, 40, 30] }, maler.fase_dunkel] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Rahmen", { call: [maler.farbe, 2, 15, 40, 30] }, maler.rahmen] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Kontur innen", { call: [maler.farbe, 3, 15, 40, 30] }, maler.kontur] }] }]
+      # Verlauf: oben die hellste, unten die dunkelste Stufe
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Verlauf oben", { call: [maler.farbe, 4, 4, 40, 30] }, { at: [maler.stufen, 0] }] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Verlauf unten", { call: [maler.farbe, 4, 25, 40, 30] }, { at: [maler.stufen, 3] }] }] }]
+      # Bayer-Matrix: jede Schwelle 0..15 genau einmal
+      - decl: [summe, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 16] }
+          body:
+            - set: [summe, { +: [summe, { call: [maler.bayer, { "%": [idx, 4] }, { "/": [idx, 4] }] }] }]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Bayer-Summe", summe, 120] }] }]
+      # Puffer: Breite x Hoehe x 4 Byte
+      - decl: [pixel, buffer]
+      - call: [maler.malen, 40, 30, pixel]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Puffergroesse", pixel.len, 4800] }] }]
+      # HUD-Stil ist durchscheinend
+      - call: [maler.einrichten, 1]
+      - decl: [hud_alpha, i64, { band: [{ call: [maler.farbe, 20, 15, 40, 30] }, 255] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "HUD-Alpha", hud_alpha, 224] }] }]
+      - if: [{ neq: [fehler, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS rahmen_maler"]
+      - return: 0

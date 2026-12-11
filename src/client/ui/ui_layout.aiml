@@ -1,0 +1,129 @@
+# UiLayout: Design-Leinwand und Platzierung fuer Hoch- und Querformat.
+#
+# Die Retro-UI rechnet auf einer kleinen Leinwand (kurze Seite ca. 360 Design-
+# Pixel) und laesst die Engine ganzzahlig hochskalieren: 1280x720 -> 640x360
+# bei Faktor 2, ein Telefon mit 1080x2400 -> 360x800 bei Faktor 3.  Ganzzahlig,
+# damit jedes Design-Pixel gleich viele Bildschirm-Pixel bekommt (keine
+# ungleichen Pixelreihen in Rahmen und Schrift).
+#
+# Alle Fenster sind hoechstens 344 Design-Pixel breit und passen damit in beide
+# Formate; das Layout entscheidet nur, WO sie stehen (doc/spec/ui_stil.md).
+
+- class:
+    name: UiLayout
+    members:
+      - [skala,     i32, 1, { access: public }]
+      - [design_b,  i32, 640, { access: public }]
+      - [design_h,  i32, 360, { access: public }]
+      - [hochformat, i32, 0, { access: public }]
+      - [rand,      i32, 6, { access: public }]
+    methods:
+      # Leinwand aus der Fenstergroesse in Bildschirm-Pixeln.
+      - def:
+          name: berechnen
+          access: public
+          args: [[fenster_b, i32], [fenster_h, i32]]
+          body:
+            - decl: [kurz, i32, { call: [math.min, fenster_b, fenster_h] }]
+            - decl: [faktor, i32, { "/": [kurz, 360] }]
+            - if: [{ lt: [faktor, 1] }, true]
+              then:
+                - set: [faktor, 1]
+            - set: [<.skala, faktor]
+            - set: [<.design_b, { "/": [fenster_b, faktor] }]
+            - set: [<.design_h, { "/": [fenster_h, faktor] }]
+            - set: [<.hochformat, 0]
+            - if: [{ gt: [fenster_h, fenster_b] }, true]
+              then:
+                - set: [<.hochformat, 1]
+
+      # Linke Kante, damit ein Fenster der Breite `breite` waagrecht mittig steht.
+      - def:
+          name: mitte_x
+          access: public
+          args: [[breite, i32]]
+          return: f32
+          body:
+            - return: { cast: [{ "/": [{ -: [<.design_b, breite] }, 2] }, f32] }
+
+      - def:
+          name: mitte_y
+          access: public
+          args: [[hoehe, i32]]
+          return: f32
+          body:
+            - return: { cast: [{ "/": [{ -: [<.design_h, hoehe] }, 2] }, f32] }
+
+      # Rechte bzw. untere Kante mit Rand.
+      - def:
+          name: rechts_x
+          access: public
+          args: [[breite, i32]]
+          return: f32
+          body:
+            - return: { cast: [{ -: [{ -: [<.design_b, breite] }, <.rand] }, f32] }
+
+      - def:
+          name: unten_y
+          access: public
+          args: [[hoehe, i32]]
+          return: f32
+          body:
+            - return: { cast: [{ -: [{ -: [<.design_h, hoehe] }, <.rand] }, f32] }
+
+      # Aktionsleiste: Position des Knopfs Nummer `idx` (0..anzahl-1), Kantenlaenge `kante`.
+      # Querformat: senkrechte Spalte am rechten Rand, unten beginnend nach oben
+      # (Daumen der rechten Hand).  Hochformat: waagrechte Reihe am unteren Rand.
+      - def:
+          name: leiste_x
+          access: public
+          args: [[idx, i32], [anzahl, i32], [kante, i32]]
+          return: f32
+          body:
+            - if: [{ eq: [<.hochformat, 1] }, true]
+              then:
+                - decl: [abstand, i32, 4]
+                - decl: [gesamt, i32, { -: [{ "*": [anzahl, { +: [kante, abstand] }] }, abstand] }]
+                - decl: [start, i32, { "/": [{ -: [<.design_b, gesamt] }, 2] }]
+                - return: { cast: [{ +: [start, { "*": [idx, { +: [kante, abstand] }] }] }, f32] }
+            - return: { cast: [{ -: [{ -: [<.design_b, kante] }, <.rand] }, f32] }
+
+      - def:
+          name: leiste_y
+          access: public
+          args: [[idx, i32], [anzahl, i32], [kante, i32]]
+          return: f32
+          body:
+            - if: [{ eq: [<.hochformat, 1] }, true]
+              then:
+                - return: { cast: [{ -: [{ -: [<.design_h, kante] }, <.rand] }, f32] }
+            - decl: [abstand, i32, 4]
+            - decl: [von_unten, i32, { "*": [{ -: [{ -: [anzahl, 1] }, idx] }, { +: [kante, abstand] }] }]
+            - return: { cast: [{ -: [{ -: [{ -: [<.design_h, kante] }, <.rand] }, von_unten] }, f32] }
+
+      # Wo ein Fenster steht, das ueber dem Spiel liegt (Inventar, Bogen, Karte):
+      # im Querformat mittig, aber links der Aktionsleiste; im Hochformat oben
+      # mittig, ueber der Leiste.
+      - def:
+          name: fenster_x
+          access: public
+          args: [[breite, i32], [kante, i32]]
+          return: f32
+          body:
+            - if: [{ eq: [<.hochformat, 1] }, true]
+              then:
+                - return: { call: [<.mitte_x, breite] }
+            - decl: [frei, i32, { -: [{ -: [<.design_b, kante] }, { "*": [<.rand, 2] }] }]
+            - return: { cast: [{ "/": [{ -: [frei, breite] }, 2] }, f32] }
+
+      - def:
+          name: fenster_y
+          access: public
+          args: [[hoehe, i32], [kante, i32]]
+          return: f32
+          body:
+            - if: [{ eq: [<.hochformat, 1] }, true]
+              then:
+                - decl: [frei, i32, { -: [{ -: [<.design_h, kante] }, { "*": [<.rand, 2] }] }]
+                - return: { cast: [{ "/": [{ -: [frei, hoehe] }, 2] }, f32] }
+            - return: { call: [<.mitte_y, hoehe] }

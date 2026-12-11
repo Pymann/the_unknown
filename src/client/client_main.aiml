@@ -1,0 +1,59 @@
+# the_unknown Client (Retro-UI, Demo-Daten).
+#
+#   aiml --asset-roots=assets src/client/client_main.aiml
+#   TU_HOCHFORMAT=1  startet 720x1280 statt 1280x720 (Telefon-Probe)
+#   TU_FRAMES=<n>    beendet nach n Bildern (Rauchtest in run_tests.sh)
+#
+# Spaeter WASM (exodus, wasm32): engine.run uebergibt die Schleife dem Browser.
+# Die Verbindung zum Server (RPC beitreten, Zonen-Sync) folgt mit Schritt 5/6.
+
+- import: "src/client/demo_daten.aiml"
+
+- class:
+    name: ClientApp
+    members:
+      - [spiel,  ptr<SpielUi>, null, { access: public }]
+      - [bilder, i32, 0, { access: public }]
+      - [grenze, i32, 0, { access: public }]
+
+- decl: [g_app, ptr<ClientApp>, null, { singleton: true }]
+
+- def:
+    name: aktualisieren
+    args: [[delta, f32]]
+    body:
+      - set: [g_app.bilder, { +: [g_app.bilder, 1] }]
+      - if: [{ and: [{ gt: [g_app.grenze, 0] }, { ge: [g_app.bilder, g_app.grenze] }] }, true]
+        then:
+          - call: [engine.quit, g_app.spiel.start.fenster]
+
+- def:
+    name: zeichnen
+    body:
+      - call: [g_app.spiel.takt]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_app, { new: ClientApp }]
+      - decl: [umgebung, map<string:string>, { call: [sys.env] }]
+      - decl: [breite, i32, 1280]
+      - decl: [hoehe, i32, 720]
+      - if: [{ call: [umgebung.has, "TU_HOCHFORMAT"] }, true]
+        then:
+          - set: [breite, 720]
+          - set: [hoehe, 1280]
+      - if: [{ call: [umgebung.has, "TU_FRAMES"] }, true]
+        then:
+          - decl: [roh, string, { call: [umgebung.get, "TU_FRAMES"] }]
+          - set: [g_app.grenze, { call: [roh.parse_i32] }]
+      - set: [g_app.spiel, { new: SpielUi }]
+      - if: [{ neq: [{ call: [g_app.spiel.oeffnen, breite, hoehe, "the_unknown"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoDaten>, { new: DemoDaten }]
+      - call: [demo.fuellen, g_app.spiel]
+      - call: [g_app.spiel.erstellung_zeigen]
+      - call: [engine.run, g_app.spiel.start.fenster, aktualisieren, zeichnen]
+      - return: 0

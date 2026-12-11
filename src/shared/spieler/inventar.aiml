@@ -1,0 +1,118 @@
+# Inventar: Beutel mit 16 Plaetzen und sechs Ausruestungsplaetze.
+#
+# Anlegen nimmt einen Gegenstand aus dem Beutel und legt ihn auf seinen Platz;
+# lag dort schon etwas, wandert das in den Beutel zurueck (Tausch).  Ablegen
+# legt ihn in den Beutel, wenn dort Platz ist.  Fehler kommen als Text fuer den
+# Spieler zurueck, leer = ausgefuehrt.  Der Server wird dieselben Regeln pruefen.
+
+- import: "src/shared/spieler/gegenstand.aiml"
+
+- class:
+    name: Inventar
+    members:
+      - [beutel,      list<Gegenstand>, null, { access: public }]
+      - [ausruestung, list<Gegenstand>, null, { access: public }]
+      - [plaetze,     list<string>, null, { access: public }]
+      - [beutel_max,  i32, 16, { access: public }]
+    methods:
+      - def:
+          name: einrichten
+          access: public
+          body:
+            - call: [<.plaetze.push, "kopf"]
+            - call: [<.plaetze.push, "koerper"]
+            - call: [<.plaetze.push, "waffe"]
+            - call: [<.plaetze.push, "schild"]
+            - call: [<.plaetze.push, "fuesse"]
+            - call: [<.plaetze.push, "schmuck"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.plaetze.len] }
+                body:
+                  - decl: [leer, Gegenstand]
+                  - call: [<.ausruestung.push, leer]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Index des Ausruestungsplatzes, -1 = nicht anlegbar.
+      - def:
+          name: platz_index
+          access: public
+          args: [[platz, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.plaetze.len] }
+                body:
+                  - if: [{ eq: [{ at: [<.plaetze, idx] }, platz] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: aufnehmen
+          access: public
+          args: [[ding, Gegenstand]]
+          return: string
+          body:
+            - if: [{ ge: [<.beutel.len, <.beutel_max] }, true]
+              then:
+                - return: "Der Beutel ist voll."
+            - call: [<.beutel.push, ding]
+            - return: ""
+
+      - def:
+          name: belegt
+          access: public
+          args: [[slot, i32]]
+          return: i32
+          body:
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.ausruestung.len] }] }, true]
+              then:
+                - return: 0
+            - decl: [ding, Gegenstand, { at: [<.ausruestung, slot] }]
+            - if: [{ gt: [ding.gegenstand_id.len, 0] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      - def:
+          name: anlegen
+          access: public
+          args: [[beutel_idx, i32]]
+          return: string
+          body:
+            - if: [{ or: [{ lt: [beutel_idx, 0] }, { ge: [beutel_idx, <.beutel.len] }] }, true]
+              then:
+                - return: "Nichts ausgewaehlt."
+            - decl: [ding, Gegenstand, { at: [<.beutel, beutel_idx] }]
+            - decl: [slot, i32, { call: [<.platz_index, ding.platz] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then:
+                - return: "${ding.name} kann man nicht anlegen."
+            - decl: [alt, Gegenstand, { at: [<.ausruestung, slot] }]
+            - call: [<.beutel.remove, beutel_idx]
+            - idx: [<.ausruestung, slot, ding]
+            - if: [{ gt: [alt.gegenstand_id.len, 0] }, true]
+              then:
+                - call: [<.beutel.push, alt]
+            - return: ""
+
+      - def:
+          name: ablegen
+          access: public
+          args: [[slot, i32]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.belegt, slot] }, 0] }, true]
+              then:
+                - return: "Dort ist nichts angelegt."
+            - if: [{ ge: [<.beutel.len, <.beutel_max] }, true]
+              then:
+                - return: "Der Beutel ist voll."
+            - decl: [ding, Gegenstand, { at: [<.ausruestung, slot] }]
+            - call: [<.beutel.push, ding]
+            - decl: [leer, Gegenstand]
+            - idx: [<.ausruestung, slot, leer]
+            - return: ""

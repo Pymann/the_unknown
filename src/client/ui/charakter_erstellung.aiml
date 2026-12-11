@@ -1,0 +1,169 @@
+# Charaktererstellung: der erste Bildschirm.  Kein Login: der Spieler gibt
+# einen Namen ein, waehlt sein Volk mit den Pfeilen und bricht auf.  Ergebnis
+# ist ein `BeitrittReq` (src/shared/spieler/charakter.aiml), den der Client per
+# RPC `beitreten` an den Server schickt.
+#
+# Der Name ist Spielereingabe und damit Daten: er wird hier nur auf Laenge und
+# Zeichen geprueft (Buchstaben inkl. Umlaute, Leerzeichen, Bindestrich,
+# Apostroph); der Server prueft erneut.
+
+- import: "src/shared/spieler/charakter.aiml"
+- import: "src/client/ui/rahmen_maler.aiml"
+- import: "src/client/ui/ui_layout.aiml"
+
+- prefab:
+    name: ErstellTafel
+    width: 320
+    height: 300
+    children:
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 300 }
+      - { name: titel_schatten, type: label, pos_x: 2, pos_y: 16, width: 320, height: 16, anchor: center,
+          label: "THE UNKNOWN", color: 0x0B0B1AFF, font: "press_start", font_size: 16 }
+      - { name: titel_text, type: label, pos_x: 0, pos_y: 14, width: 320, height: 16, anchor: center,
+          label: "THE UNKNOWN", color: 0xFFD86BFF, font: "press_start", font_size: 16 }
+      - { name: unter_text, type: label, pos_x: 0, pos_y: 38, width: 320, height: 14, anchor: center,
+          label: "Wer bist du, Fremder?", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: trenn_linie, type: rect, pos_x: 16, pos_y: 60, width: 288, height: 1, bg_color: 0xE8D9A866 }
+      - { name: name_titel, type: label, pos_x: 24, pos_y: 70, width: 120, height: 10,
+          label: "NAME", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: name_feld, type: text_input, pos_x: 24, pos_y: 84, width: 272, height: 28,
+          bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0,
+          color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: volk_titel, type: label, pos_x: 24, pos_y: 124, width: 120, height: 10,
+          label: "VOLK", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: knopf_links, type: button, pos_x: 24, pos_y: 138, width: 36, height: 32,
+          label: "<", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 16 }
+      - { name: rasse_name, type: label, pos_x: 64, pos_y: 138, width: 192, height: 32, anchor: center,
+          label: "", color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: knopf_rechts, type: button, pos_x: 260, pos_y: 138, width: 36, height: 32,
+          label: ">", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 16 }
+      - { name: rasse_zahl, type: label, pos_x: 64, pos_y: 170, width: 192, height: 10, anchor: center,
+          label: "", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: rasse_text, type: label, pos_x: 24, pos_y: 186, width: 272, height: 44, valign: top,
+          label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: fehler_text, type: label, pos_x: 24, pos_y: 232, width: 272, height: 14, anchor: center,
+          label: "", color: 0xFF6B5BFF, font: "pixelify", font_size: 16 }
+      - { name: knopf_start, type: button, pos_x: 70, pos_y: 254, width: 180, height: 32,
+          label: "AUFBRECHEN", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- class:
+    name: CharakterErstellung
+    members:
+      - [tafel,  prefab_instance, null, { access: public }]
+      - [rassen, list<string>, null, { access: public }]
+      - [texte,  list<string>, null, { access: public }]
+      - [wahl,   i32, 0, { access: public }]
+      - [fertig, i32, 0, { access: public }]
+      - [fehler, string, "", { access: public }]
+      - [name,   string, "", { access: public }]
+    methods:
+      - def:
+          name: rasse_hinzu
+          access: public
+          args: [[rasse, string], [text, string]]
+          body:
+            - call: [<.rassen.push, "${rasse}"]
+            - call: [<.texte.push, "${text}"]
+
+      # Leer = gueltig, sonst die Meldung fuer den Spieler.
+      - def:
+          name: name_pruefen
+          access: public
+          args: [[roh, string]]
+          return: string
+          body:
+            - decl: [sauber, string, { call: [roh.trim] }]
+            - if: [{ eq: [sauber.len, 0] }, true]
+              then:
+                - return: "Wie heisst du?"
+            - if: [{ lt: [sauber.len, 2] }, true]
+              then:
+                - return: "Der Name ist zu kurz."
+            - if: [{ gt: [sauber.len, 24] }, true]
+              then:
+                - return: "Der Name ist zu lang."
+            - if: [{ eq: [{ call: [regex.match, "([A-Za-z' -]|Ä|Ö|Ü|ä|ö|ü|ß)+", sauber] }, 0] }, true]
+              then:
+                - return: "Nur Buchstaben, bitte."
+            - return: ""
+
+      - def:
+          name: rasse_anzeigen
+          access: public
+          body:
+            - if: [{ eq: [<.rassen.len, 0] }, true]
+              then:
+                - return:
+            - decl: [rasse, string, { at: [<.rassen, <.wahl] }]
+            - call: [<.tafel.set_text, "rasse_name", { call: [rasse.title] }]
+            - call: [<.tafel.set_text, "rasse_text", { at: [<.texte, <.wahl] }]
+            - decl: [nummer, i32, { +: [<.wahl, 1] }]
+            - call: [<.tafel.set_text, "rasse_zahl", "${nummer} / ${<.rassen.len}"]
+
+      - def:
+          name: blaettern
+          access: public
+          args: [[schritt, i32]]
+          body:
+            - decl: [anzahl, i32, <.rassen.len]
+            - if: [{ eq: [anzahl, 0] }, true]
+              then:
+                - return:
+            - set: [<.wahl, { "%": [{ +: [{ +: [<.wahl, schritt] }, anzahl] }, anzahl] }]
+            - call: [<.rasse_anzeigen]
+
+      - def:
+          name: aufbauen
+          access: public
+          args: [[maler, ref<RahmenMaler>], [layout, ref<UiLayout>]]
+          body:
+            - set: [<.tafel, { call: [engine.instantiate, "ErstellTafel"] }]
+            - call: [maler.einrichten, 0]
+            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 320, 300] }]
+            - call: [<.tafel.set_pos, { call: [layout.mitte_x, 320] }, { call: [layout.mitte_y, 300] }]
+            - call: [<.tafel.set_z, 10]
+            - call: [<.rasse_anzeigen]
+
+      # Ein Takt: Knoepfe abfragen.  Rueckgabe 1, sobald der Spieler aufbricht.
+      - def:
+          name: takt
+          access: public
+          return: i32
+          body:
+            - if: [{ call: [<.tafel.child_clicked, "knopf_links"] }, true]
+              then:
+                - call: [<.blaettern, -1]
+            - if: [{ call: [<.tafel.child_clicked, "knopf_rechts"] }, true]
+              then:
+                - call: [<.blaettern, 1]
+            - if: [{ call: [<.tafel.child_clicked, "knopf_start"] }, true]
+              then:
+                - decl: [roh, string, { call: [<.tafel.text_value, "name_feld"] }]
+                - set: [<.fehler, { call: [<.name_pruefen, roh] }]
+                - call: [<.tafel.set_text, "fehler_text", <.fehler]
+                - if: [{ eq: [<.fehler.len, 0] }, true]
+                  then:
+                    - set: [<.name, { call: [roh.trim] }]
+                    - set: [<.fertig, 1]
+            - return: <.fertig
+
+      - def:
+          name: beitritt
+          access: public
+          return: BeitrittReq
+          body:
+            - decl: [req, BeitrittReq]
+            - set: [req.name, "${<.name}"]
+            - if: [{ gt: [<.rassen.len, 0] }, true]
+              then:
+                - set: [req.rasse, { at: [<.rassen, <.wahl] }]
+            - return: req
+
+      - def:
+          name: verbergen
+          access: public
+          body:
+            - call: [<.tafel.set_visible, 0]

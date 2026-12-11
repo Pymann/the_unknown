@@ -1,0 +1,253 @@
+# InventarAnsicht: Beutel (4x4) und Ausruestung als Pixel-Fenster.
+#
+# Tippen auf ein Fach waehlt es aus und zeigt Name, Beschreibung und Marken.
+# Der Aktionsknopf legt an (aus dem Beutel) oder ab (von der Ausruestung).
+# Leere Ausruestungsplaetze zeigen ein blasses Symbol ihres Platzes.
+# 340x290 Design-Pixel: passt in Quer- (640x360) und Hochformat (360x640).
+
+- import: "src/shared/spieler/inventar.aiml"
+- import: "src/client/ui/rahmen_maler.aiml"
+- import: "src/client/ui/pixel_symbole.aiml"
+
+- prefab:
+    name: InventarTafel
+    width: 340
+    height: 290
+    children:
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 340, height: 290 }
+      - { name: titel_text, type: label, pos_x: 12, pos_y: 10, width: 260, height: 10, label: "BEUTEL & AUSRÜSTUNG", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: knopf_zu, type: button, pos_x: 306, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: trenn_mitte, type: rect, pos_x: 152, pos_y: 30, width: 1, height: 166, bg_color: 0xE8D9A844 }
+      - { name: ausr_0, type: button, pos_x: 58, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ausr_bild_0, type: sprite, pos_x: 64, pos_y: 40, width: 24, height: 24 }
+      - { name: ausr_1, type: button, pos_x: 58, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ausr_bild_1, type: sprite, pos_x: 64, pos_y: 84, width: 24, height: 24 }
+      - { name: ausr_2, type: button, pos_x: 14, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ausr_bild_2, type: sprite, pos_x: 20, pos_y: 84, width: 24, height: 24 }
+      - { name: ausr_3, type: button, pos_x: 102, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ausr_bild_3, type: sprite, pos_x: 108, pos_y: 84, width: 24, height: 24 }
+      - { name: ausr_4, type: button, pos_x: 58, pos_y: 122, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ausr_bild_4, type: sprite, pos_x: 64, pos_y: 128, width: 24, height: 24 }
+      - { name: ausr_5, type: button, pos_x: 14, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ausr_bild_5, type: sprite, pos_x: 20, pos_y: 40, width: 24, height: 24 }
+      - { name: werte_text, type: label, pos_x: 12, pos_y: 168, width: 136, height: 28, valign: top, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: fach_0, type: button, pos_x: 164, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_0, type: sprite, pos_x: 170, pos_y: 40, width: 24, height: 24 }
+      - { name: fach_1, type: button, pos_x: 206, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_1, type: sprite, pos_x: 212, pos_y: 40, width: 24, height: 24 }
+      - { name: fach_2, type: button, pos_x: 248, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_2, type: sprite, pos_x: 254, pos_y: 40, width: 24, height: 24 }
+      - { name: fach_3, type: button, pos_x: 290, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_3, type: sprite, pos_x: 296, pos_y: 40, width: 24, height: 24 }
+      - { name: fach_4, type: button, pos_x: 164, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_4, type: sprite, pos_x: 170, pos_y: 82, width: 24, height: 24 }
+      - { name: fach_5, type: button, pos_x: 206, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_5, type: sprite, pos_x: 212, pos_y: 82, width: 24, height: 24 }
+      - { name: fach_6, type: button, pos_x: 248, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_6, type: sprite, pos_x: 254, pos_y: 82, width: 24, height: 24 }
+      - { name: fach_7, type: button, pos_x: 290, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_7, type: sprite, pos_x: 296, pos_y: 82, width: 24, height: 24 }
+      - { name: fach_8, type: button, pos_x: 164, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_8, type: sprite, pos_x: 170, pos_y: 124, width: 24, height: 24 }
+      - { name: fach_9, type: button, pos_x: 206, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_9, type: sprite, pos_x: 212, pos_y: 124, width: 24, height: 24 }
+      - { name: fach_10, type: button, pos_x: 248, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_10, type: sprite, pos_x: 254, pos_y: 124, width: 24, height: 24 }
+      - { name: fach_11, type: button, pos_x: 290, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_11, type: sprite, pos_x: 296, pos_y: 124, width: 24, height: 24 }
+      - { name: fach_12, type: button, pos_x: 164, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_12, type: sprite, pos_x: 170, pos_y: 166, width: 24, height: 24 }
+      - { name: fach_13, type: button, pos_x: 206, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_13, type: sprite, pos_x: 212, pos_y: 166, width: 24, height: 24 }
+      - { name: fach_14, type: button, pos_x: 248, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_14, type: sprite, pos_x: 254, pos_y: 166, width: 24, height: 24 }
+      - { name: fach_15, type: button, pos_x: 290, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: fach_bild_15, type: sprite, pos_x: 296, pos_y: 166, width: 24, height: 24 }
+      - { name: trenn_unten, type: rect, pos_x: 12, pos_y: 202, width: 316, height: 1, bg_color: 0xE8D9A844 }
+      - { name: info_name, type: label, pos_x: 12, pos_y: 208, width: 236, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_text, type: label, pos_x: 12, pos_y: 226, width: 236, height: 36, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_marken, type: label, pos_x: 12, pos_y: 266, width: 236, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: knopf_aktion, type: button, pos_x: 252, pos_y: 240, width: 80, height: 32, label: "ANLEGEN", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
+
+- class:
+    name: InventarAnsicht
+    members:
+      - [tafel,       prefab_instance, null, { access: public }]
+      - [inventar,    ref<Inventar>, null, { access: public }]
+      - [auswahl_art, i32, 0, { access: public }]
+      - [auswahl_idx, i32, -1, { access: public }]
+      - [platz_symbole, list<string>, null, { access: public }]
+      - [werte_zeile, string, "", { access: public }]
+    methods:
+      - def:
+          name: aufbauen
+          access: public
+          args: [[maler, ref<RahmenMaler>], [inv, ref<Inventar>]]
+          body:
+            - set: [<.inventar, inv]
+            - set: [<.tafel, { call: [engine.instantiate, "InventarTafel"] }]
+            - call: [maler.einrichten, 0]
+            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 340, 290] }]
+            - call: [<.tafel.set_z, 40]
+            - call: [<.tafel.set_input_blocking, 1]
+            - call: [<.tafel.set_visible, 0]
+            - call: [<.platz_symbole.push, "held"]
+            - call: [<.platz_symbole.push, "ruestung"]
+            - call: [<.platz_symbole.push, "schwert"]
+            - call: [<.platz_symbole.push, "schild"]
+            - call: [<.platz_symbole.push, "stiefel"]
+            - call: [<.platz_symbole.push, "ring"]
+
+      - def:
+          name: zeigen
+          access: public
+          args: [[sym, ref<PixelSymbole>], [pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.tafel.set_pos, pos_x, pos_y]
+            - call: [<.tafel.set_visible, 1]
+            - set: [<.auswahl_art, 0]
+            - set: [<.auswahl_idx, -1]
+            - call: [<.auffrischen, sym]
+
+      - def:
+          name: verbergen
+          access: public
+          body:
+            - call: [<.tafel.set_visible, 0]
+
+      - def:
+          name: sichtbar
+          access: public
+          return: i32
+          body:
+            - return: { call: [<.tafel.get_visible] }
+
+      # Alle Faecher, Symbole, Rahmenfarben und die Info-Zeilen neu setzen.
+      - def:
+          name: auffrischen
+          access: public
+          args: [[sym, ref<PixelSymbole>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 6] }
+                body:
+                  - decl: [bild, string, "ausr_bild_${idx}"]
+                  - decl: [knopf, string, "ausr_${idx}"]
+                  - call: [<.tafel.set_border_color, knopf, 0x5C6699FF]
+                  - if: [{ eq: [{ call: [<.inventar.belegt, idx] }, 1] }, true]
+                    then:
+                      - decl: [ding, Gegenstand, { at: [<.inventar.ausruestung, idx] }]
+                      - call: [<.tafel.set_texture, bild, { call: [sym.holen, ding.symbol] }]
+                    else:
+                      - call: [<.tafel.set_texture, bild, { call: [sym.holen_blass, { at: [<.platz_symbole, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, 16] }
+                body:
+                  - decl: [bild, string, "fach_bild_${idx}"]
+                  - decl: [knopf, string, "fach_${idx}"]
+                  - call: [<.tafel.set_border_color, knopf, 0x5C6699FF]
+                  - if: [{ lt: [idx, <.inventar.beutel.len] }, true]
+                    then:
+                      - decl: [ding, Gegenstand, { at: [<.inventar.beutel, idx] }]
+                      - call: [<.tafel.set_texture, bild, { call: [sym.holen, ding.symbol] }]
+                      - call: [<.tafel.set_child_visible, bild, 1]
+                    else:
+                      - call: [<.tafel.set_child_visible, bild, 0]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.tafel.set_text, "werte_text", <.werte_zeile]
+            - call: [<.info_zeigen]
+
+      - def:
+          name: info_zeigen
+          access: public
+          body:
+            - call: [<.tafel.set_child_visible, "knopf_aktion", 0]
+            - call: [<.tafel.set_text, "info_name", ""]
+            - call: [<.tafel.set_text, "info_text", "Tippe auf ein Fach."]
+            - call: [<.tafel.set_text, "info_marken", ""]
+            - decl: [ding, Gegenstand]
+            - if: [{ eq: [<.auswahl_art, 1] }, true]
+              then:
+                - set: [ding, { at: [<.inventar.beutel, <.auswahl_idx] }]
+                - call: [<.tafel.set_border_color, "fach_${<.auswahl_idx}", 0xFFD86BFF]
+                - if: [{ gt: [ding.platz.len, 0] }, true]
+                  then:
+                    - call: [<.tafel.set_text, "knopf_aktion", "ANLEGEN"]
+                    - call: [<.tafel.set_child_visible, "knopf_aktion", 1]
+            - if: [{ eq: [<.auswahl_art, 2] }, true]
+              then:
+                - set: [ding, { at: [<.inventar.ausruestung, <.auswahl_idx] }]
+                - call: [<.tafel.set_border_color, "ausr_${<.auswahl_idx}", 0xFFD86BFF]
+                - call: [<.tafel.set_text, "knopf_aktion", "ABLEGEN"]
+                - call: [<.tafel.set_child_visible, "knopf_aktion", 1]
+            - if: [{ eq: [<.auswahl_art, 0] }, true]
+              then:
+                - return:
+            - call: [<.tafel.set_text, "info_name", ding.name]
+            - call: [<.tafel.set_text, "info_text", ding.beschreibung]
+            - if: [{ gt: [ding.marken.len, 0] }, true]
+              then:
+                - decl: [liste, string, { call: [ding.marken.join, ", "] }]
+                - call: [<.tafel.set_text, "info_marken", "Marken: ${liste}"]
+
+      # Ein Takt.  Rueckgabe 1, wenn das Fenster geschlossen werden soll.
+      - def:
+          name: takt
+          access: public
+          args: [[sym, ref<PixelSymbole>]]
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.tafel.get_visible] }, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ call: [<.tafel.child_clicked, "knopf_zu"] }, true]
+              then:
+                - return: 1
+            - decl: [neu, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 16] }
+                body:
+                  - if: [{ call: [<.tafel.child_clicked, "fach_${idx}"] }, true]
+                    then:
+                      - if: [{ lt: [idx, <.inventar.beutel.len] }, true]
+                        then:
+                          - set: [<.auswahl_art, 1]
+                          - set: [<.auswahl_idx, idx]
+                          - set: [neu, 1]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, 6] }
+                body:
+                  - if: [{ call: [<.tafel.child_clicked, "ausr_${idx}"] }, true]
+                    then:
+                      - if: [{ eq: [{ call: [<.inventar.belegt, idx] }, 1] }, true]
+                        then:
+                          - set: [<.auswahl_art, 2]
+                          - set: [<.auswahl_idx, idx]
+                          - set: [neu, 1]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ call: [<.tafel.child_clicked, "knopf_aktion"] }, true]
+              then:
+                - decl: [meldung, string, ""]
+                - if: [{ eq: [<.auswahl_art, 1] }, true]
+                  then:
+                    - set: [meldung, { call: [<.inventar.anlegen, <.auswahl_idx] }]
+                - if: [{ eq: [<.auswahl_art, 2] }, true]
+                  then:
+                    - set: [meldung, { call: [<.inventar.ablegen, <.auswahl_idx] }]
+                - set: [<.auswahl_art, 0]
+                - set: [<.auswahl_idx, -1]
+                - call: [<.auffrischen, sym]
+                - if: [{ gt: [meldung.len, 0] }, true]
+                  then:
+                    - call: [<.tafel.set_text, "info_text", meldung]
+                - return: 0
+            - if: [{ eq: [neu, 1] }, true]
+              then:
+                - call: [<.auffrischen, sym]
+            - return: 0

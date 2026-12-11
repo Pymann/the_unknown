@@ -1,0 +1,17 @@
+# Gegenstand: was im Beutel liegt oder angelegt ist.
+#
+# `platz` sagt, wo er angelegt wird: kopf, koerper, waffe, schild, fuesse,
+# schmuck; leer = nicht anlegbar (Trank, Fundstueck).  `symbol` ist der Name
+# eines Pixel-Symbols (assets/ui/symbole.yaml).  `marken` sind die Tags, aus
+# denen der Kampf Chance und Wucht ableitet (doc/spec/charaktersystem.md).
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: Gegenstand
+    fields:
+      - [gegenstand_id, string]
+      - [name,          string]
+      - [platz,         string]
+      - [symbol,        string]
+      - [beschreibung,  string]
+      - [marken,        list<string>]

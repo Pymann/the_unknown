@@ -1,0 +1,296 @@
+# SpielUi: haelt alle Bildschirme zusammen und schaltet zwischen ihnen.
+#
+# Zustand 0: Charaktererstellung.  Zustand 1: im Spiel, HUD sichtbar; Beutel,
+# Held und Karte oeffnen je ein Fenster (nochmal tippen oder X schliesst),
+# Reden oeffnet den Dialog.  Nichts davon haelt das Spiel an: die Fenster
+# nehmen nur in ihrer Flaeche die Eingaben (set_input_blocking), Kampfanzeige,
+# Angriffsladung und Meldungen laufen weiter (Regel in doc/spec/ui_stil.md).
+#
+# Daten (Charakter, Werte, Inventar, Zonen) kommen von aussen: heute aus
+# DemoDaten, spaeter vom Server (RPC `beitreten`, Zonen-Sync aus PR 2).
+
+- import: "src/client/ui/ui_start.aiml"
+- import: "src/client/ui/charakter_erstellung.aiml"
+- import: "src/client/ui/hud.aiml"
+- import: "src/client/ui/inventar_ansicht.aiml"
+- import: "src/client/ui/charakterbogen.aiml"
+- import: "src/client/ui/dialog_box.aiml"
+- import: "src/client/ui/zonen_karte.aiml"
+- import: "src/client/ui/kampf_anzeige.aiml"
+
+- class:
+    name: SpielUi
+    members:
+      - [start,      ptr<UiStart>, null, { access: public }]
+      - [maler,      ptr<RahmenMaler>, null, { access: public }]
+      - [symbole,    ptr<PixelSymbole>, null, { access: public }]
+      - [erstellung, ptr<CharakterErstellung>, null, { access: public }]
+      - [hud,        ptr<Hud>, null, { access: public }]
+      - [inventar_fenster, ptr<InventarAnsicht>, null, { access: public }]
+      - [bogen,      ptr<Charakterbogen>, null, { access: public }]
+      - [dialog,     ptr<DialogBox>, null, { access: public }]
+      - [karte,      ptr<ZonenKarte>, null, { access: public }]
+      - [kampf,      ptr<KampfAnzeige>, null, { access: public }]
+      - [ladung,     ptr<AngriffsLadung>, null, { access: public }]
+      - [gegner,     ptr<KampfVorraete>, null, { access: public }]
+      - [inventar,   ptr<Inventar>, null, { access: public }]
+      - [held,       Charakter, null, { access: public }]
+      - [werte,      CharakterWerte, null, { access: public }]
+      - [zonen,      list<Zone>, null, { access: public }]
+      - [zustand,    i32, 0, { access: public }]
+      - [offen,      i32, -1, { access: public }]
+      - [gegner_name, string, "", { access: public }]
+      - [letzter_wurf, i32, -1, { access: public }]
+      - [dialog_schritt, i32, 0, { access: public }]
+    methods:
+      # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
+      - def:
+          name: oeffnen
+          access: public
+          args: [[breite, i32], [hoehe, i32], [titel, string]]
+          return: i32
+          body:
+            - set: [<.start, { new: UiStart }]
+            - if: [{ neq: [{ call: [<.start.oeffnen, breite, hoehe, titel] }, 0] }, true]
+              then:
+                - return: 1
+            - call: [<.aufbauen]
+            - return: 0
+
+      - def:
+          name: aufbauen
+          access: public
+          body:
+            - set: [<.maler, { new: RahmenMaler }]
+            - set: [<.symbole, { new: PixelSymbole }]
+            - call: [<.symbole.laden, { call: [io.read_asset, "symbole"] }]
+            - set: [<.inventar, { new: Inventar }]
+            - call: [<.inventar.einrichten]
+            - set: [<.erstellung, { new: CharakterErstellung }]
+            - set: [<.hud, { new: Hud }]
+            - set: [<.inventar_fenster, { new: InventarAnsicht }]
+            - set: [<.bogen, { new: Charakterbogen }]
+            - set: [<.dialog, { new: DialogBox }]
+            - set: [<.karte, { new: ZonenKarte }]
+            - set: [<.kampf, { new: KampfAnzeige }]
+            - set: [<.ladung, { new: AngriffsLadung }]
+            - set: [<.gegner, { new: KampfVorraete }]
+            - call: [<.hud.aufbauen, <.maler, <.symbole]
+            - call: [<.hud.platzieren, <.start.layout]
+            - call: [<.hud.zeigen, 0]
+            - call: [<.inventar_fenster.aufbauen, <.maler, <.inventar]
+            - call: [<.bogen.aufbauen, <.maler]
+            - call: [<.dialog.aufbauen, <.maler]
+            - call: [<.karte.aufbauen, <.maler]
+            - call: [<.kampf.aufbauen]
+            - call: [<.hud.skill_setzen, <.symbole, 0, "schwert"]
+            - call: [<.hud.skill_setzen, <.symbole, 1, "trank"]
+
+      # Nach dem Laden der Voelker (rasse_hinzu) aufrufen.
+      - def:
+          name: erstellung_zeigen
+          access: public
+          body:
+            - call: [<.erstellung.aufbauen, <.maler, <.start.layout]
+
+      - def:
+          name: zone_name
+          access: public
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.zonen.len] }
+                body:
+                  - decl: [zone, Zone, { at: [<.zonen, idx] }]
+                  - if: [{ eq: [zone.zone_id, <.held.zone_id] }, true]
+                    then:
+                      - return: zone.name
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "Unbekannt"
+
+      # Wechsel ins Spiel, sobald der Charakter steht.
+      - def:
+          name: spiel_beginnen
+          access: public
+          body:
+            - decl: [req, BeitrittReq, { call: [<.erstellung.beitritt] }]
+            - set: [<.held.name, req.name]
+            - set: [<.held.rasse, req.rasse]
+            - call: [<.erstellung.verbergen]
+            - set: [<.zustand, 1]
+            - call: [<.hud.fuellen, <.held, <.werte, { call: [<.zone_name] }]
+            - call: [<.hud.zeigen, 1]
+            - decl: [ort, string, { call: [<.zone_name] }]
+            - call: [<.hud.melden, "Du erwachst in ${ort}."]
+
+      - def:
+          name: fenster_schliessen
+          access: public
+          body:
+            - call: [<.inventar_fenster.verbergen]
+            - call: [<.bogen.verbergen]
+            - call: [<.karte.verbergen]
+            - call: [<.dialog.verbergen]
+            - set: [<.offen, -1]
+
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden.  Nochmal derselbe: schliessen.
+      - def:
+          name: fenster_oeffnen
+          access: public
+          args: [[knopf, i32]]
+          body:
+            - decl: [war, i32, <.offen]
+            - call: [<.fenster_schliessen]
+            - if: [{ eq: [war, knopf] }, true]
+              then:
+                - return:
+            - set: [<.offen, knopf]
+            - decl: [lay, ref<UiLayout>, <.start.layout]
+            - if: [{ eq: [knopf, 0] }, true]
+              then:
+                - set: [<.inventar_fenster.werte_zeile, "Stärke ${<.werte.staerke}\nGeschick ${<.werte.geschick}"]
+                - call: [<.inventar_fenster.zeigen, <.symbole, { call: [lay.fenster_x, 340, 58] }, { call: [lay.fenster_y, 290, 104] }]
+            - if: [{ eq: [knopf, 1] }, true]
+              then:
+                - call: [<.bogen.fuellen, <.held, <.werte]
+                - call: [<.bogen.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 274, 104] }]
+            - if: [{ eq: [knopf, 2] }, true]
+              then:
+                - call: [<.karte.zeigen, <.zonen, <.held.zone_id, { call: [lay.fenster_x, 320, 58] }, { call: [lay.fenster_y, 300, 104] }]
+            - if: [{ eq: [knopf, 3] }, true]
+              then:
+                - set: [<.dialog_schritt, 0]
+                - decl: [antworten, list<string>]
+                - call: [antworten.push, "Was liegt jenseits der Furt?"]
+                - call: [antworten.push, "Hast du Arbeit für mich?"]
+                - call: [<.dialog.zeigen, "Maren", "Na, auch frisch aus dem Nebel? Setz dich, die Suppe ist heiß. Hier fragt jeder zuerst dasselbe.", antworten, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+
+      - def:
+          name: dialog_x
+          access: public
+          return: f32
+          body:
+            - return: { call: [<.start.layout.mitte_x, 344] }
+
+      - def:
+          name: dialog_y
+          access: public
+          return: f32
+          body:
+            - if: [{ eq: [<.start.layout.hochformat, 1] }, true]
+              then:
+                - return: { -: [{ call: [<.start.layout.unten_y, 48] }, 144.0] }
+            - return: { -: [{ call: [<.start.layout.unten_y, 92] }, 44.0] }
+
+      # Demo-Gegner in der Bildmitte, bis es eine Spielwelt gibt.
+      - def:
+          name: gegner_setzen
+          access: public
+          args: [[name, string], [anz_streifer, i32], [anz_treffer, i32], [anz_kritisch, i32]]
+          body:
+            - set: [<.gegner_name, "${name}"]
+            - call: [<.gegner.fuellen, anz_streifer, anz_treffer, anz_kritisch]
+            - decl: [mitte, f32, { cast: [{ "/": [<.start.layout.design_b, 2] }, f32] }]
+            - decl: [hoehe, f32, { cast: [{ "/": [<.start.layout.design_h, 2] }, f32] }]
+            - call: [<.kampf.plakette_zeigen, name, mitte, hoehe]
+            - call: [<.kampf.bild_zeigen, { call: [<.symbole.textur, "nebelgeist", 4] }, mitte, { -: [hoehe, 52.0] }]
+            - call: [<.kampf.plakette_auffrischen, <.gegner, <.gegner_name]
+
+      # Ausgang eines Schlags anwenden und zeigen (0..3, siehe kampf_zustand).
+      - def:
+          name: schlag_zeigen
+          access: public
+          args: [[art, i32]]
+          body:
+            - set: [<.letzter_wurf, art]
+            - decl: [ende, i32, { call: [<.gegner.anwenden, art] }]
+            - decl: [mitte, f32, { cast: [{ "/": [<.start.layout.design_b, 2] }, f32] }]
+            - decl: [hoehe, f32, { cast: [{ "/": [<.start.layout.design_h, 2] }, f32] }]
+            - call: [<.kampf.treffer_zeigen, art, mitte, { -: [hoehe, 70.0] }]
+            - call: [<.kampf.plakette_auffrischen, <.gegner, <.gegner_name]
+            - if: [{ eq: [ende, 1] }, true]
+              then:
+                - call: [<.hud.melden, "${<.gegner_name} ist besiegt."]
+            - if: [{ eq: [ende, 2] }, true]
+              then:
+                - call: [<.hud.melden, "${<.gegner_name} flieht."]
+
+      # Demo-Wurf, bis die Kampfformel steht (doc/spec/charaktersystem.md):
+      # volle Ladung trifft oefter.  Kein Spielregelwerk, nur fuer die Anzeige.
+      - def:
+          name: angreifen
+          access: public
+          body:
+            - decl: [kraft, i32, { call: [<.ladung.schlagen] }]
+            - decl: [wurf, i32, { call: [math.random_int, 0, 100] }]
+            - decl: [art, i32, 0]
+            - if: [{ lt: [wurf, { +: [20, { "/": [kraft, 2] }] }] }, true]
+              then:
+                - set: [art, 2]
+                - if: [{ lt: [wurf, { "/": [kraft, 10] }] }, true]
+                  then:
+                    - set: [art, 3]
+              else:
+                - if: [{ lt: [wurf, { +: [35, { "/": [kraft, 2] }] }] }, true]
+                  then:
+                    - set: [art, 1]
+            - call: [<.schlag_zeigen, art]
+
+      - def:
+          name: dialog_weiter
+          access: public
+          args: [[wahl, i32]]
+          body:
+            - decl: [leer, list<string>]
+            - set: [<.dialog_schritt, { +: [<.dialog_schritt, 1] }]
+            - if: [{ eq: [wahl, 0] }, true]
+              then:
+                - call: [<.dialog.zeigen, "Maren", "Das weiß keiner. Wer hinübergeht, findet etwas, das vorher nicht da war. Und dann ist es da, für alle.", leer, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+              else:
+                - call: [<.dialog.zeigen, "Maren", "Bring mir drei Nebelpilze vom Nordpfad. Aber pass auf, dort war noch keiner.", leer, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+
+      # Ein Takt: Eingaben der Bildschirme abfragen, dann zeichnen.
+      - def:
+          name: takt
+          access: public
+          body:
+            - if: [{ eq: [<.zustand, 0] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.erstellung.takt] }, 1] }, true]
+                  then:
+                    - call: [<.spiel_beginnen]
+              else:
+                - call: [<.spiel_takt]
+            - call: [<.start.zeichnen]
+
+      - def:
+          name: spiel_takt
+          access: public
+          body:
+            - call: [<.ladung.takt]
+            - call: [<.hud.ladung_zeigen, <.ladung.wert]
+            - call: [<.kampf.takt]
+            - decl: [knopf, i32, { call: [<.hud.takt] }]
+            - if: [{ ge: [knopf, 0] }, true]
+              then:
+                - call: [<.fenster_oeffnen, knopf]
+            - if: [{ eq: [<.hud.skill_gedrueckt, 0] }, true]
+              then:
+                - call: [<.angreifen]
+            - if: [{ eq: [{ call: [<.inventar_fenster.takt, <.symbole] }, 1] }, true]
+              then:
+                - call: [<.fenster_schliessen]
+            - if: [{ eq: [{ call: [<.bogen.takt] }, 1] }, true]
+              then:
+                - call: [<.fenster_schliessen]
+            - if: [{ eq: [{ call: [<.karte.takt] }, 1] }, true]
+              then:
+                - call: [<.fenster_schliessen]
+            - decl: [antwort, i32, { call: [<.dialog.takt] }]
+            - if: [{ eq: [antwort, -2] }, true]
+              then:
+                - call: [<.fenster_schliessen]
+            - if: [{ ge: [antwort, 0] }, true]
+              then:
+                - call: [<.dialog_weiter, antwort]

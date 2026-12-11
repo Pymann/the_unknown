@@ -1,0 +1,171 @@
+# Pixel-Symbole der Retro-UI: 12x12, je Zeichen ein Pixel.
+#   .  durchsichtig   #  Kontur (Nachtschwarz)
+#   a  Grundfarbe     b  Licht     c  Schatten     r  Akzent
+# Farben als RRGGBB.  Spaeter koennen erzeugte Symbole (Daten, kein Code) hier
+# dazukommen; der RahmenMaler malt sie zur Laufzeit (src/client/ui/pixel_symbole.aiml).
+
+beutel:
+  farben: { a: "A0703C", b: "D8A868", c: "6A4420", r: "C83228" }
+  bild:
+    - "....####...."
+    - "...#bbbb#..."
+    - "....#cc#...."
+    - "...#aaaa#..."
+    - "..#abaaaa#.."
+    - ".#abaaaaaa#."
+    - ".#aaaaaaaa#."
+    - "#aaaaaaaaac#"
+    - "#aaaaaaaaac#"
+    - "#caaaaaaacc#"
+    - ".#cccccccc#."
+    - "..########.."
+held:
+  farben: { a: "A8B0C0", b: "E8F0FF", c: "606878", r: "C83228" }
+  bild:
+    - "....####...."
+    - "..##bbaa##.."
+    - ".#bbaaaaaa#."
+    - ".#baaaaaaa#."
+    - "#baaaaaaaac#"
+    - "#aa######ac#"
+    - "#a#......#c#"
+    - "#a#.#..#.#c#"
+    - "#a#......#c#"
+    - "#aa#....#cc#"
+    - ".#c#....#c#."
+    - "..##....##.."
+karte:
+  farben: { a: "E8D9A8", b: "FFF4D0", c: "B09A60", r: "C83228" }
+  bild:
+    - ".##########."
+    - "#bbbbbbbbbb#"
+    - ".#aaaaaaaa#."
+    - ".#a##aaaaa#."
+    - ".#aaa#aa#a#."
+    - ".#aaaa##aa#."
+    - ".#aa#aaaaa#."
+    - ".#a#aa#r#a#."
+    - ".#aaaaa#aa#."
+    - ".#aaaaaaaa#."
+    - "#cccccccccc#"
+    - ".##########."
+reden:
+  farben: { a: "F4F0E0", b: "FFFFFF", c: "B8B4A8", r: "C83228" }
+  bild:
+    - "..########.."
+    - ".#aaaaaaaa#."
+    - "#aaaaaaaaaa#"
+    - "#a##a##a##a#"
+    - "#aaaaaaaaaa#"
+    - "#aaaaaaaaac#"
+    - ".#aaaaaaac#."
+    - "..##aa####.."
+    - "....#a#....."
+    - "....##......"
+    - "............"
+    - "............"
+schwert:
+  farben: { a: "A8B0C0", b: "E8F0FF", c: "D8A848", r: "C83228" }
+  bild:
+    - "..........##"
+    - ".........#b#"
+    - "........#ba#"
+    - ".......#ba#."
+    - "......#ba#.."
+    - ".##..#ba#..."
+    - ".#c##ba#...."
+    - "..#cba#....."
+    - "..##c#......"
+    - ".#cc##c#...."
+    - "#cc#..##...."
+    - ".##........."
+schild:
+  farben: { a: "8A5A2A", b: "C89A50", c: "5A3A1A", r: "E0B030" }
+  bild:
+    - "############"
+    - "#bbbbaaaaac#"
+    - "#baaarraaac#"
+    - "#baaarraaac#"
+    - "#brrrrrrrrc#"
+    - "#brrrrrrrrc#"
+    - ".#aaarraac#."
+    - ".#aaarraac#."
+    - "..#aarrac#.."
+    - "...#aaac#..."
+    - "....#cc#...."
+    - ".....##....."
+ruestung:
+  farben: { a: "8890A8", b: "D0D8F0", c: "505870", r: "C83228" }
+  bild:
+    - "..##....##.."
+    - ".#bb#..#aa#."
+    - "#bbaa##aaac#"
+    - "#baaaaaaaac#"
+    - "#baaaaaaaac#"
+    - ".#aaaaaaac#."
+    - ".#aacccaac#."
+    - ".#aaaaaaac#."
+    - ".#aacccaac#."
+    - ".#aaaaaacc#."
+    - ".#cccccccc#."
+    - "..########.."
+stiefel:
+  farben: { a: "8A5A2A", b: "C89A50", c: "5A3A1A", r: "C83228" }
+  bild:
+    - "..######...."
+    - "..#bbaa#...."
+    - "..#baaa#...."
+    - "..#aaac#...."
+    - "..#aaac#...."
+    - "..#aaac#...."
+    - "..#aaac####."
+    - ".#aaaaaaaa#."
+    - ".#baaaaaaac#"
+    - "#aaaaaaaaac#"
+    - "#cccccccccc#"
+    - "############"
+ring:
+  farben: { a: "FFE070", b: "FFF4C0", c: "B08820", r: "C83228" }
+  bild:
+    - "....#rr#...."
+    - "...#rbbr#..."
+    - "....#rr#...."
+    - "...##cc##..."
+    - "..#c#..#c#.."
+    - ".#c#....#a#."
+    - ".#c#....#a#."
+    - ".#c#....#a#."
+    - "..#c#..#a#.."
+    - "...#caab#..."
+    - "....####...."
+    - "............"
+trank:
+  farben: { a: "C83228", b: "FF8070", c: "801818", r: "C83228" }
+  bild:
+    - "....####...."
+    - "....#cc#...."
+    - ".....##....."
+    - "....#bb#...."
+    - "...#baaa#..."
+    - "..#baaaaa#.."
+    - ".#baaaaaaa#."
+    - ".#aaaaaaaa#."
+    - ".#aaaaaaac#."
+    - ".#aaaaaacc#."
+    - "..#cccccc#.."
+    - "...######..."
+nebelgeist:
+  farben: { a: "9AA8D0", b: "D8E0F8", c: "5A6890", r: "FFD86B" }
+  bild:
+    - "...######..."
+    - "..#bbbbbb#.."
+    - ".#bbaaaaaa#."
+    - "#bbaaaaaaac#"
+    - "#barraarrac#"
+    - "#baaaaaaaac#"
+    - "#baaa##aaac#"
+    - "#aaaaaaaacc#"
+    - "#aaaaaaaacc#"
+    - "#ac#aac#acc#"
+    - "#c#.#c#.#c#."
+    - ".#...#...#.."
