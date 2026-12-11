@@ -24,3 +24,10 @@ core.*
 *.swp
 *~
 .DS_Store
+
+# Android-Huelle (APK baut .github/workflows/apk.yml)
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/src/main/assets/web/
+/android/local.properties
