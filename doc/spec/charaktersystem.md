@@ -102,6 +102,26 @@ denselben Gegner gemeinsam angreifen.
   Auswahlmenue dient nur zum Belegen dieser Plaetze.  Ein Zauber hat eine
   Wirkzeit, in der er unterbrochen werden kann.
 
+### Gegner kommen von der KI
+
+Gegner werden wie Zonen von der KI erzeugt: Art, Name, Beschreibung, Marken
+(Tags), Attribute, Stufe, Groesse der drei Vorraete und ein Verhaltensmuster.
+Sie sind Teil des `WeltFragment` einer Zone (neues Feld am Ende, z. B.
+`gegner: list<Gegner>`) und laufen durch denselben Validator:
+
+- **Verhalten** waehlt die KI aus einem festen Katalog der Weltbibel
+  (z. B. `wandert`, `bewacht_ort`, `flieht_bei_schwaeche`, `greift_aus_entfernung_an`),
+  mit wenigen Zahlen wie Reichweite und Tempo.  Die KI schreibt kein Verhalten
+  als Code.
+- **Werte** muessen in Grenzen je Zonenstufe liegen, damit eine generierte Zone
+  nicht unbesiegbar oder leer wird.  Die Grenzen stehen in der Weltbibel.
+- **Aussehen**: zuerst ein Sprite aus dem festen Satz je Art; spaeter ein
+  generiertes Bild (Schritt Assets).
+
+Zur Laufzeit steuert der Server die erzeugten Gegner nach ihrem
+Verhaltensmuster.  Die KI ist beim Kampf nicht beteiligt; sie liefert nur die
+Beschreibung, aus der der Server sie spielt.
+
 ### Wer rechnet was
 
 | Teil | Wo | Warum |
