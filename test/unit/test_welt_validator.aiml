@@ -18,6 +18,10 @@
       - call: [val.richtungen.push, "ost"]
       - call: [val.richtungen.push, "sued"]
       - call: [val.richtungen.push, "west"]
+      - call: [val.objekt_arten.push, "haus"]
+      - call: [val.objekt_arten.push, "baum"]
+      - call: [val.objekt_arten.push, "zaun"]
+      - call: [val.objekt_arten.push, "brunnen"]
       - return: val
 
 - def:
