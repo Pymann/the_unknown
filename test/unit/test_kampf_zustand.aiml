@@ -1,0 +1,62 @@
+# Unit-Test Kampfzustand: Vorraete nach doc/spec/charaktersystem.md (Treffer-
+# oder Kritisch-Vorrat leer = besiegt, Streifer leer = flieht) und die
+# Angriffsladung.
+
+- import: "src/shared/kampf/kampf_zustand.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [gegner, ptr<KampfVorraete>, { new: KampfVorraete }]
+      - call: [gegner.fuellen, 2, 2, 1]
+      - if: [{ neq: [{ call: [gegner.anwenden, 0] }, 0] }, true]
+        then:
+          - print: ["FAIL Fehlschlag beendet den Kampf"]
+          - return: 1
+      - call: [gegner.anwenden, 2]
+      - if: [{ or: [{ neq: [gegner.treffer, 1] }, { neq: [gegner.ende, 0] }] }, true]
+        then:
+          - print: ["FAIL ein Treffer: ${gegner.treffer}, ende ${gegner.ende}"]
+          - return: 1
+      - if: [{ neq: [{ call: [gegner.anwenden, 3] }, 1] }, true]
+        then:
+          - print: ["FAIL kritischer Vorrat leer muss besiegen"]
+          - return: 1
+      # Nach dem Ende aendert sich nichts mehr
+      - call: [gegner.anwenden, 2]
+      - if: [{ neq: [gegner.treffer, 1] }, true]
+        then:
+          - print: ["FAIL Treffer nach Kampfende gezaehlt"]
+          - return: 1
+      # Flucht
+      - call: [gegner.fuellen, 2, 3, 3]
+      - call: [gegner.anwenden, 1]
+      - if: [{ neq: [{ call: [gegner.anwenden, 1] }, 2] }, true]
+        then:
+          - print: ["FAIL Streifer leer muss Flucht sein"]
+          - return: 1
+      # Ladung
+      - decl: [ladung, ptr<AngriffsLadung>, { new: AngriffsLadung }]
+      - if: [{ neq: [{ call: [ladung.schlagen] }, 100] }, true]
+        then:
+          - print: ["FAIL volle Ladung am Anfang"]
+          - return: 1
+      - call: [ladung.takt]
+      - call: [ladung.takt]
+      - if: [{ or: [{ neq: [ladung.wert, 4] }, { neq: [{ call: [ladung.bereit] }, 0] }] }, true]
+        then:
+          - print: ["FAIL Laden: ${ladung.wert}"]
+          - return: 1
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 100] }
+          body:
+            - call: [ladung.takt]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ or: [{ neq: [ladung.wert, 100] }, { neq: [{ call: [ladung.bereit] }, 1] }] }, true]
+        then:
+          - print: ["FAIL Ladung ueber 100 oder nicht bereit: ${ladung.wert}"]
+          - return: 1
+      - print: ["PASS kampf_zustand"]
+      - return: 0

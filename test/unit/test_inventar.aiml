@@ -1,0 +1,73 @@
+# Unit-Test Inventar: Aufnehmen bis voll, Anlegen mit Tausch, Ablegen, und die
+# Fehlertexte fuer nicht anlegbare Dinge und leere Plaetze.
+
+- import: "src/shared/spieler/inventar.aiml"
+
+- def:
+    name: ding
+    args: [[kennung, string], [platz, string]]
+    return: Gegenstand
+    body:
+      - decl: [neu, Gegenstand]
+      - set: [neu.gegenstand_id, "${kennung}"]
+      - set: [neu.name, "${kennung}"]
+      - set: [neu.platz, "${platz}"]
+      - return: neu
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [inv, ptr<Inventar>, { new: Inventar }]
+      - call: [inv.einrichten]
+      - if: [{ neq: [inv.ausruestung.len, 6] }, true]
+        then:
+          - print: ["FAIL ${inv.ausruestung.len} Ausruestungsplaetze"]
+          - return: 1
+      - call: [inv.aufnehmen, { call: [ding, "kurzschwert", "waffe"] }]
+      - call: [inv.aufnehmen, { call: [ding, "trank", ""] }]
+      - call: [inv.aufnehmen, { call: [ding, "langschwert", "waffe"] }]
+
+      # Anlegen: Kurzschwert auf "waffe" (Index 2)
+      - decl: [meldung, string, { call: [inv.anlegen, 0] }]
+      - if: [{ or: [{ gt: [meldung.len, 0] }, { eq: [{ call: [inv.belegt, 2] }, 0] }, { neq: [inv.beutel.len, 2] }] }, true]
+        then:
+          - print: ["FAIL anlegen: '${meldung}', beutel ${inv.beutel.len}"]
+          - return: 1
+      # Trank ist nicht anlegbar
+      - set: [meldung, { call: [inv.anlegen, 0] }]
+      - if: [{ eq: [meldung.len, 0] }, true]
+        then:
+          - print: ["FAIL Trank wurde angelegt"]
+          - return: 1
+      # Tausch: Langschwert (Beutel 1) ersetzt das Kurzschwert, das in den Beutel geht
+      - set: [meldung, { call: [inv.anlegen, 1] }]
+      - decl: [waffe, Gegenstand, { at: [inv.ausruestung, 2] }]
+      - decl: [zurueck, Gegenstand, { at: [inv.beutel, 1] }]
+      - if: [{ or: [{ neq: [waffe.gegenstand_id, "langschwert"] }, { neq: [zurueck.gegenstand_id, "kurzschwert"] }] }, true]
+        then:
+          - print: ["FAIL Tausch: waffe '${waffe.gegenstand_id}', beutel[1] '${zurueck.gegenstand_id}'"]
+          - return: 1
+      # Ablegen
+      - set: [meldung, { call: [inv.ablegen, 2] }]
+      - if: [{ or: [{ gt: [meldung.len, 0] }, { neq: [{ call: [inv.belegt, 2] }, 0] }, { neq: [inv.beutel.len, 3] }] }, true]
+        then:
+          - print: ["FAIL ablegen: '${meldung}'"]
+          - return: 1
+      - set: [meldung, { call: [inv.ablegen, 2] }]
+      - if: [{ eq: [meldung.len, 0] }, true]
+        then:
+          - print: ["FAIL leerer Platz abgelegt"]
+          - return: 1
+      # Beutel voll
+      - while:
+          condition: { lt: [inv.beutel.len, 16] }
+          body:
+            - call: [inv.aufnehmen, { call: [ding, "stein", ""] }]
+      - set: [meldung, { call: [inv.aufnehmen, { call: [ding, "noch_ein_stein", ""] }] }]
+      - if: [{ eq: [meldung.len, 0] }, true]
+        then:
+          - print: ["FAIL 17. Gegenstand passt in den Beutel"]
+          - return: 1
+      - print: ["PASS inventar"]
+      - return: 0

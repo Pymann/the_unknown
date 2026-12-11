@@ -4,6 +4,10 @@
 #   ./run_tests.sh            # erwartet `aiml` auf PATH (aiml venv: . <venv>/env)
 #   AIML=/pfad/aiml ./run_tests.sh
 #
+# UI-Tests (test/ui/) brauchen ein Display: ohne $DISPLAY laufen sie unter
+# xvfb-run (Paket xvfb); fehlt beides, werden sie uebersprungen und gemeldet.
+# Bildschirmfotos landen in logs/ui/.
+#
 # Kein Netz, kein KI-Schluessel noetig.  Live-Aufrufe an Claude/OpenAI
 # laufen nur von Hand (siehe doc/spec/plan_durchstich.md, Schritt 3).
 set -uo pipefail
@@ -11,13 +15,35 @@ cd "$(dirname "$0")"
 AIML="${AIML:-aiml}"
 fehler=0
 
+ASSETS="--asset-roots=assets"
+
 for t in test/unit/test_*.aiml test/integration/test_*.aiml; do
-  if out=$("$AIML" "$t" 2>&1); then
+  if out=$("$AIML" "$ASSETS" "$t" 2>&1); then
     echo "ok    $t"
   else
     echo "FAIL  $t"; echo "$out" | sed 's/^/      /'; fehler=$((fehler + 1))
   fi
 done
+
+# UI-Tests: echte Fenster, Klicks per input.post_* (aiml lib/ui_test, spec/44_9).
+if [ -n "${DISPLAY:-}" ]; then ANZEIGE=(); elif command -v xvfb-run >/dev/null; then
+  ANZEIGE=(xvfb-run -a -s "-screen 0 1920x1920x24"); else ANZEIGE=(keins); fi
+if [ "${ANZEIGE[0]:-}" = "keins" ]; then
+  echo "skip  test/ui (kein Display, kein xvfb-run)"
+else
+  ui_lauf() {  # $1 = Anzeigename, $2 = Umgebung (VAR=wert oder -), $3 = Datei
+    local name="$1" umg="$2" datei="$3"
+    [ "$umg" = "-" ] && umg="TU_UI=1"
+    if out=$(env "$umg" "${ANZEIGE[@]}" "$AIML" "$ASSETS" "$datei" 2>&1); then
+      echo "ok    $name"
+    else
+      echo "FAIL  $name"; echo "$out" | grep -v WARNING | tail -20 | sed 's/^/      /'; fehler=$((fehler + 1))
+    fi
+  }
+  for t in test/ui/test_*.aiml; do ui_lauf "$t" - "$t"; done
+  ui_lauf "test/ui/test_spiel_ui.aiml (Hochformat)" TU_HOCHFORMAT=1 test/ui/test_spiel_ui.aiml
+  ui_lauf "client (Rauchtest, 30 Bilder)" TU_FRAMES=30 src/client/client_main.aiml
+fi
 
 # Rauchtest: Server laedt Weltbibel + Startort, oeffnet den Port, endet nach 10 Takten.
 if ! out=$("$AIML" src/main.aiml 2>&1); then echo "FAIL  src/main.aiml"; echo "$out"; fehler=$((fehler + 1)); else echo "ok    src/main.aiml"; fi

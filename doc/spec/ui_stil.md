@@ -1,0 +1,75 @@
+# UI-Stil: Retro-RPG (Stand 11.12.2026)
+
+Ziel: Fenster, Schrift und Symbole wie in einem 16-Bit-Rollenspiel, aber
+eigene Optik, keine Nachbildung eines bestimmten Spiels.  Alles laeuft auf
+Telefon (Hoch- und Querformat, Touch) und am Rechner (Maus, Tasten).
+
+## Regeln
+
+1. **Nichts haelt das Spiel an.**  Es ist ein MMO: kein Fenster, kein Menue und
+   keine Faehigkeitenwahl stoppt die Spielschleife.  Fenster nehmen Eingaben
+   nur in ihrer Flaeche (`set_input_blocking`), darunter laeuft alles weiter
+   (Test: `test/ui/test_spiel_ui.aiml` prueft die Angriffsladung bei offenem
+   Beutel).  Kein Ringmenue (Nikolai, 11.12.2026).
+2. **Kleine Leinwand, ganzzahlig skaliert.**  Kurze Seite ca. 360 Design-Pixel;
+   die Engine skaliert um einen ganzen Faktor (1280x720 -> 640x360 x2,
+   1080x2400 -> 360x800 x3).  `UiLayout` (src/client/ui/ui_layout.aiml).
+3. **Jedes Fenster passt in beide Formate**: hoechstens 344 Design-Pixel breit
+   und 300 hoch.  Das Layout entscheidet nur, wo es steht.
+4. **Touch zuerst**: Knoepfe mindestens 36x36, HUD-Knoepfe 52x48 Design-Pixel.
+   Jede Aktion geht auch per Tippen; Tasten sind Abkuerzungen.
+5. **Pixel bleiben Pixel**: Rahmen und Symbole werden zur Laufzeit in
+   Design-Groesse gemalt und mit NEAREST gefiltert (RahmenMaler, PixelSymbole).
+6. **Spielertext mit Umlauten**, Code und Bezeichner wie im Repo ohne.
+
+## Bausteine
+
+| Teil | Datei | Inhalt |
+| --- | --- | --- |
+| Rahmen | `src/client/ui/rahmen_maler.aiml` | Pixel-Rahmen in jeder Groesse: abgeschnittene Ecken, Kontur, Fase, gerasterter Verlauf (Bayer 4x4). Stile: Fenster (blau), HUD (dunkel, durchscheinend), Pergament, Holz |
+| Symbole | `src/client/ui/pixel_symbole.aiml`, `assets/ui/symbole.yaml` | 12x12-Pixelbilder als **Daten** (Zeichen + 4 Farben), mit Pruefregel; spaeter koennen erzeugte Symbole dazukommen |
+| Schriften | `assets/fonts/` | Press Start 2P (Titel, Knoepfe, Zahlen), Pixelify Sans (Text); beide SIL OFL 1.1 |
+| Layout | `src/client/ui/ui_layout.aiml` | Leinwand, Hoch-/Querformat, Platz fuer Fenster und Leisten |
+| Start | `src/client/ui/ui_start.aiml` | Fenster, Leinwand, Schriften in einem Aufruf |
+
+## Farben
+
+| Name | Wert | Wofuer |
+| --- | --- | --- |
+| Nacht | `0x0B0B1A` | Konturen, Faecher |
+| Pergament | `0xE8D9A8` | Rahmen, Knopfrand |
+| Gold | `0xFFD86B` | Titel, Auswahl, aktuelle Zone |
+| Text | `0xF4F0E0` | Fliesstext |
+| Gedaempft | `0x8A93C0` | Beschriftungen, Hinweise |
+| Holz | `0x5A3A1A` / Hover `0x7A5226` | Knoepfe |
+| Streifer | `0xE0B030` | Vorrat und Trefferanzeige "schwach" |
+| Treffer | `0xD04030` | Vorrat und Trefferanzeige "normal" |
+| Kritisch | `0xB050D0` | Vorrat und Trefferanzeige "stark" |
+| Ladung | `0x5AC8E0` (voll: Gold) | Angriffsladung |
+
+## Bildschirme
+
+| Bildschirm | Datei | Test |
+| --- | --- | --- |
+| Charaktererstellung (Name, Volk mit Pfeilen, kein Login) | `charakter_erstellung.aiml` | `test/ui/test_charakter_erstellung.aiml` |
+| HUD: Status, Zone, Aktionsleiste (Beutel/Held/Karte/Reden), Skill-Leiste 1-4, Meldungen | `hud.aiml` | `test/ui/test_spiel_ui.aiml` |
+| Beutel und Ausruestung | `inventar_ansicht.aiml` + `src/shared/spieler/inventar.aiml` | `test/ui/test_inventar_ansicht.aiml`, `test/unit/test_inventar.aiml` |
+| Charakterbogen (Attribute, Stufe, Vorraete) | `charakterbogen.aiml` | `test/ui/test_spiel_ui.aiml` |
+| Dialog mit Namensschild, Schreibmaschine, Antworten | `dialog_box.aiml` | `test/ui/test_spiel_ui.aiml` |
+| Karte (5x5 um die aktuelle Zone, Nebel = noch nicht erzeugt) | `zonen_karte.aiml` + `karten_raster.aiml` | `test/unit/test_karten_raster.aiml`, `test/ui/test_spiel_ui.aiml` |
+| Kampfanzeige (Echtzeit): aufsteigende Trefferanzeigen, Gegner-Plakette | `kampf_anzeige.aiml` + `src/shared/kampf/kampf_zustand.aiml` | `test/unit/test_kampf_zustand.aiml`, `test/ui/test_spiel_ui.aiml` |
+| Alles zusammen | `spiel_ui.aiml`, Demo: `src/client/client_main.aiml` | `run_tests.sh` (Rauchtest) |
+
+Steuerung: Tippen/Klicken ueberall; Tasten B (Beutel), C (Held), M (Karte),
+1-4 (Faehigkeiten).  Das Kampfsystem ist Echtzeit-Action; die Kampfformel
+selbst steht in `doc/spec/charaktersystem.md` (Entwurf, eigener Thread).
+
+## Tests
+
+`./run_tests.sh` startet die UI-Tests unter `xvfb-run`, wenn kein Display da
+ist.  Sie klicken per `input.post_*` ueber `@ui_test` (aiml spec/44_9) und
+pruefen mit dem Hit-Trace, dass der Klick wirklich das Widget getroffen hat.
+Bildschirmfotos: `logs/ui/` (Querformat `quer_*`, Hochformat `hoch_*`).
+
+Bilder vom Stand dieses Dokuments (aus den Tests): `doc/charts/ui/`
+(`quer_*` 1280x720, `hoch_*` 720x1280).
