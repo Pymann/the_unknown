@@ -68,6 +68,34 @@
             - call: [<.rassen.push, "${rasse}"]
             - call: [<.texte.push, "${text}"]
 
+      # Buchstaben A-Z, a-z, Umlaute, ß, Apostroph, Leerzeichen, Bindestrich.
+      # Von Hand statt regex.match: die WASM-Runtime hat (noch) kein Regex.
+      - def:
+          name: nur_buchstaben
+          access: public
+          args: [[text, string]]
+          return: bool
+          body:
+            - decl: [ascii, string, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' -"]
+            - decl: [umlaute, list<string>, ["Ä", "Ö", "Ü", "ä", "ö", "ü", "ß"]]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, text.len] }
+                body:
+                  - decl: [eins, string, { call: [text.substr, pos, 1] }]
+                  - if: [{ eq: [{ call: [ascii.contains, eins] }, 1] }, true]
+                    then:
+                      - set: [pos, { +: [pos, 1] }]
+                    else:
+                      - if: [{ ge: [{ +: [pos, 2] }, { +: [text.len, 1] }] }, true]
+                        then:
+                          - return: false
+                      - if: [{ eq: [{ call: [umlaute.contains, { call: [text.substr, pos, 2] }] }, false] }, true]
+                        then:
+                          - return: false
+                      - set: [pos, { +: [pos, 2] }]
+            - return: true
+
       # Leer = gueltig, sonst die Meldung fuer den Spieler.
       - def:
           name: name_pruefen
@@ -85,7 +113,7 @@
             - if: [{ gt: [sauber.len, 24] }, true]
               then:
                 - return: "Der Name ist zu lang."
-            - if: [{ eq: [{ call: [regex.match, "([A-Za-z' -]|Ä|Ö|Ü|ä|ö|ü|ß)+", sauber] }, 0] }, true]
+            - if: [{ eq: [{ call: [<.nur_buchstaben, sauber] }, false] }, true]
               then:
                 - return: "Nur Buchstaben, bitte."
             - return: ""

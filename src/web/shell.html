@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>the_unknown</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #0a0912; overflow: hidden; height: 100%; }
+    canvas#canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  <script>
+    // Leinwand 1:1 zur CSS-Groesse (ohne DPR), wie in DataCreatures.
+    (function () {
+      var c = document.getElementById('canvas');
+      function passen() { c.width = window.innerWidth; c.height = window.innerHeight; }
+      passen(); window.addEventListener('resize', passen);
+    })();
+    var Module = { canvas: document.getElementById('canvas'),
+                   print: function (t) { console.log(t); },
+                   printErr: function (t) { console.warn(t); } };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>
