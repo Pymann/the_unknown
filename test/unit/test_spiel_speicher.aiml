@@ -1,0 +1,82 @@
+# Unit-Test fuer den Spielstand auf dem Geraet: Stand, Zonen und ein
+# Kachelsatz kommen nach Schreiben und Lesen unveraendert zurueck.  Eigener
+# Praefix, damit kein echter Spielstand beruehrt wird.
+
+- import: "src/client/welt/spiel_speicher.aiml"
+- import: "src/shared/welt/zonen_erzeuger.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [rot, i32, 0]
+      - decl: [speicher, ptr<SpielSpeicher>, { new: SpielSpeicher }]
+      - set: [speicher.praefix, "tu_test_"]
+      - call: [speicher.loeschen]
+      - decl: [nichts, Spielstand, { call: [speicher.stand_lesen] }]
+      - if: [{ neq: [nichts.name.len, 0] }, true]
+        then:
+          - print: ["FAIL geloeschter Stand hat Namen '${nichts.name}'"]
+          - set: [rot, { +: [rot, 1] }]
+
+      # Stand
+      - decl: [stand, Spielstand]
+      - set: [stand.name, "Jorun"]
+      - set: [stand.rasse, "elf"]
+      - set: [stand.zone_id, "zone_77"]
+      - set: [stand.spalte, 9]
+      - set: [stand.reihe, 13]
+      - set: [stand.blick, "nord"]
+      - call: [speicher.stand_schreiben, stand]
+      - decl: [zurueck, Spielstand, { call: [speicher.stand_lesen] }]
+      - if: [{ or: [{ neq: [zurueck.name, "Jorun"] }, { neq: [zurueck.zone_id, "zone_77"] }, { neq: [zurueck.spalte, 9] }, { neq: [zurueck.reihe, 13] }, { neq: [zurueck.blick, "nord"] }] }, true]
+        then:
+          - print: ["FAIL Stand: ${zurueck.name} ${zurueck.zone_id} ${zurueck.spalte},${zurueck.reihe} ${zurueck.blick}"]
+          - set: [rot, { +: [rot, 1] }]
+
+      # Zonen: Startort (mit Innenraum) und eine erzeugte Zone
+      - decl: [text, string, { call: [io.read_file, "data/welt/startort.json"] }]
+      - decl: [start, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+      - decl: [erzeuger, ptr<ZonenErzeuger>, { new: ZonenErzeuger }]
+      - decl: [neu, WeltFragment, { call: [erzeuger.erzeugen, 77, "startort", "nord"] }]
+      - set: [neu.karte.satz_stamm, "@satz_wald"]
+      - decl: [liste, list<WeltFragment>]
+      - call: [liste.push, start]
+      - call: [liste.push, neu]
+      - call: [speicher.zonen_schreiben, liste]
+      - decl: [gelesen, list<WeltFragment>, { call: [speicher.zonen_lesen] }]
+      - if: [{ neq: [gelesen.len, 2] }, true]
+        then:
+          - print: ["FAIL ${gelesen.len} Zonen gelesen"]
+          - set: [rot, { +: [rot, 1] }]
+        else:
+          - decl: [erste, WeltFragment, { at: [gelesen, 0] }]
+          - decl: [zweite, WeltFragment, { at: [gelesen, 1] }]
+          - decl: [herberge, Ort, { at: [erste.orte, 1] }]
+          - decl: [z_alt, string, { at: [neu.karte.boden, 7] }]
+          - decl: [z_neu, string, { at: [zweite.karte.boden, 7] }]
+          - if: [{ or: [{ neq: [herberge.innen.breite, 10] }, { neq: [z_alt, z_neu] }, { neq: [zweite.karte.satz_stamm, "@satz_wald"] }, { neq: [zweite.karte.objekte.len, neu.karte.objekte.len] }] }, true]
+            then:
+              - print: ["FAIL Zonen veraendert"]
+              - set: [rot, { +: [rot, 1] }]
+
+      # Kachelsatz
+      - decl: [satz, KachelSatz]
+      - call: [satz.masken.push, 13]
+      - call: [satz.bilder.push, "QUJD"]
+      - call: [speicher.satz_schreiben, "huegel", satz]
+      - decl: [satz2, KachelSatz, { call: [speicher.satz_lesen, "huegel"] }]
+      - decl: [leer, KachelSatz, { call: [speicher.satz_lesen, "sumpf"] }]
+      - if: [{ or: [{ neq: [satz2.masken.len, 1] }, { neq: [leer.bilder.len, 0] }] }, true]
+        then:
+          - print: ["FAIL Kachelsatz"]
+          - set: [rot, { +: [rot, 1] }]
+      - call: [speicher.loeschen]
+      - call: [storage.delete, "tu_test_satz_huegel"]
+
+      - if: [{ gt: [rot, 0] }, true]
+        then:
+          - print: ["test_spiel_speicher: ${rot} Fehler"]
+          - return: 1
+      - print: ["test_spiel_speicher: PASS"]
+      - return: 0

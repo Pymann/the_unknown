@@ -18,6 +18,7 @@
 - import: "src/client/ui/zonen_karte.aiml"
 - import: "src/client/ui/kampf_anzeige.aiml"
 - import: "src/client/welt/zonen_reise.aiml"
+- import: "src/client/welt/spiel_speicher.aiml"
 
 - class:
     name: SpielUi
@@ -45,6 +46,10 @@
       - [dialog_schritt, i32, 0, { access: public }]
       - [welt,       ptr<WeltSzene>, null, { access: public }]
       - [reise,      ptr<ZonenReise>, null, { access: public }]
+      - [speicher,   ptr<SpielSpeicher>, null, { access: public }]
+      - [speicher_uhr, f32, 0.0, { access: public }]
+      - [gemerkt_x,  i32, -1, { access: public }]
+      - [gemerkt_y,  i32, -1, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -80,6 +85,7 @@
             - set: [<.gegner, { new: KampfVorraete }]
             - set: [<.welt, { new: WeltSzene }]
             - set: [<.reise, { new: ZonenReise }]
+            - set: [<.speicher, { new: SpielSpeicher }]
             - call: [<.hud.aufbauen, <.maler, <.symbole]
             - call: [<.hud.platzieren, <.start.layout]
             - call: [<.hud.zeigen, 0]
@@ -140,6 +146,112 @@
             - call: [<.welt.zeigen, 1]
             - decl: [ort, string, { call: [<.zone_name] }]
             - call: [<.hud.melden, "Du erwachst in ${ort}."]
+            - call: [<.speichern]
+
+      # Spielstand vom Geraet: Zonen, gemalte Kachelsaetze, Charakter und
+      # Position.  Rueckgabe 1 = geladen, das Spiel laeuft weiter; 0 = keiner
+      # da, die Charaktererstellung bleibt.  Nach erstellung_zeigen aufrufen.
+      - def:
+          name: spielstand_laden
+          access: public
+          return: i32
+          body:
+            - decl: [stand, Spielstand, { call: [<.speicher.stand_lesen] }]
+            - if: [{ eq: [stand.name.len, 0] }, true]
+              then:
+                - return: 0
+            - decl: [fragmente, list<WeltFragment>, { call: [<.speicher.zonen_lesen] }]
+            - call: [<.reise.einrichten]
+            - decl: [terrains, list<string>, ["wald", "huegel", "sumpf"]]
+            - decl: [t_idx, i32, 0]
+            - while:
+                condition: { lt: [t_idx, terrains.len] }
+                body:
+                  - decl: [terrain, string, { at: [terrains, t_idx] }]
+                  - decl: [satz, KachelSatz, { call: [<.speicher.satz_lesen, terrain] }]
+                  - if: [{ gt: [satz.bilder.len, 0] }, true]
+                    then:
+                      - call: [<.speicher.satz_anmelden, satz, { call: [<.reise.stamm_fuer, terrain] }]
+                  - set: [t_idx, { +: [t_idx, 1] }]
+            - decl: [f_idx, i32, 0]
+            - while:
+                condition: { lt: [f_idx, fragmente.len] }
+                body:
+                  - call: [<.reise.merken, { at: [fragmente, f_idx] }]
+                  - set: [f_idx, { +: [f_idx, 1] }]
+            - decl: [hier, i32, { call: [<.reise.finden, stand.zone_id] }]
+            - if: [{ lt: [hier, 0] }, true]
+              then:
+                - return: 0
+            - call: [<.welt.laden, { at: [<.reise.fragmente, hier] }, 1]
+            - decl: [platz, list<i32>, { call: [<.welt.frei_nahe, stand.spalte, stand.reihe] }]
+            - decl: [blick, string, "${stand.blick}"]
+            - if: [{ eq: [blick.len, 0] }, true]
+              then:
+                - set: [blick, "sued"]
+            - call: [<.welt.stellen, { at: [platz, 0] }, { at: [platz, 1] }, blick]
+            - set: [<.held.name, "${stand.name}"]
+            - set: [<.held.rasse, "${stand.rasse}"]
+            - call: [<.erstellung.verbergen]
+            - call: [<.schluessel_uebernehmen]
+            - set: [<.zustand, 1]
+            - set: [<.reise.neue_zone, 1]
+            - call: [<.zone_nachziehen]
+            - call: [<.hud.zeigen, 1]
+            - call: [<.welt.zeigen, 1]
+            - call: [<.hud.melden, "Willkommen zurück, ${stand.name}."]
+            - return: 1
+
+      # Position (klein, oft) schreiben.  Drinnen zaehlt der Platz vor der Tuer.
+      - def:
+          name: stand_speichern
+          access: public
+          body:
+            - decl: [stand, Spielstand]
+            - set: [stand.name, "${<.held.name}"]
+            - set: [stand.rasse, "${<.held.rasse}"]
+            - set: [stand.zone_id, "${<.welt.fragment.zone.zone_id}"]
+            - set: [stand.blick, "${<.welt.held.blick}"]
+            - if: [{ lt: [<.welt.ort_idx, 0] }, true]
+              then:
+                - set: [stand.spalte, { call: [<.welt.held.spalte] }]
+                - set: [stand.reihe, { call: [<.welt.held.reihe] }]
+              else:
+                - set: [stand.spalte, <.welt.zurueck_x]
+                - set: [stand.reihe, <.welt.zurueck_y]
+            - set: [<.gemerkt_x, stand.spalte]
+            - set: [<.gemerkt_y, stand.reihe]
+            - call: [<.speicher.stand_schreiben, stand]
+
+      # Alles: Zonen und Position.
+      - def:
+          name: speichern
+          access: public
+          body:
+            - call: [<.reise.merken, <.welt.fragment]
+            - call: [<.speicher.zonen_schreiben, <.reise.fragmente]
+            - call: [<.stand_speichern]
+
+      # Im Spiel alle 2 s: Position schreiben, wenn der Held weitergegangen ist;
+      # frisch gemalte Kachelsaetze einmal ablegen.
+      - def:
+          name: speicher_takt
+          access: public
+          body:
+            - if: [{ gt: [<.reise.neuer_satz.len, 0] }, true]
+              then:
+                - call: [<.speicher.satz_schreiben, <.reise.neuer_satz, <.reise.dienst.gemalt]
+                - set: [<.reise.neuer_satz, ""]
+            - set: [<.speicher_uhr, { +: [<.speicher_uhr, { call: [engine.dt] }] }]
+            - if: [{ lt: [<.speicher_uhr, 2.0] }, true]
+              then:
+                - return:
+            - set: [<.speicher_uhr, 0.0]
+            - decl: [spalte, i32, { call: [<.welt.held.spalte] }]
+            - decl: [reihe, i32, { call: [<.welt.held.reihe] }]
+            - if: [{ or: [{ neq: [spalte, <.gemerkt_x] }, { neq: [reihe, <.gemerkt_y] }] }, true]
+              then:
+                - call: [<.stand_speichern]
 
       # PixelLab-Schluessel: neu eingegeben -> im Browser-Speicher ablegen,
       # sonst den gespeicherten nehmen.  Er verlaesst das Geraet nur Richtung
@@ -205,6 +317,7 @@
               then:
                 - call: [<.zonen.push, zone]
             - call: [<.hud.fuellen, <.held, <.werte, zone.name]
+            - call: [<.speichern]
 
       - def:
           name: fenster_schliessen
@@ -352,6 +465,7 @@
           body:
             - call: [<.welt_meldung, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
             - call: [<.welt_meldung, { call: [<.reise.takt, <.welt, { call: [engine.dt] }] }]
+            - call: [<.speicher_takt]
             - call: [<.ladung.takt]
             - call: [<.hud.ladung_zeigen, <.ladung.wert]
             - call: [<.kampf.takt]

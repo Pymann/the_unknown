@@ -128,16 +128,34 @@ und die Zone dort einen Ausgang hat, meldet `WeltSzene` `@ausgang:<richtung>`;
   `pixellab_schluessel`), malt `PixelLabDienst` den Zonen-Boden als
   Wang-Tileset (`POST /v2/create-tileset` mit Gras-Referenzbild
   `assets/karte/gras_referenz.txt`, dann `GET /v2/tilesets/{id}` alle 5 s,
-  423 = malt noch, ~1–1,5 min).  Die Kacheln landen als Texturen
-  `@zone_<zone_id>_<maske>`; die Karte merkt sich das in `satz_ebene` /
-  `satz_stamm` (neue Felder am Ende von `KachelKarte`).  Solange gemalt wird,
-  steht der Held am Rand ("Der Nebel lichtet sich ...").
+  423 = malt noch, ~1–1,5 min).  Gemalt wird **je Bodentyp einmal**: die
+  Kacheln landen als Texturen `@satz_<terrain>_<maske>` und auf dem Geraet;
+  jede weitere Zone dieses Typs setzt sich nur aus ihnen zusammen.  Die Karte
+  merkt sich den Satz in `satz_ebene` / `satz_stamm` (Felder am Ende von
+  `KachelKarte`).  Solange gemalt wird, steht der Held am Rand ("Der Nebel
+  lichtet sich ...").
 - Ohne Schluessel oder bei Fehlern (401 ungueltig, 402 Guthaben, 429
   beschaeftigt, Zeitueberschreitung nach ~5 min) gibt es die mitgelieferten
   Kacheln; die Meldung nennt den Grund, nie den Schluessel.
 
-Die erzeugten Zonen leben bis zum Zonen-Sync nur im Client (ein Neuladen
-vergisst sie); der Server prueft sie dann erneut mit dem Validator.
+Die erzeugten Zonen leben bis zum Zonen-Sync nur auf dem Geraet
+(`SpielSpeicher`, `src/client/welt/spiel_speicher.aiml`, localStorage):
+`tu_spielstand` (Name, Volk, Zone, Kachel, Blick; alle 2 s, wenn der Held
+weitergegangen ist), `tu_zonen` (alle bekannten Zonen, bei jedem Wechsel),
+`tu_satz_<terrain>` (gemalter Kachelsatz).  Beim Start laedt der Client den
+Stand und ueberspringt die Charaktererstellung.  Der Server prueft Zonen
+spaeter erneut mit dem Validator.
+
+## Darstellbare Uebergaenge
+
+Ein Kachelsatz zeigt immer Grund (Gras bzw. Dielen) und genau einen Boden.
+Treffen zwei Sonder-Boeden (Weg, Wasser, Wald, Fels, Wand) in einem
+2×2-Fenster zusammen, gibt es keine passende Kachel, und der spaeter
+gezeichnete Satz schneidet den frueheren hart ab.  Der `KartenValidator`
+lehnt solche Karten ab (`uebergaenge_pruefen`); der `ZonenErzeuger` laesst
+Gras zwischen Weg und Zonen-Boden und glaettet einzelne Auslaeufer.  Eine
+Furt oder Bruecke braucht deshalb ein eigenes Objekt-Bild, keinen Weg ueber
+Wasser.
 
 ## Offen
 

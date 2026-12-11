@@ -145,6 +145,98 @@
                       - set: [pos_x, { -: [pos_x, 1] }]
                   - call: [<.setzen, zeilen, pos_x, pos_y, "="]
 
+      # Gras zwischen Weg und Zonen-Boden: jede Bodenkachel, die einen Weg
+      # beruehrt (auch schraeg), wird Gras.  Sonst treffen zwei Kachelsaetze
+      # in einem 2x2-Fenster aufeinander und einer schneidet den anderen ab
+      # (KartenValidator.uebergaenge_pruefen).
+      - def:
+          name: weg_freistellen
+          access: public
+          args: [[zeilen, list<string>]]
+          body:
+            - decl: [reihe, i32, 0]
+            - while:
+                condition: { lt: [reihe, <.hoehe] }
+                body:
+                  - decl: [spalte, i32, 0]
+                  - while:
+                      condition: { lt: [spalte, <.breite] }
+                      body:
+                        - decl: [hier, string, { call: [<.zeichen_bei, zeilen, spalte, reihe] }]
+                        - decl: [grund_zeichen, string, ".="]
+                        - if: [{ eq: [{ call: [grund_zeichen.contains, hier] }, 0] }, true]
+                          then:
+                            - decl: [am_weg, bool, false]
+                            - decl: [d_y, i32, -1]
+                            - while:
+                                condition: { le: [d_y, 1] }
+                                body:
+                                  - decl: [d_x, i32, -1]
+                                  - while:
+                                      condition: { le: [d_x, 1] }
+                                      body:
+                                        - decl: [n_x, i32, { +: [spalte, d_x] }]
+                                        - decl: [n_y, i32, { +: [reihe, d_y] }]
+                                        - if: [{ and: [{ ge: [n_x, 0] }, { ge: [n_y, 0] }, { lt: [n_x, <.breite] }, { lt: [n_y, <.hoehe] }] }, true]
+                                          then:
+                                            - if: [{ eq: [{ call: [<.zeichen_bei, zeilen, n_x, n_y] }, "="] }, true]
+                                              then:
+                                                - set: [am_weg, true]
+                                        - set: [d_x, { +: [d_x, 1] }]
+                                  - set: [d_y, { +: [d_y, 1] }]
+                            - if: [{ eq: [am_weg, true] }, true]
+                              then:
+                                - call: [<.setzen, zeilen, spalte, reihe, "."]
+                        - set: [spalte, { +: [spalte, 1] }]
+                  - set: [reihe, { +: [reihe, 1] }]
+
+      # Duenne Auslaeufer weg: eine Bodenkachel mit weniger als zwei
+      # gleichen Nachbarn (oben/unten/links/rechts; der Kartenrand zaehlt
+      # mit) wird Gras.  Einzelne Spitzen sehen in Wang-Kacheln wie Fransen aus.
+      - def:
+          name: glaetten
+          access: public
+          args: [[zeilen, list<string>]]
+          return: i32
+          body:
+            - decl: [geaendert, i32, 0]
+            - decl: [schritt_x, list<i32>, [0, 1, 0, -1]]
+            - decl: [schritt_y, list<i32>, [-1, 0, 1, 0]]
+            - decl: [reihe, i32, 0]
+            - while:
+                condition: { lt: [reihe, <.hoehe] }
+                body:
+                  - decl: [spalte, i32, 0]
+                  - while:
+                      condition: { lt: [spalte, <.breite] }
+                      body:
+                        - decl: [hier, string, { call: [<.zeichen_bei, zeilen, spalte, reihe] }]
+                        - decl: [grund_zeichen, string, ".="]
+                        - if: [{ eq: [{ call: [grund_zeichen.contains, hier] }, 0] }, true]
+                          then:
+                            - decl: [gleiche, i32, 0]
+                            - decl: [r_idx, i32, 0]
+                            - while:
+                                condition: { lt: [r_idx, 4] }
+                                body:
+                                  - decl: [n_x, i32, { +: [spalte, { at: [schritt_x, r_idx] }] }]
+                                  - decl: [n_y, i32, { +: [reihe, { at: [schritt_y, r_idx] }] }]
+                                  - if: [{ or: [{ lt: [n_x, 0] }, { lt: [n_y, 0] }, { ge: [n_x, <.breite] }, { ge: [n_y, <.hoehe] }] }, true]
+                                    then:
+                                      - set: [gleiche, { +: [gleiche, 1] }]
+                                    else:
+                                      - if: [{ eq: [{ call: [<.zeichen_bei, zeilen, n_x, n_y] }, hier] }, true]
+                                        then:
+                                          - set: [gleiche, { +: [gleiche, 1] }]
+                                  - set: [r_idx, { +: [r_idx, 1] }]
+                            - if: [{ lt: [gleiche, 2] }, true]
+                              then:
+                                - call: [<.setzen, zeilen, spalte, reihe, "."]
+                                - set: [geaendert, { +: [geaendert, 1] }]
+                        - set: [spalte, { +: [spalte, 1] }]
+                  - set: [reihe, { +: [reihe, 1] }]
+            - return: geaendert
+
       # Ein Versuch mit dem aktuellen Zufallszustand.
       - def:
           name: bauen
@@ -235,6 +327,12 @@
                       - set: [aus.ziel_zone_id, "${zurueck_zone}"]
                   - call: [frag.zone.ausgaenge.push, aus]
                   - set: [a_idx, { +: [a_idx, 1] }]
+            - call: [<.weg_freistellen, zeilen]
+            - decl: [runde, i32, 0]
+            - while:
+                condition: { and: [{ lt: [runde, 6] }, { gt: [{ call: [<.glaetten, zeilen] }, 0] }] }
+                body:
+                  - set: [runde, { +: [runde, 1] }]
             # Baeume auf Gras, nicht direkt am Weg.
             - decl: [baeume, i32, { +: [4, { call: [<.zufall, 5] }] }]
             - decl: [b_idx, i32, 0]

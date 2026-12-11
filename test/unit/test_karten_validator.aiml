@@ -111,13 +111,18 @@
           - print: ["FAIL (5,5) ist Wand, keine Tuer"]
           - set: [rot, { +: [rot, 1] }]
 
-      # 2. Fluss ohne Furt: Ostausgang abgeschnitten.
+      # 2. Fluss ohne Furt: Ostausgang abgeschnitten.  Der Weg endet vor dem
+      # Fluss (mit Gras dazwischen), oben rechts ist alles Wasser.
       - decl: [ohne_furt, WeltFragment, { call: [startort] }]
-      - decl: [zeile_ohne_furt, string, "....============~~=="]
-      - idx: [ohne_furt.karte.boden, 7, zeile_ohne_furt]
-      # Auch oben rechts zuwachsen, sonst fuehrt der Nordrand ans Ostufer.
-      - decl: [zeile_oben, string, "^^^^^^^..=..^^^~~^^#"]
-      - idx: [ohne_furt.karte.boden, 0, zeile_oben]
+      - decl: [zeilen_neu, list<string>, ["^^^^^^^..=..^^.~~~~~", "^^^^^^^..=..^^.~~~~~", ".........=.....~~...", "....==========.~~...", "...............~~..."]]
+      - decl: [reihen_neu, list<i32>, [0, 1, 6, 7, 8]]
+      - decl: [z_idx, i32, 0]
+      - while:
+          condition: { lt: [z_idx, 5] }
+          body:
+            - decl: [neue_zeile, string, { at: [zeilen_neu, z_idx] }]
+            - idx: [ohne_furt.karte.boden, { at: [reihen_neu, z_idx] }, neue_zeile]
+            - set: [z_idx, { +: [z_idx, 1] }]
       - set: [rot, { +: [rot, { call: [ein_fehler, val, ohne_furt, "ohne Furt", "Ausgang 'ost' ist von den anderen"] }] }]
 
       # 3. Tuer zugemauert: vor der Tuer steht ein Baum.
@@ -173,10 +178,19 @@
       - idx: [rand.karte.objekte, 5, zaun2]
       - set: [rot, { +: [rot, { call: [ein_fehler, val, rand, "ueber den Rand", "nicht ganz auf der Karte"] }] }]
 
-      # 9. Nordausgang zugewachsen: keine freie Randkachel.
+      # 10. Wald direkt am Wasser: nicht darstellbar.
+      - decl: [ufer, WeltFragment, { call: [startort] }]
+      - decl: [zeile_ufer, string, "^^^^^^^..=..^^^~~..#"]
+      - idx: [ufer.karte.boden, 0, zeile_ufer]
+      - set: [rot, { +: [rot, { call: [ein_fehler, val, ufer, "Wald am Wasser", "Uebergang wald/wasser bei Spalte 14, Reihe 0"] }] }]
+
+      # 9. Nordausgang zugewachsen: keine freie Randkachel (Gras zwischen
+      # Wald und Weg, sonst meldet schon die Uebergangspruefung).
       - decl: [wald, WeltFragment, { call: [startort] }]
-      - decl: [zeile_wald, string, "^^^^^^^^^^^^^^^~~^^#"]
+      - decl: [zeile_wald, string, "^^^^^^^^^^^^^^^^^^^^"]
       - idx: [wald.karte.boden, 0, zeile_wald]
+      - decl: [zeile_gras, string, "...................."]
+      - idx: [wald.karte.boden, 1, zeile_gras]
       - set: [rot, { +: [rot, { call: [ein_fehler, val, wald, "Nordrand zu", "Ausgang 'nord' hat keine freie Kachel"] }] }]
 
       # 10. Innenraum ohne Ausgang unten: Fehler mit Ort-Praefix.

@@ -5,6 +5,12 @@ noch nicht neu erzeugt: Wir sind in der Testphase und sammeln nur.
 
 ## Fluss sieht abgeschnitten aus
 
+**Stand 11.12.2026 abends:** Ursache behoben, nicht die Grafik.  Der Validator
+verbietet zwei Boeden im selben 2x2-Fenster (doc/spec/karten_kollision.md,
+"Darstellbare Uebergaenge"); im Startort endet der Fluss jetzt mit Ufer vor dem
+Weg.  Offen: eine echte Furt/Bruecke als Objekt-Bild und die ungleichen
+Uferkanten der Wasser-Kacheln 5/10.
+
 - An der Furt (Reihe 7) zeichnet die Weg-Ebene ueber das Wasser.  Die
   Weg-Kacheln enthalten Gras statt Wasser als Grund, deshalb endet der Fluss
   ober- und unterhalb der Furt mit einer harten waagrechten Kante und Gras.

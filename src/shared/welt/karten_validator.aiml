@@ -272,6 +272,68 @@
                   - set: [o_idx, { +: [o_idx, 1] }]
 
       # Einstieg.  Haengt Fehler an `fehler` an.
+      # Darstellbarkeit: die Kacheln eines Satzes zeigen immer Gras (bzw.
+      # Dielen) und genau EINEN Boden.  Treffen zwei Sonder-Boeden (Weg,
+      # Wasser, Wald, Fels, Wand) in einem 2x2-Fenster zusammen, gibt es keine
+      # passende Kachel; der spaeter gezeichnete Satz schneidet den frueheren
+      # mit einer harten Kante ab.  Deshalb muss dazwischen Grund liegen.
+      - def:
+          name: ebene_von
+          args: [[zeichen, string]]
+          return: string
+          body:
+            - decl: [zeichen_liste, list<string>, ["=", ":", "~", "^", "#", "|"]]
+            - decl: [ebenen, list<string>, ["weg", "weg", "wasser", "wald", "fels", "innen"]]
+            - decl: [idx, i32, { call: [zeichen_liste.index_of, zeichen] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [ebenen, idx] }
+
+      - def:
+          name: uebergaenge_pruefen
+          args: [[fehler, list<string>], [karte, KachelKarte]]
+          body:
+            - decl: [gemeldet, i32, 0]
+            - decl: [reihe, i32, 0]
+            - while:
+                condition: { and: [{ lt: [reihe, { -: [karte.hoehe, 1] }] }, { lt: [gemeldet, 3] }] }
+                body:
+                  - decl: [oben, string, { at: [karte.boden, reihe] }]
+                  - decl: [unten, string, { at: [karte.boden, { +: [reihe, 1] }] }]
+                  - decl: [spalte, i32, 0]
+                  - while:
+                      condition: { and: [{ lt: [spalte, { -: [karte.breite, 1] }] }, { lt: [gemeldet, 3] }] }
+                      body:
+                        - decl: [vier, list<string>]
+                        - call: [vier.push, { call: [<.ebene_von, { call: [oben.substr, spalte, 1] }] }]
+                        - call: [vier.push, { call: [<.ebene_von, { call: [oben.substr, { +: [spalte, 1] }, 1] }] }]
+                        - call: [vier.push, { call: [<.ebene_von, { call: [unten.substr, spalte, 1] }] }]
+                        - call: [vier.push, { call: [<.ebene_von, { call: [unten.substr, { +: [spalte, 1] }, 1] }] }]
+                        - decl: [erste, string, ""]
+                        - decl: [zweite, string, ""]
+                        - decl: [v_idx, i32, 0]
+                        - while:
+                            condition: { lt: [v_idx, 4] }
+                            body:
+                              - decl: [ebene, string, { at: [vier, v_idx] }]
+                              - if: [{ gt: [ebene.len, 0] }, true]
+                                then:
+                                  - if: [{ eq: [erste.len, 0] }, true]
+                                    then:
+                                      - set: [erste, ebene]
+                                    else:
+                                      - if: [{ neq: [ebene, erste] }, true]
+                                        then:
+                                          - set: [zweite, ebene]
+                              - set: [v_idx, { +: [v_idx, 1] }]
+                        - if: [{ gt: [zweite.len, 0] }, true]
+                          then:
+                            - call: [fehler.push, "Uebergang ${erste}/${zweite} bei Spalte ${spalte}, Reihe ${reihe} ist nicht darstellbar (Grund dazwischen lassen)"]
+                            - set: [gemeldet, { +: [gemeldet, 1] }]
+                        - set: [spalte, { +: [spalte, 1] }]
+                  - set: [reihe, { +: [reihe, 1] }]
+
       - def:
           name: pruefen
           args: [[fehler, list<string>], [karte, KachelKarte], [ausgaenge, list<ZoneExit>], [ort_ids, list<string>]]
@@ -285,6 +347,9 @@
                 - return: null
             - decl: [vorher, i32, fehler.len]
             - call: [<.zeilen_pruefen, fehler, karte]
+            - if: [{ eq: [fehler.len, vorher] }, true]
+              then:
+                - call: [<.uebergaenge_pruefen, fehler, karte]
             - call: [<.objekte_pruefen, fehler, karte, ort_ids]
             # Erst bei sauberer Form lohnt die Erreichbarkeit.
             - if: [{ eq: [fehler.len, vorher] }, true]
