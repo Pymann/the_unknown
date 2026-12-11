@@ -28,7 +28,7 @@ das erste gueltige und verteilt es an alle.  Diagramm:
 | `src/client/` | Client: Retro-UI (`ui/`), Demo-Daten, Einstieg |
 | `assets/` | Pixelschriften (SIL OFL), Pixel-Symbole |
 | `test/ui/` | UI-Tests mit echten Klicks (xvfb), Fotos nach `logs/ui/` |
-| `test/unit/` | Unit-Tests |
+| `test/unit/`, `test/integration/` | Unit- und Integrationstests; `test/hilfe/` Test-Hilfen |
 | `data/welt/` | Weltbibel und Startort |
 | `doc/spec/` | Plan, Machbarkeit, Spezifikation |
 | `doc/issues/{backlog,fixed,postponed}/` | Issues nach Stand |
@@ -46,7 +46,9 @@ Teil der Welt wird.
 | Weltmodell | `src/shared/welt/` | Zone, Ausgang, Ort, NPC, WeltFragment |
 | Charakter | `src/shared/spieler/charakter.aiml` | Name, Rasse, Klasse (leer) |
 | Validator | `src/server/welt_validator.aiml` | getestet |
-| Weltdienst | `src/server/welt_dienst.aiml` | laedt Weltbibel und Startort |
+| Weltdienst | `src/server/welt_dienst.aiml` | laedt Weltbibel und Startort, bindet neue Zonen an (erstes gueltiges gewinnt) |
+| SpielServer | `src/server/spiel_server.aiml` | RPCs `beitreten`, `zone_holen`, `fragment_einreichen`; Integrationstest mit zwei Clients |
+| RPC-Models | `src/shared/netz/` | Anfragen und Antworten |
 | Server | `src/server/server_main.aiml` | lauscht auf ws://0.0.0.0:8765 |
 | Static-Host | `src/static/static_main.aiml` | HTTP auf 8080 fuer den Client |
 | Weltbibel | `data/welt/weltbibel.yaml` | Ton, Rassen, Kataloge (Platzhalter) |

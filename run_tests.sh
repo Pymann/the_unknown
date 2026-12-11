@@ -17,7 +17,7 @@ fehler=0
 
 ASSETS="--asset-roots=assets"
 
-for t in test/unit/test_*.aiml; do
+for t in test/unit/test_*.aiml test/integration/test_*.aiml; do
   if out=$("$AIML" "$ASSETS" "$t" 2>&1); then
     echo "ok    $t"
   else

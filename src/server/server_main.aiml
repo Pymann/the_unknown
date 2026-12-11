@@ -1,27 +1,18 @@
 # the_unknown Spielserver: autoritativ, mirror ueber ws://0.0.0.0:8765.
 #
-# Heute: Weltbibel + Startort laden, Port oeffnen, Takt laufen lassen.
 # TU_TICKS=<n> beendet nach n Takten (Rauchtest in run_tests.sh).
-#
-# KI-Schluessel liegen nur hier im Server (Umgebungsvariablen), nie im Client.
+# Der Server speichert keine API-Schluessel (siehe CLAUDE.md).
 
-- import: "src/server/welt_dienst.aiml"
+- import: "src/server/spiel_server.aiml"
 
 - def:
     name: main
     return: i32
     body:
-      - decl: [welt, ptr<WeltDienst>, { new: WeltDienst }]
-      - if: [{ neq: [{ call: [welt.starten, "data/welt/weltbibel.yaml", "data/welt/startort.json"] }, 0] }, true]
+      - decl: [server, ptr<SpielServer>, { new: SpielServer }]
+      - if: [{ neq: [{ call: [server.starten, "ws://0.0.0.0:8765", "data/welt/weltbibel.yaml", "data/welt/startort.json"] }, 0] }, true]
         then:
           - return: 1
-
-      - decl: [session, mirror_session, { call: [mirror.listen, "ws://0.0.0.0:8765"] }]
-      - if: [{ peq: [session, null] }, true]
-        then:
-          - call: [log.error, "[server] Port 8765 laesst sich nicht oeffnen"]
-          - return: 1
-      - call: [log.info, "[server] lauscht auf ws://0.0.0.0:8765, ${welt.zonen.len} Zone(n) in der Welt"]
 
       - decl: [umgebung, map<string:string>, { call: [sys.env] }]
       - decl: [max_ticks, i32, 0]
@@ -29,15 +20,6 @@
         then:
           - decl: [roh, string, { call: [umgebung.get, "TU_TICKS"] }]
           - set: [max_ticks, { call: [roh.to_int] }]
-
-      - decl: [tick, i32, 0]
-      - while:
-          condition: { or: [{ eq: [max_ticks, 0] }, { lt: [tick, max_ticks] }] }
-          body:
-            - call: [session.update]
-            - call: [time.sleep_ms, 16]
-            - set: [tick, { +: [tick, 1] }]
-
-      - call: [session.close]
-      - call: [log.info, "[server] beendet nach ${tick} Takten"]
+      - call: [server.laufen, max_ticks]
+      - call: [server.session.close]
       - return: 0
