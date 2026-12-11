@@ -1,8 +1,8 @@
 # WeltDienst: haelt die Welt im Speicher und nimmt neue Fragmente an.
 #
-# Heute: Weltbibel-Kataloge laden, Startort laden und pruefen.
-# Naechste Schritte (doc/spec/plan_durchstich.md): Fragmente in AionDB speichern
-# (Schritt 4), Generierungsauftraege fuer leere Ausgaenge (Schritt 5).
+# Weltbibel-Kataloge laden, Startort laden und pruefen, neue Zonen an einen
+# freien Ausgang anbinden (erstes gueltiges Fragment gewinnt).
+# Naechster Schritt (doc/spec/plan_durchstich.md): Zonen dauerhaft speichern.
 #
 # Zonen liegen als JSON-Text je zone_id vor; das ist dasselbe Format, das per
 # RPC an die Clients geht und das der Generator liefert.
@@ -83,3 +83,138 @@
                 - call: [log.error, "[welt] Startort abgelehnt (${fehler.len} Fehler), erster: ${erster}"]
                 - return: 1
             - return: 0
+
+      # Text einer Zone als WeltFragment-JSON; "" wenn unbekannt.
+      - def:
+          name: zone_text
+          args: [[zone_id, string]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.zonen.has, zone_id] }, 0] }, true]
+              then:
+                - return: ""
+            - decl: [roh, string, { call: [<.zonen.get, zone_id] }]
+            - return: "${roh}"
+
+      # nord <-> sued, ost <-> west: zwei Schritte weiter im Kreis.
+      - def:
+          name: gegenrichtung
+          args: [[richtung, string]]
+          return: string
+          body:
+            - decl: [kreis, list<string>]
+            - call: [kreis.push, "nord"]
+            - call: [kreis.push, "ost"]
+            - call: [kreis.push, "sued"]
+            - call: [kreis.push, "west"]
+            - decl: [pos, i32, { call: [kreis.index_of, richtung] }]
+            - if: [{ lt: [pos, 0] }, true]
+              then:
+                - return: ""
+            - decl: [gegen, string, { at: [kreis, { "%": [{ +: [pos, 2] }, 4] }] }]
+            - return: "${gegen}"
+
+      # Wohin fuehrt der Ausgang `richtung` von Zone `von_id`?  "" = noch frei
+      # (oder Zone/Ausgang unbekannt).
+      - def:
+          name: ausgang_ziel
+          args: [[von_id, string], [richtung, string]]
+          return: string
+          body:
+            - decl: [text, string, { call: [<.zone_text, von_id] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [von, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, von.zone.ausgaenge.len] }
+                body:
+                  - decl: [aus, ZoneExit, { at: [von.zone.ausgaenge, idx] }]
+                  - if: [{ eq: [aus.richtung, richtung] }, true]
+                    then:
+                      - return: "${aus.ziel_zone_id}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      - def:
+          name: als_json
+          args: [[frag, WeltFragment]]
+          return: string
+          body:
+            - decl: [stil, JsonStyle]
+            - set: [stil.bare, 1]
+            - decl: [text, string, { call: [sys.serialize, frag, stil] }]
+            - return: text
+
+      # Bindet eine neu erzeugte Zone an den freien Ausgang `richtung` von
+      # `von_id`.  Die neue Zone muss einen Ausgang in Gegenrichtung haben; der
+      # Server traegt dort `von_id` ein.  Rueckgabe: Fehlerliste, leer = gilt.
+      - def:
+          name: fragment_anbinden
+          args: [[von_id, string], [richtung, string], [frag, WeltFragment]]
+          return: list<string>
+          body:
+            - decl: [fehler, list<string>]
+            - decl: [von_text, string, { call: [<.zone_text, von_id] }]
+            - if: [{ eq: [von_text.len, 0] }, true]
+              then:
+                - call: [fehler.push, "Zone '${von_id}' gibt es nicht"]
+                - return: fehler
+            - decl: [von, WeltFragment, { call: [sys.deserialize, von_text, "WeltFragment"] }]
+            - decl: [von_idx, i32, -1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, von.zone.ausgaenge.len] }
+                body:
+                  - decl: [aus, ZoneExit, { at: [von.zone.ausgaenge, idx] }]
+                  - if: [{ eq: [aus.richtung, richtung] }, true]
+                    then:
+                      - set: [von_idx, idx]
+                      - if: [{ gt: [aus.ziel_zone_id.len, 0] }, true]
+                        then:
+                          - call: [fehler.push, "Ausgang '${richtung}' von '${von_id}' fuehrt schon nach '${aus.ziel_zone_id}'"]
+                          - return: fehler
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ lt: [von_idx, 0] }, true]
+              then:
+                - call: [fehler.push, "Zone '${von_id}' hat keinen Ausgang '${richtung}'"]
+                - return: fehler
+            - if: [{ call: [<.zonen.has, frag.zone.zone_id] }, true]
+              then:
+                - call: [fehler.push, "zone_id '${frag.zone.zone_id}' ist schon vergeben"]
+                - return: fehler
+
+            # Rueckweg eintragen.
+            - decl: [gegen, string, { call: [<.gegenrichtung, richtung] }]
+            - decl: [rueck_idx, i32, -1]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, frag.zone.ausgaenge.len] }
+                body:
+                  - decl: [rueck, ZoneExit, { at: [frag.zone.ausgaenge, idx] }]
+                  - if: [{ eq: [rueck.richtung, gegen] }, true]
+                    then:
+                      - set: [rueck_idx, idx]
+                      - set: [rueck.ziel_zone_id, von_id]
+                      - idx: [frag.zone.ausgaenge, idx, rueck]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ lt: [rueck_idx, 0] }, true]
+              then:
+                - call: [fehler.push, "Neue Zone braucht einen Ausgang '${gegen}' zurueck nach '${von_id}'"]
+                - return: fehler
+
+            - decl: [regel_fehler, list<string>, { call: [<.validator.pruefen, frag] }]
+            - if: [{ gt: [regel_fehler.len, 0] }, true]
+              then:
+                - return: regel_fehler
+
+            # Festschreiben: neue Zone speichern, Ausgang der alten setzen.
+            - decl: [hin, ZoneExit, { at: [von.zone.ausgaenge, von_idx] }]
+            - set: [hin.ziel_zone_id, frag.zone.zone_id]
+            - idx: [von.zone.ausgaenge, von_idx, hin]
+            - call: [<.zonen.set, frag.zone.zone_id, { call: [<.als_json, frag] }]
+            - call: [<.zonen.set, von_id, { call: [<.als_json, von] }]
+            - call: [log.info, "[welt] Zone '${frag.zone.zone_id}' an '${von_id}' (${richtung}) angebunden"]
+            - return: fehler
+

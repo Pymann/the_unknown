@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 AIML="${AIML:-aiml}"
 fehler=0
 
-for t in test/unit/test_*.aiml; do
+for t in test/unit/test_*.aiml test/integration/test_*.aiml; do
   if out=$("$AIML" "$t" 2>&1); then
     echo "ok    $t"
   else

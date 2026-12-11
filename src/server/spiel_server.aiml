@@ -1,0 +1,174 @@
+# SpielServer: mirror-Session, Spieler pro peer_id, RPC-Dispatch.
+#
+# RPCs (alle als Request, Antwort per reply_rpc mit "set_result"):
+#   beitreten            BeitrittReq  -> BeitrittResp
+#   zone_holen           ZoneReq      -> ZoneResp
+#   fragment_einreichen  FragmentReq  -> FragmentResp
+#
+# Zustand pro Verbindung ist nach peer_id geschluesselt (spec/44_5 §7.2).
+# Der Server speichert keine API-Schluessel; Fragmente kommen fertig vom
+# Client und laufen hier erneut durch den Validator.
+
+- import: "src/server/welt_dienst.aiml"
+- import: "src/shared/netz/beitritt_rpc.aiml"
+- import: "src/shared/netz/zone_rpc.aiml"
+- import: "src/shared/netz/fragment_rpc.aiml"
+
+- class:
+    name: SpielServer
+    members:
+      - [welt,       ptr<WeltDienst>,   null, { access: public }]
+      - [session,    mirror_session,    null, { access: public }]
+      - [spieler,    map<i32:string>,   null, { access: public }]
+      - [naechste_id, i32, 1, { access: public }]
+    methods:
+      - def:
+          name: starten
+          args: [[bind, string], [bibel_pfad, string], [start_pfad, string]]
+          return: i32
+          body:
+            - set: [<.welt, { new: WeltDienst }]
+            - if: [{ neq: [{ call: [<.welt.starten, bibel_pfad, start_pfad] }, 0] }, true]
+              then:
+                - return: 1
+            - set: [<.session, { call: [mirror.listen, bind] }]
+            - if: [{ peq: [<.session, null] }, true]
+              then:
+                - call: [log.error, "[server] ${bind} laesst sich nicht oeffnen"]
+                - return: 1
+            - call: [log.info, "[server] lauscht auf ${bind}, ${<.welt.zonen.len} Zone(n) in der Welt"]
+            - return: 0
+
+      - def:
+          name: beitreten
+          args: [[anruf, rpc_event]]
+          body:
+            - decl: [req, BeitrittReq]
+            - decl: [resp, BeitrittResp]
+            - if: [{ neq: [{ call: [<.session.decode_rpc, anruf, req] }, 0] }, true]
+              then:
+                - set: [resp.meldung, "Anfrage unlesbar"]
+                - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+                - return: 0
+            - if: [{ or: [{ lt: [req.name.len, 2] }, { gt: [req.name.len, 24] }] }, true]
+              then:
+                - set: [resp.meldung, "Name muss 2 bis 24 Zeichen haben"]
+                - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+                - return: 0
+            - if: [{ eq: [{ call: [<.welt.rassen.contains, req.rasse] }, false] }, true]
+              then:
+                - set: [resp.meldung, "Unbekannte Rasse '${req.rasse}'"]
+                - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+                - return: 0
+            - set: [resp.charakter.charakter_id, "c${<.naechste_id}"]
+            - set: [<.naechste_id, { +: [<.naechste_id, 1] }]
+            - set: [resp.charakter.name, req.name]
+            - set: [resp.charakter.rasse, req.rasse]
+            - set: [resp.charakter.zone_id, "startort"]
+            - set: [resp.zone_json, { call: [<.welt.zone_text, "startort"] }]
+            - set: [resp.erfolg, 1]
+            - call: [<.spieler.set, anruf.peer_id, resp.charakter.charakter_id]
+            - call: [log.info, "[server] peer ${anruf.peer_id} tritt bei als '${req.name}' (${req.rasse})"]
+            - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+
+      - def:
+          name: zone_holen
+          args: [[anruf, rpc_event]]
+          body:
+            - decl: [req, ZoneReq]
+            - decl: [resp, ZoneResp]
+            - if: [{ eq: [{ call: [<.session.decode_rpc, anruf, req] }, 0] }, true]
+              then:
+                - set: [resp.zone_json, { call: [<.welt.zone_text, req.zone_id] }]
+            - if: [{ gt: [resp.zone_json.len, 0] }, true]
+              then:
+                - set: [resp.erfolg, 1]
+              else:
+                - set: [resp.meldung, "Zone '${req.zone_id}' ist unbekannt"]
+            - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+
+      - def:
+          name: fragment_einreichen
+          args: [[anruf, rpc_event]]
+          body:
+            - decl: [req, FragmentReq]
+            - decl: [resp, FragmentResp]
+            - if: [{ eq: [{ call: [<.spieler.has, anruf.peer_id] }, 0] }, true]
+              then:
+                - call: [resp.fehler.push, "Erst beitreten"]
+                - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+                - return: 0
+            - if: [{ neq: [{ call: [<.session.decode_rpc, anruf, req] }, 0] }, true]
+              then:
+                - call: [resp.fehler.push, "Anfrage unlesbar"]
+                - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+                - return: 0
+            # Schon belegt: die bestehende Zone gilt, kein Fehler am Fragment.
+            - decl: [vorhanden, string, { call: [<.welt.ausgang_ziel, req.von_zone_id, req.richtung] }]
+            - if: [{ gt: [vorhanden.len, 0] }, true]
+              then:
+                - set: [resp.zone_id, vorhanden]
+                - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+                - return: 0
+            - set: [resp.fehler, { call: [<.welt.fragment_anbinden, req.von_zone_id, req.richtung, req.fragment] }]
+            - if: [{ eq: [resp.fehler.len, 0] }, true]
+              then:
+                - set: [resp.erfolg, 1]
+                - set: [resp.zone_id, req.fragment.zone.zone_id]
+            - call: [<.session.reply_rpc, anruf, "set_result", 0, resp]
+
+      - def:
+          name: verteilen
+          args: [[anruf, rpc_event]]
+          static_off: ["str_cmp"]
+          body:
+            - if: [{ eq: [anruf.method, "beitreten"] }, true]
+              then:
+                - call: [<.beitreten, anruf]
+                - return: 0
+            - if: [{ eq: [anruf.method, "zone_holen"] }, true]
+              then:
+                - call: [<.zone_holen, anruf]
+                - return: 0
+            - if: [{ eq: [anruf.method, "fragment_einreichen"] }, true]
+              then:
+                - call: [<.fragment_einreichen, anruf]
+                - return: 0
+            - call: [log.warn, "[server] unbekannter RPC '${anruf.method}' von peer ${anruf.peer_id}"]
+
+      # Ein Takt: Netz pumpen, alle anstehenden RPCs abarbeiten, Abgaenge aufraeumen.
+      - def:
+          name: takt
+          body:
+            - call: [<.session.update]
+            - decl: [weiter, i32, 1]
+            - while:
+                condition: { eq: [weiter, 1] }
+                body:
+                  - decl: [anruf, rpc_event, { call: [<.session.poll_rpc] }]
+                  - if: [{ eq: [anruf.method.len, 0] }, true]
+                    then:
+                      - set: [weiter, 0]
+                    else:
+                      - call: [<.verteilen, anruf]
+            - while:
+                condition: { call: [<.session.has_event] }
+                body:
+                  - decl: [mev, mirror_event, { call: [<.session.next_event] }]
+                  - if: [{ eq: [mev.type, "peer_disconnected"] }, true]
+                    then:
+                      - call: [<.spieler.delete, mev.peer_id]
+
+      # max_ticks = 0: endlos.
+      - def:
+          name: laufen
+          args: [[max_ticks, i32]]
+          body:
+            - decl: [tick, i32, 0]
+            - while:
+                condition: { or: [{ eq: [max_ticks, 0] }, { lt: [tick, max_ticks] }] }
+                body:
+                  - call: [<.takt]
+                  - call: [time.sleep_ms, 16]
+                  - set: [tick, { +: [tick, 1] }]
+            - call: [log.info, "[server] beendet nach ${tick} Takten"]

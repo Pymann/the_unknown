@@ -28,7 +28,10 @@ folgt und sieht dieselbe Zone.  Jeder Schritt endet mit einem Test.
       Hier messen: Latenz, Kosten, Qualitaet pro Zone.
 - [ ] **4. Persistenz.**  WeltDienst speichert Zonen in AionDB statt im Speicher;
       Generierungs-Log mit Modell, Prompt-Hash, Zeit, Kosten.
-- [ ] **5. Server-Ablauf.**  Join mit Name und Rasse (`BeitrittReq`); unbekannter
+- [~] **5. Server-Ablauf.**  Erledigt: `beitreten`, `zone_holen`, `fragment_einreichen`
+      (Zonen im Speicher, Integrationstest mit zwei Clients).  Offen: Push an
+      alle Spieler bei neuer Zone, Positionen/Praesenz, Speichern (Schritt 4).
+      Urspruenglich:  Join mit Name und Rasse (`BeitrittReq`); unbekannter
       Ausgang → Auftrag in Warteschlange (Sperre pro Zone), `spawn`-Thread
       generiert, Wartende bekommen die Zone per RPC.  Nachbarn vorausgenerieren.
 - [ ] **6. 2D-WASM-Client.**  Kachelraster aus festem Tileset je Terrain, Spieler
