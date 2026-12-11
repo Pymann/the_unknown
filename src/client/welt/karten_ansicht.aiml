@@ -1,0 +1,341 @@
+# KartenAnsicht: zeichnet eine Kachelkarte mit Objekten und dem Helden.
+#
+# Grafik (assets/karte/, erzeugt mit PixelLab, 32-px-Kacheln):
+#   kachel_<satz>_<maske>  Wang-Kacheln je Boden-Satz (weg, wasser, wald,
+#                          fels, innen); maske = Ecken NW 8, NE 4, SW 2, SE 1,
+#                          gesetztes Bit = besonderer Boden, sonst Gras/Dielen.
+#   objekt_<art>           ein Bild je Objektart, unten mittig auf der
+#                          Grundflaeche.
+#   held_<blick>           der Held in vier Richtungen (68 x 68).
+#
+# Gezeichnet wird im Doppelraster: eine Bildkachel sitzt auf der Ecke von vier
+# Kartenkacheln und waehlt ihre Wang-Kachel nach deren Boden.  Die Grafik ist
+# nur Haut; was begehbar ist, steht in den Daten (KartenKollision).
+
+- import: "src/shared/welt/kachel_karte.aiml"
+
+- prefab:
+    name: KartenKachel
+    width: 32
+    height: 32
+    input_transparent: true
+    children:
+      - { name: kachelbild, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 32 }
+
+- prefab:
+    name: KartenBild32x32
+    width: 32
+    height: 32
+    input_transparent: true
+    children:
+      - { name: kachelbild, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 32 }
+
+- prefab:
+    name: KartenBild48x64
+    width: 48
+    height: 64
+    input_transparent: true
+    children:
+      - { name: kachelbild, type: sprite, pos_x: 0, pos_y: 0, width: 48, height: 64 }
+
+- prefab:
+    name: KartenBild96x32
+    width: 96
+    height: 32
+    input_transparent: true
+    children:
+      - { name: kachelbild, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 32 }
+
+- prefab:
+    name: KartenBild128x32
+    width: 128
+    height: 32
+    input_transparent: true
+    children:
+      - { name: kachelbild, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 32 }
+
+- prefab:
+    name: KartenBild128x96
+    width: 128
+    height: 96
+    input_transparent: true
+    children:
+      - { name: kachelbild, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 96 }
+
+- prefab:
+    name: KartenHeld
+    width: 68
+    height: 68
+    input_transparent: true
+    children:
+      - { name: kachelbild, type: sprite, pos_x: 0, pos_y: 0, width: 68, height: 68 }
+
+- class:
+    name: KartenAnsicht
+    members:
+      - [ebenen,     map<string:string>, null, { access: public }]
+      - [reihenfolge, list<string>, null, { access: public }]
+      - [bild_b,     map<string:i32>, null, { access: public }]
+      - [bild_h,     map<string:i32>, null, { access: public }]
+      - [kacheln,    list<prefab_instance>, null, { access: public }]
+      - [kachel_x,   list<f32>, null, { access: public }]
+      - [kachel_y,   list<f32>, null, { access: public }]
+      - [objekte,    list<prefab_instance>, null, { access: public }]
+      - [objekt_x,   list<f32>, null, { access: public }]
+      - [objekt_y,   list<f32>, null, { access: public }]
+      - [objekt_fuss, list<f32>, null, { access: public }]
+      - [held,       prefab_instance, null, { access: public }]
+      - [karte_b,    f32, 0.0, { access: public }]
+      - [karte_h,    f32, 0.0, { access: public }]
+      - [kamera_x,   f32, 0.0, { access: public }]
+      - [kamera_y,   f32, 0.0, { access: public }]
+      - [sichtbar,   i32, 0, { access: public }]
+      - [held_blick, string, "", { access: public }]
+    methods:
+      - def:
+          name: einrichten
+          access: public
+          body:
+            - call: [<.ebenen.set, "=", "weg"]
+            - call: [<.ebenen.set, ":", "weg"]
+            - call: [<.ebenen.set, "~", "wasser"]
+            - call: [<.ebenen.set, "^", "wald"]
+            - call: [<.ebenen.set, "#", "fels"]
+            - call: [<.ebenen.set, "|", "innen"]
+            # Spaeter gezeichnete Ebenen liegen oben: der Weg ueber dem Wasser (Furt).
+            - set: [<.reihenfolge, ["wasser", "wald", "fels", "innen", "weg"]]
+            - call: [<.bild_b.set, "haus", 128]
+            - call: [<.bild_h.set, "haus", 96]
+            - call: [<.bild_b.set, "baum", 48]
+            - call: [<.bild_h.set, "baum", 64]
+            - call: [<.bild_b.set, "zaun", 128]
+            - call: [<.bild_h.set, "zaun", 32]
+            - call: [<.bild_b.set, "theke", 96]
+            - call: [<.bild_h.set, "theke", 32]
+
+      - def:
+          name: textur
+          access: public
+          args: [[stamm, string]]
+          return: gl_texture
+          body:
+            - decl: [tex, gl_texture, { call: [gl.tex, stamm] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - return: tex
+
+      # Boden-Zeichen an (spalte, reihe), am Rand nach innen geklemmt.
+      - def:
+          name: boden_bei
+          access: public
+          args: [[karte, KachelKarte], [spalte, i32], [reihe, i32]]
+          return: string
+          body:
+            - decl: [s_x, i32, { call: [math.max, 0, { call: [math.min, spalte, { -: [karte.breite, 1] }] }] }]
+            - decl: [s_y, i32, { call: [math.max, 0, { call: [math.min, reihe, { -: [karte.hoehe, 1] }] }] }]
+            - decl: [zeile, string, { at: [karte.boden, s_y] }]
+            - return: { call: [zeile.substr, s_x, 1] }
+
+      - def:
+          name: ebene_von
+          access: public
+          args: [[zeichen, string]]
+          return: string
+          body:
+            - return: { call: [<.ebenen.get, zeichen, ""] }
+
+      - def:
+          name: kachel_setzen
+          access: public
+          args: [[stamm, string], [karte_x, f32], [karte_y, f32]]
+          body:
+            - decl: [inst, prefab_instance, { call: [engine.instantiate, "KartenKachel"] }]
+            - call: [inst.set_texture, "kachelbild", { call: [<.textur, stamm] }]
+            - call: [inst.set_z, 1]
+            - call: [inst.set_visible, <.sichtbar]
+            - call: [<.kacheln.push, inst]
+            - call: [<.kachel_x.push, karte_x]
+            - call: [<.kachel_y.push, karte_y]
+
+      - def:
+          name: leeren
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kacheln.len] }
+                body:
+                  - call: [engine.destroy, { at: [<.kacheln, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.objekte.len] }
+                body:
+                  - call: [engine.destroy, { at: [<.objekte, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.kacheln.clear]
+            - call: [<.kachel_x.clear]
+            - call: [<.kachel_y.clear]
+            - call: [<.objekte.clear]
+            - call: [<.objekt_x.clear]
+            - call: [<.objekt_y.clear]
+            - call: [<.objekt_fuss.clear]
+
+      # Alle Bildinstanzen fuer `karte` neu anlegen.
+      - def:
+          name: aufbauen
+          access: public
+          args: [[karte, KachelKarte]]
+          body:
+            - if: [{ eq: [<.reihenfolge.len, 0] }, true]
+              then:
+                - call: [<.einrichten]
+            - call: [<.leeren]
+            - set: [<.karte_b, { cast: [{ "*": [karte.breite, 32] }, f32] }]
+            - set: [<.karte_h, { cast: [{ "*": [karte.hoehe, 32] }, f32] }]
+            # Grundboden: Dielen, wenn die Karte Dielen hat, sonst Gras.
+            - decl: [grund, string, "kachel_weg_0"]
+            - decl: [r_idx, i32, 0]
+            - while:
+                condition: { lt: [r_idx, karte.boden.len] }
+                body:
+                  - decl: [zeile, string, { at: [karte.boden, r_idx] }]
+                  - if: [{ eq: [{ call: [zeile.contains, "_"] }, 1] }, true]
+                    then:
+                      - set: [grund, "kachel_innen_0"]
+                  - set: [r_idx, { +: [r_idx, 1] }]
+            - decl: [reihe, i32, 0]
+            - while:
+                condition: { le: [reihe, karte.hoehe] }
+                body:
+                  - decl: [spalte, i32, 0]
+                  - while:
+                      condition: { le: [spalte, karte.breite] }
+                      body:
+                        - decl: [ecke_nw, string, { call: [<.ebene_von, { call: [<.boden_bei, karte, { -: [spalte, 1] }, { -: [reihe, 1] }] }] }]
+                        - decl: [ecke_no, string, { call: [<.ebene_von, { call: [<.boden_bei, karte, spalte, { -: [reihe, 1] }] }] }]
+                        - decl: [ecke_sw, string, { call: [<.ebene_von, { call: [<.boden_bei, karte, { -: [spalte, 1] }, reihe] }] }]
+                        - decl: [ecke_so, string, { call: [<.ebene_von, { call: [<.boden_bei, karte, spalte, reihe] }] }]
+                        - decl: [bild_x, f32, { cast: [{ -: [{ "*": [spalte, 32] }, 16] }, f32] }]
+                        - decl: [bild_y, f32, { cast: [{ -: [{ "*": [reihe, 32] }, 16] }, f32] }]
+                        - decl: [gemalt, bool, false]
+                        - decl: [e_idx, i32, 0]
+                        - while:
+                            condition: { lt: [e_idx, <.reihenfolge.len] }
+                            body:
+                              - decl: [ebene, string, { at: [<.reihenfolge, e_idx] }]
+                              - decl: [maske, i32, 0]
+                              - if: [{ eq: [ecke_nw, ebene] }, true]
+                                then:
+                                  - set: [maske, { +: [maske, 8] }]
+                              - if: [{ eq: [ecke_no, ebene] }, true]
+                                then:
+                                  - set: [maske, { +: [maske, 4] }]
+                              - if: [{ eq: [ecke_sw, ebene] }, true]
+                                then:
+                                  - set: [maske, { +: [maske, 2] }]
+                              - if: [{ eq: [ecke_so, ebene] }, true]
+                                then:
+                                  - set: [maske, { +: [maske, 1] }]
+                              - if: [{ gt: [maske, 0] }, true]
+                                then:
+                                  - call: [<.kachel_setzen, "kachel_${ebene}_${maske}", bild_x, bild_y]
+                                  - set: [gemalt, true]
+                              - set: [e_idx, { +: [e_idx, 1] }]
+                        - if: [{ eq: [gemalt, false] }, true]
+                          then:
+                            - call: [<.kachel_setzen, grund, bild_x, bild_y]
+                        - set: [spalte, { +: [spalte, 1] }]
+                  - set: [reihe, { +: [reihe, 1] }]
+            # Objekte: Bild unten mittig auf der Grundflaeche.
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, karte.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [karte.objekte, o_idx] }]
+                  - decl: [breite, i32, { call: [<.bild_b.get, obj.art, 32] }]
+                  - decl: [hoehe, i32, { call: [<.bild_h.get, obj.art, 32] }]
+                  - decl: [inst, prefab_instance, { call: [engine.instantiate, "KartenBild${breite}x${hoehe}"] }]
+                  - call: [inst.set_texture, "kachelbild", { call: [<.textur, "objekt_${obj.art}"] }]
+                  - call: [inst.set_z, 3]
+                  - call: [inst.set_visible, <.sichtbar]
+                  - decl: [fuss, i32, { "*": [{ +: [obj.pos_y, obj.hoehe] }, 32] }]
+                  - call: [<.objekte.push, inst]
+                  - call: [<.objekt_x.push, { cast: [{ +: [{ "*": [obj.pos_x, 32] }, { "/": [{ -: [{ "*": [obj.breite, 32] }, breite] }, 2] }] }, f32] }]
+                  - call: [<.objekt_y.push, { cast: [{ -: [fuss, hoehe] }, f32] }]
+                  - call: [<.objekt_fuss.push, { cast: [fuss, f32] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - if: [{ eq: [<.held, null] }, true]
+              then:
+                - set: [<.held, { call: [engine.instantiate, "KartenHeld"] }]
+                - set: [<.held_blick, ""]
+            - call: [<.held.set_z, 4]
+            - call: [<.held.set_visible, <.sichtbar]
+
+      - def:
+          name: zeigen
+          access: public
+          args: [[sicht, i32]]
+          body:
+            - set: [<.sichtbar, sicht]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kacheln.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.kacheln, idx] }]
+                  - call: [inst.set_visible, sicht]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.objekte.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.objekte, idx] }]
+                  - call: [inst.set_visible, sicht]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ neq: [<.held, null] }, true]
+              then:
+                - call: [<.held.set_visible, sicht]
+
+      # Kamera auf den Helden (Fusspunkt held_x, held_y) und alles setzen.
+      # Ist die Karte kleiner als die Sicht, steht sie mittig.
+      - def:
+          name: kamera
+          access: public
+          args: [[held_x, f32], [held_y, f32], [blick, string], [sicht_b, f32], [sicht_h, f32]]
+          body:
+            - decl: [kam_x, f32, { "/": [{ -: [<.karte_b, sicht_b] }, 2.0] }]
+            - if: [{ gt: [<.karte_b, sicht_b] }, true]
+              then:
+                - set: [kam_x, { call: [math.max, 0.0, { call: [math.min, { -: [held_x, { "/": [sicht_b, 2.0] }] }, { -: [<.karte_b, sicht_b] }] }] }]
+            - decl: [kam_y, f32, { "/": [{ -: [<.karte_h, sicht_h] }, 2.0] }]
+            - if: [{ gt: [<.karte_h, sicht_h] }, true]
+              then:
+                - set: [kam_y, { call: [math.max, 0.0, { call: [math.min, { -: [held_y, { "/": [sicht_h, 2.0] }] }, { -: [<.karte_h, sicht_h] }] }] }]
+            - set: [<.kamera_x, { call: [math.floor, kam_x] }]
+            - set: [<.kamera_y, { call: [math.floor, kam_y] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kacheln.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.kacheln, idx] }]
+                  - call: [inst.set_pos, { -: [{ at: [<.kachel_x, idx] }, <.kamera_x] }, { -: [{ at: [<.kachel_y, idx] }, <.kamera_y] }]
+                  - set: [idx, { +: [idx, 1] }]
+            # Objekte vor oder hinter dem Helden, je nach Fusslinie.
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.objekte.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.objekte, idx] }]
+                  - call: [inst.set_pos, { -: [{ at: [<.objekt_x, idx] }, <.kamera_x] }, { -: [{ at: [<.objekt_y, idx] }, <.kamera_y] }]
+                  - if: [{ gt: [{ at: [<.objekt_fuss, idx] }, held_y] }, true]
+                    then:
+                      - call: [inst.set_z, 5]
+                    else:
+                      - call: [inst.set_z, 3]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ neq: [<.held, null] }, true]
+              then:
+                - if: [{ neq: [blick, <.held_blick] }, true]
+                  then:
+                    - call: [<.held.set_texture, "kachelbild", { call: [<.textur, "held_${blick}"] }]
+                    - set: [<.held_blick, "${blick}"]
+                - call: [<.held.set_pos, { call: [math.floor, { -: [{ -: [held_x, 34.0] }, <.kamera_x] }] }, { call: [math.floor, { -: [{ -: [held_y, 56.0] }, <.kamera_y] }] }]

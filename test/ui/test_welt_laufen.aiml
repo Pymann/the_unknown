@@ -1,0 +1,100 @@
+# UI-Test (headless, xvfb): ins Spiel, Karte von Nebelfurt sichtbar, mit
+# gehaltener Pfeiltaste durch die Tuer der Herberge und wieder hinaus.
+# Bildschirmfotos: logs/ui/welt_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_daten.aiml"
+
+- class:
+    name: WeltTest
+    members:
+      - [spiel, ptr<SpielUi>, null, { access: public }]
+
+- decl: [g_welt, ptr<WeltTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_welt.spiel.takt]
+
+- def:
+    name: halten
+    args: [[drv, ref<ui_test.UiTest>], [taste, string], [bilder, i32]]
+    body:
+      - call: [input.post_key_down, taste]
+      - call: [drv.wait_frames, bilder]
+      - call: [input.post_key_up, taste]
+      - call: [drv.wait_frames, 1]
+
+# Taste halten, bis der Held am Ort `ziel` ist ("" = draussen), hoechstens
+# `grenze` Bilder (headless sind Bilder sehr kurz, engine.dt klein).
+- def:
+    name: laufen_bis
+    args: [[drv, ref<ui_test.UiTest>], [taste, string], [ziel, string], [grenze, i32]]
+    return: bool
+    body:
+      - call: [input.post_key_down, taste]
+      - decl: [bild, i32, 0]
+      - decl: [angekommen, bool, false]
+      - while:
+          condition: { and: [{ lt: [bild, grenze] }, { eq: [angekommen, false] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [angekommen, { eq: [{ call: [g_welt.spiel.welt.ort_id] }, ziel] }]
+            - set: [bild, { +: [bild, 1] }]
+      - call: [input.post_key_up, taste]
+      - call: [drv.wait_frames, 1]
+      - return: angekommen
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_welt, { new: WeltTest }]
+      - set: [g_welt.spiel, { new: SpielUi }]
+      - if: [{ neq: [{ call: [g_welt.spiel.oeffnen, 1280, 720, "welt_laufen"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoDaten>, { new: DemoDaten }]
+      - call: [demo.fuellen, g_welt.spiel]
+      - call: [g_welt.spiel.erstellung_zeigen]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [spiel, ptr<SpielUi>, g_welt.spiel]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, spiel.start.fenster, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+
+      - decl: [tafel, prefab_instance, spiel.erstellung.tafel]
+      - call: [drv.click, tafel, "name_feld"]
+      - call: [drv.type, "Jorun"]
+      - call: [drv.click, tafel, "knopf_start"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [spiel.zustand, 1] }, true]
+        then:
+          - print: ["FAIL nicht ins Spiel gewechselt"]
+          - return: 1
+      - if: [{ eq: [spiel.welt.ansicht.kacheln.len, 0] }, true]
+        then:
+          - print: ["FAIL keine Kartenkacheln angelegt"]
+          - return: 1
+
+      # Vor die Herberge stellen und nach oben laufen.
+      - call: [spiel.welt.stellen, 4, 7, "nord"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/welt_01_draussen.png"]
+      - if: [{ eq: [{ call: [laufen_bis, drv, "Up", "startort_herberge", 2000] }, false] }, true]
+        then:
+          - print: ["FAIL nicht in die Herberge gekommen"]
+          - return: 1
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/welt_02_herberge.png"]
+
+      # Wieder hinaus.
+      - if: [{ eq: [{ call: [laufen_bis, drv, "Down", "", 4000] }, false] }, true]
+        then:
+          - print: ["FAIL nicht hinausgekommen"]
+          - return: 1
+      - call: [halten, drv, "Right", 200]
+      - call: [drv.screenshot, "logs/ui/welt_03_wieder_draussen.png"]
+      - print: ["PASS test_welt_laufen"]
+      - return: 0

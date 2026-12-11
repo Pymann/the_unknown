@@ -1,0 +1,230 @@
+# WeltSzene: die begehbare Welt einer Zone im Client.
+#
+# Haelt das WeltFragment, die gerade betretene Karte (draussen = Zonenkarte,
+# drinnen = Karte eines Orts), den Helden und die Ansicht.  Tueren auf der
+# Zonenkarte fuehren in den Innenraum ihres Orts; wer drinnen die unterste
+# Reihe betritt, steht wieder vor der Tuer (doc/spec/karten_kollision.md).
+#
+# `schritt` ist die testbare Logik ohne Tasten; `takt` liest Tasten
+# (WASD/Pfeile) und zeichnet.
+
+- import: "src/shared/welt/welt_fragment.aiml"
+- import: "src/client/welt/held_bewegung.aiml"
+- import: "src/client/welt/karten_ansicht.aiml"
+
+- class:
+    name: WeltSzene
+    members:
+      - [fragment,   WeltFragment, null, { access: public }]
+      - [karte,      KachelKarte, null, { access: public }]
+      - [raster,     list<i32>, null, { access: public }]
+      - [kollision,  ptr<KartenKollision>, null, { access: public }]
+      - [held,       ptr<HeldBewegung>, null, { access: public }]
+      - [ansicht,    ptr<KartenAnsicht>, null, { access: public }]
+      - [ort_idx,    i32, -1, { access: public }]
+      - [zurueck_x,  i32, 0, { access: public }]
+      - [zurueck_y,  i32, 0, { access: public }]
+      - [letzte_x,   i32, -1, { access: public }]
+      - [letzte_y,   i32, -1, { access: public }]
+      - [mit_grafik, i32, 1, { access: public }]
+      - [sichtbar,   i32, 0, { access: public }]
+    methods:
+      # Wo ist der Held gerade?  "" = draussen, sonst die ort_id.
+      - def:
+          name: ort_id
+          access: public
+          return: string
+          body:
+            - if: [{ lt: [<.ort_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [ort, Ort, { at: [<.fragment.orte, <.ort_idx] }]
+            - return: ort.ort_id
+
+      - def:
+          name: karte_setzen
+          access: public
+          args: [[neu, KachelKarte]]
+          body:
+            - set: [<.karte, neu]
+            - set: [<.raster, { call: [<.kollision.raster, <.karte] }]
+            - if: [{ eq: [<.mit_grafik, 1] }, true]
+              then:
+                - call: [<.ansicht.aufbauen, <.karte]
+
+      # Naechste freie Kachel zu (spalte, reihe), ringweise gesucht.
+      - def:
+          name: frei_nahe
+          access: public
+          args: [[spalte, i32], [reihe, i32]]
+          return: list<i32>
+          body:
+            - decl: [radius, i32, 0]
+            - while:
+                condition: { lt: [radius, { +: [<.karte.breite, <.karte.hoehe] }] }
+                body:
+                  - decl: [d_y, i32, { -: [0, radius] }]
+                  - while:
+                      condition: { le: [d_y, radius] }
+                      body:
+                        - decl: [d_x, i32, { -: [0, radius] }]
+                        - while:
+                            condition: { le: [d_x, radius] }
+                            body:
+                              - decl: [p_x, i32, { +: [spalte, d_x] }]
+                              - decl: [p_y, i32, { +: [reihe, d_y] }]
+                              - if: [{ and: [{ ge: [p_x, 0] }, { ge: [p_y, 0] }, { lt: [p_x, <.karte.breite] }, { lt: [p_y, <.karte.hoehe] }] }, true]
+                                then:
+                                  - if: [{ eq: [{ at: [<.raster, { +: [{ "*": [p_y, <.karte.breite] }, p_x] }] }, 0] }, true]
+                                    then:
+                                      - return: [p_x, p_y]
+                              - set: [d_x, { +: [d_x, 1] }]
+                        - set: [d_y, { +: [d_y, 1] }]
+                  - set: [radius, { +: [radius, 1] }]
+            - return: [0, 0]
+
+      - def:
+          name: stellen
+          access: public
+          args: [[spalte, i32], [reihe, i32], [blick, string]]
+          body:
+            - call: [<.held.auf_kachel, spalte, reihe, blick]
+            - set: [<.letzte_x, spalte]
+            - set: [<.letzte_y, reihe]
+
+      # Fragment laden und den Helden auf die Zonenkarte stellen, moeglichst
+      # nahe der Mitte.  mit_grafik 0: ohne Fenster (Unit-Tests).
+      - def:
+          name: laden
+          access: public
+          args: [[frag, WeltFragment], [grafik, i32]]
+          body:
+            - set: [<.mit_grafik, grafik]
+            - set: [<.fragment, frag]
+            - if: [{ eq: [<.kollision, null] }, true]
+              then:
+                - set: [<.kollision, { new: KartenKollision }]
+                - set: [<.held, { new: HeldBewegung }]
+                - set: [<.ansicht, { new: KartenAnsicht }]
+            - set: [<.ort_idx, -1]
+            - call: [<.karte_setzen, <.fragment.karte]
+            - decl: [platz, list<i32>, { call: [<.frei_nahe, { "/": [<.karte.breite, 2] }, { "/": [<.karte.hoehe, 2] }] }]
+            - call: [<.stellen, { at: [platz, 0] }, { at: [platz, 1] }, "sued"]
+
+      - def:
+          name: hat_karte
+          access: public
+          return: bool
+          body:
+            - return: { gt: [<.fragment.karte.breite, 0] }
+
+      # Durch die Tuer des Objekts `o_idx` hinein.  Rueckgabe: Meldung.
+      - def:
+          name: hinein
+          access: public
+          args: [[o_idx, i32]]
+          return: string
+          body:
+            - decl: [obj, KartenObjekt, { at: [<.karte.objekte, o_idx] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.orte.len] }
+                body:
+                  - decl: [ort, Ort, { at: [<.fragment.orte, idx] }]
+                  - if: [{ eq: [ort.ort_id, obj.tuer_ziel_ort_id] }, true]
+                    then:
+                      - if: [{ eq: [ort.innen.breite, 0] }, true]
+                        then:
+                          - return: "Die Tür von ${ort.name} ist verschlossen."
+                      - decl: [vorne, list<i32>, { call: [<.kollision.tuer_vorne, obj] }]
+                      - set: [<.zurueck_x, { at: [vorne, 0] }]
+                      - set: [<.zurueck_y, { at: [vorne, 1] }]
+                      - set: [<.ort_idx, idx]
+                      - call: [<.karte_setzen, ort.innen]
+                      # Eingang: freie Kachel der untersten Reihe, eine Reihe hoeher.
+                      - decl: [unten, i32, { -: [<.karte.hoehe, 1] }]
+                      - decl: [platz, list<i32>, { call: [<.frei_nahe, { "/": [<.karte.breite, 2] }, unten] }]
+                      - call: [<.stellen, { at: [platz, 0] }, { -: [{ at: [platz, 1] }, 1] }, "nord"]
+                      - return: "Du betrittst ${ort.name}."
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "Die Tür führt nirgendwohin."
+
+      - def:
+          name: hinaus
+          access: public
+          return: string
+          body:
+            - set: [<.ort_idx, -1]
+            - call: [<.karte_setzen, <.fragment.karte]
+            - call: [<.stellen, <.zurueck_x, <.zurueck_y, "sued"]
+            - return: "Du trittst hinaus nach ${<.fragment.zone.name}."
+
+      # Ein Bewegungsschritt mit Tuer- und Ausgangspruefung.
+      # Rueckgabe: Meldung fuer das HUD oder "".
+      - def:
+          name: schritt
+          access: public
+          args: [[rich_x, f32], [rich_y, f32], [delta, f32]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.hat_karte] }, false] }, true]
+              then:
+                - return: ""
+            - call: [<.held.schritt, <.karte, <.raster, rich_x, rich_y, delta]
+            - decl: [spalte, i32, { call: [<.held.spalte] }]
+            - decl: [reihe, i32, { call: [<.held.reihe] }]
+            # Nur beim Betreten einer neuen Kachel ausloesen.
+            - if: [{ and: [{ eq: [spalte, <.letzte_x] }, { eq: [reihe, <.letzte_y] }] }, true]
+              then:
+                - return: ""
+            - set: [<.letzte_x, spalte]
+            - set: [<.letzte_y, reihe]
+            - if: [{ lt: [<.ort_idx, 0] }, true]
+              then:
+                - decl: [tuer, i32, { call: [<.kollision.tuer_bei, <.karte, spalte, reihe] }]
+                - if: [{ ge: [tuer, 0] }, true]
+                  then:
+                    - return: { call: [<.hinein, tuer] }
+              else:
+                - if: [{ eq: [reihe, { -: [<.karte.hoehe, 1] }] }, true]
+                  then:
+                    - return: { call: [<.hinaus] }
+            - return: ""
+
+      - def:
+          name: zeigen
+          access: public
+          args: [[sicht, i32]]
+          body:
+            - set: [<.sichtbar, sicht]
+            - if: [{ and: [{ eq: [<.mit_grafik, 1] }, { neq: [<.ansicht, null] }] }, true]
+              then:
+                - call: [<.ansicht.zeigen, sicht]
+
+      # Tasten lesen, laufen, Kamera setzen.  Rueckgabe: Meldung oder "".
+      - def:
+          name: takt
+          access: public
+          args: [[sicht_b, f32], [sicht_h, f32]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [<.sichtbar, 0] }, { eq: [{ call: [<.hat_karte] }, false] }] }, true]
+              then:
+                - return: ""
+            - decl: [rich_x, f32, 0.0]
+            - decl: [rich_y, f32, 0.0]
+            - if: [{ or: [{ call: [input.key_down, "D"] }, { call: [input.key_down, "Right"] }] }, true]
+              then:
+                - set: [rich_x, { +: [rich_x, 1.0] }]
+            - if: [{ or: [{ call: [input.key_down, "A"] }, { call: [input.key_down, "Left"] }] }, true]
+              then:
+                - set: [rich_x, { -: [rich_x, 1.0] }]
+            - if: [{ or: [{ call: [input.key_down, "S"] }, { call: [input.key_down, "Down"] }] }, true]
+              then:
+                - set: [rich_y, { +: [rich_y, 1.0] }]
+            - if: [{ or: [{ call: [input.key_down, "W"] }, { call: [input.key_down, "Up"] }] }, true]
+              then:
+                - set: [rich_y, { -: [rich_y, 1.0] }]
+            - decl: [meldung, string, { call: [<.schritt, rich_x, rich_y, { call: [engine.dt] }] }]
+            - call: [<.ansicht.kamera, <.held.pos_x, <.held.pos_y, <.held.blick, sicht_b, sicht_h]
+            - return: meldung

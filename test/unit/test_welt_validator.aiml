@@ -22,6 +22,9 @@
       - call: [val.objekt_arten.push, "baum"]
       - call: [val.objekt_arten.push, "zaun"]
       - call: [val.objekt_arten.push, "brunnen"]
+      - call: [val.objekt_arten.push, "theke"]
+      - call: [val.objekt_arten.push, "tisch"]
+      - call: [val.objekt_arten.push, "fass"]
       - return: val
 
 - def:

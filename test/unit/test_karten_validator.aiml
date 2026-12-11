@@ -21,6 +21,9 @@
       - call: [val.objekt_arten.push, "baum"]
       - call: [val.objekt_arten.push, "zaun"]
       - call: [val.objekt_arten.push, "brunnen"]
+      - call: [val.objekt_arten.push, "theke"]
+      - call: [val.objekt_arten.push, "tisch"]
+      - call: [val.objekt_arten.push, "fass"]
       - return: val
 
 - def:
@@ -176,7 +179,15 @@
       - idx: [wald.karte.boden, 0, zeile_wald]
       - set: [rot, { +: [rot, { call: [ein_fehler, val, wald, "Nordrand zu", "Ausgang 'nord' hat keine freie Kachel"] }] }]
 
-      # 10. Fragment ohne Karte (breite 0) bleibt erlaubt.
+      # 10. Innenraum ohne Ausgang unten: Fehler mit Ort-Praefix.
+      - decl: [zu_innen, WeltFragment, { call: [startort] }]
+      - decl: [herberge_ort, Ort, { at: [zu_innen.orte, 1] }]
+      - decl: [zeile_wand, string, "||||||||||"]
+      - idx: [herberge_ort.innen.boden, 7, zeile_wand]
+      - idx: [zu_innen.orte, 1, herberge_ort]
+      - set: [rot, { +: [rot, { call: [ein_fehler, val, zu_innen, "Innenraum zu", "Innenraum von 'startort_herberge': Ausgang 'sued' hat keine freie Kachel"] }] }]
+
+      # 11. Fragment ohne Karte (breite 0) bleibt erlaubt.
       - decl: [ohne, WeltFragment, { call: [startort] }]
       - set: [ohne.karte.breite, 0]
       - decl: [ohne_fehler, list<string>, { call: [val.pruefen, ohne] }]

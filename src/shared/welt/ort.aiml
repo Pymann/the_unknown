@@ -3,6 +3,12 @@
 # `ort_typ` und `rolle` kommen aus einem festen Katalog (data/welt/weltbibel.yaml),
 # das Modell waehlt daraus und erfindet keine neuen Typen.  So bleibt alles, was
 # die KI erzeugt, an Spielregeln gebunden.
+#
+# `innen` ist die Kachelkarte eines Innenraums (Herberge, Schmiede ...), in den
+# eine Tuer auf der Zonenkarte fuehrt.  breite 0 = kein Innenraum.  Der Ausgang
+# liegt immer am unteren Rand (doc/spec/karten_kollision.md).
+
+- import: "src/shared/welt/kachel_karte.aiml"
 
 - model:
     name: Ort
@@ -12,6 +18,7 @@
       - [name,         string]
       - [ort_typ,      string]
       - [beschreibung, string]
+      - [innen,        KachelKarte]
 
 - model:
     name: Npc
