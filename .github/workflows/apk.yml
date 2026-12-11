@@ -31,6 +31,9 @@ jobs:
           curl -sSL -o /tmp/aiml.tgz "https://github.com/Pymann/aiml/releases/download/${AIML_VERSION}/aiml-${AIML_VERSION}-linux-x86_64.tar.gz"
           tar xzf /tmp/aiml.tgz -C /tmp
           "/tmp/aiml-${AIML_VERSION}-linux-x86_64/bin/aiml" venv "$HOME/aiml-venv"
+          # Die venv bringt nur libaiml mit; LLVM, yaml-cpp, glfw ... liegen im Paket.
+          cp -a --update=none "/tmp/aiml-${AIML_VERSION}-linux-x86_64/lib/." "$HOME/aiml-venv/lib/"
+          "$HOME/aiml-venv/bin/aiml" --version
 
       - name: emsdk aus dem Cache
         uses: actions/cache@v4
