@@ -17,7 +17,8 @@ Der Plan trennt zwei Dinge, die die KI unterschiedlich gut kann:
 
 ### Aufbau
 
-Eine Zone ist eine Kachelkarte, z. B. 64 × 48 Kacheln zu 16 × 16 Pixeln, mit
+Eine Zone ist eine Kachelkarte, z. B. 64 × 48 Kacheln zu **32 × 32 Pixeln**
+(festgelegt am 11.12.2026), mit
 Ebenen: Boden, Hindernisse, Deko, Kollision (aus den Kacheln abgeleitet).
 
 ### Ablauf
@@ -56,7 +57,8 @@ Ein Tileset je Terrain (`wald`, `sumpf`, `kueste` …) mit festen Kachel-Rollen
 
 ### Was gebraucht wird
 
-Je Figur ein Spritesheet, z. B. 32 × 32 Pixel je Bild, vier Richtungen,
+Je Figur ein Spritesheet, 32 × 32 Pixel je Bild (eine Kachel; grosse
+Gegner belegen 2 × 2 Kacheln), vier Richtungen,
 Bewegungen `stehen`, `gehen` (4 Bilder), `schlagen` (3 Bilder), `getroffen`,
 spaeter `zaubern`.
 
@@ -144,7 +146,7 @@ Spieler, der durch bekannte Gegenden laeuft.  Deshalb:
 
 ## Offen
 
-- Kachel- und Spritegroesse (16 oder 32 Pixel) und Weltpalette festlegen.
+- Weltpalette festlegen (Kachelgroesse steht: 32 Pixel).
 - Bild-API nur OpenAI oder auch andere Anbieter (Schluessel je Anbieter)?
   Bildaufrufe aus dem Browser brauchen ggf. den Proxy ohne Speicherung
   (siehe Architektur).
