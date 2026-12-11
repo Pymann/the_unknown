@@ -1,0 +1,82 @@
+# Baut den Client als WASM und packt ihn in eine Android-App (WebView).
+# Ergebnis: Artefakt "the_unknown-apk" und, auf main, die Vorab-Version
+# "apk-neu" mit the_unknown.apk zum Herunterladen aufs Telefon.
+name: APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AIML_VERSION: v2.0.0.16
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: aiml installieren
+        run: |
+          curl -sSL -o /tmp/aiml.tgz "https://github.com/Pymann/aiml/releases/download/${AIML_VERSION}/aiml-${AIML_VERSION}-linux-x86_64.tar.gz"
+          tar xzf /tmp/aiml.tgz -C /tmp
+          "/tmp/aiml-${AIML_VERSION}-linux-x86_64/bin/aiml" venv "$HOME/aiml-venv"
+
+      - name: emsdk aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: __exodus_cache
+          key: exodus-${{ hashFiles('exodus-web.json') }}-${{ env.AIML_VERSION }}
+
+      - name: Client als WASM bauen
+        run: |
+          . "$HOME/aiml-venv/env"
+          aiml build -c exodus-web.json
+          ls -la out/client_web
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: APK bauen
+        run: |
+          mkdir -p android/app/src/main/assets/web
+          cp out/client_web/client_web.html out/client_web/client_web.js \
+             out/client_web/client_web.wasm out/client_web/client_web.data \
+             android/app/src/main/assets/web/
+          cd android
+          gradle assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../the_unknown.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the_unknown-apk
+          path: the_unknown.apk
+
+      - name: Vorab-Version apk-neu aktualisieren
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view apk-neu >/dev/null 2>&1; then
+            gh release create apk-neu --prerelease --target "$GITHUB_SHA" \
+              --title "The Unknown: Spielstand zum Ausprobieren" \
+              --notes "Wird bei jedem Push auf main neu gebaut. the_unknown.apk aufs Telefon laden und installieren (Installation aus unbekannten Quellen erlauben)."
+          fi
+          gh release upload apk-neu the_unknown.apk --clobber
+          gh release edit apk-neu --notes "Gebaut aus ${GITHUB_SHA::7} (Lauf ${GITHUB_RUN_NUMBER}). the_unknown.apk aufs Telefon laden und installieren (Installation aus unbekannten Quellen erlauben)."
