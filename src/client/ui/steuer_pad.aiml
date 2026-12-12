@@ -1,0 +1,266 @@
+# SteuerPad: Daumen-Steuerkreuz unten links (Handy), Nikolai 11.12.2026.
+#
+# Ein runder Grund mit vier Pfeilkerben und ein Knauf, der dem Daumen folgt.
+# Wer auf dem Grund (oder knapp daneben) aufsetzt, steuert, bis er loslaesst;
+# der Daumen darf dabei aus dem Grund herauswandern, der Knauf bleibt am Rand.
+# Die Richtung ist frei (schraeg geht), Tempo immer voll: HeldBewegung
+# normiert ohnehin.  Eine kleine Totzone in der Mitte haelt den Helden an.
+#
+# Mehrere Finger gleichzeitig kennt die Engine nicht (spec/44_0 §2.2: ein
+# zweiter Finger bricht den Druck ab).  Deshalb gilt: Pad oder Knopf, nicht
+# beides zugleich.  Ein Abbruch laesst den Knauf in die Mitte zurueckspringen.
+#
+# `fuehren` ist reine Logik in Design-Koordinaten (testbar ohne Fenster);
+# `takt` liest die Maus/den Finger und bewegt den Knauf.
+
+- import: "src/client/ui/ui_layout.aiml"
+
+- prefab:
+    name: SteuerGrund
+    width: 96
+    height: 96
+    children:
+      - { name: grund_bild, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 96 }
+
+- prefab:
+    name: SteuerKnauf
+    width: 36
+    height: 36
+    input_transparent: true
+    children:
+      - { name: knauf_bild, type: sprite, pos_x: 0, pos_y: 0, width: 36, height: 36 }
+
+- class:
+    name: SteuerPad
+    members:
+      - [grund,     prefab_instance, null, { access: public }]
+      - [knauf,     prefab_instance, null, { access: public }]
+      - [groesse,   i32, 96, { access: public }]
+      - [knauf_gr,  i32, 36, { access: public }]
+      - [mitte_x,   f32, 54.0, { access: public }]
+      - [mitte_y,   f32, 300.0, { access: public }]
+      - [radius,    f32, 34.0, { access: public }]
+      - [fang,      f32, 62.0, { access: public }]
+      - [totzone,   f32, 7.0, { access: public }]
+      - [aktiv,     i32, 0, { access: public }]
+      - [rich_x,    f32, 0.0, { access: public }]
+      - [rich_y,    f32, 0.0, { access: public }]
+      - [mit_grafik, i32, 0, { access: public }]
+      - [sichtbar,  i32, 0, { access: public }]
+    methods:
+      # Mitte des Pads je Format: Querformat unten links in der Ecke,
+      # Hochformat links ueber Skill-Leiste und Knopfreihe (nur Probe am
+      # Rechner: die APK laeuft immer quer).
+      - def:
+          name: platz_rechnen
+          access: public
+          args: [[layout, ref<UiLayout>]]
+          body:
+            - decl: [halb, f32, { "/": [{ cast: [<.groesse, f32] }, 2.0] }]
+            - decl: [rand, f32, { cast: [layout.rand, f32] }]
+            - set: [<.mitte_x, { +: [{ +: [rand, 6.0] }, halb] }]
+            - if: [{ eq: [layout.hochformat, 1] }, true]
+              then:
+                - set: [<.mitte_y, { -: [{ -: [{ cast: [layout.design_h, f32] }, { +: [rand, 100.0] }] }, halb] }]
+              else:
+                - set: [<.mitte_y, { -: [{ -: [{ cast: [layout.design_h, f32] }, { +: [rand, 6.0] }] }, halb] }]
+
+      # Logik: Finger bei (punkt_x, punkt_y) in Design-Pixeln.
+      # unten 1 = gedrueckt, neu 1 = in diesem Bild aufgesetzt.
+      - def:
+          name: fuehren
+          access: public
+          args: [[unten, i32], [neu, i32], [punkt_x, f32], [punkt_y, f32]]
+          body:
+            - decl: [d_x, f32, { -: [punkt_x, <.mitte_x] }]
+            - decl: [d_y, f32, { -: [punkt_y, <.mitte_y] }]
+            - decl: [abstand, f32, { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }]
+            - if: [{ eq: [unten, 0] }, true]
+              then:
+                - call: [<.loslassen]
+                - return:
+            - if: [{ and: [{ eq: [neu, 1] }, { le: [abstand, <.fang] }] }, true]
+              then:
+                - set: [<.aktiv, 1]
+            - if: [{ eq: [<.aktiv, 0] }, true]
+              then:
+                - return:
+            - if: [{ lt: [abstand, <.totzone] }, true]
+              then:
+                - set: [<.rich_x, 0.0]
+                - set: [<.rich_y, 0.0]
+                - call: [<.knauf_stellen, d_x, d_y]
+                - return:
+            - set: [<.rich_x, { "/": [d_x, abstand] }]
+            - set: [<.rich_y, { "/": [d_y, abstand] }]
+            - if: [{ gt: [abstand, <.radius] }, true]
+              then:
+                - set: [d_x, { "*": [<.rich_x, <.radius] }]
+                - set: [d_y, { "*": [<.rich_y, <.radius] }]
+            - call: [<.knauf_stellen, d_x, d_y]
+
+      - def:
+          name: loslassen
+          access: public
+          body:
+            - set: [<.aktiv, 0]
+            - set: [<.rich_x, 0.0]
+            - set: [<.rich_y, 0.0]
+            - call: [<.knauf_stellen, 0.0, 0.0]
+
+      - def:
+          name: knauf_stellen
+          access: public
+          args: [[versatz_x, f32], [versatz_y, f32]]
+          body:
+            - if: [{ eq: [<.mit_grafik, 0] }, true]
+              then:
+                - return:
+            - decl: [halb, f32, { "/": [{ cast: [<.knauf_gr, f32] }, 2.0] }]
+            - call: [<.knauf.set_pos, { call: [math.floor, { -: [{ +: [<.mitte_x, versatz_x] }, halb] }] }, { call: [math.floor, { -: [{ +: [<.mitte_y, versatz_y] }, halb] }] }]
+
+      # Prefabs anlegen und Texturen malen (braucht GL).
+      - def:
+          name: aufbauen
+          access: public
+          args: [[layout, ref<UiLayout>]]
+          body:
+            - set: [<.mit_grafik, 1]
+            - set: [<.grund, { call: [engine.instantiate, "SteuerGrund"] }]
+            - set: [<.knauf, { call: [engine.instantiate, "SteuerKnauf"] }]
+            - call: [<.grund.set_texture, "grund_bild", { call: [<.textur, <.groesse, 0] }]
+            - call: [<.knauf.set_texture, "knauf_bild", { call: [<.textur, <.knauf_gr, 1] }]
+            - call: [<.grund.set_z, 20]
+            - call: [<.knauf.set_z, 21]
+            - call: [<.platzieren, layout]
+            - call: [<.zeigen, 0]
+
+      - def:
+          name: platzieren
+          access: public
+          args: [[layout, ref<UiLayout>]]
+          body:
+            - call: [<.platz_rechnen, layout]
+            - decl: [halb, f32, { "/": [{ cast: [<.groesse, f32] }, 2.0] }]
+            - call: [<.grund.set_pos, { -: [<.mitte_x, halb] }, { -: [<.mitte_y, halb] }]
+            - call: [<.knauf_stellen, 0.0, 0.0]
+
+      - def:
+          name: zeigen
+          access: public
+          args: [[sicht, i32]]
+          body:
+            - set: [<.sichtbar, sicht]
+            - if: [{ eq: [sicht, 0] }, true]
+              then:
+                - call: [<.loslassen]
+            - if: [{ eq: [<.mit_grafik, 1] }, true]
+              then:
+                - call: [<.grund.set_visible, sicht]
+                - call: [<.knauf.set_visible, sicht]
+
+      # Ein Bild: Finger lesen.  Ein abgebrochener Druck (zweiter Finger,
+      # Systemgeste) laesst los wie ein Loslassen, ohne weiterzulaufen.
+      - def:
+          name: takt
+          access: public
+          body:
+            - if: [{ eq: [<.sichtbar, 0] }, true]
+              then:
+                - return:
+            - decl: [unten, i32, 0]
+            - if: [{ call: [input.mouse_button, 0] }, true]
+              then:
+                - set: [unten, 1]
+            - decl: [neu, i32, 0]
+            - if: [{ call: [input.mouse_pressed, 0] }, true]
+              then:
+                - set: [neu, 1]
+            - call: [<.fuehren, unten, neu, { call: [engine.mouse_design_x] }, { call: [engine.mouse_design_y] }]
+
+      # Farbe (0xRRGGBBAA) eines Pixels: art 0 = Grund, 1 = Knauf.
+      - def:
+          name: farbe
+          access: public
+          args: [[pos_x, i32], [pos_y, i32], [kante, i32], [art, i32]]
+          return: i64
+          body:
+            - decl: [halb, f32, { "/": [{ cast: [kante, f32] }, 2.0] }]
+            - decl: [d_x, f32, { -: [{ +: [{ cast: [pos_x, f32] }, 0.5] }, halb] }]
+            - decl: [d_y, f32, { -: [{ +: [{ cast: [pos_y, f32] }, 0.5] }, halb] }]
+            - decl: [abstand, f32, { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }]
+            - decl: [rand, f32, { -: [halb, abstand] }]
+            - if: [{ lt: [rand, 0.0] }, true]
+              then:
+                - return: 0
+            - if: [{ lt: [rand, 1.0] }, true]
+              then:
+                - return: 0x05060CF0
+            - if: [{ eq: [art, 1] }, true]
+              then:
+                # Knauf: Holz mit Fase, oben links hell, unten rechts dunkel.
+                - if: [{ lt: [rand, 3.0] }, true]
+                  then:
+                    - if: [{ lt: [{ +: [d_x, d_y] }, 0.0] }, true]
+                      then:
+                        - return: 0xFFE0A0FF
+                    - return: 0x6A4A20FF
+                - if: [{ lt: [{ +: [d_x, d_y] }, -10.0] }, true]
+                  then:
+                    - return: 0xE0B060FF
+                - return: 0xC89A50FF
+            # Grund: HUD-Ring, dunkle Mitte, vier goldene Pfeilkerben.
+            - if: [{ lt: [rand, 2.0] }, true]
+              then:
+                - if: [{ lt: [{ +: [d_x, d_y] }, 0.0] }, true]
+                  then:
+                    - return: 0x8A93C0F0
+                - return: 0x3A4068F0
+            - if: [{ lt: [rand, 4.0] }, true]
+              then:
+                - return: 0x5C6699F0
+            - if: [{ lt: [rand, 5.0] }, true]
+              then:
+                - return: 0x05060CF0
+            - decl: [quer, f32, { call: [math.min, { call: [math.abs, d_x] }, { call: [math.abs, d_y] }] }]
+            # Pfeil nach aussen: Spitze am Ring, nach innen breiter.
+            - if: [{ and: [{ ge: [rand, 7.0] }, { lt: [rand, 14.0] }, { lt: [quer, { -: [rand, 6.0] }] }] }, true]
+              then:
+                - return: 0xFFD86BE0
+            - if: [{ lt: [abstand, 5.0] }, true]
+              then:
+                - return: 0x3A4068C0
+            - return: 0x0E101CA0
+
+      # Runde Textur der Kante `kante`, NEAREST gefiltert.
+      - def:
+          name: textur
+          access: public
+          args: [[kante, i32], [art, i32]]
+          return: gl_texture
+          body:
+            - decl: [pixel, buffer]
+            - call: [pixel.alloc, { "*": [{ "*": [kante, kante] }, 4] }]
+            # Zeilen von unten nach oben (spec/43_2 §5.1), wie RahmenMaler.
+            - decl: [zeile, i32, { -: [kante, 1] }]
+            - while:
+                condition: { ge: [zeile, 0] }
+                body:
+                  - decl: [spalte, i32, 0]
+                  - while:
+                      condition: { lt: [spalte, kante] }
+                      body:
+                        - decl: [rgba, i64, { call: [<.farbe, spalte, zeile, kante, art] }]
+                        - decl: [rot, u8, { cast: [{ band: [{ shr: [rgba, 24] }, 255] }, i32] }]
+                        - decl: [gruen, u8, { cast: [{ band: [{ shr: [rgba, 16] }, 255] }, i32] }]
+                        - decl: [blau, u8, { cast: [{ band: [{ shr: [rgba, 8] }, 255] }, i32] }]
+                        - decl: [alpha, u8, { cast: [{ band: [rgba, 255] }, i32] }]
+                        - call: [pixel.write, rot, u8]
+                        - call: [pixel.write, gruen, u8]
+                        - call: [pixel.write, blau, u8]
+                        - call: [pixel.write, alpha, u8]
+                        - set: [spalte, { +: [spalte, 1] }]
+                  - set: [zeile, { -: [zeile, 1] }]
+            - decl: [tex, gl_texture, { call: [gl.create_texture, kante, kante, pixel] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - return: tex
