@@ -47,6 +47,7 @@ das es noch nicht gibt.  Der Steckbrief (feste Behauptungen) und die Lage
 | `src/client/story/quest_buch.aiml` | QuestBuch: Quests, Fortschritt ueber Ereignisse, Speichern (`tu_quests`) |
 | `src/client/story/gespraech.aiml` | Gespraech durch einen Dialogbaum, jeder Zug durch den Validator |
 | `src/client/story/spiel_story.aiml` | classgroup `SpielStory` fuer den Client |
+| `src/client/ki/` | Claude-Client, Abruf im Thread, KiDienst |
 
 ## Ereignisse aus dem Spiel
 
@@ -87,14 +88,38 @@ Der Schluessel erscheint in keiner Meldung.
 (`spawn`); der Takt fragt `bereit()` und holt mit `abholen()` das Ergebnis.
 Hoechstens ein Abruf je Leitung.  `test_ki_abruf` laeuft gegen einen lokalen
 Mock-Server, der 300 ms wartet, und prueft, dass der Takt weiterlaeuft.
-Offen: Der WASM-Build linkt ohne `-pthread`; ob `spawn` im Browser laeuft, ist
-ungeprueft (aiml-Befund im Projektordner).
+Im WASM-Build laeuft `spawn` nicht (geprueft am 13.12.2026: der Thread startet
+nie, ohne Fehler; mit `-pthread` scheitert der Link, weil `libaiml_wasm.a` ohne
+Atomics gebaut ist).  Im Browser und in der APK endet deshalb jeder Abruf im
+Zeitlimit des KiDienstes, und es gilt die Vorlage, bis aiml einen nicht
+blockierenden Abruf hat (aiml-Befund im Projektordner).
+
+## KiDienst
+
+`src/client/ki/ki_dienst.aiml`, Instanz `kidienst` in `SpielStory`.  Das Spiel
+gibt einen `KiAuftrag` (Art, Cache-Schluessel, Kontext, Aufgabe,
+Spielereingabe, bei `dialog_zug` das Profil) und holt ein `KiErgebnis` mit
+`quelle` "cache", "ki" oder "vorlage".  Bei "vorlage" nimmt es die Vorlage.
+
+- Arten, Modelle, Effort, max_tokens und Schemas: `ki:` in der Weltbibel;
+  die Regeln fuer den stabilen Prompt-Teil: `data/welt/ki_regeln.txt`.
+- Geraete-Cache `tu_ki_<art>_<schluessel>`; ein Eintrag zaehlt nur, wenn er
+  heute noch durch den Validator kommt.
+- Ohne Schluessel oder ausgeschaltet: sofort Vorlage.
+- 429, 529, 5xx: bis zu `wiederholungen` Mal nach der Wartezeit.
+- Ungueltige Antwort: eine Reparaturrunde mit der Fehlerliste, dann Vorlage.
+- Ablehnung, Abschneiden, falscher Schluessel, Zeitlimit (20 s): Vorlage.
+  Ein nach dem Zeitlimit noch laufender Abruf wird verworfen.
+
+`test_ki_dienst` spielt alle Faelle gegen einen lokalen Mock-Server durch.
+Noch nicht angeschlossen: Gespraech und SpielUi nutzen weiter nur Vorlagen;
+Eingabe des Schluessels und der Schalter kommen mit dem Anschluss.
 
 ## Schritte
 
 1. [x] Models, Kataloge, Faktenbasis, StoryValidator (`test/unit/test_story_validator.aiml`)
 2. [x] Vorlagen (`data/welt/vorlagen.json`), QuestBuch, DialogBox an Vorlagen
 3. [x] Claude-Client mit Abruf im Thread (`test_claude_client`, `test_ki_abruf`)
-4. [ ] KiDienst: Auftragsarten, Reparaturrunde, Cache, Fallback
+4. [x] KiDienst: Auftragsarten, Reparaturrunde, Cache, Fallback (`test_ki_dienst`)
 5. [ ] Server: `story_holen`, `story_einreichen`, Fakten, Wetter-Takt, Bedarfe platzieren
 6. [ ] Weltzustand aus `story_und_quests.md`

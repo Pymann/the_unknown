@@ -10,10 +10,10 @@
 #   - decl: [fertig, list<Quest>, { call: [story.gespraech.ansprechen, npc] }]
 #   - call: [story.gespraech.waehlen, 0]
 #   - call: [story.questbuch.ereignis, "besiege", "nebelgeist"]
-#
-# Spaeter kommt hier der KiDienst als weitere Instanz dazu.
+#   - call: [story.kidienst.starten, auftrag, jetzt_ms]      # KI-Inhalte, sonst Vorlage
 
 - import: "src/client/story/gespraech.aiml"
+- import: "src/client/ki/ki_dienst.aiml"
 
 - classgroup:
     name: SpielStory
@@ -41,3 +41,8 @@
       - class: Gespraech
         instance: gespraech
         sees: [vorlagen, questbuch, validator, fakten]
+
+      - class: KiDienst
+        instance: kidienst
+        constructor: [standard_laden]
+        sees: [validator]
