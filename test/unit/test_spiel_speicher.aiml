@@ -27,12 +27,34 @@
       - set: [stand.spalte, 9]
       - set: [stand.reihe, 13]
       - set: [stand.blick, "nord"]
+      # Beutel und Fakten reisen mit (Neustart der App)
+      - set: [stand.inventar_da, true]
+      - decl: [trank, Gegenstand]
+      - set: [trank.gegenstand_id, "heiltrank"]
+      - set: [trank.name, "Heiltrank"]
+      - call: [stand.beutel.push, trank]
+      - decl: [fakt, WeltFakt]
+      - set: [fakt.art, "besitz"]
+      - set: [fakt.subjekt_id, "startort_wirtin"]
+      - set: [fakt.wert, "fass"]
+      - call: [stand.fakten.push, fakt]
       - call: [speicher.stand_schreiben, stand]
       - decl: [zurueck, Spielstand, { call: [speicher.stand_lesen] }]
       - if: [{ or: [{ neq: [zurueck.name, "Jorun"] }, { neq: [zurueck.zone_id, "zone_77"] }, { neq: [zurueck.spalte, 9] }, { neq: [zurueck.reihe, 13] }, { neq: [zurueck.blick, "nord"] }] }, true]
         then:
           - print: ["FAIL Stand: ${zurueck.name} ${zurueck.zone_id} ${zurueck.spalte},${zurueck.reihe} ${zurueck.blick}"]
           - set: [rot, { +: [rot, 1] }]
+      - if: [{ or: [{ eq: [zurueck.inventar_da, false] }, { neq: [zurueck.beutel.len, 1] }, { neq: [zurueck.fakten.len, 1] }] }, true]
+        then:
+          - print: ["FAIL Beutel/Fakten nicht im Stand: ${zurueck.beutel.len} ${zurueck.fakten.len}"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ gt: [zurueck.beutel.len, 0] }, true]
+        then:
+          - decl: [zurueck_trank, Gegenstand, { at: [zurueck.beutel, 0] }]
+          - if: [{ neq: [zurueck_trank.name, "Heiltrank"] }, true]
+            then:
+              - print: ["FAIL Beutel: ${zurueck_trank.name}"]
+              - set: [rot, { +: [rot, 1] }]
 
       # Zonen: Startort (mit Innenraum) und eine erzeugte Zone
       - decl: [text, string, { call: [io.read_file, "data/welt/startort.json"] }]
