@@ -1,0 +1,372 @@
+# PlatzhalterMaler: Schwarz-Weiss-Platzhalter fuer die Karte, Pixel fuer Pixel
+# gerechnet (keine Bilddateien, kein PixelLab).
+#
+# Jede Grafik ist eine Funktion (x, y) -> Wert; x nach rechts, y nach unten,
+# beide ab 0.  Werte:
+#   0  durchsichtig     1  weiss     2  schwarz
+#
+# Boden (32 x 32, Wang-Maske wie KartenAnsicht: NW 8, NE 4, SW 2, SE 1): jedes
+# gesetzte Viertel traegt das Muster seiner Ebene, ungesetzte Viertel bleiben
+# durchsichtig; der Grundboden liegt darunter.  Wo ein gesetztes an ein
+# ungesetztes Viertel stoesst, zieht eine schwarze Linie die Kante.  Alle
+# Muster haben Perioden, die 32 teilen, damit Nachbarkacheln nahtlos passen.
+#
+#   weg     Punktraster          wasser  Wellenstriche
+#   wald    schwarz, weisse Tupfen   fels  Kreuzschraffur
+#   innen   (Wand) schwarz
+#
+# Objekte sind Umrisse: ein Haus ist ein Rechteck mit Tuer und zwei Fenstern,
+# ein Baum ein Kreis auf einem Stamm usw.  Unbekannte Arten: Rechteck mit
+# Kreuz.  Der Held ist ein Strichmaennchen (68 x 68, Fuesse bei (34, 56)).
+
+- class:
+    name: PlatzhalterMaler
+    members:
+      # Bildgroesse fuer objekt_punkt, punkt und malen (siehe `groesse`).
+      - [breite, i32, 32, { access: public }]
+      - [hoehe,  i32, 32, { access: public }]
+    methods:
+      - def:
+          name: groesse
+          access: public
+          args: [[neue_breite, i32], [neue_hoehe, i32]]
+          body:
+            - set: [<.breite, neue_breite]
+            - set: [<.hoehe, neue_hoehe]
+
+      # Gesetztes Viertel?  viertel_x/viertel_y: 0 = links/oben, 1 = rechts/unten.
+      - def:
+          name: viertel_gesetzt
+          access: public
+          args: [[maske, i32], [viertel_x, i32], [viertel_y, i32]]
+          return: bool
+          body:
+            - decl: [bit, i32, 1]
+            - if: [{ and: [{ eq: [viertel_x, 0] }, { eq: [viertel_y, 0] }] }, true]
+              then:
+                - set: [bit, 8]
+            - if: [{ and: [{ eq: [viertel_x, 1] }, { eq: [viertel_y, 0] }] }, true]
+              then:
+                - set: [bit, 4]
+            - if: [{ and: [{ eq: [viertel_x, 0] }, { eq: [viertel_y, 1] }] }, true]
+              then:
+                - set: [bit, 2]
+            - return: { neq: [{ band: [maske, bit] }, 0] }
+
+      # Muster einer Boden-Ebene ohne Kanten (1 weiss, 2 schwarz).
+      - def:
+          name: muster
+          access: public
+          static_off: ["str_cmp"]
+          args: [[ebene, string], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [ebene, "weg"] }, true]
+              then:
+                - if: [{ and: [{ eq: [{ "%": [p_x, 4] }, 1] }, { eq: [{ "%": [p_y, 4] }, 1] }] }, true]
+                  then:
+                    - return: 2
+                - return: 1
+            - if: [{ eq: [ebene, "wasser"] }, true]
+              then:
+                - decl: [versatz, i32, { "*": [{ "%": [{ "/": [p_y, 4] }, 2] }, 4] }]
+                - if: [{ and: [{ eq: [{ "%": [p_y, 4] }, 1] }, { lt: [{ "%": [{ +: [p_x, versatz] }, 8] }, 5] }] }, true]
+                  then:
+                    - return: 2
+                - return: 1
+            - if: [{ eq: [ebene, "wald"] }, true]
+              then:
+                - if: [{ and: [{ eq: [{ "%": [p_x, 8] }, 2] }, { eq: [{ "%": [p_y, 8] }, 2] }] }, true]
+                  then:
+                    - return: 1
+                - if: [{ and: [{ eq: [{ "%": [p_x, 8] }, 6] }, { eq: [{ "%": [p_y, 8] }, 6] }] }, true]
+                  then:
+                    - return: 1
+                - return: 2
+            - if: [{ eq: [ebene, "fels"] }, true]
+              then:
+                - if: [{ or: [{ eq: [{ "%": [{ +: [p_x, p_y] }, 8] }, 0] }, { eq: [{ "%": [{ -: [{ +: [p_x, 32] }, p_y] }, 8] }, 0] }] }, true]
+                  then:
+                    - return: 2
+                - return: 1
+            # innen (Wand) und Unbekanntes: schwarz.
+            - return: 2
+
+      # Bodenkachel 32 x 32 der Ebene `ebene` mit Wang-Maske `maske`.
+      - def:
+          name: boden_punkt
+          access: public
+          args: [[ebene, string], [maske, i32], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [v_x, i32, { "/": [p_x, 16] }]
+            - decl: [v_y, i32, { "/": [p_y, 16] }]
+            - if: [{ eq: [{ call: [<.viertel_gesetzt, maske, v_x, v_y] }, false] }, true]
+              then:
+                - return: 0
+            # Kante zum ungesetzten Nachbarviertel (waagrecht, dann senkrecht).
+            - if: [{ or: [{ eq: [p_x, 15] }, { eq: [p_x, 16] }] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.viertel_gesetzt, maske, { -: [1, v_x] }, v_y] }, false] }, true]
+                  then:
+                    - return: 2
+            - if: [{ or: [{ eq: [p_y, 15] }, { eq: [p_y, 16] }] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.viertel_gesetzt, maske, v_x, { -: [1, v_y] }] }, false] }, true]
+                  then:
+                    - return: 2
+            - return: { call: [<.muster, ebene, p_x, p_y] }
+
+      # Grundboden 32 x 32: draussen weiss (Gras), innen Dielenfugen.
+      - def:
+          name: grund_punkt
+          access: public
+          args: [[innen, bool], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - if: [{ and: [{ eq: [innen, true] }, { eq: [{ "%": [p_y, 8] }, 7] }] }, true]
+              then:
+                - return: 2
+            - return: 1
+
+      # Rahmen um ein Rechteck, kasten = [links, oben, breite, hoehe, dicke]:
+      # 2 auf dem Rand, 1 innen, 0 ausserhalb.
+      - def:
+          name: rechteck
+          access: public
+          args: [[p_x, i32], [p_y, i32], [kasten, list<i32>]]
+          return: i32
+          body:
+            - decl: [breite, i32, { at: [kasten, 2] }]
+            - decl: [hoehe, i32, { at: [kasten, 3] }]
+            - decl: [dicke, i32, { at: [kasten, 4] }]
+            - decl: [r_x, i32, { -: [p_x, { at: [kasten, 0] }] }]
+            - decl: [r_y, i32, { -: [p_y, { at: [kasten, 1] }] }]
+            - if: [{ or: [{ lt: [r_x, 0] }, { lt: [r_y, 0] }, { ge: [r_x, breite] }, { ge: [r_y, hoehe] }] }, true]
+              then:
+                - return: 0
+            - if: [{ or: [{ lt: [r_x, dicke] }, { lt: [r_y, dicke] }, { ge: [r_x, { -: [breite, dicke] }] }, { ge: [r_y, { -: [hoehe, dicke] }] }] }, true]
+              then:
+                - return: 2
+            - return: 1
+
+      # Ellipse, form = [mitte_x, mitte_y, halb_x, halb_y], Ring der Dicke ~2:
+      # 2 auf dem Ring, 1 innen, 0 ausserhalb.
+      - def:
+          name: ellipse
+          access: public
+          args: [[p_x, i32], [p_y, i32], [form, list<i32>]]
+          return: i32
+          body:
+            - decl: [mitte_x, i32, { at: [form, 0] }]
+            - decl: [mitte_y, i32, { at: [form, 1] }]
+            - decl: [halb_x, i32, { at: [form, 2] }]
+            - decl: [halb_y, i32, { at: [form, 3] }]
+            - decl: [d_x, f32, { "/": [{ cast: [{ -: [p_x, mitte_x] }, f32] }, { cast: [halb_x, f32] }] }]
+            - decl: [d_y, f32, { "/": [{ cast: [{ -: [p_y, mitte_y] }, f32] }, { cast: [halb_y, f32] }] }]
+            - decl: [abstand, f32, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }]
+            - if: [{ gt: [abstand, 1.0] }, true]
+              then:
+                - return: 0
+            - decl: [innen_x, f32, { "/": [{ cast: [{ -: [p_x, mitte_x] }, f32] }, { cast: [{ -: [halb_x, 2] }, f32] }] }]
+            - decl: [innen_y, f32, { "/": [{ cast: [{ -: [p_y, mitte_y] }, f32] }, { cast: [{ -: [halb_y, 2] }, f32] }] }]
+            - if: [{ gt: [{ +: [{ "*": [innen_x, innen_x] }, { "*": [innen_y, innen_y] }] }, 1.0] }, true]
+              then:
+                - return: 2
+            - return: 1
+
+      # Objekt `art` in einem Bild von breite x hoehe.
+      - def:
+          name: objekt_punkt
+          access: public
+          static_off: ["str_cmp"]
+          args: [[art, string], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [breite, i32, <.breite]
+            - decl: [hoehe, i32, <.hoehe]
+            - decl: [mitte_b, i32, { "/": [breite, 2] }]
+            - decl: [mitte_h, i32, { "/": [hoehe, 2] }]
+            - if: [{ eq: [art, "haus"] }, true]
+              then:
+                # Ein Quadrat mit Tuer unten mittig und zwei Fenstern.
+                - decl: [tuer_x, i32, { -: [mitte_b, 8] }]
+                - decl: [tuer_y, i32, { -: [hoehe, 30] }]
+                - decl: [tuer, i32, { call: [<.rechteck, p_x, p_y, [tuer_x, tuer_y, 16, 30, 2]] }]
+                - if: [{ gt: [tuer, 0] }, true]
+                  then:
+                    - return: tuer
+                - decl: [fenster_l, i32, { call: [<.rechteck, p_x, p_y, [16, 28, 16, 16, 2]] }]
+                - if: [{ gt: [fenster_l, 0] }, true]
+                  then:
+                    - return: fenster_l
+                - decl: [fenster_x, i32, { -: [breite, 32] }]
+                - decl: [fenster_r, i32, { call: [<.rechteck, p_x, p_y, [fenster_x, 28, 16, 16, 2]] }]
+                - if: [{ gt: [fenster_r, 0] }, true]
+                  then:
+                    - return: fenster_r
+                - return: { call: [<.rechteck, p_x, p_y, [0, 0, breite, hoehe, 3]] }
+            - if: [{ eq: [art, "baum"] }, true]
+              then:
+                - decl: [krone, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, 20, 20, 20]] }]
+                - if: [{ gt: [krone, 0] }, true]
+                  then:
+                    - return: krone
+                - decl: [stamm_x, i32, { -: [mitte_b, 3] }]
+                - decl: [stamm_h, i32, { -: [hoehe, 38] }]
+                - return: { call: [<.rechteck, p_x, p_y, [stamm_x, 38, 6, stamm_h, 2]] }
+            - if: [{ eq: [art, "zaun"] }, true]
+              then:
+                - if: [{ and: [{ lt: [{ "%": [p_x, 32] }, 4] }, { ge: [p_y, 6] }] }, true]
+                  then:
+                    - return: 2
+                - if: [{ or: [{ and: [{ ge: [p_y, 11] }, { lt: [p_y, 14] }] }, { and: [{ ge: [p_y, 21] }, { lt: [p_y, 24] }] }] }, true]
+                  then:
+                    - return: 2
+                - return: 0
+            - if: [{ eq: [art, "theke"] }, true]
+              then:
+                - if: [{ and: [{ ge: [p_y, 10] }, { lt: [p_y, 12] }, { gt: [p_x, 0] }, { lt: [p_x, { -: [breite, 1] }] }] }, true]
+                  then:
+                    - return: 2
+                - decl: [theke_h, i32, { -: [hoehe, 2] }]
+                - return: { call: [<.rechteck, p_x, p_y, [0, 2, breite, theke_h, 2]] }
+            - if: [{ eq: [art, "tisch"] }, true]
+              then:
+                - decl: [platte_b, i32, { -: [breite, 4] }]
+                - decl: [platte, i32, { call: [<.rechteck, p_x, p_y, [2, 6, platte_b, 14, 2]] }]
+                - if: [{ gt: [platte, 0] }, true]
+                  then:
+                    - return: platte
+                - if: [{ and: [{ ge: [p_y, 20] }, { lt: [p_y, 30] }, { or: [{ and: [{ ge: [p_x, 6] }, { lt: [p_x, 9] }] }, { and: [{ ge: [p_x, { -: [breite, 9] }] }, { lt: [p_x, { -: [breite, 6] }] }] }] }] }, true]
+                  then:
+                    - return: 2
+                - return: 0
+            - if: [{ eq: [art, "fass"] }, true]
+              then:
+                - decl: [koerper, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, mitte_h, 11, 14]] }]
+                - if: [{ and: [{ eq: [koerper, 1] }, { or: [{ eq: [p_y, 10] }, { eq: [p_y, 22] }] }] }, true]
+                  then:
+                    - return: 2
+                - return: koerper
+            - if: [{ eq: [art, "brunnen"] }, true]
+              then:
+                - decl: [wasser, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, mitte_h, 7, 7]] }]
+                - if: [{ gt: [wasser, 0] }, true]
+                  then:
+                    - return: 2
+                - return: { call: [<.ellipse, p_x, p_y, [mitte_b, mitte_h, 14, 14]] }
+            # Unbekannt: Rechteck mit Kreuz.
+            - decl: [kasten, i32, { call: [<.rechteck, p_x, p_y, [0, 0, breite, hoehe, 2]] }]
+            - if: [{ eq: [kasten, 1] }, true]
+              then:
+                - decl: [diag_a, i32, { -: [{ "*": [p_x, hoehe] }, { "*": [p_y, breite] }] }]
+                - decl: [diag_b, i32, { -: [{ "*": [{ -: [breite, p_x] }, hoehe] }, { "*": [p_y, breite] }] }]
+                - decl: [grenze, i32, { call: [math.max, breite, hoehe] }]
+                - decl: [grenze_q, i32, { "*": [grenze, grenze] }]
+                - if: [{ or: [{ le: [{ "*": [diag_a, diag_a] }, grenze_q] }, { le: [{ "*": [diag_b, diag_b] }, grenze_q] }] }, true]
+                  then:
+                    - return: 2
+            - return: kasten
+
+      # Strichmaennchen 68 x 68, Fuesse bei (34, 56).  Augen zeigen den Blick.
+      - def:
+          name: held_punkt
+          access: public
+          static_off: ["str_cmp"]
+          args: [[blick, string], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [kopf, i32, { call: [<.ellipse, p_x, p_y, [34, 20, 7, 7]] }]
+            - if: [{ eq: [kopf, 1] }, true]
+              then:
+                - if: [{ eq: [p_y, 19] }, true]
+                  then:
+                    - if: [{ and: [{ eq: [blick, "sued"] }, { or: [{ eq: [p_x, 32] }, { eq: [p_x, 36] }] }] }, true]
+                      then:
+                        - return: 2
+                    - if: [{ and: [{ eq: [blick, "ost"] }, { eq: [p_x, 37] }] }, true]
+                      then:
+                        - return: 2
+                    - if: [{ and: [{ eq: [blick, "west"] }, { eq: [p_x, 31] }] }, true]
+                      then:
+                        - return: 2
+            - if: [{ gt: [kopf, 0] }, true]
+              then:
+                - return: kopf
+            # Rumpf
+            - if: [{ and: [{ ge: [p_x, 33] }, { le: [p_x, 35] }, { ge: [p_y, 27] }, { le: [p_y, 42] }] }, true]
+              then:
+                - return: 2
+            # Arme
+            - if: [{ and: [{ ge: [p_x, 24] }, { le: [p_x, 44] }, { ge: [p_y, 31] }, { le: [p_y, 32] }] }, true]
+              then:
+                - return: 2
+            # Beine: zwei Schraegen von (34, 42) nach (27, 56) und (41, 56).
+            - if: [{ and: [{ ge: [p_y, 42] }, { le: [p_y, 56] }] }, true]
+              then:
+                - decl: [spreiz, i32, { "/": [{ -: [p_y, 42] }, 2] }]
+                - decl: [links, i32, { -: [p_x, { -: [34, spreiz] }] }]
+                - decl: [rechts, i32, { -: [p_x, { +: [34, spreiz] }] }]
+                - if: [{ le: [{ "*": [links, links] }, 1] }, true]
+                  then:
+                    - return: 2
+                - if: [{ le: [{ "*": [rechts, rechts] }, 1] }, true]
+                  then:
+                    - return: 2
+            - return: 0
+
+      # Ein Punkt einer Grafik.  gruppe: "boden", "grund", "objekt", "held".
+      # boden: name = Ebene, maske = Wang-Maske.  grund: maske 1 = innen.
+      # Objekte: Bildgroesse aus `groesse`.
+      - def:
+          name: punkt
+          access: public
+          static_off: ["str_cmp"]
+          args: [[gruppe, string], [name, string], [maske, i32], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [gruppe, "boden"] }, true]
+              then:
+                - return: { call: [<.boden_punkt, name, maske, p_x, p_y] }
+            - if: [{ eq: [gruppe, "grund"] }, true]
+              then:
+                - return: { call: [<.grund_punkt, { eq: [maske, 1] }, p_x, p_y] }
+            - if: [{ eq: [gruppe, "held"] }, true]
+              then:
+                - return: { call: [<.held_punkt, name, p_x, p_y] }
+            - return: { call: [<.objekt_punkt, name, p_x, p_y] }
+
+      # RGBA-Bytes in der Groesse aus `groesse`, Zeilen von unten nach oben
+      # (spec/43_2 §5.1, wie RahmenMaler).
+      - def:
+          name: malen
+          access: public
+          args: [[gruppe, string], [name, string], [maske, i32], [ziel, buffer]]
+          body:
+            - decl: [breite, i32, <.breite]
+            - decl: [hoehe, i32, <.hoehe]
+            - call: [ziel.alloc, { "*": [{ "*": [breite, hoehe] }, 4] }]
+            - decl: [zeile, i32, { -: [hoehe, 1] }]
+            - while:
+                condition: { ge: [zeile, 0] }
+                body:
+                  - decl: [spalte, i32, 0]
+                  - while:
+                      condition: { lt: [spalte, breite] }
+                      body:
+                        - decl: [wert, i32, { call: [<.punkt, gruppe, name, maske, spalte, zeile] }]
+                        - decl: [hell, u8, 0]
+                        - decl: [deckend, u8, 255]
+                        - if: [{ eq: [wert, 1] }, true]
+                          then:
+                            - set: [hell, 255]
+                        - if: [{ eq: [wert, 0] }, true]
+                          then:
+                            - set: [deckend, 0]
+                        - call: [ziel.write, hell, u8]
+                        - call: [ziel.write, hell, u8]
+                        - call: [ziel.write, hell, u8]
+                        - call: [ziel.write, deckend, u8]
+                        - set: [spalte, { +: [spalte, 1] }]
+                  - set: [zeile, { -: [zeile, 1] }]
