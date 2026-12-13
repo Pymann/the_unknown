@@ -215,6 +215,7 @@
             - call: [<.welt.stellen, { at: [platz, 0] }, { at: [platz, 1] }, blick]
             - set: [<.held.name, "${stand.name}"]
             - set: [<.held.rasse, "${stand.rasse}"]
+            - call: [<.stand_uebernehmen, stand]
             - call: [<.erstellung.verbergen]
             - call: [<.schluessel_uebernehmen]
             - set: [<.zustand, 1]
@@ -245,7 +246,40 @@
                 - set: [stand.reihe, <.welt.zurueck_y]
             - set: [<.gemerkt_x, stand.spalte]
             - set: [<.gemerkt_y, stand.reihe]
+            - set: [stand.inventar_da, true]
+            - set: [stand.beutel, <.inventar.beutel]
+            - set: [stand.ausruestung, <.inventar.ausruestung]
+            - set: [stand.fakten, <.story.fakten.fakten]
             - call: [<.speicher.stand_schreiben, stand]
+
+      # Beutel, Ausruestung und Fakten aus einem gelesenen Stand; ein alter
+      # Stand ohne sie behaelt, was die Demo-Daten eingetragen haben.
+      - def:
+          name: stand_uebernehmen
+          access: public
+          args: [[stand, Spielstand]]
+          body:
+            - if: [{ eq: [stand.inventar_da, false] }, true]
+              then:
+                - return: null
+            - set: [<.inventar.beutel, stand.beutel]
+            - set: [<.inventar.ausruestung, stand.ausruestung]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, stand.fakten.len] }
+                body:
+                  - decl: [fakt, WeltFakt, { at: [stand.fakten, idx] }]
+                  - call: [<.story.fakten.setzen, fakt.art, fakt.subjekt_id, fakt.wert, fakt.zone_id, fakt.quelle]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Nach Belohnung, Geschenk oder Umruesten sofort schreiben (nur im Spiel).
+      - def:
+          name: stand_merken
+          access: public
+          body:
+            - if: [{ and: [{ eq: [<.zustand, 1] }, { gt: [<.held.name.len, 0] }] }, true]
+              then:
+                - call: [<.stand_speichern]
 
       # Alles: Zonen und Position.
       - def:
@@ -403,6 +437,10 @@
             - call: [<.questlog.verbergen]
             - call: [<.dialog.verbergen]
             - set: [<.story.gespraech.laeuft, false]
+            # Beutel umgeraeumt?  Gleich mitschreiben.
+            - if: [{ eq: [<.offen, 0] }, true]
+              then:
+                - call: [<.stand_merken]
             - set: [<.offen, -1]
 
       # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests.  Nochmal derselbe: schliessen.
@@ -638,6 +676,9 @@
                     then:
                       - call: [<.story.questbuch.meldungen.push, "+${quest.belohnung.gold} Gold"]
                   - set: [q_idx, { +: [q_idx, 1] }]
+            - if: [{ gt: [fertig.len, 0] }, true]
+              then:
+                - call: [<.stand_merken]
 
       - def:
           name: geschenke_geben
@@ -652,6 +693,9 @@
                   - call: [<.inventar.aufnehmen, ding]
                   - call: [<.hud.melden, "Erhalten: ${ding.name}"]
                   - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [ids.len, 0] }, true]
+              then:
+                - call: [<.stand_merken]
 
       # Meldungen des QuestBuchs ans HUD (die letzte bleibt stehen).
       - def:
