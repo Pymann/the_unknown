@@ -73,13 +73,16 @@
         then:
           - print: ["FAIL Wolf ist nicht der naechste"]
           - return: 1
+      # Vorraete gross genug, dass ein Glueckswurf ihn nicht schon besiegt
+      - call: [wolf.vorraete.fuellen, 9, 9, 9]
       - if: [{ eq: [{ call: [feld.held_schlaegt, szene, seite, 100] }, false] }, true]
         then:
           - print: ["FAIL Schlag erreicht den Wolf nicht"]
           - return: 1
 
       # 4. Zwei normale Treffer besiegen den Wolf (Treffer-Vorrat 2).
-      - call: [wolf.vorraete.fuellen, 3, 2, 1]
+      - decl: [wolf_neu, ref<GegnerFigur>, { at: [feld.figuren, 0] }]
+      - call: [wolf_neu.vorraete.fuellen, 3, 2, 1]
       - call: [feld.ausgang_anwenden, szene, 0, 2]
       - if: [{ neq: [feld.ende, 0] }, true]
         then:

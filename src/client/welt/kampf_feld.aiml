@@ -105,6 +105,20 @@
           body:
             - return: "${szene.fragment.zone.zone_id}/${szene.ort_idx}"
 
+      # Eigenstaendige Kopie eines Gegners: Strings teilt sie mit niemandem,
+      # damit das Entfernen aus Fragment oder Feld nichts anderes freigibt
+      # (eine Zuweisung kopiert Strings sonst flach; aiml v2.0.0.17).
+      - def:
+          name: kopie
+          access: public
+          args: [[geg, Gegner]]
+          return: Gegner
+          body:
+            - decl: [stil, JsonStyle]
+            - set: [stil.bare, 1]
+            - decl: [text, string, { call: [sys.serialize, geg, stil] }]
+            - return: { call: [sys.deserialize, text, "Gegner"] }
+
       # Gegner der betretenen Karte aufstellen.
       - def:
           name: aufstellen
@@ -128,7 +142,7 @@
                   - if: [{ eq: [geg.ort_id, hier] }, true]
                     then:
                       - decl: [fig, ptr<GegnerFigur>, { new: GegnerFigur }]
-                      - set: [fig.daten, geg]
+                      - set: [fig.daten, { call: [<.kopie, geg] }]
                       - set: [fig.bewegung, { new: HeldBewegung }]
                       - decl: [platz, list<i32>, { call: [szene.frei_nahe, geg.spalte, geg.reihe] }]
                       - call: [fig.bewegung.auf_kachel, { at: [platz, 0] }, { at: [platz, 1] }, "sued"]
@@ -399,7 +413,7 @@
           args: [[szene, ref<WeltSzene>], [stelle, i32], [art, i32]]
           body:
             - decl: [fig, ref<GegnerFigur>, { at: [<.figuren, stelle] }]
-            - set: [<.getroffen, fig.daten]
+            - set: [<.getroffen, { call: [<.kopie, fig.daten] }]
             - set: [<.treffer_x, fig.bewegung.pos_x]
             - set: [<.treffer_y, { -: [fig.bewegung.pos_y, 96.0] }]
             - set: [<.ausgang, art]
