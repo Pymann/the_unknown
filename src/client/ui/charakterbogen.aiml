@@ -10,9 +10,9 @@
 - prefab:
     name: BogenTafel
     width: 300
-    height: 274
+    height: 344
     children:
-      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 300, height: 274 }
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 300, height: 344 }
       - { name: bogen_name, type: label, pos_x: 12, pos_y: 10, width: 240, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: knopf_zu, type: button, pos_x: 266, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: titel_volk, type: label, pos_x: 12, pos_y: 32, width: 80, height: 12, label: "VOLK", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
@@ -47,11 +47,19 @@
       - { name: zahl_kritisch, type: label, pos_x: 96, pos_y: 235, width: 28, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
       - { name: balken_kritisch, type: bar, pos_x: 132, pos_y: 236, width: 156, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: hinweis_text, type: label, pos_x: 12, pos_y: 252, width: 276, height: 10, anchor: center, label: "Werte wirken im Verhältnis zum Gegner.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: trenn_drei, type: rect, pos_x: 12, pos_y: 270, width: 276, height: 1, bg_color: 0xE8D9A844 }
+      - { name: titel_ki, type: label, pos_x: 12, pos_y: 276, width: 200, height: 10, label: "KI-DIALOGE (CLAUDE)", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: ki_feld, type: text_input, pos_x: 12, pos_y: 290, width: 196, height: 24, secret: true, bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: knopf_ki_ok, type: button, pos_x: 212, pos_y: 290, width: 36, height: 24, label: "OK", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: knopf_ki_an, type: button, pos_x: 252, pos_y: 290, width: 36, height: 24, label: "AN", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: ki_status, type: label, pos_x: 12, pos_y: 318, width: 276, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
 
 - class:
     name: Charakterbogen
     members:
       - [tafel, prefab_instance, null, { access: public }]
+      # Was im Claude-Feld stand, als OK gedrueckt wurde (danach geleert).
+      - [ki_eingabe, string, "", { access: public }]
     methods:
       - def:
           name: aufbauen
@@ -60,7 +68,7 @@
           body:
             - set: [<.tafel, { call: [engine.instantiate, "BogenTafel"] }]
             - call: [maler.einrichten, 0]
-            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 300, 274] }]
+            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 300, 344] }]
             - call: [<.tafel.set_z, 40]
             - call: [<.tafel.set_input_blocking, 1]
             - call: [<.tafel.set_visible, 0]
@@ -127,7 +135,29 @@
           body:
             - call: [<.tafel.set_visible, 0]
 
-      # Rueckgabe 1 = schliessen.
+      # Stand der KI-Dialoge zeigen.  Der Schluessel selbst wird nie angezeigt.
+      - def:
+          name: ki_anzeigen
+          access: public
+          args: [[hat_schluessel, bool], [eingeschaltet, bool]]
+          body:
+            - if: [{ eq: [eingeschaltet, true] }, true]
+              then:
+                - call: [<.tafel.set_text, "knopf_ki_an", "AN"]
+              else:
+                - call: [<.tafel.set_text, "knopf_ki_an", "AUS"]
+            - if: [{ eq: [hat_schluessel, false] }, true]
+              then:
+                - call: [<.tafel.set_text, "ki_status", "Kein Key: NPCs sprechen nach Vorlage."]
+                - return: null
+            - if: [{ eq: [eingeschaltet, true] }, true]
+              then:
+                - call: [<.tafel.set_text, "ki_status", "Key gespeichert. Leer + OK entfernt ihn."]
+              else:
+                - call: [<.tafel.set_text, "ki_status", "Key gespeichert, KI ist aus."]
+
+      # Rueckgabe 1 = schliessen, 2 = Claude-Key uebernehmen (ki_eingabe),
+      # 3 = KI an/aus.
       - def:
           name: takt
           access: public
@@ -139,4 +169,13 @@
             - if: [{ call: [<.tafel.child_clicked, "knopf_zu"] }, true]
               then:
                 - return: 1
+            - if: [{ call: [<.tafel.child_clicked, "knopf_ki_ok"] }, true]
+              then:
+                - decl: [roh, string, { call: [<.tafel.text_value, "ki_feld"] }]
+                - set: [<.ki_eingabe, { call: [roh.trim] }]
+                - call: [<.tafel.set_text, "ki_feld", ""]
+                - return: 2
+            - if: [{ call: [<.tafel.child_clicked, "knopf_ki_an"] }, true]
+              then:
+                - return: 3
             - return: 0

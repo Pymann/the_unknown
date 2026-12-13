@@ -1,14 +1,22 @@
 # Gespraech: fuehrt ein Gespraech mit einem NPC durch einen Dialogbaum.
 #
-# Heute kommen die Zuege aus den Vorlagen; spaeter liefert der KiDienst sie,
-# mit den Vorlagen als Fallback.  Jeder Zug geht vor dem Anzeigen durch den
+# Mit Claude-Schluessel und eingeschalteter KI schreibt der KiDienst jeden
+# Zug (dialog_zug), sonst und bei jedem Fehler kommen die Zuege aus den
+# Vorlagen.  Das Profil des NPC und die Quests, die er anbieten darf, kommen
+# aus der Vorlage seiner Rolle.  Jeder Zug geht vor dem Anzeigen durch den
 # StoryValidator (gegen Katalog und Faktenbasis); faellt er durch, endet das
 # Gespraech mit einem neutralen Satz statt mit falschem Inhalt.
 #
+# Waehrend Claude schreibt, steht "..." da (`wartet`); `takt(jetzt_ms)`
+# meldet true, sobald es etwas Neues zu zeigen gibt.  Geschenke verteilt nur
+# die Vorlage, nie ein KI-Zug (ein Cache-Treffer duerfte sonst beliebig oft
+# schenken).
+#
 # `aktion` fuehrt das Spiel aus, nicht der Text: quest_annehmen nimmt die
 # angebotene Quest ins QuestBuch, gegenstand_geben legt die id in `geschenke`.
-# `vorlagen`, `questbuch`, `validator`, `fakten` verdrahtet die SpielStory.
+# `vorlagen`, `questbuch`, `validator`, `fakten`, `kidienst` verdrahtet die SpielStory.
 
+- import: "src/client/ki/ki_dienst.aiml"
 - import: "src/shared/story/vorlagen.aiml"
 - import: "src/shared/story/story_validator.aiml"
 - import: "src/client/story/quest_buch.aiml"
@@ -28,6 +36,16 @@
       - [laeuft,     bool, false, { access: public }]
       - [geschenke,  list<string>, null, { access: public }]
       - [letzte_fehler, list<string>, null, { access: public }]
+      - [kidienst,   ref<KiDienst>,        null, { access: public }]
+      # true = dieses Gespraech schreibt Claude
+      - [ki_modus,   bool, false, { access: public }]
+      # true = ein Zug von Claude steht aus
+      - [wartet,     bool, false, { access: public }]
+      - [jetzt_ms,   i32, 0, { access: public }]
+      # gewaehlte Antworten ("0_2"), Teil des Cache-Schluessels
+      - [pfad,       string, "", { access: public }]
+      - [verlauf,    string, "", { access: public }]
+      - [ki_profil,  NpcProfil, null, { access: public }]
     methods:
       - def:
           name: knoten_index
@@ -133,11 +151,21 @@
                 - call: [<.neutral, "..."]
                 - return: null
             - set: [<.vorlage, { at: [<.satz.dialoge, idx] }]
+            - set: [<.ki_modus, false]
+            - set: [<.wartet, false]
             - if: [{ and: [dank, { ge: [{ call: [<.knoten_index, "dank"] }, 0] }] }, true]
               then:
                 - call: [<.gehe_zu, "dank"]
-              else:
-                - call: [<.gehe_zu, "start"]
+                - return: null
+            - if: [{ call: [<.ki_bereit] }, true]
+              then:
+                - set: [<.ki_modus, true]
+                - set: [<.pfad, ""]
+                - set: [<.verlauf, ""]
+                - call: [<.ki_profil_bauen]
+                - call: [<.ki_anfragen, ""]
+                - return: null
+            - call: [<.gehe_zu, "start"]
 
       # NPC ansprechen: zaehlt als Ereignis "sprich_mit" fuer das QuestBuch;
       # schliesst das eine Quest dieses NPC ab, beginnt das Gespraech mit Dank.
@@ -176,6 +204,10 @@
             - if: [{ and: [{ eq: [antw.folge, "quest_annehmen"] }, { eq: [<.knoten.zug.aktion.art, "quest_anbieten"] }] }, true]
               then:
                 - call: [<.quest_annehmen, <.knoten.zug.aktion.ref_id]
+            - if: [{ eq: [<.ki_modus, true] }, true]
+              then:
+                - call: [<.ki_waehlen, wahl, antw]
+                - return: null
             - decl: [ziel, string, ""]
             - if: [{ lt: [wahl, <.knoten.ziele.len] }, true]
               then:
@@ -185,6 +217,150 @@
                 - set: [<.laeuft, false]
                 - return: null
             - call: [<.gehe_zu, ziel]
+
+      # ── KI-Zuege ──────────────────────────────────────────────────────
+      - def:
+          name: ki_bereit
+          return: bool
+          body:
+            - if: [{ eq: [<.kidienst.eingeschaltet, false] }, true]
+              then:
+                - return: false
+            - return: { call: [<.kidienst.hat_schluessel] }
+
+      # Profil aus der Vorlage; anbieten darf der NPC nur Quests, die der
+      # Spieler noch nicht kennt.
+      - def:
+          name: ki_profil_bauen
+          body:
+            - decl: [prof, NpcProfil, <.vorlage.profil]
+            - decl: [offen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, prof.quest_ids.len] }
+                body:
+                  - decl: [qid, string, { at: [prof.quest_ids, idx] }]
+                  - if: [{ eq: [{ call: [<.questbuch.kennt, qid] }, false] }, true]
+                    then:
+                      - call: [offen.push, "${qid}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [prof.quest_ids, offen]
+            - set: [<.ki_profil, prof]
+
+      # Kontext fuer Claude: wer spricht, wo, was wahr ist, was er anbieten darf.
+      - def:
+          name: ki_kontext
+          return: string
+          body:
+            - decl: [text, string, "NPC: ${<.npc.name} (npc_id ${<.npc.npc_id}), Rolle ${<.npc.rolle}, Wesen: ${<.npc.wesen}\nZone: ${<.npc.zone_id}, Ort: ${<.npc.ort_id}\nSprechweise: ${<.ki_profil.sprechweise}\nZiel: ${<.ki_profil.ziel}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.ki_profil.wissen.len] }
+                body:
+                  - decl: [wissen, string, { at: [<.ki_profil.wissen, idx] }]
+                  - set: [text, "${text}\nWeiss: ${wissen}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [text, "${text}\nFakten der Welt (art | subjekt | wert):"]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.fakten.fakten.len] }
+                body:
+                  - decl: [fakt, WeltFakt, { at: [<.fakten.fakten, idx] }]
+                  - if: [{ or: [{ eq: [fakt.zone_id, <.npc.zone_id] }, { eq: [fakt.subjekt_id, <.npc.npc_id] }, { eq: [fakt.zone_id.len, 0] }] }, true]
+                    then:
+                      - set: [text, "${text}\n- ${fakt.art} | ${fakt.subjekt_id} | ${fakt.wert}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [text, "${text}\nQuests, die ${<.npc.name} anbieten darf:"]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.satz.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.satz.quests, idx] }]
+                  - if: [{ call: [<.ki_profil.quest_ids.contains, quest.quest_id] }, true]
+                    then:
+                      - set: [text, "${text}\n- ${quest.quest_id}: ${quest.titel}. ${quest.anlass}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [<.verlauf.len, 0] }, true]
+              then:
+                - set: [text, "${text}\nBisher im Gespraech:${<.verlauf}"]
+            - return: text
+
+      - def:
+          name: ki_anfragen
+          args: [[eingabe, string]]
+          body:
+            - decl: [auf, KiAuftrag]
+            - set: [auf.art, "dialog_zug"]
+            - set: [auf.cache_schluessel, "${<.npc.npc_id}_${<.pfad}"]
+            - set: [auf.kontext, { call: [<.ki_kontext] }]
+            - set: [auf.aufgabe, "Schreibe den naechsten Zug von ${<.npc.name} als DialogZug mit npc_id ${<.npc.npc_id}. Hoechstens 3 Antworten fuer den Spieler, eine davon beendet das Gespraech (folge ende). Passt eine der Quests, biete sie mit aktion quest_anbieten und ihrer quest_id als ref_id an und gib eine Antwort mit folge quest_annehmen. gegenstand_geben benutzt du nicht. Die Spielerfigur hat zuletzt gesagt, was in spieler_eingabe steht (leer = sie spricht ${<.npc.name} gerade an)."]
+            - set: [auf.eingabe, "${eingabe}"]
+            - decl: [prof, NpcProfil, <.ki_profil]
+            - set: [auf.profil, prof]
+            - if: [{ eq: [{ call: [<.kidienst.starten, auf, <.jetzt_ms] }, false] }, true]
+              then:
+                - call: [<.ki_aufgeben]
+                - return: null
+            - call: [<.neutral, "..."]
+            - set: [<.wartet, true]
+
+      # Claude faellt aus: am Anfang die Vorlage, mitten im Gespraech ein
+      # neutraler Abschluss.
+      - def:
+          name: ki_aufgeben
+          body:
+            - set: [<.ki_modus, false]
+            - set: [<.wartet, false]
+            - if: [{ eq: [<.pfad.len, 0] }, true]
+              then:
+                - call: [<.gehe_zu, "start"]
+                - return: null
+            - call: [<.neutral, "Ach, nicht so wichtig."]
+
+      - def:
+          name: ki_waehlen
+          args: [[wahl, i32], [antw, DialogAntwort]]
+          body:
+            - decl: [folgen, list<string>, ["weiter"]]
+            - if: [{ eq: [{ call: [folgen.contains, antw.folge] }, false] }, true]
+              then:
+                - set: [<.laeuft, false]
+                - return: null
+            - set: [<.verlauf, "${<.verlauf}\n${<.npc.name}: ${<.knoten.zug.text}\nSpielerfigur: ${antw.text}"]
+            - set: [<.pfad, "${<.pfad}${wahl}"]
+            - call: [<.ki_anfragen, antw.text]
+
+      # Jeden Takt.  true = es gibt einen neuen Zug zu zeigen.
+      - def:
+          name: takt
+          access: public
+          args: [[jetzt, i32]]
+          return: bool
+          body:
+            - set: [<.jetzt_ms, jetzt]
+            - call: [<.kidienst.takt, jetzt]
+            - if: [{ eq: [{ call: [<.kidienst.fertig] }, false] }, true]
+              then:
+                - return: false
+            - decl: [erg, KiErgebnis, { call: [<.kidienst.abholen] }]
+            # Gespraech schon zu (oder ein alter Auftrag): Ergebnis verwerfen.
+            - if: [{ or: [{ eq: [<.wartet, false] }, { eq: [<.laeuft, false] }] }, true]
+              then:
+                - return: false
+            - set: [<.wartet, false]
+            - decl: [quellen, list<string>, ["ki", "cache"]]
+            - if: [{ eq: [{ call: [quellen.contains, erg.quelle] }, false] }, true]
+              then:
+                - call: [log.warn, "[story] KI-Dialog von ${<.npc.npc_id}: ${erg.meldung}"]
+                - call: [<.ki_aufgeben]
+                - return: true
+            - decl: [zug, DialogZug, { call: [sys.deserialize, erg.json, "DialogZug"] }]
+            - call: [<.fakten.uebernehmen, zug.behauptungen, "ki"]
+            - decl: [kno, DialogKnoten]
+            - set: [kno.knoten_id, "ki"]
+            - set: [kno.zug, zug]
+            - set: [<.knoten, kno]
+            - return: true
 
       - def:
           name: quest_annehmen

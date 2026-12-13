@@ -105,6 +105,13 @@
           body:
             - set: [<.cli.schluessel, "${schluessel}"]
 
+      - def:
+          name: hat_schluessel
+          access: public
+          return: bool
+          body:
+            - return: { gt: [<.cli.schluessel.len, 0] }
+
       # Nur fuer Tests: anderer Endpunkt.
       - def:
           name: ziel_setzen
