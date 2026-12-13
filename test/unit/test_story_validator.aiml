@@ -1,0 +1,222 @@
+# Unit-Test fuer die StoryRuntime: Kataloge aus der Weltbibel, Faktenbasis aus
+# dem Startort, Pruefung von Quests, Profilen und Dialogen gegen Katalog und
+# Fakten (Widersprueche).  Kein Netz, kein Schluessel.
+
+- import: "src/shared/story/story_runtime.aiml"
+
+- def:
+    name: meldungen
+    args: [[titel, string], [fehler, list<string>]]
+    body:
+      - print: ["${titel}: ${fehler.len} Meldung(en)"]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, fehler.len] }
+          body:
+            - decl: [zeile, string, { at: [fehler, idx] }]
+            - print: ["  - ${zeile}"]
+            - set: [idx, { +: [idx, 1] }]
+
+- def:
+    name: beh
+    args: [[art, string], [subjekt, string], [wert, string], [neu, bool]]
+    return: Behauptung
+    body:
+      - decl: [beh_neu, Behauptung]
+      - set: [beh_neu.art, "${art}"]
+      - set: [beh_neu.subjekt_id, "${subjekt}"]
+      - set: [beh_neu.wert, "${wert}"]
+      - set: [beh_neu.zone_id, "startort"]
+      - set: [beh_neu.neu, neu]
+      - return: beh_neu
+
+- def:
+    name: gute_quest
+    return: Quest
+    body:
+      - decl: [quest, Quest]
+      - set: [quest.quest_id, "bruder_im_nebel"]
+      - set: [quest.titel, "Der Bruder im Nebel"]
+      - set: [quest.auftraggeber_npc, "startort_wirtin"]
+      - set: [quest.anlass, "Marens Bruder Tamo ist in den Nebel nach Norden gegangen und nicht zurueckgekehrt."]
+      - set: [quest.modus, "persoenlich"]
+      - set: [quest.herkunft, "vorlage"]
+      - set: [quest.frist_min, 600]
+      - decl: [bedarf, InhaltsBedarf]
+      - set: [bedarf.bedarf_id, "tamo"]
+      - set: [bedarf.quest_id, "bruder_im_nebel"]
+      - set: [bedarf.art, "npc"]
+      - set: [bedarf.beschreibung, "Tamo, junger Fischer, Marens Bruder"]
+      - set: [bedarf.bezug_zone, "startort"]
+      - set: [bedarf.lage, "nord:nah"]
+      - set: [bedarf.status, "offen"]
+      - call: [bedarf.steckbrief.push, { call: [beh, "npc_beruf", "tamo", "fischer", true] }]
+      - call: [bedarf.steckbrief.push, { call: [beh, "verwandt_mit", "tamo", "startort_wirtin", true] }]
+      - call: [quest.bedarfe.push, bedarf]
+      - decl: [schritt_a, QuestSchritt]
+      - set: [schritt_a.art, "finde"]
+      - set: [schritt_a.ziel_id, "tamo"]
+      - set: [schritt_a.anzahl, 1]
+      - set: [schritt_a.hinweis, "Tamo ging nach Norden, in den Nebel."]
+      - call: [quest.schritte.push, schritt_a]
+      - decl: [schritt_b, QuestSchritt]
+      - set: [schritt_b.art, "sprich_mit"]
+      - set: [schritt_b.ziel_id, "startort_wirtin"]
+      - set: [schritt_b.anzahl, 1]
+      - set: [schritt_b.hinweis, "Bring Maren Nachricht von ihrem Bruder."]
+      - call: [quest.schritte.push, schritt_b]
+      - set: [quest.belohnung.gold, 30]
+      - call: [quest.belohnung.gegenstand_ids.push, "heiltrank"]
+      - return: quest
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [story, ptr<StoryRuntime>, { new: StoryRuntime, bibel_pfad: "data/welt/weltbibel.yaml" }]
+      - if: [{ gt: [story.kataloge.fehler.len, 0] }, true]
+        then:
+          - print: ["FAIL Kataloge: ${story.kataloge.fehler}"]
+          - return: 1
+      - if: [{ neq: [story.kataloge.fakt_arten.len, 16] }, true]
+        then:
+          - print: ["FAIL ${story.kataloge.fakt_arten.len} Fakt-Arten statt 16"]
+          - return: 1
+      - if: [{ or: [{ neq: [story.kataloge.antworten_max, 3] }, { neq: [{ call: [story.kataloge.bestaendigkeit, "npc_beruf"] }, "fest"] }] }, true]
+        then:
+          - print: ["FAIL Grenzen oder Bestaendigkeit falsch gelesen"]
+          - return: 1
+
+      # Faktenbasis aus dem Startort.
+      - decl: [text, string, { call: [io.read_file, "data/welt/startort.json"] }]
+      - decl: [start, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+      - call: [story.fakten.aus_fragment, start]
+      - if: [{ neq: [{ call: [story.fakten.wert, "ort_typ", "startort_herberge"] }, "herberge"] }, true]
+        then:
+          - print: ["FAIL Fakt ort_typ der Herberge fehlt"]
+          - return: 1
+      - if: [{ eq: [{ call: [story.fakten.ist_npc, "startort_wirtin"] }, false] }, true]
+        then:
+          - print: ["FAIL Maren ist kein Fakt"]
+          - return: 1
+
+      # 1. Gute Quest mit Bedarf: angenommen.
+      - decl: [quest, Quest, { call: [gute_quest] }]
+      - decl: [fehler, list<string>, { call: [story.validator.quest_pruefen, quest] }]
+      - if: [{ neq: [fehler.len, 0] }, true]
+        then:
+          - call: [meldungen, "FAIL gute Quest", fehler]
+          - return: 1
+
+      # 2. Kaputte Quest: genau die erwarteten Fehler.
+      - decl: [kaputt, Quest, { call: [gute_quest] }]
+      - set: [kaputt.modus, "ewig"]
+      - set: [kaputt.auftraggeber_npc, "niemand"]
+      - set: [kaputt.belohnung.gold, 5000]
+      - decl: [schritt_c, QuestSchritt]
+      - set: [schritt_c.art, "besiege"]
+      - set: [schritt_c.ziel_id, "drache"]
+      - set: [schritt_c.anzahl, 1]
+      - set: [schritt_c.hinweis, "Ein Drache?"]
+      - call: [kaputt.schritte.push, schritt_c]
+      - set: [fehler, { call: [story.validator.quest_pruefen, kaputt] }]
+      - if: [{ neq: [fehler.len, 4] }, true]
+        then:
+          - call: [meldungen, "FAIL kaputte Quest, erwartet 4", fehler]
+          - return: 1
+
+      # 3. Bedarf mit falscher Lage und unbenutzt.
+      - decl: [lage, Quest, { call: [gute_quest] }]
+      - decl: [bedarf_b, InhaltsBedarf, { at: [lage.bedarfe, 0] }]
+      - set: [bedarf_b.bedarf_id, "hoehle"]
+      - set: [bedarf_b.art, "ort"]
+      - set: [bedarf_b.lage, "oben:nah"]
+      - call: [bedarf_b.steckbrief.clear]
+      - call: [lage.bedarfe.push, bedarf_b]
+      - set: [fehler, { call: [story.validator.quest_pruefen, lage] }]
+      - if: [{ neq: [fehler.len, 2] }, true]
+        then:
+          - call: [meldungen, "FAIL Bedarf-Lage, erwartet 2", fehler]
+          - return: 1
+
+      # 4. Widersprueche: feste Fakten bleiben fest.
+      - decl: [leer, list<string>]
+      - decl: [liste, list<Behauptung>]
+      - call: [liste.push, { call: [beh, "ort_typ", "startort_herberge", "schmiede", false] }]
+      - call: [liste.push, { call: [beh, "npc_beruf", "startort_wirtin", "bierbrauerin", true] }]
+      - set: [fehler, list<string>]
+      - call: [story.validator.behauptungen_pruefen, fehler, liste, leer]
+      - if: [{ neq: [fehler.len, 1] }, true]
+        then:
+          - call: [meldungen, "FAIL Herberge als Schmiede, erwartet 1", fehler]
+          - return: 1
+      # Beruf uebernehmen; danach ist "Zauberin" ein Widerspruch, ein Geruecht nicht.
+      - call: [story.fakten.uebernehmen, liste, "ki"]
+      - decl: [zweite, list<Behauptung>]
+      - call: [zweite.push, { call: [beh, "npc_beruf", "startort_wirtin", "zauberin", true] }]
+      - decl: [ger, Behauptung, { call: [beh, "npc_beruf", "startort_wirtin", "hexe", false] }]
+      - set: [ger.geruecht, true]
+      - call: [zweite.push, ger]
+      - call: [zweite.push, { call: [beh, "beziehung", "nebelfurt_aschhoehe", "krieg", true] }]
+      - set: [fehler, list<string>]
+      - call: [story.validator.behauptungen_pruefen, fehler, zweite, leer]
+      - if: [{ neq: [fehler.len, 2] }, true]
+        then:
+          - call: [meldungen, "FAIL Zauberin + Krieg, erwartet 2", fehler]
+          - return: 1
+      # Zwei neue Werte im selben Text.
+      - decl: [doppel, list<Behauptung>]
+      - call: [doppel.push, { call: [beh, "lage", "alte_hoehle", "startort:nord:nah", true] }]
+      - call: [doppel.push, { call: [beh, "lage", "alte_hoehle", "startort:sued:nah", true] }]
+      - set: [fehler, list<string>]
+      - call: [story.validator.behauptungen_pruefen, fehler, doppel, leer]
+      - if: [{ neq: [fehler.len, 1] }, true]
+        then:
+          - call: [meldungen, "FAIL Hoehle Nord und Sued, erwartet 1", fehler]
+          - return: 1
+
+      # 5. Profil und Dialog.
+      - decl: [profil, NpcProfil]
+      - set: [profil.npc_id, "startort_wirtin"]
+      - set: [profil.sprechweise, "warm, schnell, mit Fragen"]
+      - call: [profil.wissen.push, "Im Norden liegt dichter Nebel."]
+      - call: [profil.quest_ids.push, "bruder_im_nebel"]
+      - call: [profil.luegt_ueber.push, "npc_status"]
+      - set: [fehler, { call: [story.validator.profil_pruefen, profil] }]
+      - if: [{ neq: [fehler.len, 0] }, true]
+        then:
+          - call: [meldungen, "FAIL Profil", fehler]
+          - return: 1
+      - decl: [zug, DialogZug]
+      - set: [zug.npc_id, "startort_wirtin"]
+      - set: [zug.text, "Mein Bruder Tamo ist in den Nebel gegangen. Findest du ihn?"]
+      - decl: [antw_ja, DialogAntwort]
+      - set: [antw_ja.text, "Ich suche ihn."]
+      - set: [antw_ja.folge, "quest_annehmen"]
+      - call: [zug.antworten.push, antw_ja]
+      - decl: [nein, DialogAntwort]
+      - set: [nein.text, "Spaeter."]
+      - set: [nein.folge, "ende"]
+      - call: [zug.antworten.push, nein]
+      - set: [zug.aktion.art, "quest_anbieten"]
+      - set: [zug.aktion.ref_id, "bruder_im_nebel"]
+      - call: [zug.behauptungen.push, { call: [beh, "npc_status", "startort_wirtin", "verflucht", false] }]
+      - set: [fehler, { call: [story.validator.dialog_pruefen, zug, profil] }]
+      - if: [{ neq: [fehler.len, 0] }, true]
+        then:
+          - call: [meldungen, "FAIL guter Dialog", fehler]
+          - return: 1
+      - set: [zug.aktion.art, "gegenstand_geben"]
+      - set: [zug.aktion.ref_id, "zauberstab"]
+      - decl: [viel, DialogAntwort]
+      - set: [viel.folge, "fliehen"]
+      - call: [zug.antworten.push, viel]
+      - call: [zug.antworten.push, antw_ja]
+      - set: [fehler, { call: [story.validator.dialog_pruefen, zug, profil] }]
+      - if: [{ neq: [fehler.len, 4] }, true]
+        then:
+          - call: [meldungen, "FAIL kaputter Dialog, erwartet 4", fehler]
+          - return: 1
+
+      - print: ["ok story_validator"]
+      - return: 0

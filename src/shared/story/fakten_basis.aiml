@@ -1,0 +1,164 @@
+# FaktenBasis: was in der Welt wahr ist, und die Pruefung einer Behauptung
+# dagegen (Abschnitt "Weltkonsistenz" im Architekturvorschlag).
+#
+# Ein Fakt ist eindeutig durch (art, subjekt_id).  Eine Behauptung, die fuer
+# dasselbe Paar einen anderen Wert nennt, ist ein Widerspruch, gleich ob die
+# Art fest, langsam oder fluechtig ist: aendern darf den Wert nur ein Ereignis
+# des Servers, nie ein Text.  Neu einfuehren darf ein Text nur Arten, die die
+# Weltbibel dafuer freigibt.
+#
+# `kataloge` wird von der StoryRuntime (classgroup) verdrahtet.
+
+- import: "src/shared/story/story_kataloge.aiml"
+- import: "src/shared/story/welt_fakt.aiml"
+- import: "src/shared/welt/welt_fragment.aiml"
+
+- class:
+    name: FaktenBasis
+    members:
+      - [fakten,   list<WeltFakt>, null, { access: public }]
+      - [kataloge, ref<StoryKataloge>, null, { access: public }]
+    methods:
+      # Index des Fakts (art, subjekt), -1 wenn es ihn nicht gibt.
+      - def:
+          name: suchen
+          access: public
+          args: [[art, string], [subjekt, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fakten.len] }
+                body:
+                  - decl: [fakt, WeltFakt, { at: [<.fakten, idx] }]
+                  - if: [{ and: [{ eq: [fakt.art, art] }, { eq: [fakt.subjekt_id, subjekt] }] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Wert des Fakts, "" wenn es ihn nicht gibt.
+      - def:
+          name: wert
+          access: public
+          args: [[art, string], [subjekt, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.suchen, art, subjekt] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [fakt, WeltFakt, { at: [<.fakten, idx] }]
+            - return: "${fakt.wert}"
+
+      # Legt einen Fakt an.  Gibt es (art, subjekt) schon, bleibt der alte
+      # Wert (erster gewinnt) und die Rueckgabe ist false.
+      - def:
+          name: setzen
+          access: public
+          args: [[art, string], [subjekt, string], [wert, string], [zone_id, string], [quelle, string]]
+          return: bool
+          body:
+            - if: [{ ge: [{ call: [<.suchen, art, subjekt] }, 0] }, true]
+              then:
+                - return: false
+            - decl: [neu, WeltFakt]
+            - set: [neu.fakt_id, "${art}:${subjekt}"]
+            - set: [neu.art, "${art}"]
+            - set: [neu.subjekt_id, "${subjekt}"]
+            - set: [neu.wert, "${wert}"]
+            - set: [neu.zone_id, "${zone_id}"]
+            - set: [neu.quelle, "${quelle}"]
+            - call: [<.fakten.push, neu]
+            - return: true
+
+      # Zone, Orte und NPCs eines Fragments werden feste Fakten.
+      - def:
+          name: aus_fragment
+          access: public
+          args: [[frag, WeltFragment]]
+          body:
+            - decl: [zone_id, string, frag.zone.zone_id]
+            - call: [<.setzen, "ort_existiert", zone_id, "zone", zone_id, "welt"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, frag.orte.len] }
+                body:
+                  - decl: [ort, Ort, { at: [frag.orte, idx] }]
+                  - call: [<.setzen, "ort_existiert", ort.ort_id, "ort", zone_id, "welt"]
+                  - call: [<.setzen, "ort_typ", ort.ort_id, ort.ort_typ, zone_id, "welt"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, frag.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [frag.npcs, idx] }]
+                  - call: [<.setzen, "npc_rolle", npc.npc_id, npc.rolle, zone_id, "welt"]
+                  - call: [<.setzen, "npc_ort", npc.npc_id, npc.ort_id, zone_id, "welt"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: ist_npc
+          access: public
+          args: [[kennung, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.suchen, "npc_rolle", kennung] }, 0] }
+
+      # Zone oder Ort.
+      - def:
+          name: ist_ort
+          access: public
+          args: [[kennung, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.suchen, "ort_existiert", kennung] }, 0] }
+
+      # "" = passt zur Welt, sonst eine Meldung fuer das Modell.
+      - def:
+          name: widerspruch
+          access: public
+          args: [[beh, Behauptung]]
+          return: string
+          body:
+            - if: [{ eq: [beh.geruecht, true] }, true]
+              then:
+                - return: ""
+            - decl: [best, string, { call: [<.kataloge.bestaendigkeit, beh.art] }]
+            - if: [{ eq: [best.len, 0] }, true]
+              then:
+                - return: "Behauptung ueber '${beh.subjekt_id}': Art '${beh.art}' steht nicht im Katalog"
+            - if: [{ or: [{ eq: [beh.subjekt_id.len, 0] }, { eq: [beh.wert.len, 0] }] }, true]
+              then:
+                - return: "Behauptung der Art '${beh.art}': subjekt_id oder wert fehlt"
+            - decl: [idx, i32, { call: [<.suchen, beh.art, beh.subjekt_id] }]
+            - if: [{ ge: [idx, 0] }, true]
+              then:
+                - decl: [fakt, WeltFakt, { at: [<.fakten, idx] }]
+                - if: [{ neq: [fakt.wert, beh.wert] }, true]
+                  then:
+                    - return: "Widerspruch: '${beh.subjekt_id}' hat ${beh.art} '${fakt.wert}', nicht '${beh.wert}'"
+                - return: ""
+            - if: [{ eq: [beh.neu, false] }, true]
+              then:
+                - return: "Unbekannt: ${beh.art} von '${beh.subjekt_id}' gibt es in der Welt nicht (als neu markieren oder weglassen)"
+            - if: [{ eq: [{ call: [<.kataloge.neu_erlaubt, beh.art] }, false] }, true]
+              then:
+                - return: "Ein Text darf ${beh.art} nicht neu einfuehren ('${beh.subjekt_id}')"
+            - return: ""
+
+      # Nach dem Annehmen: neue Behauptungen (ohne Geruechte) werden Fakten.
+      - def:
+          name: uebernehmen
+          access: public
+          args: [[liste, list<Behauptung>], [quelle, string]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, liste.len] }
+                body:
+                  - decl: [beh, Behauptung, { at: [liste, idx] }]
+                  - if: [{ and: [{ eq: [beh.neu, true] }, { eq: [beh.geruecht, false] }] }, true]
+                    then:
+                      - call: [<.setzen, beh.art, beh.subjekt_id, beh.wert, beh.zone_id, quelle]
+                  - set: [idx, { +: [idx, 1] }]
