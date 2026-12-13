@@ -112,6 +112,13 @@
             - decl: [jas, list<string>, ["ja", "true", "yes"]]
             - return: { call: [jas.contains, wert] }
 
+      # Die Weltbibel des Spiels (Client und Server, im Browser vorgeladen).
+      - def:
+          name: standard_laden
+          access: public
+          body:
+            - call: [<.laden, "data/welt/weltbibel.yaml"]
+
       # Bestaendigkeit einer Fakt-Art ("fest", "langsam", "fluechtig"), "" = unbekannt.
       - def:
           name: bestaendigkeit

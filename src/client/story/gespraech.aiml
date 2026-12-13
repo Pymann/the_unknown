@@ -1,0 +1,237 @@
+# Gespraech: fuehrt ein Gespraech mit einem NPC durch einen Dialogbaum.
+#
+# Heute kommen die Zuege aus den Vorlagen; spaeter liefert der KiDienst sie,
+# mit den Vorlagen als Fallback.  Jeder Zug geht vor dem Anzeigen durch den
+# StoryValidator (gegen Katalog und Faktenbasis); faellt er durch, endet das
+# Gespraech mit einem neutralen Satz statt mit falschem Inhalt.
+#
+# `aktion` fuehrt das Spiel aus, nicht der Text: quest_annehmen nimmt die
+# angebotene Quest ins QuestBuch, gegenstand_geben legt die id in `geschenke`.
+# `vorlagen`, `questbuch`, `validator`, `fakten` verdrahtet die SpielStory.
+
+- import: "src/shared/story/vorlagen.aiml"
+- import: "src/shared/story/story_validator.aiml"
+- import: "src/client/story/quest_buch.aiml"
+
+- class:
+    name: Gespraech
+    members:
+      - [vorlagen,   ref<Vorlagen>,        null, { access: public }]
+      - [questbuch,  ref<QuestBuch>,       null, { access: public }]
+      - [validator,  ref<StoryValidator>,  null, { access: public }]
+      - [fakten,     ref<FaktenBasis>,     null, { access: public }]
+      - [npc,        Npc,          null, { access: public }]
+      - [satz,       VorlagenSatz, null, { access: public }]
+      - [vorlage,    DialogVorlage, null, { access: public }]
+      - [knoten,     DialogKnoten, null, { access: public }]
+      # false = kein Gespraech (mehr)
+      - [laeuft,     bool, false, { access: public }]
+      - [geschenke,  list<string>, null, { access: public }]
+      - [letzte_fehler, list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: knoten_index
+          args: [[knoten_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.vorlage.knoten.len] }
+                body:
+                  - decl: [kno, DialogKnoten, { at: [<.vorlage.knoten, idx] }]
+                  - if: [{ eq: [kno.knoten_id, knoten_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: quest_index
+          args: [[quest_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.satz.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.satz.quests, idx] }]
+                  - if: [{ eq: [quest.quest_id, quest_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Ein Gespraech ohne Inhalt: neutraler Satz, keine Antworten.
+      - def:
+          name: neutral
+          args: [[text, string]]
+          body:
+            - decl: [kno, DialogKnoten]
+            - set: [kno.knoten_id, ""]
+            - set: [kno.zug.npc_id, "${<.npc.npc_id}"]
+            - set: [kno.zug.text, "${text}"]
+            - set: [kno.zug.aktion.art, "keine"]
+            - set: [<.knoten, kno]
+            - set: [<.laeuft, true]
+
+      # Zum Knoten gehen.  Bietet er eine schon bekannte Quest an, weiter zu
+      # `sonst`.  Danach pruefen; neue Behauptungen werden Fakten.
+      - def:
+          name: gehe_zu
+          args: [[knoten_id, string]]
+          body:
+            - decl: [ziel, string, "${knoten_id}"]
+            - decl: [schritte, i32, 0]
+            - while:
+                condition: { lt: [schritte, 8] }
+                body:
+                  - set: [schritte, { +: [schritte, 1] }]
+                  - decl: [idx, i32, { call: [<.knoten_index, ziel] }]
+                  - if: [{ lt: [idx, 0] }, true]
+                    then:
+                      - set: [<.laeuft, false]
+                      - return: null
+                  - decl: [kno, DialogKnoten, { at: [<.vorlage.knoten, idx] }]
+                  # Reihenfolge wie story.dialog_aktionen
+                  - decl: [aktionen, list<string>, ["keine", "quest_anbieten", "gegenstand_geben", "schritt_erfuellt"]]
+                  - decl: [aktion, i32, { call: [aktionen.index_of, kno.zug.aktion.art] }]
+                  - decl: [bietet_bekannte, bool, false]
+                  - if: [{ eq: [aktion, 1] }, true]
+                    then:
+                      - set: [bietet_bekannte, { call: [<.questbuch.kennt, kno.zug.aktion.ref_id] }]
+                  - if: [{ eq: [bietet_bekannte, false] }, true]
+                    then:
+                      - set: [<.letzte_fehler, { call: [<.validator.dialog_pruefen, kno.zug, <.vorlage.profil] }]
+                      - if: [{ gt: [<.letzte_fehler.len, 0] }, true]
+                        then:
+                          - decl: [erster, string, { at: [<.letzte_fehler, 0] }]
+                          - call: [log.warn, "[story] Dialog '${ziel}' von ${<.npc.npc_id} abgelehnt: ${erster}"]
+                          - call: [<.neutral, "Ach, nicht so wichtig."]
+                          - return: null
+                      - call: [<.fakten.uebernehmen, kno.zug.behauptungen, "vorlage"]
+                      - set: [<.knoten, kno]
+                      - set: [<.laeuft, true]
+                      - if: [{ eq: [aktion, 2] }, true]
+                        then:
+                          - call: [<.geschenke.push, kno.zug.aktion.ref_id]
+                      - return: null
+                  - set: [ziel, "${kno.sonst}"]
+            - set: [<.laeuft, false]
+
+      # Gespraech beginnen.  `dank` = der Spieler hat gerade eine Quest dieses
+      # NPC abgeschlossen.
+      - def:
+          name: starten
+          access: public
+          args: [[npc, Npc], [dank, bool]]
+          body:
+            - set: [<.npc, npc]
+            - set: [<.satz, { call: [<.vorlagen.fuer_npc, npc] }]
+            - decl: [idx, i32, { call: [<.vorlagen.dialog_index, <.satz, npc.rolle] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - call: [<.neutral, "..."]
+                - return: null
+            - set: [<.vorlage, { at: [<.satz.dialoge, idx] }]
+            - if: [{ and: [dank, { ge: [{ call: [<.knoten_index, "dank"] }, 0] }] }, true]
+              then:
+                - call: [<.gehe_zu, "dank"]
+              else:
+                - call: [<.gehe_zu, "start"]
+
+      # NPC ansprechen: zaehlt als Ereignis "sprich_mit" fuer das QuestBuch;
+      # schliesst das eine Quest dieses NPC ab, beginnt das Gespraech mit Dank.
+      # Rueckgabe: die abgeschlossenen Quests (fuer die Belohnung).
+      - def:
+          name: ansprechen
+          access: public
+          args: [[npc, Npc]]
+          return: list<Quest>
+          body:
+            - decl: [fertig, list<Quest>, { call: [<.questbuch.ereignis, "sprich_mit", npc.npc_id] }]
+            - decl: [dank, bool, false]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, fertig.len] }
+                body:
+                  - decl: [quest, Quest, { at: [fertig, idx] }]
+                  - if: [{ eq: [quest.auftraggeber_npc, npc.npc_id] }, true]
+                    then:
+                      - set: [dank, true]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.starten, npc, dank]
+            - return: fertig
+
+      # Antwort waehlen.  Fuehrt die Folge aus und geht zum naechsten Knoten.
+      - def:
+          name: waehlen
+          access: public
+          args: [[wahl, i32]]
+          body:
+            - if: [{ or: [{ eq: [<.laeuft, false] }, { lt: [wahl, 0] }, { ge: [wahl, <.knoten.zug.antworten.len] }] }, true]
+              then:
+                - set: [<.laeuft, false]
+                - return: null
+            - decl: [antw, DialogAntwort, { at: [<.knoten.zug.antworten, wahl] }]
+            - if: [{ and: [{ eq: [antw.folge, "quest_annehmen"] }, { eq: [<.knoten.zug.aktion.art, "quest_anbieten"] }] }, true]
+              then:
+                - call: [<.quest_annehmen, <.knoten.zug.aktion.ref_id]
+            - decl: [ziel, string, ""]
+            - if: [{ lt: [wahl, <.knoten.ziele.len] }, true]
+              then:
+                - set: [ziel, { at: [<.knoten.ziele, wahl] }]
+            - if: [{ eq: [ziel.len, 0] }, true]
+              then:
+                - set: [<.laeuft, false]
+                - return: null
+            - call: [<.gehe_zu, ziel]
+
+      - def:
+          name: quest_annehmen
+          args: [[quest_id, string]]
+          body:
+            - decl: [idx, i32, { call: [<.quest_index, quest_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: null
+            - decl: [quest, Quest, { at: [<.satz.quests, idx] }]
+            - set: [<.letzte_fehler, { call: [<.validator.quest_pruefen, quest] }]
+            - if: [{ gt: [<.letzte_fehler.len, 0] }, true]
+              then:
+                - decl: [erster, string, { at: [<.letzte_fehler, 0] }]
+                - call: [log.warn, "[story] Quest '${quest_id}' abgelehnt: ${erster}"]
+                - return: null
+            - call: [<.questbuch.annehmen, quest]
+
+      - def:
+          name: text
+          access: public
+          return: string
+          body:
+            - return: "${<.knoten.zug.text}"
+
+      - def:
+          name: antworten
+          access: public
+          return: list<string>
+          body:
+            - decl: [texte, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.knoten.zug.antworten.len] }
+                body:
+                  - decl: [antw, DialogAntwort, { at: [<.knoten.zug.antworten, idx] }]
+                  - call: [texte.push, "${antw.text}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: texte
+
+      # Gegenstand-ids, die das Gespraech verschenkt hat (danach leer).
+      - def:
+          name: geschenke_abholen
+          access: public
+          return: list<string>
+          body:
+            - decl: [raus, list<string>, <.geschenke]
+            - decl: [leer, list<string>]
+            - set: [<.geschenke, leer]
+            - return: raus
