@@ -1,0 +1,147 @@
+# Unit-Test fuer SpielStory: Vorlagen sind gueltig, ein Gespraech mit Maren
+# bietet eine Quest an, die Quest laeuft ueber Ereignisse bis zum Ende, und
+# danach bietet Maren die naechste an.  Kein Netz, kein Schluessel.
+
+- import: "src/client/story/spiel_story.aiml"
+
+- def:
+    name: fehlt
+    args: [[was, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${was}"]
+      - return: 1
+
+# 0 = Gespraech steht auf Knoten `soll`, sonst 1 mit Meldung.
+- def:
+    name: knoten_pruefen
+    args: [[story, ref<SpielStory>], [soll, string], [was, string]]
+    return: i32
+    body:
+      - decl: [ist, string, "${story.gespraech.knoten.knoten_id}"]
+      - if: [{ neq: [ist, soll] }, true]
+        then:
+          - return: { call: [fehlt, "${was}: Knoten '${ist}' statt '${soll}'"] }
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [story, ptr<SpielStory>, { new: SpielStory }]
+      - call: [story.questbuch.leeren]
+      - if: [{ gt: [story.vorlagen.fehler.len, 0] }, true]
+        then:
+          - return: { call: [fehlt, story.vorlagen.fehler] }
+      - decl: [text, string, { call: [io.read_file, "data/welt/startort.json"] }]
+      - decl: [start, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+      - call: [story.fakten.aus_fragment, start]
+      - decl: [maren, Npc, { at: [start.npcs, 0] }]
+
+      # 1. Alle Vorlagen fuer Maren sind gueltig (Quests und jeder Knoten).
+      - decl: [satz, VorlagenSatz, { call: [story.vorlagen.fuer_npc, maren] }]
+      - decl: [q_idx, i32, 0]
+      - while:
+          condition: { lt: [q_idx, satz.quests.len] }
+          body:
+            - decl: [quest, Quest, { at: [satz.quests, q_idx] }]
+            - decl: [q_fehler, list<string>, { call: [story.validator.quest_pruefen, quest] }]
+            - if: [{ gt: [q_fehler.len, 0] }, true]
+              then:
+                - decl: [erster, string, { at: [q_fehler, 0] }]
+                - return: { call: [fehlt, "Vorlage ${quest.quest_id}: ${erster}"] }
+            - set: [q_idx, { +: [q_idx, 1] }]
+      - decl: [d_idx, i32, 0]
+      - while:
+          condition: { lt: [d_idx, satz.dialoge.len] }
+          body:
+            - decl: [vorlage, DialogVorlage, { at: [satz.dialoge, d_idx] }]
+            - decl: [k_idx, i32, 0]
+            - while:
+                condition: { lt: [k_idx, vorlage.knoten.len] }
+                body:
+                  - decl: [kno, DialogKnoten, { at: [vorlage.knoten, k_idx] }]
+                  - decl: [d_fehler, list<string>, { call: [story.validator.dialog_pruefen, kno.zug, vorlage.profil] }]
+                  - if: [{ gt: [d_fehler.len, 0] }, true]
+                    then:
+                      - decl: [erster, string, { at: [d_fehler, 0] }]
+                      - return: { call: [fehlt, "Vorlage ${vorlage.rolle}/${kno.knoten_id}: ${erster}"] }
+                  - if: [{ neq: [kno.ziele.len, kno.zug.antworten.len] }, true]
+                    then:
+                      - return: { call: [fehlt, "Vorlage ${vorlage.rolle}/${kno.knoten_id}: ${kno.ziele.len} Ziele fuer ${kno.zug.antworten.len} Antworten"] }
+                  - set: [k_idx, { +: [k_idx, 1] }]
+            - set: [d_idx, { +: [d_idx, 1] }]
+
+      # 2. Gespraech: Start, "Arbeit?", Quest annehmen.
+      - call: [story.gespraech.ansprechen, maren]
+      - decl: [erste_antw, list<string>, { call: [story.gespraech.antworten] }]
+      - if: [{ neq: [erste_antw.len, 2] }, true]
+        then:
+          - return: { call: [fehlt, "Start hat nicht 2 Antworten"] }
+      - call: [story.gespraech.waehlen, 1]
+      - if: [{ neq: [{ call: [knoten_pruefen, story, "arbeit", "Arbeit-Knoten nicht erreicht"] }, 0] }, true]
+        then:
+          - return: 1
+      - call: [story.gespraech.waehlen, 0]
+      - if: [{ neq: [{ call: [story.questbuch.status, "fass_startort_wirtin"] }, "aktiv"] }, true]
+        then:
+          - return: { call: [fehlt, "Fass-Quest nicht aktiv"] }
+      - if: [{ neq: [{ call: [story.fakten.wert, "besitz", "startort_wirtin"] }, "fass"] }, true]
+        then:
+          - return: { call: [fehlt, "Behauptung 'besitz fass' wurde kein Fakt"] }
+
+      # 3. Fortschritt: falsches Ereignis zaehlt nicht, richtiges schon.
+      - call: [story.questbuch.ereignis, "gehe_zu", "startort_brunnen"]
+      - decl: [hinweis, string, { call: [story.questbuch.hinweis] }]
+      - if: [{ neq: [hinweis, "Sieh drinnen nach dem Fass hinter der Theke."] }, true]
+        then:
+          - return: { call: [fehlt, "Hinweis falsch: '${hinweis}'"] }
+      - call: [story.questbuch.ereignis, "gehe_zu", "startort_herberge"]
+      - decl: [fertig, list<Quest>, { call: [story.gespraech.ansprechen, maren] }]
+      - if: [{ neq: [fertig.len, 1] }, true]
+        then:
+          - return: { call: [fehlt, "Fass-Quest nicht abgeschlossen"] }
+      - if: [{ neq: [{ call: [knoten_pruefen, story, "dank", "kein Dank nach der Quest"] }, 0] }, true]
+        then:
+          - return: 1
+
+      # 4. Naechste Arbeit: die Fass-Quest ist bekannt, also kommt der Geist.
+      - call: [story.gespraech.ansprechen, maren]
+      - call: [story.gespraech.waehlen, 1]
+      - if: [{ neq: [{ call: [knoten_pruefen, story, "arbeit2", "zweite Arbeit nicht erreicht"] }, 0] }, true]
+        then:
+          - return: 1
+      - call: [story.gespraech.waehlen, 0]
+      - call: [story.questbuch.ereignis, "besiege", "nebelgeist"]
+      - set: [fertig, { call: [story.gespraech.ansprechen, maren] }]
+      - if: [{ neq: [fertig.len, 1] }, true]
+        then:
+          - return: { call: [fehlt, "Geist-Quest nicht abgeschlossen"] }
+      - call: [story.gespraech.waehlen, 0]
+      - call: [story.gespraech.ansprechen, maren]
+      - call: [story.gespraech.waehlen, 1]
+      - if: [{ neq: [{ call: [knoten_pruefen, story, "keine_arbeit", "nach zwei Quests keine Arbeit erwartet"] }, 0] }, true]
+        then:
+          - return: 1
+
+      # 5. Speichern und wieder lesen.
+      - call: [story.questbuch.schreiben]
+      - decl: [zweite, ptr<SpielStory>, { new: SpielStory }]
+      - call: [zweite.questbuch.lesen]
+      - if: [{ neq: [{ call: [zweite.questbuch.status, "geist_startort_wirtin"] }, "erledigt"] }, true]
+        then:
+          - return: { call: [fehlt, "QuestBuch nicht gespeichert"] }
+      - call: [story.questbuch.leeren]
+
+      # 6. NPC ohne eigene Vorlage bekommt die allgemeine.
+      - decl: [fremd, Npc, maren]
+      - set: [fremd.npc_id, "startort_wirtin"]
+      - set: [fremd.rolle, "wache"]
+      - call: [story.gespraech.ansprechen, fremd]
+      - decl: [satz_text, string, { call: [story.gespraech.text] }]
+      - if: [{ neq: [satz_text, "Hm? Ich kenne dich nicht. Der Nebel bringt jeden Tag neue Gesichter."] }, true]
+        then:
+          - return: { call: [fehlt, "allgemeine Vorlage nicht genommen: '${satz_text}'"] }
+
+      - print: ["ok quest_buch"]
+      - return: 0

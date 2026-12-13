@@ -42,12 +42,31 @@ das es noch nicht gibt.  Der Steckbrief (feste Behauptungen) und die Lage
 | `src/shared/story/story_kataloge.aiml` | Kataloge und Grenzen aus der Weltbibel |
 | `src/shared/story/fakten_basis.aiml` | Fakten, Widerspruchspruefung |
 | `src/shared/story/story_validator.aiml` | Quest, Profil, Dialog, Bedarfe |
-| `src/shared/story/story_runtime.aiml` | classgroup `StoryRuntime` verdrahtet alles |
+| `src/shared/story/story_runtime.aiml` | classgroup `StoryRuntime` (Kataloge, Fakten, Validator; fuer den Server) |
+| `src/shared/story/vorlagen_satz.aiml`, `vorlagen.aiml` | Dialogbaeume und Quests je Rolle aus `data/welt/vorlagen.json` |
+| `src/client/story/quest_buch.aiml` | QuestBuch: Quests, Fortschritt ueber Ereignisse, Speichern (`tu_quests`) |
+| `src/client/story/gespraech.aiml` | Gespraech durch einen Dialogbaum, jeder Zug durch den Validator |
+| `src/client/story/spiel_story.aiml` | classgroup `SpielStory` fuer den Client |
+
+## Ereignisse aus dem Spiel
+
+`SpielUi` meldet dem QuestBuch: Ort betreten und Zone betreten (`gehe_zu`), NPC
+angesprochen (`sprich_mit`), Gegner besiegt (`besiege`, Name in Kleinbuchstaben).
+Reden spricht den NPC des Raums an, draussen einen der Zone.  Belohnungen:
+Gegenstaende in den Beutel; Gold wird nur gemeldet, bis der Spielstand Gold kennt.
+
+Vorlagen fuer den Wirt (Maren): "Das Fass hinter der Theke" (Herberge betreten,
+mit Maren reden) und "Der Geist am Brunnen" (Nebelgeist besiegen, mit Maren
+reden).  Alle anderen Rollen bekommen die allgemeine Vorlage `*`.
+
+Einschraenkung: `SpielStory` wiederholt die drei Instanzen der `StoryRuntime`,
+weil aiml v2.0.0.16 eine classgroup aus einer anderen Datei nicht als Subgroup
+findet ("unknown group").
 
 ## Schritte
 
 1. [x] Models, Kataloge, Faktenbasis, StoryValidator (`test/unit/test_story_validator.aiml`)
-2. [ ] Vorlagen (`data/welt/vorlagen.yaml`), QuestBuch, DialogBox an Vorlagen
+2. [ ] Vorlagen (`data/welt/vorlagen.json`), QuestBuch, DialogBox an Vorlagen
 3. [ ] Claude-Client (vorher: blockiert `http.fetch` im Browser das Spiel?)
 4. [ ] KiDienst: Auftragsarten, Reparaturrunde, Cache, Fallback
 5. [ ] Server: `story_holen`, `story_einreichen`, Fakten, Wetter-Takt, Bedarfe platzieren

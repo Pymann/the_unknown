@@ -1,0 +1,337 @@
+{
+ "dialoge": [
+  {
+   "rolle": "wirt",
+   "profil": {
+    "npc_id": "{npc}",
+    "sprechweise": "warm, schnell, stellt Gegenfragen",
+    "wissen": [
+     "Jenseits der Furt beginnt der Nebel.",
+     "Neue Wege entstehen, wo jemand hingeht."
+    ],
+    "geheimnis": "",
+    "ziel": "Die Herberge voll und warm halten",
+    "quest_ids": [
+     "fass_{npc}",
+     "geist_{npc}"
+    ],
+    "behauptungen": [],
+    "luegt_ueber": []
+   },
+   "knoten": [
+    {
+     "knoten_id": "start",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Na, auch frisch aus dem Nebel? Setz dich, die Suppe ist heiß. Hier fragt jeder zuerst dasselbe.",
+      "antworten": [
+       {
+        "text": "Was liegt jenseits der Furt?",
+        "folge": "weiter"
+       },
+       {
+        "text": "Hast du Arbeit für mich?",
+        "folge": "weiter"
+       }
+      ],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [
+      "furt",
+      "arbeit"
+     ],
+     "sonst": ""
+    },
+    {
+     "knoten_id": "furt",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Das weiß keiner. Wer hinübergeht, findet etwas, das vorher nicht da war. Und dann ist es da, für alle.",
+      "antworten": [],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [],
+     "sonst": ""
+    },
+    {
+     "knoten_id": "arbeit",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Hinter der Theke steht ein Fass, das seit dem letzten Nebel seltsam riecht. Sieh nach und sag mir, was drin ist.",
+      "antworten": [
+       {
+        "text": "Ich sehe nach.",
+        "folge": "quest_annehmen"
+       },
+       {
+        "text": "Später vielleicht.",
+        "folge": "ablehnen"
+       }
+      ],
+      "aktion": {
+       "art": "quest_anbieten",
+       "ref_id": "fass_{npc}"
+      },
+      "behauptungen": [
+       {
+        "art": "besitz",
+        "subjekt_id": "{npc}",
+        "wert": "fass",
+        "zone_id": "{zone}",
+        "neu": true,
+        "geruecht": false
+       }
+      ]
+     },
+     "ziele": [
+      "angenommen",
+      ""
+     ],
+     "sonst": "arbeit2"
+    },
+    {
+     "knoten_id": "arbeit2",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Am Brunnen spukt nachts ein Nebelgeist. Vertreib ihn, dann schlafen meine Gäste wieder.",
+      "antworten": [
+       {
+        "text": "Ich kümmere mich darum.",
+        "folge": "quest_annehmen"
+       },
+       {
+        "text": "Lieber nicht.",
+        "folge": "ablehnen"
+       }
+      ],
+      "aktion": {
+       "art": "quest_anbieten",
+       "ref_id": "geist_{npc}"
+      },
+      "behauptungen": []
+     },
+     "ziele": [
+      "angenommen",
+      ""
+     ],
+     "sonst": "keine_arbeit"
+    },
+    {
+     "knoten_id": "keine_arbeit",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Im Moment habe ich nichts für dich. Komm wieder, wenn der Nebel sich bewegt.",
+      "antworten": [],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [],
+     "sonst": ""
+    },
+    {
+     "knoten_id": "angenommen",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Gut. Komm zu mir zurück, wenn du fertig bist.",
+      "antworten": [],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [],
+     "sonst": ""
+    },
+    {
+     "knoten_id": "dank",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Danke dir! Hier, das hast du dir verdient.",
+      "antworten": [],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [],
+     "sonst": ""
+    }
+   ]
+  },
+  {
+   "rolle": "*",
+   "profil": {
+    "npc_id": "{npc}",
+    "sprechweise": "knapp und vorsichtig",
+    "wissen": [],
+    "geheimnis": "",
+    "ziel": "",
+    "quest_ids": [],
+    "behauptungen": [],
+    "luegt_ueber": []
+   },
+   "knoten": [
+    {
+     "knoten_id": "start",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Hm? Ich kenne dich nicht. Der Nebel bringt jeden Tag neue Gesichter.",
+      "antworten": [
+       {
+        "text": "Wer bist du?",
+        "folge": "weiter"
+       },
+       {
+        "text": "Schon gut.",
+        "folge": "ende"
+       }
+      ],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [
+      "wer",
+      ""
+     ],
+     "sonst": ""
+    },
+    {
+     "knoten_id": "wer",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Jemand, der hier lebt. Mehr musst du nicht wissen.",
+      "antworten": [],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [],
+     "sonst": ""
+    },
+    {
+     "knoten_id": "dank",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Danke. Das vergesse ich nicht.",
+      "antworten": [],
+      "aktion": {
+       "art": "keine",
+       "ref_id": ""
+      },
+      "behauptungen": []
+     },
+     "ziele": [],
+     "sonst": ""
+    }
+   ]
+  }
+ ],
+ "quests": [
+  {
+   "quest_id": "fass_{npc}",
+   "titel": "Das Fass hinter der Theke",
+   "auftraggeber_npc": "{npc}",
+   "anlass": "{name} will wissen, was in dem seltsam riechenden Fass ist.",
+   "modus": "persoenlich",
+   "schritte": [
+    {
+     "art": "gehe_zu",
+     "ziel_id": "{ort}",
+     "anzahl": 1,
+     "hinweis": "Sieh drinnen nach dem Fass hinter der Theke."
+    },
+    {
+     "art": "sprich_mit",
+     "ziel_id": "{npc}",
+     "anzahl": 1,
+     "hinweis": "Erzähl {name}, was im Fass ist."
+    }
+   ],
+   "belohnung": {
+    "gold": 10,
+    "gegenstand_ids": [
+     "brot"
+    ],
+    "ruf_fraktion": "",
+    "ruf_wert": 0
+   },
+   "frist_min": 0,
+   "herkunft": "vorlage",
+   "bedarfe": [],
+   "behauptungen": []
+  },
+  {
+   "quest_id": "geist_{npc}",
+   "titel": "Der Geist am Brunnen",
+   "auftraggeber_npc": "{npc}",
+   "anlass": "Ein Nebelgeist stört die Gäste von {name}.",
+   "modus": "persoenlich",
+   "schritte": [
+    {
+     "art": "besiege",
+     "ziel_id": "nebelgeist",
+     "anzahl": 1,
+     "hinweis": "Vertreib den Nebelgeist."
+    },
+    {
+     "art": "sprich_mit",
+     "ziel_id": "{npc}",
+     "anzahl": 1,
+     "hinweis": "Sag {name}, dass der Geist fort ist."
+    }
+   ],
+   "belohnung": {
+    "gold": 25,
+    "gegenstand_ids": [
+     "heiltrank"
+    ],
+    "ruf_fraktion": "",
+    "ruf_wert": 0
+   },
+   "frist_min": 0,
+   "herkunft": "vorlage",
+   "bedarfe": [],
+   "behauptungen": []
+  }
+ ],
+ "gegenstaende": [
+  {
+   "gegenstand_id": "brot",
+   "name": "Brot",
+   "platz": "",
+   "symbol": "beutel",
+   "beschreibung": "Noch warm.",
+   "marken": [
+    "essen"
+   ]
+  },
+  {
+   "gegenstand_id": "heiltrank",
+   "name": "Heiltrank",
+   "platz": "",
+   "symbol": "trank",
+   "beschreibung": "Schmeckt nach Minze.",
+   "marken": [
+    "trank"
+   ]
+  }
+ ]
+}

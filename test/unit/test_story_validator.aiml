@@ -73,7 +73,7 @@
     name: main
     return: i32
     body:
-      - decl: [story, ptr<StoryRuntime>, { new: StoryRuntime, bibel_pfad: "data/welt/weltbibel.yaml" }]
+      - decl: [story, ptr<StoryRuntime>, { new: StoryRuntime }]
       - if: [{ gt: [story.kataloge.fehler.len, 0] }, true]
         then:
           - print: ["FAIL Kataloge: ${story.kataloge.fehler}"]

@@ -2,7 +2,8 @@
 #
 # Zustand 0: Charaktererstellung.  Zustand 1: im Spiel, HUD sichtbar; Beutel,
 # Held und Karte oeffnen je ein Fenster (nochmal tippen oder X schliesst),
-# Reden oeffnet den Dialog.  Nichts davon haelt das Spiel an: die Fenster
+# Reden oeffnet das Gespraech mit dem NPC am Ort (SpielStory: Vorlagen,
+# QuestBuch, Validator).  Nichts davon haelt das Spiel an: die Fenster
 # nehmen nur in ihrer Flaeche die Eingaben (set_input_blocking), Kampfanzeige,
 # Angriffsladung und Meldungen laufen weiter (Regel in doc/spec/ui_stil.md).
 #
@@ -20,6 +21,7 @@
 - import: "src/client/welt/zonen_reise.aiml"
 - import: "src/client/welt/spiel_speicher.aiml"
 - import: "src/client/ui/steuer_pad.aiml"
+- import: "src/client/story/spiel_story.aiml"
 
 - class:
     name: SpielUi
@@ -52,6 +54,8 @@
       - [gemerkt_x,  i32, -1, { access: public }]
       - [gemerkt_y,  i32, -1, { access: public }]
       - [pad,        ptr<SteuerPad>, null, { access: public }]
+      - [story,      ptr<SpielStory>, null, { access: public }]
+      - [ort_vorher, string, "", { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -88,6 +92,8 @@
             - set: [<.welt, { new: WeltSzene }]
             - set: [<.reise, { new: ZonenReise }]
             - set: [<.speicher, { new: SpielSpeicher }]
+            - set: [<.story, { new: SpielStory }]
+            - call: [<.story.questbuch.lesen]
             - call: [<.hud.aufbauen, <.maler, <.symbole]
             - call: [<.hud.platzieren, <.start.layout]
             - call: [<.hud.zeigen, 0]
@@ -110,6 +116,7 @@
             - call: [<.welt.laden, frag, 1]
             - call: [<.welt.zeigen, <.zustand]
             - call: [<.reise.merken, frag]
+            - call: [<.story.fakten.aus_fragment, frag]
 
       # Nach dem Laden der Voelker (rasse_hinzu) aufrufen.
       - def:
@@ -183,6 +190,7 @@
                 condition: { lt: [f_idx, fragmente.len] }
                 body:
                   - call: [<.reise.merken, { at: [fragmente, f_idx] }]
+                  - call: [<.story.fakten.aus_fragment, { at: [fragmente, f_idx] }]
                   - set: [f_idx, { +: [f_idx, 1] }]
             - decl: [hier, i32, { call: [<.reise.finden, stand.zone_id] }]
             - if: [{ lt: [hier, 0] }, true]
@@ -237,6 +245,7 @@
             - call: [<.reise.merken, <.welt.fragment]
             - call: [<.speicher.zonen_schreiben, <.reise.fragmente]
             - call: [<.stand_speichern]
+            - call: [<.story.questbuch.schreiben]
 
       # Im Spiel alle 2 s: Position schreiben, wenn der Held weitergegangen ist;
       # frisch gemalte Kachelsaetze einmal ablegen.
@@ -323,6 +332,8 @@
               then:
                 - call: [<.zonen.push, zone]
             - call: [<.hud.fuellen, <.held, <.werte, zone.name]
+            - call: [<.story.fakten.aus_fragment, <.welt.fragment]
+            - call: [<.quest_ereignis, "gehe_zu", zone.zone_id]
             - call: [<.speichern]
 
       - def:
@@ -361,11 +372,7 @@
                 - call: [<.karte.zeigen, <.zonen, <.held.zone_id, { call: [lay.fenster_x, 320, 58] }, { call: [lay.fenster_y, 300, 104] }]
             - if: [{ eq: [knopf, 3] }, true]
               then:
-                - set: [<.dialog_schritt, 0]
-                - decl: [antworten, list<string>]
-                - call: [antworten.push, "Was liegt jenseits der Furt?"]
-                - call: [antworten.push, "Hast du Arbeit für mich?"]
-                - call: [<.dialog.zeigen, "Maren", "Na, auch frisch aus dem Nebel? Setz dich, die Suppe ist heiß. Hier fragt jeder zuerst dasselbe.", antworten, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+                - call: [<.reden]
 
       - def:
           name: dialog_x
@@ -413,6 +420,7 @@
             - if: [{ eq: [ende, 1] }, true]
               then:
                 - call: [<.hud.melden, "${<.gegner_name} ist besiegt."]
+                - call: [<.quest_ereignis, "besiege", { call: [<.gegner_name.lower] }]
             - if: [{ eq: [ende, 2] }, true]
               then:
                 - call: [<.hud.melden, "${<.gegner_name} flieht."]
@@ -438,18 +446,137 @@
                     - set: [art, 1]
             - call: [<.schlag_zeigen, art]
 
+      # NPC am Ort des Helden (drinnen: der des Raums, draussen: irgendeiner
+      # der Zone).  npc_id "" = niemand da.
+      - def:
+          name: npc_hier
+          access: public
+          return: Npc
+          body:
+            - decl: [ort, string, { call: [<.welt.ort_id] }]
+            - decl: [treffer, Npc]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.welt.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [<.welt.fragment.npcs, idx] }]
+                  - if: [{ or: [{ eq: [ort.len, 0] }, { eq: [npc.ort_id, ort] }] }, true]
+                    then:
+                      - return: npc
+                  - set: [idx, { +: [idx, 1] }]
+            - return: treffer
+
+      - def:
+          name: reden
+          access: public
+          body:
+            - set: [<.dialog_schritt, 0]
+            - decl: [npc, Npc, { call: [<.npc_hier] }]
+            - if: [{ eq: [npc.npc_id.len, 0] }, true]
+              then:
+                - call: [<.hud.melden, "Hier ist niemand zum Reden."]
+                - set: [<.offen, -1]
+                - return: null
+            - call: [<.belohnen, { call: [<.story.gespraech.ansprechen, npc] }]
+            - call: [<.gespraech_zeigen]
+
+      # Aktuellen Zug des Gespraechs zeigen, oder den Dialog schliessen.
+      - def:
+          name: gespraech_zeigen
+          access: public
+          body:
+            - call: [<.geschenke_geben]
+            - call: [<.quest_meldungen]
+            - call: [<.story.questbuch.schreiben]
+            - if: [{ eq: [<.story.gespraech.laeuft, false] }, true]
+              then:
+                - call: [<.fenster_schliessen]
+                - return: null
+            - call: [<.dialog.zeigen, <.story.gespraech.npc.name, { call: [<.story.gespraech.text] }, { call: [<.story.gespraech.antworten] }, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+
       - def:
           name: dialog_weiter
           access: public
           args: [[wahl, i32]]
           body:
-            - decl: [leer, list<string>]
             - set: [<.dialog_schritt, { +: [<.dialog_schritt, 1] }]
-            - if: [{ eq: [wahl, 0] }, true]
+            - call: [<.story.gespraech.waehlen, wahl]
+            - call: [<.gespraech_zeigen]
+
+      # Ereignis fuer das QuestBuch (gehe_zu, besiege ...); Belohnung und
+      # Meldungen gleich ausgeben.
+      - def:
+          name: quest_ereignis
+          access: public
+          args: [[art, string], [ziel_id, string]]
+          body:
+            - call: [<.belohnen, { call: [<.story.questbuch.ereignis, art, ziel_id] }]
+            - call: [<.quest_meldungen]
+            - call: [<.story.questbuch.schreiben]
+
+      # Gegenstaende der Belohnung in den Beutel.  Gold gibt es im Spielstand
+      # noch nicht; es wird nur gemeldet.
+      - def:
+          name: belohnen
+          access: public
+          args: [[fertig, list<Quest>]]
+          body:
+            - decl: [q_idx, i32, 0]
+            - while:
+                condition: { lt: [q_idx, fertig.len] }
+                body:
+                  - decl: [quest, Quest, { at: [fertig, q_idx] }]
+                  - decl: [g_idx, i32, 0]
+                  - while:
+                      condition: { lt: [g_idx, quest.belohnung.gegenstand_ids.len] }
+                      body:
+                        - call: [<.inventar.aufnehmen, { call: [<.story.vorlagen.gegenstand, { at: [quest.belohnung.gegenstand_ids, g_idx] }] }]
+                        - set: [g_idx, { +: [g_idx, 1] }]
+                  - if: [{ gt: [quest.belohnung.gold, 0] }, true]
+                    then:
+                      - call: [<.story.questbuch.meldungen.push, "+${quest.belohnung.gold} Gold"]
+                  - set: [q_idx, { +: [q_idx, 1] }]
+
+      - def:
+          name: geschenke_geben
+          access: public
+          body:
+            - decl: [ids, list<string>, { call: [<.story.gespraech.geschenke_abholen] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, ids.len] }
+                body:
+                  - decl: [ding, Gegenstand, { call: [<.story.vorlagen.gegenstand, { at: [ids, idx] }] }]
+                  - call: [<.inventar.aufnehmen, ding]
+                  - call: [<.hud.melden, "Erhalten: ${ding.name}"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Meldungen des QuestBuchs ans HUD (die letzte bleibt stehen).
+      - def:
+          name: quest_meldungen
+          access: public
+          body:
+            - decl: [liste, list<string>, { call: [<.story.questbuch.abholen] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, liste.len] }
+                body:
+                  - call: [<.hud.melden, { at: [liste, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Ort betreten zaehlt fuer "gehe_zu".
+      - def:
+          name: ort_pruefen
+          access: public
+          body:
+            - decl: [ort, string, { call: [<.welt.ort_id] }]
+            - if: [{ eq: [ort, <.ort_vorher] }, true]
               then:
-                - call: [<.dialog.zeigen, "Maren", "Das weiß keiner. Wer hinübergeht, findet etwas, das vorher nicht da war. Und dann ist es da, für alle.", leer, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
-              else:
-                - call: [<.dialog.zeigen, "Maren", "Bring mir drei Nebelpilze vom Nordpfad. Aber pass auf, dort war noch keiner.", leer, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+                - return: null
+            - set: [<.ort_vorher, "${ort}"]
+            - if: [{ gt: [ort.len, 0] }, true]
+              then:
+                - call: [<.quest_ereignis, "gehe_zu", ort]
 
       # Ein Takt: Eingaben der Bildschirme abfragen, dann zeichnen.
       - def:
@@ -473,6 +600,7 @@
             - call: [<.welt.steuern, <.pad.aktiv, <.pad.rich_x, <.pad.rich_y]
             - call: [<.welt_meldung, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
             - call: [<.welt_meldung, { call: [<.reise.takt, <.welt, { call: [engine.dt] }] }]
+            - call: [<.ort_pruefen]
             - call: [<.speicher_takt]
             - call: [<.ladung.takt]
             - call: [<.hud.ladung_zeigen, <.ladung.wert]

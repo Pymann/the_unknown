@@ -2,22 +2,22 @@
 # aiml spec/58).  Kein Dienst reicht dem anderen Zeiger durch; jede Instanz
 # sieht nur, was sie braucht.  Client und Server bauen je eine Runtime:
 #
-#   - decl: [story, ptr<StoryRuntime>, { new: StoryRuntime, bibel_pfad: "data/welt/weltbibel.yaml" }]
+#   - decl: [story, ptr<StoryRuntime>, { new: StoryRuntime }]
 #   - call: [story.fakten.aus_fragment, startort]
 #   - decl: [fehler, list<string>, { call: [story.validator.quest_pruefen, quest] }]
 #
-# Spaeter kommen hier QuestBuch, Vorlagen und der KiDienst als weitere
-# Instanzen dazu.
+# Die Weltbibel liegt immer unter data/welt/ (im Browser vorgeladen), deshalb
+# ist der Pfad fest und die Runtime laesst sich als Subgroup einbetten
+# (Subgroups nehmen keine params).  Der Client bettet sie in `SpielStory` ein.
 
 - import: "src/shared/story/story_validator.aiml"
 
 - classgroup:
     name: StoryRuntime
-    params: [[bibel_pfad, string]]
     instances:
       - class: StoryKataloge
         instance: kataloge
-        constructor: [laden, bibel_pfad]
+        constructor: [standard_laden]
 
       - class: FaktenBasis
         instance: fakten
@@ -26,3 +26,5 @@
       - class: StoryValidator
         instance: validator
         sees: [kataloge, fakten]
+
+    export: [kataloge, fakten, validator]

@@ -1,0 +1,40 @@
+# Vorlagen: handgeschriebene Dialogbaeume und Quests je NPC-Rolle, fuer das
+# Spiel ohne Schluessel und als Fallback, wenn die KI scheitert.  Sie liegen
+# in data/welt/vorlagen.json und laufen durch denselben StoryValidator wie
+# alles, was ein Modell liefert (test/unit/test_vorlagen.aiml).
+#
+# Platzhalter, die Vorlagen.fuer_npc einsetzt: {npc} npc_id, {name} Name,
+# {zone} zone_id, {ort} ort_id des NPC.
+#
+# DialogKnoten: ein Zug plus, je Antwort, der naechste Knoten ("" = Ende).
+# Bietet der Zug eine Quest an, die der Spieler schon kennt, geht es statt
+# dessen zum Knoten `sonst`.
+# Neue Felder nur am ENDE anhaengen.
+
+- import: "src/shared/story/quest.aiml"
+- import: "src/shared/story/dialog.aiml"
+- import: "src/shared/story/npc_profil.aiml"
+- import: "src/shared/spieler/gegenstand.aiml"
+
+- model:
+    name: DialogKnoten
+    fields:
+      - [knoten_id, string]
+      - [zug,       DialogZug]
+      - [ziele,     list<string>]
+      - [sonst,     string]
+
+- model:
+    name: DialogVorlage
+    fields:
+      # Rolle aus kataloge.rollen, "*" = fuer alle anderen
+      - [rolle,  string]
+      - [profil, NpcProfil]
+      - [knoten, list<DialogKnoten>]
+
+- model:
+    name: VorlagenSatz
+    fields:
+      - [dialoge,      list<DialogVorlage>]
+      - [quests,       list<Quest>]
+      - [gegenstaende, list<Gegenstand>]
