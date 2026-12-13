@@ -38,11 +38,11 @@
         instance: questbuch
         sees: [fakten]
 
-      - class: Gespraech
-        instance: gespraech
-        sees: [vorlagen, questbuch, validator, fakten]
-
       - class: KiDienst
         instance: kidienst
         constructor: [standard_laden]
         sees: [validator]
+
+      - class: Gespraech
+        instance: gespraech
+        sees: [vorlagen, questbuch, validator, fakten, kidienst]

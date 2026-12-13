@@ -92,7 +92,9 @@ Im WASM-Build laeuft `spawn` nicht (geprueft am 13.12.2026: der Thread startet
 nie, ohne Fehler; mit `-pthread` scheitert der Link, weil `libaiml_wasm.a` ohne
 Atomics gebaut ist).  Im Browser und in der APK endet deshalb jeder Abruf im
 Zeitlimit des KiDienstes, und es gilt die Vorlage, bis aiml einen nicht
-blockierenden Abruf hat (aiml-Befund im Projektordner).
+blockierenden Abruf hat (aiml-Befund im Projektordner).  Der KiDienst merkt
+das: laeuft ein Abruf-Thread nach 1,5 s nicht an, setzt er `ohne_threads`,
+und bis zum Neustart sprechen alle NPCs ohne Wartezeit nach Vorlage.
 
 ## KiDienst
 
@@ -112,8 +114,21 @@ Spielereingabe, bei `dialog_zug` das Profil) und holt ein `KiErgebnis` mit
   Ein nach dem Zeitlimit noch laufender Abruf wird verworfen.
 
 `test_ki_dienst` spielt alle Faelle gegen einen lokalen Mock-Server durch.
-Noch nicht angeschlossen: Gespraech und SpielUi nutzen weiter nur Vorlagen;
-Eingabe des Schluessels und der Schalter kommen mit dem Anschluss.
+## KI im Gespraech
+
+Mit Claude-Schluessel und eingeschalteter KI schreibt Claude die Zuege eines
+Gespraechs (`dialog_zug`, Haiku 5.5).  Das Profil und die anbietbaren Quests
+kommen aus der Vorlage der Rolle; der Kontext enthaelt die Fakten der Zone
+und den bisherigen Verlauf, die gewaehlte Antwort steht als Spielereingabe in
+`<spieler_eingabe>`.  Waehrend Claude schreibt, zeigt die DialogBox "...".
+Faellt Claude aus, beginnt das Gespraech nach Vorlage oder endet mitten drin
+neutral.  Der Dank nach einer erledigten Quest kommt immer aus der Vorlage;
+Geschenke verteilt nur die Vorlage.  Cache: `tu_ki_dialog_zug_<npc>_<pfad>`.
+
+Schluessel: Feld "CLAUDE-KEY" in der Charaktererstellung und im
+Charakterbogen (OK speichert, leer + OK entfernt, AN/AUS schaltet).  Er liegt
+nur in `localStorage` (`claude_schluessel`, Schalter `claude_aus`), wird nie
+angezeigt und geht nur an api.anthropic.com.  Test: `test_ki_gespraech`.
 
 ## Schritte
 

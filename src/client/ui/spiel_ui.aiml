@@ -56,6 +56,8 @@
       - [pad,        ptr<SteuerPad>, null, { access: public }]
       - [story,      ptr<SpielStory>, null, { access: public }]
       - [ort_vorher, string, "", { access: public }]
+      # Spielzeit in ms fuer den KiDienst (Zeitlimit, Wartezeiten)
+      - [ki_uhr_ms, i32, 0, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -94,6 +96,7 @@
             - set: [<.speicher, { new: SpielSpeicher }]
             - set: [<.story, { new: SpielStory }]
             - call: [<.story.questbuch.lesen]
+            - call: [<.claude_uebernehmen, ""]
             - call: [<.hud.aufbauen, <.maler, <.symbole]
             - call: [<.hud.platzieren, <.start.layout]
             - call: [<.hud.zeigen, 0]
@@ -151,6 +154,9 @@
             - set: [<.held.rasse, req.rasse]
             - call: [<.erstellung.verbergen]
             - call: [<.schluessel_uebernehmen]
+            - if: [{ gt: [<.erstellung.claude_schluessel.len, 0] }, true]
+              then:
+                - call: [<.claude_uebernehmen, <.erstellung.claude_schluessel]
             - set: [<.zustand, 1]
             - call: [<.hud.fuellen, <.held, <.werte, { call: [<.zone_name] }]
             - call: [<.hud.zeigen, 1]
@@ -284,6 +290,53 @@
             - set: [<.reise.schluessel, neu]
             - set: [<.reise.referenz, { call: [io.read_asset, "gras_referenz"] }]
 
+      # Claude-Schluessel: neu eingegeben -> am Geraet ablegen (localStorage),
+      # sonst den gespeicherten nehmen.  Er verlaesst das Geraet nur Richtung
+      # api.anthropic.com, wird nie angezeigt oder geloggt.  "claude_aus" = "1"
+      # schaltet die KI-Dialoge ab.
+      - def:
+          name: claude_uebernehmen
+          access: public
+          args: [[neu, string]]
+          body:
+            - decl: [schluessel, string, "${neu}"]
+            - if: [{ gt: [schluessel.len, 0] }, true]
+              then:
+                - call: [storage.set, "claude_schluessel", schluessel]
+              else:
+                - set: [schluessel, { call: [storage.get, "claude_schluessel", ""] }]
+            - call: [<.story.kidienst.schluessel_setzen, schluessel]
+            - decl: [aus, string, { call: [storage.get, "claude_aus", ""] }]
+            - set: [<.story.kidienst.eingeschaltet, { neq: [aus, "1"] }]
+
+      # Aktion aus dem Charakterbogen: 2 = Key uebernehmen ("" = entfernen), 3 = an/aus.
+      - def:
+          name: ki_einstellen
+          access: public
+          args: [[aktion, i32]]
+          body:
+            - if: [{ eq: [aktion, 2] }, true]
+              then:
+                - if: [{ eq: [<.bogen.ki_eingabe.len, 0] }, true]
+                  then:
+                    - call: [storage.set, "claude_schluessel", ""]
+                    - call: [<.story.kidienst.schluessel_setzen, ""]
+                    - call: [<.hud.melden, "Claude-Key entfernt."]
+                  else:
+                    - call: [<.claude_uebernehmen, <.bogen.ki_eingabe]
+                    - call: [<.hud.melden, "Claude-Key gespeichert."]
+                - set: [<.bogen.ki_eingabe, ""]
+            - if: [{ eq: [aktion, 3] }, true]
+              then:
+                - decl: [jetzt_an, bool, { eq: [<.story.kidienst.eingeschaltet, false] }]
+                - set: [<.story.kidienst.eingeschaltet, jetzt_an]
+                - if: [{ eq: [jetzt_an, true] }, true]
+                  then:
+                    - call: [storage.set, "claude_aus", ""]
+                  else:
+                    - call: [storage.set, "claude_aus", "1"]
+            - call: [<.bogen.ki_anzeigen, { call: [<.story.kidienst.hat_schluessel] }, <.story.kidienst.eingeschaltet]
+
       # Meldung der Welt auswerten: "@ausgang:<richtung>" startet den
       # Zonenwechsel, alles andere geht ans HUD.
       - def:
@@ -344,6 +397,7 @@
             - call: [<.bogen.verbergen]
             - call: [<.karte.verbergen]
             - call: [<.dialog.verbergen]
+            - set: [<.story.gespraech.laeuft, false]
             - set: [<.offen, -1]
 
       # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden.  Nochmal derselbe: schliessen.
@@ -366,7 +420,8 @@
             - if: [{ eq: [knopf, 1] }, true]
               then:
                 - call: [<.bogen.fuellen, <.held, <.werte]
-                - call: [<.bogen.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 274, 104] }]
+                - call: [<.bogen.ki_anzeigen, { call: [<.story.kidienst.hat_schluessel] }, <.story.kidienst.eingeschaltet]
+                - call: [<.bogen.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 344, 104] }]
             - if: [{ eq: [knopf, 2] }, true]
               then:
                 - call: [<.karte.zeigen, <.zonen, <.held.zone_id, { call: [lay.fenster_x, 320, 58] }, { call: [lay.fenster_y, 300, 104] }]
@@ -477,6 +532,7 @@
                 - call: [<.hud.melden, "Hier ist niemand zum Reden."]
                 - set: [<.offen, -1]
                 - return: null
+            - set: [<.story.gespraech.jetzt_ms, <.ki_uhr_ms]
             - call: [<.belohnen, { call: [<.story.gespraech.ansprechen, npc] }]
             - call: [<.gespraech_zeigen]
 
@@ -615,9 +671,19 @@
             - if: [{ eq: [{ call: [<.inventar_fenster.takt, <.symbole] }, 1] }, true]
               then:
                 - call: [<.fenster_schliessen]
-            - if: [{ eq: [{ call: [<.bogen.takt] }, 1] }, true]
+            - decl: [bogen_aktion, i32, { call: [<.bogen.takt] }]
+            - if: [{ eq: [bogen_aktion, 1] }, true]
               then:
                 - call: [<.fenster_schliessen]
+            - if: [{ gt: [bogen_aktion, 1] }, true]
+              then:
+                - call: [<.ki_einstellen, bogen_aktion]
+            - set: [<.ki_uhr_ms, { +: [<.ki_uhr_ms, { cast: [{ "*": [{ call: [engine.dt] }, 1000.0] }, i32] }] }]
+            - if: [{ call: [<.story.gespraech.takt, <.ki_uhr_ms] }, true]
+              then:
+                - if: [{ eq: [<.offen, 3] }, true]
+                  then:
+                    - call: [<.gespraech_zeigen]
             - if: [{ eq: [{ call: [<.karte.takt] }, 1] }, true]
               then:
                 - call: [<.fenster_schliessen]
