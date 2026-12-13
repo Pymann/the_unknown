@@ -17,6 +17,9 @@
       - [design_h,  i32, 360, { access: public }]
       - [hochformat, i32, 0, { access: public }]
       - [rand,      i32, 6, { access: public }]
+      - [pad_platz, i32, 108, { access: public }]
+      - [feld_kante, i32, 128, { access: public }]
+      - [knopf_h,    i32, 48, { access: public }]
     methods:
       # Leinwand aus der Fenstergroesse in Bildschirm-Pixeln.
       - def:
@@ -71,50 +74,96 @@
           body:
             - return: { cast: [{ -: [{ -: [<.design_h, hoehe] }, <.rand] }, f32] }
 
-      # Aktionsleiste: Position des Knopfs Nummer `idx` (0..anzahl-1), Kantenlaenge `kante`.
-      # Querformat: senkrechte Spalte am rechten Rand, unten beginnend nach oben
-      # (Daumen der rechten Hand).  Hochformat: waagrechte Reihe am unteren Rand.
+      # Steuerung (Nikolai, 13.12.2026): links unten das Steuerkreuz, rechts
+      # unten als Gegenpol das Aktionsfeld (3x3, Angriff unten rechts), dazwischen
+      # am unteren Rand die Fensterleiste (Beutel, Held, Karte, Reden, Quests,
+      # Menue).  Passt die Leiste nicht zwischen Pad und Feld (schmale
+      # Bildschirme), steht sie mittig ueber dem Feld.  Hochformat (nur Probe
+      # am Rechner): Leiste ganz unten, Pad und Feld darueber.
+
+      # Breite der Leiste aus `anzahl` Knoepfen der Breite `kante`.
+      - def:
+          name: leiste_breite
+          access: public
+          args: [[anzahl, i32], [kante, i32]]
+          return: i32
+          body:
+            - return: { -: [{ "*": [anzahl, { +: [kante, 4] }] }, 4] }
+
+      # 1 = die Leiste passt im Querformat zwischen Pad und Aktionsfeld.
+      - def:
+          name: leiste_dazwischen
+          access: public
+          args: [[anzahl, i32], [kante, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [<.hochformat, 1] }, true]
+              then:
+                - return: 0
+            - decl: [frei, i32, { -: [{ -: [<.design_b, { +: [<.pad_platz, <.rand] }] }, { +: [<.feld_kante, { "*": [<.rand, 2] }] }] }]
+            - if: [{ ge: [frei, { call: [<.leiste_breite, anzahl, kante] }] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      # Fensterleiste: linke Kante des Knopfs Nummer `idx` (0..anzahl-1).
       - def:
           name: leiste_x
           access: public
           args: [[idx, i32], [anzahl, i32], [kante, i32]]
           return: f32
           body:
-            - if: [{ eq: [<.hochformat, 1] }, true]
+            - decl: [gesamt, i32, { call: [<.leiste_breite, anzahl, kante] }]
+            - decl: [start, i32, { "/": [{ -: [<.design_b, gesamt] }, 2] }]
+            - if: [{ eq: [{ call: [<.leiste_dazwischen, anzahl, kante] }, 1] }, true]
               then:
-                - decl: [abstand, i32, 4]
-                - decl: [gesamt, i32, { -: [{ "*": [anzahl, { +: [kante, abstand] }] }, abstand] }]
-                - decl: [start, i32, { "/": [{ -: [<.design_b, gesamt] }, 2] }]
-                - return: { cast: [{ +: [start, { "*": [idx, { +: [kante, abstand] }] }] }, f32] }
-            - return: { cast: [{ -: [{ -: [<.design_b, kante] }, <.rand] }, f32] }
+                - decl: [links, i32, { +: [<.pad_platz, <.rand] }]
+                - decl: [frei, i32, { -: [{ -: [<.design_b, links] }, { +: [<.feld_kante, { "*": [<.rand, 2] }] }] }]
+                - set: [start, { +: [links, { "/": [{ -: [frei, gesamt] }, 2] }] }]
+            - return: { cast: [{ +: [start, { "*": [idx, { +: [kante, 4] }] }] }, f32] }
 
+      # Oberkante der Fensterleiste.
       - def:
           name: leiste_y
           access: public
-          args: [[idx, i32], [anzahl, i32], [kante, i32]]
+          args: [[anzahl, i32], [kante, i32]]
           return: f32
           body:
+            - decl: [unten, i32, { -: [{ -: [<.design_h, <.knopf_h] }, <.rand] }]
+            - if: [{ or: [{ eq: [<.hochformat, 1] }, { eq: [{ call: [<.leiste_dazwischen, anzahl, kante] }, 1] }] }, true]
+              then:
+                - return: { cast: [unten, f32] }
+            - return: { cast: [{ -: [{ -: [unten, <.feld_kante] }, 8] }, f32] }
+
+      # Aktionsfeld (Kante feld_kante): linke und obere Kante.
+      - def:
+          name: feld_x
+          access: public
+          return: f32
+          body:
+            - return: { cast: [{ -: [{ -: [<.design_b, <.feld_kante] }, <.rand] }, f32] }
+
+      - def:
+          name: feld_y
+          access: public
+          return: f32
+          body:
+            - decl: [oben, i32, { -: [{ -: [<.design_h, <.feld_kante] }, <.rand] }]
             - if: [{ eq: [<.hochformat, 1] }, true]
               then:
-                - return: { cast: [{ -: [{ -: [<.design_h, kante] }, <.rand] }, f32] }
-            - decl: [abstand, i32, 4]
-            - decl: [von_unten, i32, { "*": [{ -: [{ -: [anzahl, 1] }, idx] }, { +: [kante, abstand] }] }]
-            - return: { cast: [{ -: [{ -: [{ -: [<.design_h, kante] }, <.rand] }, von_unten] }, f32] }
+                - set: [oben, { -: [oben, { +: [<.knopf_h, 8] }] }]
+            - return: { cast: [oben, f32] }
 
-      # Wo ein Fenster steht, das ueber dem Spiel liegt (Inventar, Bogen, Karte):
-      # im Querformat mittig, aber links der Aktionsleiste; im Hochformat oben
-      # mittig, ueber der Leiste.
+      # Wo ein Fenster steht, das ueber dem Spiel liegt (Inventar, Bogen,
+      # Karte, Menue): im Querformat mittig (es deckt die Steuerung ab, haelt
+      # das Spiel aber nicht an); im Hochformat oben mittig, ueber der Leiste.
       - def:
           name: fenster_x
           access: public
           args: [[breite, i32], [kante, i32]]
           return: f32
           body:
-            - if: [{ eq: [<.hochformat, 1] }, true]
-              then:
-                - return: { call: [<.mitte_x, breite] }
-            - decl: [frei, i32, { -: [{ -: [<.design_b, kante] }, { "*": [<.rand, 2] }] }]
-            - return: { cast: [{ "/": [{ -: [frei, breite] }, 2] }, f32] }
+            - return: { call: [<.mitte_x, breite] }
 
       - def:
           name: fenster_y

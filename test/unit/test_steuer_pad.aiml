@@ -27,11 +27,32 @@
         then:
           - print: ["FAIL Querformat-Mitte ${pad.mitte_x},${pad.mitte_y}"]
           - set: [rot, { +: [rot, 1] }]
-      # Pad bleibt links der Skill-Leiste (beginnt bei mitte_x(164)).
-      - decl: [leiste_links, f32, { call: [layout.mitte_x, 164] }]
-      - if: [{ ge: [{ +: [pad.mitte_x, 48.0] }, leiste_links] }, true]
+      # Fensterleiste (6 Knoepfe) liegt unten zwischen Pad und Aktionsfeld.
+      - if: [{ neq: [{ call: [layout.leiste_dazwischen, 6, 52] }, 1] }, true]
         then:
-          - print: ["FAIL Pad ragt in die Skill-Leiste (${leiste_links})"]
+          - print: ["FAIL Leiste passt nicht zwischen Pad und Feld"]
+          - set: [rot, { +: [rot, 1] }]
+      - decl: [leiste_links, f32, { call: [layout.leiste_x, 0, 6, 52] }]
+      - decl: [leiste_rechts, f32, { +: [{ call: [layout.leiste_x, 5, 6, 52] }, 52.0] }]
+      - if: [{ or: [{ ge: [{ +: [pad.mitte_x, 48.0] }, leiste_links] }, { ge: [leiste_rechts, { call: [layout.feld_x] }] }] }, true]
+        then:
+          - print: ["FAIL Leiste ueberlappt Pad oder Feld (${leiste_links}..${leiste_rechts})"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ neq: [{ call: [layout.leiste_y, 6, 52] }, 306.0] }, true]
+        then:
+          - print: ["FAIL Leiste nicht am unteren Rand "]
+          - set: [rot, { +: [rot, 1] }]
+      # Aktionsfeld rechts unten in der Ecke
+      - if: [{ or: [{ neq: [{ call: [layout.feld_x] }, 646.0] }, { neq: [{ call: [layout.feld_y] }, 226.0] }] }, true]
+        then:
+          - print: ["FAIL Aktionsfeld nicht rechts unten"]
+          - set: [rot, { +: [rot, 1] }]
+      # Schmal (4:3, 480x360): Leiste mittig ueber dem Feld
+      - decl: [schmal, ptr<UiLayout>, { new: UiLayout }]
+      - call: [schmal.berechnen, 960, 720]
+      - if: [{ or: [{ neq: [{ call: [schmal.leiste_dazwischen, 6, 52] }, 0] }, { gt: [{ +: [{ call: [schmal.leiste_y, 6, 52] }, 48.0] }, { call: [schmal.feld_y] }] }] }, true]
+        then:
+          - print: ["FAIL schmale Leiste nicht ueber dem Feld"]
           - set: [rot, { +: [rot, 1] }]
 
       # Aufsetzen weit weg vom Pad: nichts
@@ -76,9 +97,9 @@
       # Hochformat: links, ueber der Knopfreihe
       - call: [layout.berechnen, 1080, 2340]
       - call: [pad.platz_rechnen, layout]
-      # Skill-Leiste steht im Hochformat 46 ueber der Knopfreihe (Hud.platzieren).
-      - decl: [knopf_oben, f32, { -: [{ call: [layout.leiste_y, 0, 4, 52] }, 46.0] }]
-      - if: [{ or: [{ gt: [{ +: [pad.mitte_y, 48.0] }, knopf_oben] }, { gt: [pad.mitte_x, 80.0] }] }, true]
+      # Pad und Aktionsfeld stehen im Hochformat ueber der Knopfreihe.
+      - decl: [knopf_oben, f32, { call: [layout.leiste_y, 6, 52] }]
+      - if: [{ or: [{ gt: [{ +: [pad.mitte_y, 48.0] }, knopf_oben] }, { gt: [pad.mitte_x, 80.0] }, { gt: [{ +: [{ call: [layout.feld_y] }, 128.0] }, knopf_oben] }] }, true]
         then:
           - print: ["FAIL Hochformat ${pad.mitte_x},${pad.mitte_y} (Knoepfe ab ${knopf_oben})"]
           - set: [rot, { +: [rot, 1] }]
