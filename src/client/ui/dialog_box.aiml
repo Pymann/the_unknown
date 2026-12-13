@@ -2,11 +2,13 @@
 # Effekt und bis zu drei Antworten.
 #
 # Der Text wird auf die Fensterbreite umgebrochen (engine.text_width, Szenen-
-# schrift pixelify 16) und seitenweise gezeigt: vier Zeilen je Seite.  Tippen
+# schrift pixelify 16) und seitenweise gezeigt: neun Zeilen je Seite.  Das
+# Fenster (320 x 348) fuellt im Querformat die linke Bildschirmhaelfte, im
+# Hochformat steht es ueber der Leiste.  Tippen
 # auf das Fenster zeigt erst die ganze Seite, dann die naechste; nach der
 # letzten Seite geht es weiter (ohne Antworten: Dialog zu).  "^" oben rechts
 # blaettert zurueck, "v" unten rechts zeigt, dass noch etwas kommt.
-# Antworten erscheinen auf der letzten Seite in einem eigenen Fenster darueber;
+# Antworten erscheinen auf der letzten Seite unten im Fenster;
 # was nicht in eine Zeile passt, wird mit "..." gekuerzt.  Text und Antworten
 # sind Daten und werden nur angezeigt.
 #
@@ -17,16 +19,16 @@
 
 - prefab:
     name: DialogFenster
-    width: 344
-    height: 112
+    width: 320
+    height: 348
     children:
-      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 112 }
-      - { name: dialog_text, type: label, pos_x: 14, pos_y: 12, width: 304, height: 88, valign: top,
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 348 }
+      - { name: dialog_text, type: label, pos_x: 16, pos_y: 40, width: 288, height: 184, valign: top,
           label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: weiter_zeichen, type: label, pos_x: 322, pos_y: 94, width: 12, height: 10,
+      - { name: weiter_zeichen, type: label, pos_x: 300, pos_y: 226, width: 12, height: 10,
           label: "v", color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
-      - { name: weiter_flaeche, type: button, pos_x: 0, pos_y: 0, width: 344, height: 112, label: "" }
-      - { name: zurueck_knopf, type: button, pos_x: 318, pos_y: 4, width: 22, height: 22, label: "^",
+      - { name: weiter_flaeche, type: button, pos_x: 0, pos_y: 30, width: 320, height: 210, label: "" }
+      - { name: zurueck_knopf, type: button, pos_x: 292, pos_y: 8, width: 22, height: 22, label: "^",
           bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
 
@@ -40,20 +42,20 @@
       - { name: sprecher_name, type: label, pos_x: 0, pos_y: 4, width: 132, height: 14, anchor: center,
           label: "", color: 0x2A1A0AFF, font: "pixelify", font_size: 16 }
 
+# Antworten unten im selben Fenster (ohne eigenen Grund).
 - prefab:
     name: DialogWahl
-    width: 344
-    height: 112
+    width: 320
+    height: 104
     children:
-      - { name: wahl_grund, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 112 }
-      - { name: wahl_0, type: button, pos_x: 8, pos_y: 8, width: 328, height: 30, label: "",
-          bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+      - { name: wahl_0, type: button, pos_x: 12, pos_y: 0, width: 296, height: 30, label: "",
+          bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: wahl_1, type: button, pos_x: 8, pos_y: 41, width: 328, height: 30, label: "",
-          bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+      - { name: wahl_1, type: button, pos_x: 12, pos_y: 34, width: 296, height: 30, label: "",
+          bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: wahl_2, type: button, pos_x: 8, pos_y: 74, width: 328, height: 30, label: "",
-          bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+      - { name: wahl_2, type: button, pos_x: 12, pos_y: 68, width: 296, height: 30, label: "",
+          bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
 
 - class:
@@ -72,9 +74,9 @@
       # umgebrochene Zeilen des ganzen Textes, erste Zeile der Seite
       - [zeilen,    list<string>, null, { access: public }]
       - [oben,      i32, 0, { access: public }]
-      - [pro_seite, i32, 4, { access: public }]
-      - [text_breite, f32, 300.0, { access: public }]
-      - [wahl_breite, f32, 316.0, { access: public }]
+      - [pro_seite, i32, 9, { access: public }]
+      - [text_breite, f32, 284.0, { access: public }]
+      - [wahl_breite, f32, 284.0, { access: public }]
     methods:
       - def:
           name: aufbauen
@@ -85,8 +87,7 @@
             - set: [<.schild, { call: [engine.instantiate, "DialogSchild"] }]
             - set: [<.wahl, { call: [engine.instantiate, "DialogWahl"] }]
             - call: [maler.einrichten, 0]
-            - call: [<.fenster.set_texture, "fenster_grund", { call: [maler.textur, 344, 112] }]
-            - call: [<.wahl.set_texture, "wahl_grund", { call: [maler.textur, 344, 112] }]
+            - call: [<.fenster.set_texture, "fenster_grund", { call: [maler.textur, 320, 348] }]
             - call: [maler.einrichten, 2]
             - call: [<.schild.set_texture, "schild_grund", { call: [maler.textur, 132, 22] }]
             - call: [<.fenster.set_z, 60]
@@ -256,8 +257,8 @@
                   - call: [<.optionen.push, "${antwort}"]
                   - set: [idx, { +: [idx, 1] }]
             - call: [<.fenster.set_pos, pos_x, pos_y]
-            - call: [<.schild.set_pos, { +: [pos_x, 10.0] }, { -: [pos_y, 14.0] }]
-            - call: [<.wahl.set_pos, pos_x, { -: [pos_y, 134.0] }]
+            - call: [<.schild.set_pos, { +: [pos_x, 12.0] }, { +: [pos_y, 8.0] }]
+            - call: [<.wahl.set_pos, pos_x, { +: [pos_y, 240.0] }]
             - call: [<.schild.set_text, "sprecher_name", sprecher]
             - call: [<.seite_setzen]
             - call: [<.fenster.set_visible, 1]

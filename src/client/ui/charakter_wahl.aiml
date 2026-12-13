@@ -1,0 +1,112 @@
+# CharakterWahl: Startbildschirm, wenn es schon Charaktere auf dem Geraet gibt.
+#
+# Bis zu vier gespeicherte Charaktere zum Weiterspielen (Name, Volk, Zone),
+# darunter "Neuer Charakter".  Welche es gibt, liest SpielSpeicher
+# (slots_lesen); diese Klasse zeigt nur an und meldet die Wahl.
+
+- import: "src/client/ui/rahmen_maler.aiml"
+- import: "src/client/ui/ui_layout.aiml"
+
+- prefab:
+    name: WahlTafel
+    width: 320
+    height: 360
+    children:
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 360 }
+      - { name: titel_schatten, type: label, pos_x: 2, pos_y: 16, width: 320, height: 16, anchor: center,
+          label: "THE UNKNOWN", color: 0x0B0B1AFF, font: "press_start", font_size: 16 }
+      - { name: titel_text, type: label, pos_x: 0, pos_y: 14, width: 320, height: 16, anchor: center,
+          label: "THE UNKNOWN", color: 0xFFD86BFF, font: "press_start", font_size: 16 }
+      - { name: unter_text, type: label, pos_x: 0, pos_y: 38, width: 320, height: 14, anchor: center,
+          label: "Wer kehrt zurück?", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: trenn_linie, type: rect, pos_x: 16, pos_y: 60, width: 288, height: 1, bg_color: 0xE8D9A866 }
+      - { name: slot_0, type: button, pos_x: 24, pos_y: 74, width: 272, height: 44, label: "",
+          bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: slot_1, type: button, pos_x: 24, pos_y: 124, width: 272, height: 44, label: "",
+          bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: slot_2, type: button, pos_x: 24, pos_y: 174, width: 272, height: 44, label: "",
+          bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: slot_3, type: button, pos_x: 24, pos_y: 224, width: 272, height: 44, label: "",
+          bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: knopf_neu, type: button, pos_x: 60, pos_y: 296, width: 200, height: 40,
+          label: "NEUER CHARAKTER", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- class:
+    name: CharakterWahl
+    members:
+      - [tafel,  prefab_instance, null, { access: public }]
+      - [anzahl, i32, 0, { access: public }]
+      - [max_slots, i32, 4, { access: public }]
+    methods:
+      - def:
+          name: aufbauen
+          access: public
+          args: [[maler, ref<RahmenMaler>], [layout, ref<UiLayout>]]
+          body:
+            - set: [<.tafel, { call: [engine.instantiate, "WahlTafel"] }]
+            - call: [maler.einrichten, 0]
+            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 320, 360] }]
+            - call: [<.tafel.set_pos, { call: [layout.mitte_x, 320] }, { call: [layout.mitte_y, 360] }]
+            - call: [<.tafel.set_z, 10]
+            - call: [<.tafel.set_input_blocking, 1]
+            - call: [<.verbergen]
+
+      # `zeilen` = je Charakter eine Beschriftung ("Jorun, Elf - Nebelfurt").
+      - def:
+          name: zeigen
+          access: public
+          args: [[zeilen, list<string>]]
+          body:
+            - set: [<.anzahl, { call: [math.min, zeilen.len, <.max_slots] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.max_slots] }
+                body:
+                  - if: [{ lt: [idx, <.anzahl] }, true]
+                    then:
+                      - call: [<.tafel.set_text, "slot_${idx}", { at: [zeilen, idx] }]
+                      - call: [<.tafel.set_child_visible, "slot_${idx}", 1]
+                    else:
+                      - call: [<.tafel.set_child_visible, "slot_${idx}", 0]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.tafel.set_visible, 1]
+
+      - def:
+          name: verbergen
+          access: public
+          body:
+            - call: [<.tafel.set_visible, 0]
+
+      - def:
+          name: sichtbar
+          access: public
+          return: bool
+          body:
+            - return: { eq: [{ call: [<.tafel.get_visible] }, 1] }
+
+      # Ein Takt.  Rueckgabe: -1 nichts, 0..3 Charakter gewaehlt, 9 neuer Charakter.
+      - def:
+          name: takt
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.sichtbar] }, false] }, true]
+              then:
+                - return: -1
+            - if: [{ call: [<.tafel.child_clicked, "knopf_neu"] }, true]
+              then:
+                - return: 9
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.anzahl] }
+                body:
+                  - if: [{ call: [<.tafel.child_clicked, "slot_${idx}"] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1

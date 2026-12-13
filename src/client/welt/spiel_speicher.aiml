@@ -4,14 +4,98 @@
 #   tu_zonen             alle bekannten Zonen (bei jedem Zonenwechsel)
 #   tu_satz_<terrain>    Kachelsatz eines Bodentyps (einmal, nach PixelLab)
 # Der PixelLab-Schluessel liegt getrennt unter pixellab_schluessel.
+#
+# Mehrere Charaktere: jeder hat einen eigenen Praefix ("tu_s2_" ...), die
+# Liste steht unter tu_slots (SlotListe).  Ein Stand von vor der Liste
+# (tu_spielstand) zaehlt als Charakter mit dem Praefix "tu_".  Kachelsaetze
+# gelten fuer alle Charaktere (tu_satz_<terrain>), Quests stehen unter
+# <praefix>quests (QuestBuch).
 
 - import: "src/client/welt/spielstand.aiml"
+
+- model:
+    name: SlotListe
+    fields:
+      - [praefixe, list<string>]
 
 - class:
     name: SpielSpeicher
     members:
       - [praefix, string, "tu_", { access: public }]
+      - [satz_praefix, string, "tu_", { access: public }]
+      - [slots_name, string, "tu_slots", { access: public }]
     methods:
+      # Praefixe aller Charaktere auf dem Geraet, aeltester zuerst.
+      - def:
+          name: slots_lesen
+          access: public
+          return: list<string>
+          body:
+            - decl: [raus, list<string>]
+            - decl: [roh, string, { call: [storage.get, <.slots_name, ""] }]
+            - if: [{ gt: [roh.len, 0] }, true]
+              then:
+                - decl: [liste, SlotListe, { call: [sys.deserialize, roh, "SlotListe"] }]
+                - set: [raus, liste.praefixe]
+            - if: [{ eq: [raus.len, 0] }, true]
+              then:
+                - decl: [alt, string, { call: [storage.get, "tu_spielstand", ""] }]
+                - if: [{ gt: [alt.len, 0] }, true]
+                  then:
+                    - call: [raus.push, "tu_"]
+            - return: raus
+
+      # Ein noch freier Praefix fuer einen neuen Charakter.
+      - def:
+          name: slot_neu
+          access: public
+          return: string
+          body:
+            - decl: [slots, list<string>, { call: [<.slots_lesen] }]
+            - decl: [nummer, i32, { +: [slots.len, 1] }]
+            - decl: [kandidat, string, "tu_s${nummer}_"]
+            - while:
+                condition: { call: [slots.contains, kandidat] }
+                body:
+                  - set: [nummer, { +: [nummer, 1] }]
+                  - set: [kandidat, "tu_s${nummer}_"]
+            - return: kandidat
+
+      - def:
+          name: slot_merken
+          access: public
+          args: [[neu, string]]
+          body:
+            - decl: [liste, SlotListe]
+            - set: [liste.praefixe, { call: [<.slots_lesen] }]
+            - if: [{ call: [liste.praefixe.contains, neu] }, true]
+              then:
+                - return: null
+            - call: [liste.praefixe.push, "${neu}"]
+            - call: [storage.set, <.slots_name, { call: [sys.serialize, liste] }]
+
+      # Nur fuer Tests: die Liste vergessen (die Staende bleiben).
+      - def:
+          name: slots_loeschen
+          access: public
+          body:
+            - call: [storage.set, <.slots_name, ""]
+
+      # Stand eines anderen Charakters lesen (fuer die Auswahl).
+      - def:
+          name: stand_von
+          access: public
+          args: [[fremd, string]]
+          return: Spielstand
+          body:
+            - decl: [roh, string, { call: [storage.get, "${fremd}spielstand", ""] }]
+            - decl: [stand, Spielstand]
+            - if: [{ eq: [roh.len, 0] }, true]
+              then:
+                - return: stand
+            - set: [stand, { call: [sys.deserialize, roh, "Spielstand"] }]
+            - return: stand
+
       - def:
           name: stand_schreiben
           access: public
@@ -60,7 +144,7 @@
           access: public
           args: [[terrain, string], [satz, KachelSatz]]
           body:
-            - call: [storage.set, "${<.praefix}satz_${terrain}", { call: [sys.serialize, satz] }]
+            - call: [storage.set, "${<.satz_praefix}satz_${terrain}", { call: [sys.serialize, satz] }]
 
       - def:
           name: satz_lesen
@@ -68,7 +152,7 @@
           args: [[terrain, string]]
           return: KachelSatz
           body:
-            - decl: [roh, string, { call: [storage.get, "${<.praefix}satz_${terrain}", ""] }]
+            - decl: [roh, string, { call: [storage.get, "${<.satz_praefix}satz_${terrain}", ""] }]
             - decl: [satz, KachelSatz]
             - if: [{ eq: [roh.len, 0] }, true]
               then:

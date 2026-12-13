@@ -12,6 +12,7 @@
 
 - import: "src/client/ui/ui_start.aiml"
 - import: "src/client/ui/charakter_erstellung.aiml"
+- import: "src/client/ui/charakter_wahl.aiml"
 - import: "src/client/ui/hud.aiml"
 - import: "src/client/ui/inventar_ansicht.aiml"
 - import: "src/client/ui/charakterbogen.aiml"
@@ -37,6 +38,8 @@
       - [dialog,     ptr<DialogBox>, null, { access: public }]
       - [karte,      ptr<ZonenKarte>, null, { access: public }]
       - [questlog,   ptr<QuestLog>, null, { access: public }]
+      - [wahl,       ptr<CharakterWahl>, null, { access: public }]
+      - [slots,      list<string>, null, { access: public }]
       - [kampf,      ptr<KampfAnzeige>, null, { access: public }]
       - [ladung,     ptr<AngriffsLadung>, null, { access: public }]
       - [gegner,     ptr<KampfVorraete>, null, { access: public }]
@@ -91,6 +94,7 @@
             - set: [<.dialog, { new: DialogBox }]
             - set: [<.karte, { new: ZonenKarte }]
             - set: [<.questlog, { new: QuestLog }]
+            - set: [<.wahl, { new: CharakterWahl }]
             - set: [<.kampf, { new: KampfAnzeige }]
             - set: [<.ladung, { new: AngriffsLadung }]
             - set: [<.gegner, { new: KampfVorraete }]
@@ -110,6 +114,7 @@
             - call: [<.dialog.aufbauen, <.maler]
             - call: [<.karte.aufbauen, <.maler]
             - call: [<.questlog.aufbauen, <.maler]
+            - call: [<.wahl.aufbauen, <.maler, <.start.layout]
             - call: [<.kampf.aufbauen]
             - call: [<.hud.skill_setzen, <.symbole, 0, "schwert"]
             - call: [<.hud.skill_setzen, <.symbole, 1, "trank"]
@@ -148,6 +153,66 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: "Unbekannt"
 
+      # Start: gibt es Charaktere auf dem Geraet, die Auswahl zeigen, sonst
+      # gleich die Erstellung (in einem neuen Slot).  Nach erstellung_zeigen.
+      - def:
+          name: start_waehlen
+          access: public
+          body:
+            - set: [<.slots, { call: [<.speicher.slots_lesen] }]
+            - if: [{ eq: [<.slots.len, 0] }, true]
+              then:
+                - call: [<.slot_aktivieren, { call: [<.speicher.slot_neu] }]
+                - return: null
+            - decl: [zeilen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.slots.len] }
+                body:
+                  - decl: [stand, Spielstand, { call: [<.speicher.stand_von, { at: [<.slots, idx] }] }]
+                  - decl: [volk, string, "${stand.rasse}"]
+                  - if: [{ gt: [volk.len, 1] }, true]
+                    then:
+                      - decl: [anfang, string, { call: [volk.substr, 0, 1] }]
+                      - decl: [rest, string, { call: [volk.substr, 1, { -: [volk.len, 1] }] }]
+                      - decl: [gross, string, { call: [anfang.upper] }]
+                      - set: [volk, "${gross}${rest}"]
+                  - call: [zeilen.push, "${stand.name}, ${volk}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.erstellung.verbergen]
+            - call: [<.wahl.zeigen, zeilen]
+
+      # Charakter-Slot benutzen: Spielstand und Quests unter seinem Praefix.
+      - def:
+          name: slot_aktivieren
+          access: public
+          args: [[praefix, string]]
+          body:
+            - set: [<.speicher.praefix, "${praefix}"]
+            - set: [<.story.questbuch.schluessel, "${praefix}quests"]
+            - call: [<.story.questbuch.quests.clear]
+            - call: [<.story.questbuch.staende.clear]
+            - call: [<.story.questbuch.lesen]
+
+      # Wahl im Startbildschirm: weiterspielen oder neuen Charakter anlegen.
+      - def:
+          name: wahl_takt
+          access: public
+          body:
+            - decl: [gewaehlt, i32, { call: [<.wahl.takt] }]
+            - if: [{ lt: [gewaehlt, 0] }, true]
+              then:
+                - return: null
+            - call: [<.wahl.verbergen]
+            - if: [{ lt: [gewaehlt, <.slots.len] }, true]
+              then:
+                - call: [<.slot_aktivieren, { at: [<.slots, gewaehlt] }]
+                - if: [{ eq: [{ call: [<.spielstand_laden] }, 1] }, true]
+                  then:
+                    - return: null
+            - call: [<.slot_aktivieren, { call: [<.speicher.slot_neu] }]
+            - call: [<.erstellung.tafel.set_visible, 1]
+
       # Wechsel ins Spiel, sobald der Charakter steht.
       - def:
           name: spiel_beginnen
@@ -168,6 +233,7 @@
             - call: [<.welt.zeigen, 1]
             - decl: [ort, string, { call: [<.zone_name] }]
             - call: [<.hud.melden, "Du erwachst in ${ort}."]
+            - call: [<.speicher.slot_merken, <.speicher.praefix]
             - call: [<.speichern]
 
       # Spielstand vom Geraet: Zonen, gemalte Kachelsaetze, Charakter und
@@ -480,7 +546,10 @@
           access: public
           return: f32
           body:
-            - return: { call: [<.start.layout.mitte_x, 344] }
+            - if: [{ eq: [<.start.layout.hochformat, 1] }, true]
+              then:
+                - return: { call: [<.start.layout.mitte_x, 320] }
+            - return: { cast: [<.start.layout.rand, f32] }
 
       - def:
           name: dialog_y
@@ -489,8 +558,8 @@
           body:
             - if: [{ eq: [<.start.layout.hochformat, 1] }, true]
               then:
-                - return: { -: [{ call: [<.start.layout.unten_y, 48] }, 164.0] }
-            - return: { -: [{ call: [<.start.layout.unten_y, 112] }, 44.0] }
+                - return: { -: [{ call: [<.start.layout.unten_y, 48] }, 400.0] }
+            - return: { call: [<.start.layout.mitte_y, 348] }
 
       # Demo-Gegner in der Bildmitte, bis es eine Spielwelt gibt.
       - def:
@@ -731,6 +800,7 @@
           body:
             - if: [{ eq: [<.zustand, 0] }, true]
               then:
+                - call: [<.wahl_takt]
                 - if: [{ eq: [{ call: [<.erstellung.takt] }, 1] }, true]
                   then:
                     - call: [<.spiel_beginnen]
