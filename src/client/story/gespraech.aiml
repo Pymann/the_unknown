@@ -223,10 +223,7 @@
           name: ki_bereit
           return: bool
           body:
-            - if: [{ eq: [<.kidienst.eingeschaltet, false] }, true]
-              then:
-                - return: false
-            - return: { call: [<.kidienst.hat_schluessel] }
+            - return: { call: [<.kidienst.bereit] }
 
       # Profil aus der Vorlage; anbieten darf der NPC nur Quests, die der
       # Spieler noch nicht kennt.

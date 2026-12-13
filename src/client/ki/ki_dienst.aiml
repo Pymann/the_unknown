@@ -31,6 +31,9 @@
       - [wiederholungen, i32, 2, { access: public }]
       - [praefix, string, "tu_ki_", { access: public }]
       - [eingeschaltet, bool, true, { access: public }]
+      # true, wenn ein Abruf-Thread nicht anlief (WASM-Build ohne Threads):
+      # dann gibt es bis zum Neustart nur Vorlagen, ohne Wartezeit.
+      - [ohne_threads, bool, false, { access: public }]
       # "" = geladen, sonst der Grund
       - [fehler, string, "", { access: public }]
       # 0 frei, 1 Abruf laeuft, 2 wartet auf Wiederholung, 3 fertig
@@ -111,6 +114,17 @@
           return: bool
           body:
             - return: { gt: [<.cli.schluessel.len, 0] }
+
+      # KI kann jetzt etwas liefern: an, Schluessel da, Threads laufen.
+      - def:
+          name: bereit
+          access: public
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.eingeschaltet, false] }, { eq: [<.ohne_threads, true] }] }, true]
+              then:
+                - return: false
+            - return: { call: [<.hat_schluessel] }
 
       # Nur fuer Tests: anderer Endpunkt.
       - def:
@@ -263,7 +277,7 @@
                       then:
                         - call: [<.abschliessen, "cache", gemerkt, ""]
                         - return: true
-            - if: [{ or: [{ eq: [<.eingeschaltet, false] }, { eq: [<.cli.schluessel.len, 0] }] }, true]
+            - if: [{ eq: [{ call: [<.bereit] }, false] }, true]
               then:
                 - call: [<.abschliessen, "vorlage", "", "Keine KI (kein Schluessel oder ausgeschaltet)."]
                 - return: true
@@ -325,6 +339,12 @@
               then:
                 - decl: [erg, ClaudeErgebnis, { call: [<.leitung.abholen, <.cli, <.versuch] }]
                 - call: [<.antwort_verarbeiten, erg, jetzt_ms]
+                - return: null
+            # Nach 1,5 s noch nicht angelaufen: hier laufen keine Threads.
+            - if: [{ and: [{ gt: [{ -: [jetzt_ms, <.gestartet_ms] }, 1500] }, { eq: [{ call: [<.leitung.angelaufen] }, false] }] }, true]
+              then:
+                - set: [<.ohne_threads, true]
+                - call: [<.abschliessen, "vorlage", "", "Abruf-Thread startet nicht (Web-Build); KI bis zum Neustart aus."]
                 - return: null
             - if: [{ gt: [{ -: [jetzt_ms, <.gestartet_ms] }, <.zeitlimit_ms] }, true]
               then:

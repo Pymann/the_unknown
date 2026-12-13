@@ -16,6 +16,8 @@
     members:
       - [schloss, lock]
       - [fertig, i32, 0]
+      # 1, sobald der Thread laeuft (im WASM-Build ohne Threads bleibt es 0)
+      - [angelaufen, i32, 0]
       - [status, i32, 0]
       - [antwort, string, ""]
       - [ziel, string, ""]
@@ -46,6 +48,24 @@
             - call: [<.schloss.release]
 
       - def:
+          name: anlaufen
+          access: public
+          body:
+            - call: [<.schloss.acquire]
+            - set: [<.angelaufen, 1]
+            - call: [<.schloss.release]
+
+      - def:
+          name: ist_angelaufen
+          access: public
+          return: bool
+          body:
+            - call: [<.schloss.acquire]
+            - decl: [jetzt, i32, <.angelaufen]
+            - call: [<.schloss.release]
+            - return: { eq: [jetzt, 1] }
+
+      - def:
           name: ist_fertig
           access: public
           return: bool
@@ -61,6 +81,7 @@
     args: [[auftrag, ref<KiAbruf>]]
     return: void
     body:
+      - call: [auftrag.anlaufen]
       - decl: [text, string, { call: [http.fetch, "POST", auftrag.ziel, auftrag.kopf, auftrag.koerper] }]
       - decl: [code, i32, { call: [http.fetch_status] }]
       - call: [auftrag.ablegen, code, text]
@@ -98,6 +119,17 @@
               then:
                 - return: false
             - return: { call: [<.abruf.ist_fertig] }
+
+      # Laeuft der Thread des aktuellen Abrufs schon?
+      - def:
+          name: angelaufen
+          access: public
+          return: bool
+          body:
+            - if: [{ eq: [<.laeuft, 0] }, true]
+              then:
+                - return: true
+            - return: { call: [<.abruf.ist_angelaufen] }
 
       # Nach `bereit()`: Thread einsammeln und die Antwort auswerten.
       - def:

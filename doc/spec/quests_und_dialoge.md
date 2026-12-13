@@ -92,7 +92,9 @@ Im WASM-Build laeuft `spawn` nicht (geprueft am 13.12.2026: der Thread startet
 nie, ohne Fehler; mit `-pthread` scheitert der Link, weil `libaiml_wasm.a` ohne
 Atomics gebaut ist).  Im Browser und in der APK endet deshalb jeder Abruf im
 Zeitlimit des KiDienstes, und es gilt die Vorlage, bis aiml einen nicht
-blockierenden Abruf hat (aiml-Befund im Projektordner).
+blockierenden Abruf hat (aiml-Befund im Projektordner).  Der KiDienst merkt
+das: laeuft ein Abruf-Thread nach 1,5 s nicht an, setzt er `ohne_threads`,
+und bis zum Neustart sprechen alle NPCs ohne Wartezeit nach Vorlage.
 
 ## KiDienst
 
