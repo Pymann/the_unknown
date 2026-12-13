@@ -17,7 +17,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  AIML_VERSION: v2.0.0.17
+  AIML_VERSION: v2.0.0.16
+  # Gesetzt: aiml aus dem gruenen CI-Lauf dieses masterv2-Commits statt aus dem
+  # Release (Artefakt aiml-linux-x86_64, gleicher Aufbau wie das Release).
+  # 46d0752 = aiml PR 160, http.fetch_start.  Leer = Release AIML_VERSION.
+  AIML_COMMIT: 46d07528cdb244760a6934e9f40f3829486cbe0d
 
 jobs:
   apk:
@@ -27,19 +31,44 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: aiml installieren
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -sSL -o /tmp/aiml.tgz "https://github.com/Pymann/aiml/releases/download/${AIML_VERSION}/aiml-${AIML_VERSION}-linux-x86_64.tar.gz"
-          tar xzf /tmp/aiml.tgz -C /tmp
-          "/tmp/aiml-${AIML_VERSION}-linux-x86_64/bin/aiml" venv "$HOME/aiml-venv"
+          if [ -n "${AIML_COMMIT}" ]; then
+            run=$(gh api "repos/Pymann/aiml/actions/runs?head_sha=${AIML_COMMIT}&status=success&per_page=20" \
+                  --jq '[.workflow_runs[] | select(.name == "CI")][0].id')
+            [ -n "$run" ] && [ "$run" != "null" ] || { echo "kein gruener aiml-CI-Lauf fuer ${AIML_COMMIT}"; exit 1; }
+            art=$(gh api "repos/Pymann/aiml/actions/runs/${run}/artifacts" \
+                  --jq '[.artifacts[] | select(.name == "aiml-linux-x86_64")][0].id')
+            gh api "repos/Pymann/aiml/actions/artifacts/${art}/zip" > /tmp/aiml.zip
+            mkdir -p /tmp/aiml-art && unzip -q -o /tmp/aiml.zip -d /tmp/aiml-art
+            tar xzf /tmp/aiml-art/aiml-*-linux-x86_64.tar.gz -C /tmp
+            paket=$(ls -d /tmp/aiml-git-*-linux-x86_64 | head -1)
+          else
+            curl -sSL -o /tmp/aiml.tgz "https://github.com/Pymann/aiml/releases/download/${AIML_VERSION}/aiml-${AIML_VERSION}-linux-x86_64.tar.gz"
+            tar xzf /tmp/aiml.tgz -C /tmp
+            paket="/tmp/aiml-${AIML_VERSION}-linux-x86_64"
+          fi
+          "$paket/bin/aiml" venv "$HOME/aiml-venv"
           # Die venv bringt nur libaiml mit; LLVM, yaml-cpp, glfw ... liegen im Paket.
-          cp -a --update=none "/tmp/aiml-${AIML_VERSION}-linux-x86_64/lib/." "$HOME/aiml-venv/lib/"
+          cp -a --update=none "$paket/lib/." "$HOME/aiml-venv/lib/"
           "$HOME/aiml-venv/bin/aiml" --version
+
+      # Unit-Tests ohne Display (KI gegen lokale Mock-Server, kein Netz).
+      - name: Unit-Tests
+        run: |
+          . "$HOME/aiml-venv/env"
+          fehler=0
+          for t in test/unit/test_*.aiml; do
+            if out=$(aiml --asset-roots=assets "$t" 2>&1); then echo "ok    $t"; else echo "FAIL  $t"; echo "$out" | tail -20; fehler=$((fehler + 1)); fi
+          done
+          exit "$fehler"
 
       - name: emsdk aus dem Cache
         uses: actions/cache@v4
         with:
           path: __exodus_cache
-          key: exodus-${{ hashFiles('exodus-web.json') }}-${{ env.AIML_VERSION }}
+          key: exodus-${{ hashFiles('exodus-web.json') }}-${{ env.AIML_VERSION }}-${{ env.AIML_COMMIT }}
 
       - name: Client als WASM bauen
         run: |

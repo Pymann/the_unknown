@@ -85,12 +85,12 @@ verdoppelt je Versuch), `schluessel` (401/403), `ablehnung` (refusal),
 Der Schluessel erscheint in keiner Meldung.
 
 `KiLeitung` (`ki_abruf.aiml`) schickt den Abruf mit `http.fetch_start`
-(aiml ab v2.0.0.17, spec/32_2 F32-2-67…73): im Browser und in der APK als
+(aiml ab Commit 46d0752, PR 160; spec/32_2 F32-2-67…73): im Browser und in der APK als
 `fetch().then()` ohne Asyncify, nativ in einem Thread der Runtime.  Der Takt
 fragt `bereit()`, `abholen()` wertet aus; ein `retry-after` der API ersetzt
 die eigene Wartezeit.  Hoechstens ein Abruf je Leitung.  `test_ki_abruf` laeuft
 gegen einen lokalen Mock-Server, der 300 ms wartet, und prueft, dass der Takt
-weiterlaeuft.  (Bis v2.0.0.16 lief der Abruf ueber `spawn`, das im WASM-Build
+weiterlaeuft.  (Bis dahin lief der Abruf ueber `spawn`, das im WASM-Build
 nie anlief; der KiDienst schaltet in so einem Fall nach 1,5 s auf Vorlagen.)
 
 ## KiDienst
