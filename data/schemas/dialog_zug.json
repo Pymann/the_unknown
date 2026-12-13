@@ -1,0 +1,119 @@
+{
+ "type": "object",
+ "properties": {
+  "npc_id": {
+   "type": "string"
+  },
+  "text": {
+   "type": "string"
+  },
+  "antworten": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "folge": {
+      "type": "string",
+      "enum": [
+       "weiter",
+       "quest_annehmen",
+       "ablehnen",
+       "ende"
+      ]
+     }
+    },
+    "required": [
+     "text",
+     "folge"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "aktion": {
+   "type": "object",
+   "properties": {
+    "art": {
+     "type": "string",
+     "enum": [
+      "keine",
+      "quest_anbieten",
+      "gegenstand_geben",
+      "schritt_erfuellt"
+     ]
+    },
+    "ref_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "art",
+    "ref_id"
+   ],
+   "additionalProperties": false
+  },
+  "behauptungen": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "art": {
+      "type": "string",
+      "enum": [
+       "ort_existiert",
+       "ort_typ",
+       "npc_rolle",
+       "npc_ort",
+       "npc_volk",
+       "npc_beruf",
+       "gilde_sitz",
+       "mitglied_von",
+       "lage",
+       "verwandt_mit",
+       "beziehung",
+       "herrscher",
+       "npc_status",
+       "wetter",
+       "besitz",
+       "ernte"
+      ]
+     },
+     "subjekt_id": {
+      "type": "string"
+     },
+     "wert": {
+      "type": "string"
+     },
+     "zone_id": {
+      "type": "string"
+     },
+     "neu": {
+      "type": "boolean"
+     },
+     "geruecht": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "art",
+     "subjekt_id",
+     "wert",
+     "zone_id",
+     "neu",
+     "geruecht"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "npc_id",
+  "text",
+  "antworten",
+  "aktion",
+  "behauptungen"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,122 @@
+# KiAbruf und KiLeitung: der Abruf an Claude laeuft in einem eigenen Thread,
+# damit das Spiel weiterlaeuft, waehrend Claude rechnet (3 bis 30 s).
+#
+# KiLeitung.anfragen startet den Thread, der Takt fragt mit `bereit()` nach,
+# `abholen()` wertet die Antwort aus.  Es laeuft hoechstens ein Abruf je
+# Leitung.  Der Thread liest ziel/kopf/koerper nur; geschrieben wird vor dem
+# spawn, also ohne Wettlauf.  Status und Antwort legt er unter `schloss` ab.
+#
+# Der Schluessel steht nur in `kopf` und geht nur an http.fetch; er wird nie
+# geloggt (CLAUDE.md).
+
+- import: "src/client/ki/claude_client.aiml"
+
+- class:
+    name: KiAbruf
+    members:
+      - [schloss, lock]
+      - [fertig, i32, 0]
+      - [status, i32, 0]
+      - [antwort, string, ""]
+      - [ziel, string, ""]
+      - [kopf, string, ""]
+      - [koerper, string, ""]
+    methods:
+      - def:
+          name: vorbereiten
+          access: public
+          args: [[ziel_url, string], [kopfzeilen, string], [inhalt, string]]
+          body:
+            - call: [<.schloss.init]
+            - set: [<.ziel, "${ziel_url}"]
+            - set: [<.kopf, "${kopfzeilen}"]
+            - set: [<.koerper, "${inhalt}"]
+            - set: [<.fertig, 0]
+
+      # Vom Abruf-Thread aufgerufen.
+      - def:
+          name: ablegen
+          access: public
+          args: [[code, i32], [text, string]]
+          body:
+            - call: [<.schloss.acquire]
+            - set: [<.status, code]
+            - set: [<.antwort, "${text}"]
+            - set: [<.fertig, 1]
+            - call: [<.schloss.release]
+
+      - def:
+          name: ist_fertig
+          access: public
+          return: bool
+          body:
+            - call: [<.schloss.acquire]
+            - decl: [jetzt, i32, <.fertig]
+            - call: [<.schloss.release]
+            - return: { eq: [jetzt, 1] }
+
+# Laeuft im Thread: der blockierende Abruf.  http.fetch_status gilt je Thread.
+- def:
+    name: abruf_laufen
+    args: [[auftrag, ref<KiAbruf>]]
+    return: void
+    body:
+      - decl: [text, string, { call: [http.fetch, "POST", auftrag.ziel, auftrag.kopf, auftrag.koerper] }]
+      - decl: [code, i32, { call: [http.fetch_status] }]
+      - call: [auftrag.ablegen, code, text]
+
+- class:
+    name: KiLeitung
+    members:
+      - [abruf, ptr<KiAbruf>, null]
+      - [faden, thread_handle]
+      - [laeuft, i32, 0, { access: public }]
+    methods:
+      # Startet einen Abruf.  false, wenn schon einer laeuft.
+      - def:
+          name: anfragen
+          access: public
+          args: [[cli, ref<ClaudeClient>], [auf, ref<ClaudeAuftrag>]]
+          return: bool
+          body:
+            - if: [{ eq: [<.laeuft, 1] }, true]
+              then:
+                - return: false
+            - set: [<.abruf, { new: KiAbruf }]
+            - call: [<.abruf.vorbereiten, cli.url, { call: [cli.kopfzeilen, auf.modell] }, { call: [cli.anfrage, auf] }]
+            - set: [<.faden, { spawn: [abruf_laufen, <.abruf] }]
+            - set: [<.laeuft, 1]
+            - return: true
+
+      # Fuer den Takt: ist die Antwort da?
+      - def:
+          name: bereit
+          access: public
+          return: bool
+          body:
+            - if: [{ eq: [<.laeuft, 0] }, true]
+              then:
+                - return: false
+            - return: { call: [<.abruf.ist_fertig] }
+
+      # Nach `bereit()`: Thread einsammeln und die Antwort auswerten.
+      - def:
+          name: abholen
+          access: public
+          args: [[cli, ref<ClaudeClient>], [versuch, i32]]
+          return: ClaudeErgebnis
+          body:
+            - call: [<.faden.join]
+            - set: [<.laeuft, 0]
+            - return: { call: [cli.auswerten, <.abruf.status, <.abruf.antwort, versuch] }
+
+      # Beim Beenden: auf einen laufenden Abruf warten, damit der Thread kein
+      # freigegebenes Objekt anfasst.
+      - def:
+          name: warten
+          access: public
+          body:
+            - if: [{ eq: [<.laeuft, 1] }, true]
+              then:
+                - call: [<.faden.join]
+                - set: [<.laeuft, 0]
