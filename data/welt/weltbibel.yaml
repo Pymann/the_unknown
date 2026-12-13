@@ -26,7 +26,7 @@ kataloge:
   terrains:   [flussufer, wald, wiese, huegel, gebirge, sumpf, kueste, ruinen, hoehle]
   ort_typen:  [platz, herberge, haendler, schmiede, tempel, ruine, lager, hoehleneingang, aussichtspunkt]
   rollen:     [wirt, haendler, wache, gelehrter, wanderer, handwerker, einsiedler]
-  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg, theke, tisch, fass, kiste, truhe]
+  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg, theke, tisch, fass, kiste, truhe, pilz, kraut, beere]
 
 grenzen:
   zonenbeschreibung_max: 1200
@@ -36,7 +36,8 @@ grenzen:
 # Kataloge fuer Quests, NPC-Profile, Dialoge und die Faktenbasis
 # (StoryKataloge, src/shared/story/story_kataloge.aiml).
 story:
-  schritt_arten:   [gehe_zu, sprich_mit, besiege, bringe, finde]
+  # untersuche: ziel = Art eines Dings (ding_arten), sammle: ziel = sammel_arten
+  schritt_arten:   [gehe_zu, sprich_mit, besiege, bringe, finde, untersuche, sammle]
   quest_modi:      [persoenlich, welt, fraktion]
   dialog_folgen:   [weiter, quest_annehmen, ablehnen, ende]
   dialog_aktionen: [keine, quest_anbieten, gegenstand_geben, schritt_erfuellt]
@@ -46,6 +47,8 @@ story:
   gegenstaende:    [brot, heiltrank, fackel, seil, alter_schluessel, kornsack, brief, amulett]
   # Dinge, die ein Dialog sichtbar in den Raum stellen darf (DialogDing.art)
   ding_arten:      [fass, kiste, truhe, tisch, fels]
+  # Was eine Quest zum Einsammeln draussen verteilt (QuestWelt)
+  sammel_arten:    [pilz, kraut, beere]
   # [art, bestaendigkeit, neu aus Dialog erlaubt]
   #   fest      entsteht einmal, aendert sich nur durch ein seltenes Ereignis
   #   langsam   aendert sich nur durch Ereignisse des Welt-Takts
@@ -86,12 +89,12 @@ story:
 # Effort, max_tokens und das JSON-Schema der Antwort.  Ohne Schluessel, bei
 # Fehlern, Ablehnung oder nach dem Zeitlimit nimmt das Spiel die Vorlage.
 ki:
-  zeitlimit_s: 20
+  zeitlimit_s: 45           # Quest-Erzeugung mit Opus braucht laenger
   wiederholungen: 2          # nach 429/529/5xx, mit Wartezeit
   regeln: data/welt/ki_regeln.txt
   arten:                     # [art, modell, effort, max_tokens, schema]
     - [npc_profil,     claude-opus-5-5,  low,    3000, data/schemas/npc_profil.json]
-    - [quest_erzeugen, claude-opus-5-5,  medium, 6000, data/schemas/quest.json]
+    - [quest_erzeugen, claude-opus-5-5,  low,    6000, data/schemas/quest.json]
     - [dialog_zug,     claude-haiku-5-5, low,    1500, data/schemas/dialog_zug.json]
 
 # Kampf (doc/spec/charaktersystem.md): Gegnerarten mit Grundwerten, das

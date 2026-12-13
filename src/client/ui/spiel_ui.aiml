@@ -21,7 +21,7 @@
 - import: "src/client/ui/quest_log.aiml"
 - import: "src/client/ui/kampf_anzeige.aiml"
 - import: "src/client/welt/zonen_reise.aiml"
-- import: "src/client/welt/kampf_feld.aiml"
+- import: "src/client/welt/quest_welt.aiml"
 - import: "src/client/welt/spiel_speicher.aiml"
 - import: "src/client/ui/steuer_pad.aiml"
 - import: "src/client/story/spiel_story.aiml"
@@ -46,6 +46,7 @@
       - [feld,       ptr<KampfFeld>, null, { access: public }]
       - [held_kampf, ptr<HeldKampf>, null, { access: public }]
       - [held_blitz, f32, 0.0, { access: public }]
+      - [quest_welt, ptr<QuestWelt>, null, { access: public }]
       - [inventar,   ptr<Inventar>, null, { access: public }]
       - [held,       Charakter, null, { access: public }]
       - [werte,      CharakterWerte, null, { access: public }]
@@ -101,6 +102,7 @@
             - set: [<.ladung, { new: AngriffsLadung }]
             - set: [<.feld, { new: KampfFeld }]
             - set: [<.held_kampf, { new: HeldKampf }]
+            - set: [<.quest_welt, { new: QuestWelt }]
             - set: [<.welt, { new: WeltSzene }]
             - set: [<.reise, { new: ZonenReise }]
             - set: [<.speicher, { new: SpielSpeicher }]
@@ -294,6 +296,7 @@
             - call: [<.pad.zeigen, 1]
             - call: [<.welt.zeigen, 1]
             - call: [<.hud.melden, "Willkommen zurück, ${stand.name}."]
+            - call: [<.quest_welt_stellen, true]
             - return: 1
 
       # Position (klein, oft) schreiben.  Drinnen zaehlt der Platz vor der Tuer.
@@ -795,29 +798,62 @@
                       - call: [<.speichern]
                   - set: [idx, { +: [idx, 1] }]
 
-      # Gegner frisch angenommener Quests (besiege) draussen in die Zone stellen.
+      # Teile von Quests (Gegner, Dinge, Sammeldinge) in die Zone stellen:
+      # frisch angenommene (alle = false) oder alle aktiven (nach dem Laden).
       - def:
-          name: quest_gegner_stellen
+          name: quest_welt_stellen
           access: public
+          args: [[alle, bool]]
           body:
             - decl: [quests, list<Quest>, { call: [<.story.gespraech.neue_quests_abholen] }]
-            - if: [{ eq: [quests.len, 0] }, true]
+            - if: [{ eq: [alle, true] }, true]
+              then:
+                - set: [quests, { call: [<.story.questbuch.aktive] }]
+            - if: [{ or: [{ eq: [quests.len, 0] }, { eq: [{ call: [<.welt.hat_karte] }, false] }] }, true]
               then:
                 - return: null
             - call: [<.reise.einrichten]
             - decl: [pruefer, ptr<GegnerValidator>, { new: GegnerValidator }]
             - set: [pruefer.katalog, <.reise.erzeuger.gegner_katalog]
+            - decl: [geaendert, bool, false]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, quests.len] }
                 body:
-                  - decl: [namen, list<string>, { call: [<.feld.quest_gegner, <.welt, pruefer, { at: [quests, idx] }] }]
-                  - if: [{ gt: [namen.len, 0] }, true]
+                  - if: [{ call: [<.quest_welt.stellen, <.welt, <.feld, pruefer, { at: [quests, idx] }] }, true]
                     then:
-                      - decl: [wer, string, { at: [namen, 0] }]
-                      - call: [<.hud.melden, "Draußen treibt sich ein ${wer} herum."]
-                      - call: [<.speichern]
+                      - set: [geaendert, true]
                   - set: [idx, { +: [idx, 1] }]
+            - call: [<.quest_welt_melden]
+            - if: [{ eq: [geaendert, true] }, true]
+              then:
+                - call: [<.speichern]
+
+      - def:
+          name: quest_welt_melden
+          access: public
+          body:
+            - decl: [texte, list<string>, { call: [<.quest_welt.meldungen_abholen] }]
+            - if: [{ gt: [texte.len, 0] }, true]
+              then:
+                - call: [<.hud.melden, { call: [texte.join, " "] }]
+
+      # Neben einem Quest-Ding: sammeln oder untersuchen, dem QuestBuch melden.
+      - def:
+          name: quest_welt_takt
+          access: public
+          body:
+            - if: [{ eq: [{ call: [<.quest_welt.takt, <.welt, <.story.questbuch] }, false] }, true]
+              then:
+                - return: null
+            - call: [<.quest_welt_melden]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quest_welt.ereignis_arten.len] }
+                body:
+                  - call: [<.quest_ereignis, { at: [<.quest_welt.ereignis_arten, idx] }, { at: [<.quest_welt.ereignis_ziele, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.speichern]
 
       # Aktuellen Zug des Gespraechs zeigen, oder den Dialog schliessen.
       - def:
@@ -826,7 +862,7 @@
           body:
             - call: [<.geschenke_geben]
             - call: [<.dinge_stellen]
-            - call: [<.quest_gegner_stellen]
+            - call: [<.quest_welt_stellen, false]
             - call: [<.quest_meldungen]
             - call: [<.story.questbuch.schreiben]
             - if: [{ eq: [<.story.gespraech.laeuft, false] }, true]
@@ -953,6 +989,7 @@
             - call: [<.ladung.takt]
             - call: [<.hud.ladung_zeigen, <.ladung.wert]
             - call: [<.kampf_takt]
+            - call: [<.quest_welt_takt]
             - call: [<.kampf.takt]
             - decl: [knopf, i32, { call: [<.hud.takt] }]
             - if: [{ ge: [knopf, 0] }, true]

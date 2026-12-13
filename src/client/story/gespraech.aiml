@@ -55,6 +55,8 @@
       - [raum,       string, "", { access: public }]
       # Frisch angenommene Quests: das Spiel stellt ihre Gegner in die Welt.
       - [neue_quests, list<Quest>, null, { access: public }]
+      # true = Claude schreibt gerade eine Quest fuer diesen NPC (vor dem Dialog)
+      - [quest_phase, bool, false, { access: public }]
     methods:
       - def:
           name: knoten_index
@@ -74,6 +76,7 @@
 
       - def:
           name: quest_index
+          access: public
           args: [[quest_id, string]]
           return: i32
           body:
@@ -173,6 +176,10 @@
                 - set: [<.pfad, ""]
                 - set: [<.verlauf, ""]
                 - call: [<.ki_profil_bauen]
+                - if: [{ call: [<.ki_quest_noetig] }, true]
+                  then:
+                    - call: [<.ki_quest_anfragen]
+                    - return: null
                 - call: [<.ki_anfragen, ""]
                 - return: null
             - call: [<.gehe_zu, "start"]
@@ -295,6 +302,113 @@
                 - set: [text, "${text}\nBisher im Gespraech:${<.verlauf}"]
             - return: text
 
+      # ── KI-Quests ─────────────────────────────────────────────────────
+      # Wie viele Quests dieses NPC sind erledigt?  Teil von id und Cache-
+      # Schluessel: bis eine erledigt ist, bietet er dieselbe Quest an.
+      - def:
+          name: erledigt_von_npc
+          access: public
+          return: i32
+          body:
+            - decl: [anzahl, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.questbuch.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.questbuch.quests, idx] }]
+                  - decl: [stand, QuestStand, { at: [<.questbuch.staende, idx] }]
+                  - if: [{ and: [{ eq: [quest.auftraggeber_npc, <.npc.npc_id] }, { eq: [stand.status, "erledigt"] }] }, true]
+                    then:
+                      - set: [anzahl, { +: [anzahl, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: anzahl
+
+      - def:
+          name: ki_quest_id
+          access: public
+          return: string
+          body:
+            - decl: [nummer, i32, { call: [<.erledigt_von_npc] }]
+            - return: "ki_${<.npc.npc_id}_${nummer}"
+
+      # Eine neue Quest von Claude, wenn der NPC gerade keine laufende hat.
+      - def:
+          name: ki_quest_noetig
+          access: public
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.questbuch.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.questbuch.quests, idx] }]
+                  - decl: [stand, QuestStand, { at: [<.questbuch.staende, idx] }]
+                  - if: [{ and: [{ eq: [quest.auftraggeber_npc, <.npc.npc_id] }, { eq: [stand.status, "aktiv"] }] }, true]
+                    then:
+                      - return: false
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: ki_quest_anfragen
+          access: public
+          body:
+            - decl: [kat, ref<StoryKataloge>, <.validator.kataloge]
+            - decl: [auf, KiAuftrag]
+            - set: [auf.art, "quest_erzeugen"]
+            - decl: [qid, string, { call: [<.ki_quest_id] }]
+            - set: [auf.cache_schluessel, "${qid}"]
+            - set: [auf.kontext, { call: [<.ki_kontext] }]
+            - decl: [gegner, string, { call: [kat.gegner_arten.join, ", "] }]
+            - decl: [sammel, string, { call: [kat.sammel_arten.join, ", "] }]
+            - decl: [dinge, string, { call: [kat.ding_arten.join, ", "] }]
+            - decl: [sachen, string, { call: [kat.gegenstaende.join, ", "] }]
+            - set: [auf.aufgabe, "Erfinde eine neue, kleine Quest, die ${<.npc.name} der Spielerfigur gibt, passend zu Rolle, Wissen, Ort und Fakten. quest_id ist ${qid}, auftraggeber_npc ist ${<.npc.npc_id}, herkunft ki, modus persoenlich, frist_min 0, bedarfe leer. Zwei bis drei Schritte. Erlaubte Schritte: besiege (ziel_id eine Gegnerart: ${gegner}; anzahl 1 bis 3; der Gegner erscheint draussen in der Zone), sammle (ziel_id eine Sammelart: ${sammel}; anzahl 2 bis 5; sie wachsen draussen), untersuche (ziel_id eine Ding-Art: ${dinge}; anzahl 1; steht keines in der Zone, erscheint es draussen), sprich_mit (ziel_id eine npc_id aus den Fakten), gehe_zu (ziel_id eine ort_id aus den Fakten), bringe (ziel_id ein Gegenstand: ${sachen}). Der letzte Schritt ist sprich_mit ${<.npc.npc_id}. Die Hinweise sagen dem Spieler knapp, was zu tun ist. Belohnung: gold 5 bis 60, gegenstand_ids hoechstens einer aus: ${sachen}; ruf_fraktion leer, ruf_wert 0. Waehle Arten, die zur Geschichte passen, und nicht immer dieselbe. Titel hoechstens 40 Zeichen, Anlass ein Satz. behauptungen nur, wenn der Anlass etwas Neues ueber die Welt sagt."]
+            - set: [auf.eingabe, ""]
+            - decl: [prof, NpcProfil, <.ki_profil]
+            - set: [auf.profil, prof]
+            - if: [{ eq: [{ call: [<.kidienst.starten, auf, <.jetzt_ms] }, false] }, true]
+              then:
+                - call: [<.ki_anfragen, ""]
+                - return: null
+            - call: [<.neutral, "..."]
+            - set: [<.wartet, true]
+            - set: [<.quest_phase, true]
+
+      # Antwort auf die Quest-Anfrage: die Quest bekommt id und Auftraggeber
+      # vom Spiel, geht noch einmal durch den Validator und ist dann die
+      # einzige, die der NPC anbietet.  Danach beginnt der Dialog.
+      - def:
+          name: ki_quest_uebernehmen
+          access: public
+          args: [[erg, KiErgebnis]]
+          body:
+            - set: [<.quest_phase, false]
+            - decl: [quellen, list<string>, ["ki", "cache"]]
+            - if: [{ call: [quellen.contains, erg.quelle] }, true]
+              then:
+                - decl: [quest, Quest, { call: [sys.deserialize, erg.json, "Quest"] }]
+                - set: [quest.quest_id, { call: [<.ki_quest_id] }]
+                - set: [quest.auftraggeber_npc, "${<.npc.npc_id}"]
+                - set: [quest.herkunft, "ki"]
+                - decl: [fehler, list<string>, { call: [<.validator.quest_pruefen, quest] }]
+                - if: [{ eq: [fehler.len, 0] }, true]
+                  then:
+                    - if: [{ lt: [{ call: [<.quest_index, quest.quest_id] }, 0] }, true]
+                      then:
+                        - call: [<.satz.quests.push, quest]
+                    - decl: [nur, list<string>]
+                    - if: [{ eq: [{ call: [<.questbuch.kennt, quest.quest_id] }, false] }, true]
+                      then:
+                        - call: [nur.push, "${quest.quest_id}"]
+                    - set: [<.ki_profil.quest_ids, nur]
+                  else:
+                    - decl: [erster, string, { at: [fehler, 0] }]
+                    - call: [log.warn, "[story] KI-Quest von ${<.npc.npc_id} abgelehnt: ${erster}"]
+              else:
+                - call: [log.warn, "[story] KI-Quest von ${<.npc.npc_id}: ${erg.meldung}"]
+            - call: [<.ki_anfragen, ""]
+
       - def:
           name: ki_anfragen
           args: [[eingabe, string]]
@@ -356,6 +470,10 @@
             # Gespraech schon zu (oder ein alter Auftrag): Ergebnis verwerfen.
             - if: [{ or: [{ eq: [<.wartet, false] }, { eq: [<.laeuft, false] }] }, true]
               then:
+                - return: false
+            - if: [{ eq: [<.quest_phase, true] }, true]
+              then:
+                - call: [<.ki_quest_uebernehmen, erg]
                 - return: false
             - set: [<.wartet, false]
             - decl: [quellen, list<string>, ["ki", "cache"]]

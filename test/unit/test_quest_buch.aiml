@@ -114,12 +114,17 @@
           - return: { call: [fehlt, "Behauptung 'besitz fass' wurde kein Fakt"] }
 
       # 3. Fortschritt: falsches Ereignis zaehlt nicht, richtiges schon.
-      - call: [story.questbuch.ereignis, "gehe_zu", "startort_brunnen"]
+      - call: [story.questbuch.ereignis, "untersuche", "kiste"]
       - decl: [hinweis, string, { call: [story.questbuch.hinweis] }]
-      - if: [{ neq: [hinweis, "Sieh drinnen nach dem Fass hinter der Theke."] }, true]
+      - if: [{ neq: [hinweis, "Untersuche das Fass hinter der Theke (stell dich daneben)."] }, true]
         then:
           - return: { call: [fehlt, "Hinweis falsch: '${hinweis}'"] }
-      - call: [story.questbuch.ereignis, "gehe_zu", "startort_herberge"]
+      - decl: [ziele, list<string>, { call: [story.questbuch.aktuelle_ziele, "untersuche"] }]
+      - decl: [aktiv, list<Quest>, { call: [story.questbuch.aktive] }]
+      - if: [{ or: [{ neq: [ziele.len, 1] }, { neq: [{ call: [ziele.index_of, "fass"] }, 0] }, { neq: [aktiv.len, 1] }] }, true]
+        then:
+          - return: { call: [fehlt, "aktuelle Ziele oder aktive Quests falsch"] }
+      - call: [story.questbuch.ereignis, "untersuche", "fass"]
       - decl: [fertig, list<Quest>, { call: [story.gespraech.ansprechen, maren] }]
       - if: [{ neq: [fertig.len, 1] }, true]
         then:
@@ -141,9 +146,36 @@
         then:
           - return: { call: [fehlt, "Geist-Quest nicht abgeschlossen"] }
       - call: [story.gespraech.waehlen, 0]
+      # 5. Dritte Arbeit: Pilze sammeln (sammle pilz 4), dann ist nichts mehr da.
+      - call: [story.gespraech.neue_quests_abholen]
       - call: [story.gespraech.ansprechen, maren]
       - call: [story.gespraech.waehlen, 1]
-      - if: [{ neq: [{ call: [knoten_pruefen, story, "keine_arbeit", "nach zwei Quests keine Arbeit erwartet"] }, 0] }, true]
+      - if: [{ neq: [{ call: [knoten_pruefen, story, "arbeit3", "dritte Arbeit (Pilze) nicht erreicht"] }, 0] }, true]
+        then:
+          - return: 1
+      - call: [story.gespraech.waehlen, 0]
+      - decl: [pilze, list<Quest>, { call: [story.gespraech.neue_quests_abholen] }]
+      - if: [{ neq: [pilze.len, 1] }, true]
+        then:
+          - return: { call: [fehlt, "Pilz-Quest nicht als neue Quest gemeldet (${pilze.len})"] }
+      - decl: [sammeln, list<string>, { call: [story.questbuch.aktuelle_ziele, "sammle"] }]
+      - if: [{ neq: [sammeln.len, 1] }, true]
+        then:
+          - return: { call: [fehlt, "Pilz-Quest sammelt nicht"] }
+      - decl: [p_idx, i32, 0]
+      - while:
+          condition: { lt: [p_idx, 4] }
+          body:
+            - call: [story.questbuch.ereignis, "sammle", "pilz"]
+            - set: [p_idx, { +: [p_idx, 1] }]
+      - set: [fertig, { call: [story.gespraech.ansprechen, maren] }]
+      - if: [{ neq: [fertig.len, 1] }, true]
+        then:
+          - return: { call: [fehlt, "Pilz-Quest nicht abgeschlossen"] }
+      - call: [story.gespraech.waehlen, 0]
+      - call: [story.gespraech.ansprechen, maren]
+      - call: [story.gespraech.waehlen, 1]
+      - if: [{ neq: [{ call: [knoten_pruefen, story, "keine_arbeit", "nach drei Quests keine Arbeit erwartet"] }, 0] }, true]
         then:
           - return: 1
 

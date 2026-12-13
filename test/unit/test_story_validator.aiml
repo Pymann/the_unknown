@@ -125,6 +125,44 @@
           - call: [meldungen, "FAIL kaputte Quest, erwartet 4", fehler]
           - return: 1
 
+      # 2b. Neue Schritte: untersuche (Ding-Art) und sammle (Sammelart).
+      - decl: [neu, Quest, { call: [gute_quest] }]
+      - decl: [ansehen, QuestSchritt]
+      - set: [ansehen.art, "untersuche"]
+      - set: [ansehen.ziel_id, "truhe"]
+      - set: [ansehen.anzahl, 1]
+      - set: [ansehen.hinweis, "Sieh dir die Truhe an."]
+      - call: [neu.schritte.push, ansehen]
+      - decl: [pilze, QuestSchritt]
+      - set: [pilze.art, "sammle"]
+      - set: [pilze.ziel_id, "pilz"]
+      - set: [pilze.anzahl, 3]
+      - set: [pilze.hinweis, "Sammle drei Pilze."]
+      - call: [neu.schritte.push, pilze]
+      - set: [fehler, { call: [story.validator.quest_pruefen, neu] }]
+      - if: [{ neq: [fehler.len, 0] }, true]
+        then:
+          - call: [meldungen, "FAIL untersuche/sammle", fehler]
+          - return: 1
+      - decl: [falsch, Quest, { call: [gute_quest] }]
+      - decl: [ansehen_f, QuestSchritt]
+      - set: [ansehen_f.art, "untersuche"]
+      - set: [ansehen_f.ziel_id, "drache"]
+      - set: [ansehen_f.anzahl, 1]
+      - set: [ansehen_f.hinweis, "Sieh dir den Drachen an."]
+      - call: [falsch.schritte.push, ansehen_f]
+      - decl: [gold_f, QuestSchritt]
+      - set: [gold_f.art, "sammle"]
+      - set: [gold_f.ziel_id, "gold"]
+      - set: [gold_f.anzahl, 3]
+      - set: [gold_f.hinweis, "Sammle Gold."]
+      - call: [falsch.schritte.push, gold_f]
+      - set: [fehler, { call: [story.validator.quest_pruefen, falsch] }]
+      - if: [{ neq: [fehler.len, 2] }, true]
+        then:
+          - call: [meldungen, "FAIL falsche Ziele bei untersuche/sammle, erwartet 2", fehler]
+          - return: 1
+
       # 3. Bedarf mit falscher Lage und unbenutzt.
       - decl: [lage, Quest, { call: [gute_quest] }]
       - decl: [bedarf_b, InhaltsBedarf, { at: [lage.bedarfe, 0] }]

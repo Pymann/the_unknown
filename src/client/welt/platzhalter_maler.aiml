@@ -254,6 +254,46 @@
                   then:
                     - return: 2
                 - return: { call: [<.rechteck, p_x, p_y, [4, 4, 24, 24, 2]] }
+            # Sammeldinge: Pilz, Kraut, Beeren (klein, auf 32 x 32)
+            - if: [{ eq: [art, "pilz"] }, true]
+              then:
+                - if: [{ le: [p_y, 16] }, true]
+                  then:
+                    - decl: [hut, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, 16, 11, 9]] }]
+                    - if: [{ eq: [p_y, 16] }, true]
+                      then:
+                        - if: [{ gt: [hut, 0] }, true]
+                          then:
+                            - return: 2
+                    - return: hut
+                - decl: [stiel_x, i32, { -: [mitte_b, 3] }]
+                - return: { call: [<.rechteck, p_x, p_y, [stiel_x, 16, 6, 12, 2]] }
+            - if: [{ eq: [art, "kraut"] }, true]
+              then:
+                - if: [{ and: [{ ge: [p_y, 8] }, { le: [p_y, 28] }] }, true]
+                  then:
+                    - decl: [rest, i32, { -: [28, p_y] }]
+                    - decl: [schraeg, i32, { "/": [{ "*": [rest, 8] }, 20] }]
+                    - decl: [stiel_m, i32, { -: [p_x, mitte_b] }]
+                    - decl: [stiel_l, i32, { -: [p_x, { -: [mitte_b, schraeg] }] }]
+                    - decl: [stiel_r, i32, { -: [p_x, { +: [mitte_b, schraeg] }] }]
+                    - if: [{ or: [{ le: [{ "*": [stiel_m, stiel_m] }, 1] }, { le: [{ "*": [stiel_l, stiel_l] }, 1] }, { le: [{ "*": [stiel_r, stiel_r] }, 1] }] }, true]
+                      then:
+                        - return: 2
+                - return: 0
+            - if: [{ eq: [art, "beere"] }, true]
+              then:
+                - decl: [links_x, i32, { -: [mitte_b, 5] }]
+                - decl: [rechts_x, i32, { +: [mitte_b, 5] }]
+                - decl: [beere_a, i32, { call: [<.ellipse, p_x, p_y, [links_x, 17, 5, 5]] }]
+                - if: [{ gt: [beere_a, 0] }, true]
+                  then:
+                    - return: 2
+                - decl: [beere_b, i32, { call: [<.ellipse, p_x, p_y, [rechts_x, 17, 5, 5]] }]
+                - if: [{ gt: [beere_b, 0] }, true]
+                  then:
+                    - return: 2
+                - return: { call: [<.ellipse, p_x, p_y, [mitte_b, 25, 5, 5]] }
             # Brunnen: Ring mit Wellen (kein Punkt in der Mitte, das waere ein Gegenstand).
             - if: [{ eq: [art, "brunnen"] }, true]
               then:

@@ -77,8 +77,9 @@
             - if: [{ call: [bedarf_ids.contains, schritt.ziel_id] }, true]
               then:
                 - return: true
-            # Reihenfolge wie story.schritt_arten: gehe_zu, sprich_mit, besiege, bringe, finde
-            - decl: [arten, list<string>, ["gehe_zu", "sprich_mit", "besiege", "bringe"]]
+            # gehe_zu: Ort, sprich_mit: NPC, besiege: Gegnerart, bringe: Gegenstand,
+            # untersuche: Art eines Dings, sammle: Sammelart; finde: alles davon
+            - decl: [arten, list<string>, ["gehe_zu", "sprich_mit", "besiege", "bringe", "untersuche", "sammle"]]
             - decl: [nummer, i32, { call: [arten.index_of, schritt.art] }]
             - if: [{ eq: [nummer, 0] }, true]
               then:
@@ -92,6 +93,12 @@
             - if: [{ eq: [nummer, 3] }, true]
               then:
                 - return: { call: [<.kataloge.gegenstaende.contains, schritt.ziel_id] }
+            - if: [{ eq: [nummer, 4] }, true]
+              then:
+                - return: { call: [<.kataloge.ding_arten.contains, schritt.ziel_id] }
+            - if: [{ eq: [nummer, 5] }, true]
+              then:
+                - return: { call: [<.kataloge.sammel_arten.contains, schritt.ziel_id] }
             - if: [{ call: [<.fakten.ist_npc, schritt.ziel_id] }, true]
               then:
                 - return: true

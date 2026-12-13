@@ -194,6 +194,56 @@
       # `bei`, sonst neben den Helden.  Steht `objekt_id` schon da, passiert
       # nichts.  Die Karte im Fragment wird mitgeaendert (wird mit der Zone
       # gespeichert).  Rueckgabe: gestellt?
+      # Die betretene Karte ersetzen (neu zeichnen) und ins Fragment schreiben.
+      - def:
+          name: karte_aendern
+          access: public
+          args: [[karte_neu, KachelKarte]]
+          body:
+            - call: [<.karte_setzen, karte_neu]
+            - if: [{ lt: [<.ort_idx, 0] }, true]
+              then:
+                - set: [<.fragment.karte, karte_neu]
+              else:
+                - decl: [ort, Ort, { at: [<.fragment.orte, <.ort_idx] }]
+                - set: [ort.innen, karte_neu]
+                - idx: [<.fragment.orte, <.ort_idx, ort]
+
+      # Objekt der betretenen Karte entfernen (eingesammelt).  false = nicht da.
+      - def:
+          name: objekt_entfernen
+          access: public
+          args: [[objekt_id, string]]
+          return: bool
+          body:
+            - decl: [karte_neu, KachelKarte, <.karte]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, karte_neu.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [karte_neu.objekte, idx] }]
+                  - if: [{ eq: [obj.objekt_id, objekt_id] }, true]
+                    then:
+                      - call: [karte_neu.objekte.remove, idx]
+                      - call: [<.karte_aendern, karte_neu]
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # Objekt draussen (Zonenkarte) aufstellen; ist der Held draussen, wird
+      # neu gezeichnet.
+      - def:
+          name: objekt_draussen
+          access: public
+          args: [[neu, KartenObjekt]]
+          body:
+            - decl: [karte_neu, KachelKarte, <.fragment.karte]
+            - call: [karte_neu.objekte.push, neu]
+            - set: [<.fragment.karte, karte_neu]
+            - if: [{ lt: [<.ort_idx, 0] }, true]
+              then:
+                - call: [<.karte_setzen, karte_neu]
+
       - def:
           name: ding_stellen
           access: public
@@ -247,14 +297,7 @@
                       - set: [neu.hoehe, 1]
                       - decl: [karte_neu, KachelKarte, <.karte]
                       - call: [karte_neu.objekte.push, neu]
-                      - call: [<.karte_setzen, karte_neu]
-                      - if: [{ lt: [<.ort_idx, 0] }, true]
-                        then:
-                          - set: [<.fragment.karte, karte_neu]
-                        else:
-                          - decl: [ort, Ort, { at: [<.fragment.orte, <.ort_idx] }]
-                          - set: [ort.innen, karte_neu]
-                          - idx: [<.fragment.orte, <.ort_idx, ort]
+                      - call: [<.karte_aendern, karte_neu]
                       - return: true
                   - set: [idx, { +: [idx, 2] }]
             - return: false
