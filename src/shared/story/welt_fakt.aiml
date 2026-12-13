@@ -1,0 +1,56 @@
+# Faktenbasis der Welt (Abschnitt "Weltkonsistenz" im Architekturvorschlag).
+#
+# WeltFakt: was in der Welt wahr ist, z. B. art "ort_typ", subjekt
+# "startort_herberge", wert "herberge".  Die Arten und ihre Bestaendigkeit
+# (fest, langsam, fluechtig) stehen in der Weltbibel unter `story.fakt_arten`.
+# zone_id leer = gilt fuer die ganze Welt.
+#
+# Behauptung: was ein generierter Text ueber die Welt sagt, strukturiert.  Der
+# StoryValidator vergleicht sie mit der Faktenbasis.  `neu` = der Text fuehrt
+# den Fakt ein; `geruecht` = gewollt unsicher, wird nie zum Fakt und nie als
+# Widerspruch gewertet.
+#
+# InhaltsBedarf: etwas, das eine laufende Quest braucht, das es aber noch nicht
+# gibt (NPC, Gegenstand, Ort, Gegner).  `steckbrief` sind feste Fakten, die er
+# mitbringen muss; `lage` ist verbindlich ("nord:nah" von `bezug_zone`).
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: WeltFakt
+    fields:
+      - [fakt_id,    string]
+      - [art,        string]
+      - [subjekt_id, string]
+      - [wert,       string]
+      - [zone_id,    string]
+      - [seit,       i32]
+      - [bis,        i32]
+      # welt, takt, ki, spieler
+      - [quelle,     string]
+
+- model:
+    name: Behauptung
+    fields:
+      - [art,        string]
+      - [subjekt_id, string]
+      - [wert,       string]
+      - [zone_id,    string]
+      - [neu,        bool]
+      - [geruecht,   bool]
+
+- model:
+    name: InhaltsBedarf
+    fields:
+      - [bedarf_id,     string]
+      - [quest_id,      string]
+      - [art,           string]
+      - [beschreibung,  string]
+      - [steckbrief,    list<Behauptung>]
+      - [terrain,       string]
+      - [bezug_zone,    string]
+      - [lage,          string]
+      - [angelegt,      i32]
+      - [faellig,       i32]
+      # offen, platziert, erfuellt, verfallen
+      - [status,        string]
+      - [platziert_als, string]

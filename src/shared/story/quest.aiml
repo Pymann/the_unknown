@@ -1,0 +1,41 @@
+# Quest: ein Auftrag eines NPC, als Daten (doc/spec/story_und_quests.md).
+#
+# Schritt-Arten, Modi und Belohnungsgrenzen kommen aus der Weltbibel
+# (`story:`).  Ein Schritt darf auf etwas zeigen, das es noch nicht gibt: dann
+# steht unter `bedarfe` ein InhaltsBedarf mit derselben id, und die Welt muss
+# ihn bald platzieren.  Geprueft wird alles im StoryValidator.
+# Neue Felder nur am ENDE anhaengen.
+
+- import: "src/shared/story/welt_fakt.aiml"
+
+- model:
+    name: QuestSchritt
+    fields:
+      - [art,     string]
+      - [ziel_id, string]
+      - [anzahl,  i32]
+      - [hinweis, string]
+
+- model:
+    name: Belohnung
+    fields:
+      - [gold,           i32]
+      - [gegenstand_ids, list<string>]
+      - [ruf_fraktion,   string]
+      - [ruf_wert,       i32]
+
+- model:
+    name: Quest
+    fields:
+      - [quest_id,         string]
+      - [titel,            string]
+      - [auftraggeber_npc, string]
+      - [anlass,           string]
+      - [modus,            string]
+      - [schritte,         list<QuestSchritt>]
+      - [belohnung,        Belohnung]
+      - [frist_min,        i32]
+      # "vorlage" oder "ki"
+      - [herkunft,         string]
+      - [bedarfe,          list<InhaltsBedarf>]
+      - [behauptungen,     list<Behauptung>]

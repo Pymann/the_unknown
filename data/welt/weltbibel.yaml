@@ -32,3 +32,49 @@ grenzen:
   zonenbeschreibung_max: 1200
   orte_pro_zone: [1, 5]
   npcs_pro_zone: [0, 4]
+
+# Kataloge fuer Quests, NPC-Profile, Dialoge und die Faktenbasis
+# (StoryKataloge, src/shared/story/story_kataloge.aiml).
+story:
+  schritt_arten:   [gehe_zu, sprich_mit, besiege, bringe, finde]
+  quest_modi:      [persoenlich, welt, fraktion]
+  dialog_folgen:   [weiter, quest_annehmen, ablehnen, ende]
+  dialog_aktionen: [keine, quest_anbieten, gegenstand_geben, schritt_erfuellt]
+  bedarf_arten:    [npc, gegenstand, ort, gegner]
+  lagen:           [nah, weit]
+  gegner_arten:    [wolf, wegelagerer, nebelgeist, riesenspinne]
+  gegenstaende:    [brot, heiltrank, fackel, seil, alter_schluessel, kornsack, brief, amulett]
+  # [art, bestaendigkeit, neu aus Dialog erlaubt]
+  #   fest      entsteht einmal, aendert sich nur durch ein seltenes Ereignis
+  #   langsam   aendert sich nur durch Ereignisse des Welt-Takts
+  #   fluechtig Welt-Takt (Wetter, Markttag)
+  # Ein Dialog darf nur Arten mit "ja" neu einfuehren, und nur fuer ein
+  # Subjekt, das diesen Fakt noch nicht hat.
+  fakt_arten:
+    - [ort_existiert, fest,      nein]
+    - [ort_typ,       fest,      nein]
+    - [npc_rolle,     fest,      nein]
+    - [npc_ort,       fest,      nein]
+    - [npc_volk,      fest,      ja]
+    - [npc_beruf,     fest,      ja]
+    - [gilde_sitz,    fest,      nein]
+    - [mitglied_von,  fest,      ja]
+    - [lage,          fest,      ja]
+    - [verwandt_mit,  fest,      ja]
+    - [beziehung,     langsam,   nein]
+    - [herrscher,     langsam,   nein]
+    - [npc_status,    langsam,   nein]
+    - [wetter,        fluechtig, nein]
+    - [besitz,        fluechtig, ja]
+    - [ernte,         fluechtig, ja]
+  grenzen:
+    titel_max:      60
+    text_max:       280
+    antwort_max:    80
+    antworten_max:  3
+    hinweis_max:    160
+    schritte_max:   6
+    gold_max:       200
+    gegenstaende_max: 2
+    ruf_max:        20
+    frist_max_min:  10080

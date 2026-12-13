@@ -1,0 +1,32 @@
+# Dialog: ein Zug eines NPC im Gespraech, als Daten.
+#
+# Der Text wird nur angezeigt (DialogBox).  Was das Gespraech im Spiel
+# veraendert, steht allein in `aktion`, und ausgefuehrt wird sie vom Spiel,
+# nicht vom Modell.  Folgen und Aktionen kommen aus der Weltbibel
+# (`story.dialog_folgen`, `story.dialog_aktionen`).
+# Neue Felder nur am ENDE anhaengen.
+
+- import: "src/shared/story/welt_fakt.aiml"
+
+- model:
+    name: DialogAntwort
+    fields:
+      - [text,  string]
+      # weiter, quest_annehmen, ablehnen, ende
+      - [folge, string]
+
+- model:
+    name: DialogAktion
+    fields:
+      # keine, quest_anbieten, gegenstand_geben, schritt_erfuellt
+      - [art,    string]
+      - [ref_id, string]
+
+- model:
+    name: DialogZug
+    fields:
+      - [npc_id,       string]
+      - [text,         string]
+      - [antworten,    list<DialogAntwort>]
+      - [aktion,       DialogAktion]
+      - [behauptungen, list<Behauptung>]
