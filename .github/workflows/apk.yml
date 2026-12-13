@@ -17,11 +17,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  AIML_VERSION: v2.0.0.16
+  # v2.0.0.17 enthaelt http.fetch_start (aiml PR 160).
+  AIML_VERSION: v2.0.0.17
   # Gesetzt: aiml aus dem gruenen CI-Lauf dieses masterv2-Commits statt aus dem
   # Release (Artefakt aiml-linux-x86_64, gleicher Aufbau wie das Release).
-  # 46d0752 = aiml PR 160, http.fetch_start.  Leer = Release AIML_VERSION.
-  AIML_COMMIT: 46d07528cdb244760a6934e9f40f3829486cbe0d
+  # Leer = Release AIML_VERSION.
+  AIML_COMMIT: ""
 
 jobs:
   apk:
