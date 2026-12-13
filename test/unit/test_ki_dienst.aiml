@@ -141,9 +141,9 @@
       - if: [{ gt: [story.kidienst.fehler.len, 0] }, true]
         then:
           - return: { call: [fehlt, story.kidienst.fehler] }
-      - if: [{ neq: [story.kidienst.arten.len, 3] }, true]
+      - if: [{ neq: [story.kidienst.arten.len, 4] }, true]
         then:
-          - return: { call: [fehlt, "ki.arten: ${story.kidienst.arten.len} statt 3"] }
+          - return: { call: [fehlt, "ki.arten: ${story.kidienst.arten.len} statt 4"] }
       - if: [{ eq: [{ call: [story.kidienst.stabil.contains, "spieler_eingabe"] }, 0] }, true]
         then:
           - return: { call: [fehlt, "Regeln nicht geladen"] }

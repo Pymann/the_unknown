@@ -20,9 +20,9 @@
 - prefab:
     name: HudStatus
     width: 176
-    height: 62
+    height: 74
     children:
-      - { name: status_grund, type: rect, pos_x: 0, pos_y: 0, width: 176, height: 62 }
+      - { name: status_grund, type: rect, pos_x: 0, pos_y: 0, width: 176, height: 74 }
       - { name: status_name, type: label, pos_x: 8, pos_y: 6, width: 118, height: 14,
           label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
       - { name: status_stufe, type: label, pos_x: 112, pos_y: 8, width: 56, height: 10, anchor: right,
@@ -41,6 +41,8 @@
           bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x3A4068FF, border_width: 1.0 }
       - { name: balken_angriff, type: bar, pos_x: 20, pos_y: 52, width: 148, height: 4, value: 100.0, max: 100.0,
           bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF }
+      - { name: gold_text, type: label, pos_x: 8, pos_y: 61, width: 160, height: 8,
+          label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
       - { name: angriff_zahl, type: label, pos_x: 4, pos_y: 50, width: 16, height: 8,
           label: "", color: 0x5AC8E0FF, font: "press_start", font_size: 8 }
 
@@ -133,7 +135,7 @@
             - set: [<.zone, { call: [engine.instantiate, "HudZone"] }]
             - set: [<.meldung, { call: [engine.instantiate, "HudMeldung"] }]
             - call: [maler.einrichten, 1]
-            - call: [<.status.set_texture, "status_grund", { call: [maler.textur, 176, 62] }]
+            - call: [<.status.set_texture, "status_grund", { call: [maler.textur, 176, 74] }]
             - call: [<.zone.set_texture, "zone_grund", { call: [maler.textur, 200, 24] }]
             - call: [<.meldung.set_texture, "meldung_grund", { call: [maler.textur, 280, 24] }]
             - call: [<.status.set_z, 20]
@@ -180,7 +182,7 @@
             - if: [{ eq: [layout.hochformat, 1] }, true]
               then:
                 # Hochformat: Zone unter dem Status, Meldung ueber Pad und Feld
-                - call: [<.zone.set_pos, rand, { +: [rand, 66.0] }]
+                - call: [<.zone.set_pos, rand, { +: [rand, 78.0] }]
                 - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [{ call: [layout.feld_y] }, 30.0] }]
               else:
                 - call: [<.zone.set_pos, { call: [layout.mitte_x, 200] }, rand]
@@ -216,6 +218,13 @@
             - call: [<.vorrat, "balken_treffer", werte.treffer, werte.treffer_max]
             - call: [<.vorrat, "balken_kritisch", werte.kritisch, werte.kritisch_max]
             - call: [<.zone.set_text, "zone_name", zonen_name]
+
+      - def:
+          name: gold_zeigen
+          access: public
+          args: [[gold, i32]]
+          body:
+            - call: [<.status.set_text, "gold_text", "GOLD ${gold}"]
 
       - def:
           name: ladung_zeigen

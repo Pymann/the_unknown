@@ -1,0 +1,67 @@
+# Zonen-Inhalt: Gold, Händler, Höhlen, Portale, Karte (13.12.2026)
+
+Nikolai: "Im Moment sind die Zonen einfach zu langweilig. Da müsste mal einer
+rumstehen, ein Händler, bau auch erstmal eine Währung ein. Es müsste auch mal
+eine Höhle kommen oder ein Portal. ... rauszoomen ... ganz ausgefüllter
+Bildschirm mit der Karte, wo man hin und her bewegen kann."
+
+## Währung (Gold)
+
+- `Inventar.gold` (am Ende angehängt), gespeichert in `Spielstand.gold`.
+- Quellen: besiegte Gegner (`handel.beute_gold` x Stufe), Quest-Belohnungen
+  (`belohnung.gold`), Höhlentruhen (`handel.truhe_gold`, dazu ein Heiltrank).
+- Anzeige: HUD-Plakette ("GOLD n"), Beutel-Fenster, Handelsfenster.
+
+## Händler
+
+- Waren und Preise stehen in der Weltbibel unter `handel:`; Verkaufen bringt
+  `verkauf_prozent` des Listenpreises (mindestens 1), Unbekanntes 1 Gold.
+- `HandelsLogik` (src/shared/spieler/handel.aiml) rechnet, `HandelsFenster`
+  zeigt: oben Waren (5 je Seite), unten der Beutel (3 je Seite); Tippen
+  kauft bzw. verkauft sofort.
+- Der Händler steht vor seinem Marktstand (Objekt `stand`, Ort ohne
+  Innenraum).  Im Dialog (Rolle `haendler`) gibt es zusätzlich die Antwort
+  "Lass uns handeln.", die das Handelsfenster öffnet.
+- "Reden" nimmt den nächsten NPC bis 3 Kacheln Abstand
+  (`WeltSzene.naechster_npc`), sonst wie bisher den NPC des Orts.
+
+## Bewohner, Höhlen, Portale
+
+`ZonenAusstatter` (src/shared/welt/zonen_ausstatter.aiml) würfelt je neue Zone
+mit eigenem Seed: Händler (40 %), Bewohner am Rastplatz (35 %), Höhle (25 %)
+oder Portal (15 %).  Alles läuft danach durch den KartenValidator.
+
+- Höhle: 2x2-Eingang mit Tür in einen 14x10-Innenraum, darin 1-2 Gegner
+  (Riesenspinne, Nebelgeist) und eine Truhe.  Wer neben der Truhe steht,
+  öffnet sie (`SonderOrte`), sie verschwindet.
+- Portal: wer daneben tritt, reist in eine neue, eigens erzeugte Zone mit
+  Gegenportal (`ZonenReise.portal_reisen`); beide Portale sind verbunden.
+  Erst nach einem Schritt weg ist das Portal wieder aktiv.
+- Zonen-Tags `haendler`, `hoehle`, `portal` zeigt die Karte als Marken.
+
+## Zonenplan von Claude
+
+Ist ein Claude-Schlüssel gesetzt und die KI an, fragt `ZonenReise` beim
+Betreten eines unbekannten Ausgangs einen `ZonenPlan` an (Art `zonen_plan`,
+Schema data/schemas/zonen_plan.json): Name, Beschreibung, Terrain, Händler
+ja/nein, Sonderort, bis zu 2 Bewohner, 1-3 Gegnerarten.  Das Modell liefert
+nur diese Daten; `ZonenPlanPruefer` prüft sie (Listen, Längen, Namen ohne
+Ziffern/Sonderzeichen, Gegner nur aus dem Katalog).  Ungültig, Zeitüberschreitung
+oder ohne Schlüssel: die Zone entsteht wie bisher per Zufall.
+
+## Karte (Vollbild)
+
+- `ZonenKarte` füllt den ganzen Bildschirm: Leiste oben ("-", "+", "MITTE",
+  X), Infozeile unten.  Das Bild malt `UebersichtsKarte`: 21x21-Raster um die
+  aktuelle Zone, 16 px je Zelle, Terrainfarben, Wege, Nebel "?",
+  Marken (gelb Händler, schwarz Höhle, violett Portal), goldener Rand + weißer
+  Punkt = hier bist du.
+- Ziehen verschiebt, Mausrad und -/+ (auch Num+/Num-) zoomen (0,75x bis 6x),
+  Tippen wählt ein Feld (Name, Terrain, Besonderheiten).  Solange die Karte
+  offen ist, bekommt die Spielwelt keine Eingaben (`WeltSzene.gesperrt`).
+
+## Noch offen
+
+- Ausrüstung gibt noch keine Werte-Boni (Kurzschwert, Wams usw. sind nur
+  Gegenstände).
+- Portal-Ziele sind auf der Karte nicht als Verbindung eingezeichnet.

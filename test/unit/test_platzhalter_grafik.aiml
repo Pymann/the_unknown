@@ -101,6 +101,16 @@
       - set: [fehler, { +: [fehler, { call: [pruefe, "Unbekannt Rand", { call: [maler.objekt_punkt, "statue", 0, 10] }, 2] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Unbekannt Kreuz", { call: [maler.objekt_punkt, "statue", 16, 16] }, 2] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Unbekannt innen", { call: [maler.objekt_punkt, "statue", 16, 4] }, 1] }] }]
+      # Hoehle: schwarzer Eingang unten links, aussen durchsichtig.  Portal: Ring.
+      - call: [maler.groesse, 64, 64]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Hoehle Eingang", { call: [maler.objekt_punkt, "hoehle", 16, 56] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Hoehle aussen", { call: [maler.objekt_punkt, "hoehle", 1, 1] }, 0] }] }]
+      - call: [maler.groesse, 32, 48]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Portal aussen", { call: [maler.objekt_punkt, "portal", 0, 0] }, 0] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Portal Ring", { call: [maler.objekt_punkt, "portal", 16, 2] }, 2] }] }]
+      - call: [maler.groesse, 64, 48]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Stand Dach", { call: [maler.objekt_punkt, "stand", 2, 5] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Stand unter Dach", { call: [maler.objekt_punkt, "stand", 30, 20] }, 0] }] }]
 
       # Gegenstaende: Quadrat mit Punkt.  Brunnen: Ring ohne Punkt.
       - call: [maler.groesse, 32, 32]

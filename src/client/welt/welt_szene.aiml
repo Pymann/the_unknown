@@ -39,7 +39,36 @@
       - [pad_x,      f32, 0.0, { access: public }]
       - [pad_y,      f32, 0.0, { access: public }]
       - [npc_zahl,   i32, 0, { access: public }]
+      # Wo die NPCs der Karte stehen (Reden: wer ist am naechsten?)
+      - [npc_ids,    list<string>, null, { access: public }]
+      - [npc_spalten, list<i32>, null, { access: public }]
+      - [npc_reihen, list<i32>, null, { access: public }]
+      # 1 = keine Eingaben (Vollbild-Karte offen)
+      - [gesperrt,   i32, 0, { access: public }]
     methods:
+      # npc_id des naechsten NPCs hoechstens `weite` Kacheln entfernt, sonst "".
+      - def:
+          name: naechster_npc
+          access: public
+          args: [[weite, i32]]
+          return: string
+          body:
+            - decl: [h_x, i32, { call: [<.held.spalte] }]
+            - decl: [h_y, i32, { call: [<.held.reihe] }]
+            - decl: [beste, i32, { +: [weite, 1] }]
+            - decl: [treffer, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.npc_ids.len] }
+                body:
+                  - decl: [abstand, i32, { call: [math.max, { call: [math.abs, { -: [{ at: [<.npc_spalten, idx] }, h_x] }] }, { call: [math.abs, { -: [{ at: [<.npc_reihen, idx] }, h_y] }] }] }]
+                  - if: [{ lt: [abstand, beste] }, true]
+                    then:
+                      - set: [beste, abstand]
+                      - set: [treffer, "${{ at: [<.npc_ids, idx] }}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: treffer
+
       # Wo ist der Held gerade?  "" = draussen, sonst die ort_id.
       - def:
           name: ort_id
@@ -93,6 +122,9 @@
           access: public
           body:
             - set: [<.npc_zahl, 0]
+            - call: [<.npc_ids.clear]
+            - call: [<.npc_spalten.clear]
+            - call: [<.npc_reihen.clear]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.fragment.npcs.len] }
@@ -100,11 +132,24 @@
                   - decl: [npc, Npc, { at: [<.fragment.npcs, idx] }]
                   - if: [{ call: [<.npc_hier_sichtbar, npc] }, true]
                     then:
+                      # Vor seinem Stand (Objekt mit objekt_id = ort_id), sonst nahe der Mitte.
                       - decl: [platz, list<i32>, { call: [<.frei_nahe, { "/": [<.karte.breite, 2] }, { "/": [<.karte.hoehe, 2] }] }]
+                      - decl: [o_idx, i32, 0]
+                      - while:
+                          condition: { lt: [o_idx, <.karte.objekte.len] }
+                          body:
+                            - decl: [obj, KartenObjekt, { at: [<.karte.objekte, o_idx] }]
+                            - if: [{ eq: [obj.objekt_id, npc.ort_id] }, true]
+                              then:
+                                - set: [platz, { call: [<.frei_nahe, obj.pos_x, { +: [obj.pos_y, obj.hoehe] }] }]
+                            - set: [o_idx, { +: [o_idx, 1] }]
                       - decl: [spalte, i32, { at: [platz, 0] }]
                       - decl: [reihe, i32, { at: [platz, 1] }]
                       - idx: [<.raster, { +: [{ "*": [reihe, <.karte.breite] }, spalte] }, 1]
                       - set: [<.npc_zahl, { +: [<.npc_zahl, 1] }]
+                      - call: [<.npc_ids.push, "${npc.npc_id}"]
+                      - call: [<.npc_spalten.push, spalte]
+                      - call: [<.npc_reihen.push, reihe]
                       - if: [{ eq: [<.mit_grafik, 1] }, true]
                         then:
                           - call: [<.ansicht.figur_setzen, spalte, reihe, { call: [<.ansicht.grafik.npc, npc.rolle] }]
@@ -635,6 +680,10 @@
                 - return: ""
             - decl: [rich_x, f32, 0.0]
             - decl: [rich_y, f32, 0.0]
+            - if: [{ eq: [<.gesperrt, 1] }, true]
+              then:
+                - set: [<.ziel_aktiv, 0]
+                - return: ""
             - if: [{ or: [{ call: [input.key_down, "D"] }, { call: [input.key_down, "Right"] }] }, true]
               then:
                 - set: [rich_x, { +: [rich_x, 1.0] }]

@@ -7,12 +7,18 @@
 # PixelLab ihren Boden.  Solange PixelLab malt, wartet der Held am Rand; ohne
 # Schluessel oder bei Fehlern gibt es die mitgelieferten Kacheln.
 #
+# Mit Claude (KiDienst bereit) fragt die Reise vor dem Bauen einen ZonenPlan
+# an (Name, Beschreibung, Boden, Haendler, Hoehle/Portal, Bewohner, Gegner);
+# der Held wartet so lange am Rand (`wartet` 2).  Der Plan geht durch den
+# ZonenPlanPruefer; faellt er durch oder kommt nichts, baut der Zufall.
+#
 # Die Zonen leben heute nur im Client (bis zum Zonen-Sync mit dem Server);
 # der Server prueft sie spaeter erneut mit dem Validator (CLAUDE.md).
 
 - import: "src/shared/welt/zonen_erzeuger.aiml"
 - import: "src/client/welt/welt_szene.aiml"
 - import: "src/client/welt/pixellab_dienst.aiml"
+- import: "src/client/ki/ki_dienst.aiml"
 
 - class:
     name: ZonenReise
@@ -29,6 +35,13 @@
       # Terrain, dessen Kachelsatz PixelLab gerade fertig gemalt hat (zum
       # Speichern durch SpielUi), sonst "".
       - [neuer_satz, string, "", { access: public }]
+      # KI-Zonenplan: Dienst (vom Spiel gesetzt) und die wartende Reise
+      - [kidienst,   ref<KiDienst>, null, { access: public }]
+      - [ki_da,      bool, false, { access: public }]
+      - [jetzt_ms,   i32, 0, { access: public }]
+      - [plan_richtung, string, "", { access: public }]
+      - [plan_seed,  i32, 0, { access: public }]
+      - [plan_quelle, string, "", { access: public }]
     methods:
       - def:
           name: einrichten
@@ -103,7 +116,7 @@
           args: [[welt, ref<WeltSzene>], [richtung, string], [seed, i32]]
           return: string
           body:
-            - if: [{ eq: [<.wartet, 1] }, true]
+            - if: [{ gt: [<.wartet, 0] }, true]
               then:
                 - return: ""
             - call: [<.einrichten]
@@ -130,7 +143,92 @@
               then:
                 - call: [<.merken, hier]
                 - return: { call: [<.betreten, welt, { at: [<.fragmente, bekannt] }, richtung] }
-            # Unbekannt: neue Zone bauen und den Ausgang auf sie zeigen lassen.
+            # Unbekannt: mit Claude erst den Plan holen, sonst gleich bauen.
+            - if: [{ call: [<.plan_anfragen, hier, richtung, seed] }, true]
+              then:
+                - return: "Der Nebel formt etwas Neues ..."
+            - return: { call: [<.neu_bauen, welt, richtung, seed] }
+
+      # Claude um einen ZonenPlan bitten.  false = keine KI, gleich bauen.
+      - def:
+          name: plan_anfragen
+          access: public
+          args: [[hier, WeltFragment], [richtung, string], [seed, i32]]
+          return: bool
+          body:
+            - if: [{ eq: [<.ki_da, false] }, true]
+              then:
+                - return: false
+            - if: [{ or: [{ eq: [{ call: [<.kidienst.bereit] }, false] }, { neq: [<.kidienst.zustand, 0] }] }, true]
+              then:
+                - return: false
+            - decl: [auf, KiAuftrag]
+            - set: [auf.art, "zonen_plan"]
+            - set: [auf.cache_schluessel, "${hier.zone.zone_id}_${richtung}"]
+            - decl: [tags, string, { call: [hier.zone.zone_tags.join, ", "] }]
+            - set: [auf.kontext, "Die Spielerfigur verlaesst ${hier.zone.name} (Boden ${hier.zone.terrain}; ${hier.zone.beschreibung}; Merkmale: ${tags}) nach ${richtung}. Bisher bekannte Zonen: ${<.fragmente.len}."]
+            - set: [auf.aufgabe, "Plane die Zone, die jetzt hinter dem Ausgang nach ${richtung} aus dem Nebel tritt, als ZonenPlan. name: ein Ortsname, 3 bis 28 Zeichen, nur Buchstaben, Leerzeichen und Bindestrich, keiner der bekannten. beschreibung: ein bis zwei Saetze, hoechstens 240 Zeichen, was man dort sieht und spuert. terrain: wald, huegel oder sumpf, passend zum Namen; nicht immer derselbe Boden wie die Herkunft. haendler: true, wenn dort ein Haendler steht (nicht in jeder Zone, etwa jede dritte). sonderort: hoehle (eine Hoehle mit Truhe und Gegnern), portal (ein Tor in eine ferne Zone) oder keiner; meistens keiner. npcs: 0 bis 2 Bewohner mit kurzem Vornamen (2 bis 20 Zeichen, nur Buchstaben), Rolle und Wesen (hoechstens 80 Zeichen). gegner_arten: 1 bis 3 Arten, die zur Gegend passen. Die Welt ist raetselhaft und freundlich zugleich; Neues entsteht dort, wo jemand hingeht."]
+            - set: [auf.eingabe, ""]
+            - if: [{ eq: [{ call: [<.kidienst.starten, auf, <.jetzt_ms] }, false] }, true]
+              then:
+                - return: false
+            - set: [<.plan_richtung, "${richtung}"]
+            - set: [<.plan_seed, seed]
+            - set: [<.wartet, 2]
+            - return: true
+
+      # Antwort von Claude: Plan pruefen und uebernehmen, dann bauen.
+      - def:
+          name: plan_abholen
+          access: public
+          args: [[welt, ref<WeltSzene>]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.kidienst.fertig] }, false] }, true]
+              then:
+                - return: ""
+            - if: [{ neq: [{ call: [<.kidienst.fertige_art] }, "zonen_plan"] }, true]
+              then:
+                - return: ""
+            - decl: [erg, KiErgebnis, { call: [<.kidienst.abholen] }]
+            - set: [<.wartet, 0]
+            - set: [<.plan_quelle, "${erg.quelle}"]
+            - decl: [quellen, list<string>, ["ki", "cache"]]
+            - if: [{ call: [quellen.contains, erg.quelle] }, true]
+              then:
+                - decl: [plan, ZonenPlan, { call: [sys.deserialize, erg.json, "ZonenPlan"] }]
+                - decl: [pruefer, ptr<ZonenPlanPruefer>, { new: ZonenPlanPruefer }]
+                - call: [pruefer.einrichten, <.erzeuger.gegner_katalog.arten]
+                - decl: [fehler, list<string>, { call: [pruefer.pruefen, plan] }]
+                - if: [{ eq: [fehler.len, 0] }, true]
+                  then:
+                    - call: [<.erzeuger.plan_setzen, plan]
+                  else:
+                    - decl: [erster, string, { at: [fehler, 0] }]
+                    - call: [log.warn, "[welt] Zonenplan abgelehnt: ${erster}"]
+              else:
+                - call: [log.warn, "[welt] Zonenplan: ${erg.meldung}"]
+            - return: { call: [<.neu_bauen, welt, <.plan_richtung, <.plan_seed] }
+
+      # Die unbekannte Zone hinter dem Ausgang `richtung` bauen und betreten.
+      - def:
+          name: neu_bauen
+          access: public
+          args: [[welt, ref<WeltSzene>], [richtung, string], [seed, i32]]
+          return: string
+          body:
+            - decl: [hier, WeltFragment, welt.fragment]
+            - decl: [a_idx, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, hier.zone.ausgaenge.len] }
+                body:
+                  - decl: [aus, ZoneExit, { at: [hier.zone.ausgaenge, idx] }]
+                  - if: [{ eq: [aus.richtung, richtung] }, true]
+                    then:
+                      - set: [a_idx, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [ausgang, ZoneExit, { at: [hier.zone.ausgaenge, a_idx] }]
             - decl: [neu, WeltFragment, { call: [<.erzeuger.erzeugen, seed, hier.zone.zone_id, richtung] }]
             - if: [{ gt: [ausgang.ziel_zone_id.len, 0] }, true]
               then:
@@ -168,6 +266,9 @@
             - if: [{ eq: [<.wartet, 0] }, true]
               then:
                 - return: ""
+            - if: [{ eq: [<.wartet, 2] }, true]
+              then:
+                - return: { call: [<.plan_abholen, welt] }
             - decl: [stand, i32, { call: [<.dienst.takt, delta] }]
             - if: [{ eq: [stand, 1] }, true]
               then:
@@ -183,6 +284,81 @@
               then:
                 - return: "${<.dienst.meldung}. ${weiter}"
             - return: weiter
+
+      # Index des Portals einer Karte, -1 = keins.
+      - def:
+          name: portal_index
+          access: public
+          args: [[karte, KachelKarte]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, karte.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [karte.objekte, idx] }]
+                  - if: [{ eq: [obj.art, "portal"] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Durch das Portal der aktuellen Zone.  Beim ersten Mal entsteht eine
+      # ferne Zone mit einem Portal zurueck; beide merken sich ihr Ziel
+      # (tuer_ziel_ort_id = zone_id).  Rueckgabe: Meldung fuers HUD.
+      - def:
+          name: portal_reisen
+          access: public
+          args: [[welt, ref<WeltSzene>], [seed, i32]]
+          return: string
+          body:
+            - if: [{ eq: [<.wartet, 1] }, true]
+              then:
+                - return: ""
+            - call: [<.einrichten]
+            - decl: [hier, WeltFragment, welt.fragment]
+            - decl: [p_idx, i32, { call: [<.portal_index, hier.karte] }]
+            - if: [{ lt: [p_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [portal, KartenObjekt, { at: [hier.karte.objekte, p_idx] }]
+            - decl: [bekannt, i32, -1]
+            - if: [{ gt: [portal.tuer_ziel_ort_id.len, 0] }, true]
+              then:
+                - set: [bekannt, { call: [<.finden, portal.tuer_ziel_ort_id] }]
+            - decl: [ziel, WeltFragment]
+            - if: [{ ge: [bekannt, 0] }, true]
+              then:
+                - set: [ziel, { at: [<.fragmente, bekannt] }]
+              else:
+                - if: [{ eq: [<.erzeuger.ausstatter, null] }, true]
+                  then:
+                    - set: [<.erzeuger.ausstatter, { new: ZonenAusstatter }]
+                - set: [<.erzeuger.ausstatter.portal_zwang, 1]
+                - set: [ziel, { call: [<.erzeuger.erzeugen, seed, "", "nord"] }]
+                - decl: [z_idx, i32, { call: [<.portal_index, ziel.karte] }]
+                - if: [{ ge: [z_idx, 0] }, true]
+                  then:
+                    - decl: [zurueck, KartenObjekt, { at: [ziel.karte.objekte, z_idx] }]
+                    - set: [zurueck.tuer_ziel_ort_id, "${hier.zone.zone_id}"]
+                    - idx: [ziel.karte.objekte, z_idx, zurueck]
+                - set: [ziel.karte.satz_ebene, { call: [<.ebene_fuer, ziel.zone.terrain] }]
+                - set: [ziel.karte.satz_stamm, { call: [<.stamm_fuer, ziel.zone.terrain] }]
+                - set: [portal.tuer_ziel_ort_id, "${ziel.zone.zone_id}"]
+                - idx: [hier.karte.objekte, p_idx, portal]
+                - set: [welt.fragment, hier]
+            - call: [<.merken, hier]
+            - call: [<.merken, ziel]
+            - set: [<.neue_zone, 1]
+            - call: [welt.laden, ziel, welt.mit_grafik]
+            - decl: [an_idx, i32, { call: [<.portal_index, ziel.karte] }]
+            - if: [{ ge: [an_idx, 0] }, true]
+              then:
+                - decl: [ankunft_portal, KartenObjekt, { at: [ziel.karte.objekte, an_idx] }]
+                - decl: [platz, list<i32>, { call: [welt.frei_nahe, ankunft_portal.pos_x, { +: [ankunft_portal.pos_y, 1] }] }]
+                - call: [welt.stellen, { at: [platz, 0] }, { at: [platz, 1] }, "sued"]
+            - call: [welt.zeigen, welt.sichtbar]
+            - return: "Das Portal trägt dich nach ${ziel.zone.name}."
 
       # Zone betreten: von der Gegenseite her ankommen.
       - def:

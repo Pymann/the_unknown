@@ -466,6 +466,10 @@
             - if: [{ eq: [{ call: [<.kidienst.fertig] }, false] }, true]
               then:
                 - return: false
+            # Ein Zonenplan gehoert der ZonenReise.
+            - if: [{ eq: [{ call: [<.kidienst.fertige_art] }, "zonen_plan"] }, true]
+              then:
+                - return: false
             - decl: [erg, KiErgebnis, { call: [<.kidienst.abholen] }]
             # Gespraech schon zu (oder ein alter Auftrag): Ergebnis verwerfen.
             - if: [{ or: [{ eq: [<.wartet, false] }, { eq: [<.laeuft, false] }] }, true]

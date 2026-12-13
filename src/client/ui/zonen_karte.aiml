@@ -1,201 +1,277 @@
-# ZonenKarte: die bekannte Welt um die aktuelle Zone als 5x5-Raster.
+# ZonenKarte: die bekannte Welt als Vollbild-Karte (Nikolai, 13.12.2026).
 #
-# Die aktuelle Zone ist golden ("DU"), bekannte Zonen blau, Nebelfelder "?" zeigen
-# Ausgaenge, hinter denen noch nichts erzeugt wurde.  Tippen auf ein Feld zeigt
-# Name und Terrain bzw. den Hinweis auf das Unbekannte.  Das Raster legt
-# KartenRaster (ohne GL, eigener Unit-Test).
+# Ein deckender Grund fuellt den ganzen Bildschirm; darauf liegt das Kartenbild
+# (UebersichtsKarte malt es: 21x21 Zellen, Terrainfarben, Wege, Nebel "?",
+# Marken fuer Haendler, Hoehle und Portal).  Oben die Leiste mit "-", "+" und
+# "MITTE", rechts oben X, unten die Infozeile zum gewaehlten Feld.
+# Bedienung: Ziehen verschiebt, Mausrad und -/+ zoomen, Tippen waehlt ein Feld.
+# Die Spielwelt bekommt waehrenddessen keine Eingaben (SpielUi).
 
-- import: "src/client/ui/karten_raster.aiml"
-- import: "src/client/ui/rahmen_maler.aiml"
+- import: "src/client/ui/uebersichts_karte.aiml"
+- import: "src/client/ui/ui_layout.aiml"
 
 - prefab:
-    name: KartenTafel
-    width: 320
-    height: 300
+    name: KartenGrund
+    width: 720
+    height: 720
     children:
-      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 300 }
-      - { name: titel_text, type: label, pos_x: 12, pos_y: 10, width: 200, height: 10, label: "KARTE", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: knopf_zu, type: button, pos_x: 286, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: weg_r_0, type: rect, pos_x: 60, pos_y: 46, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_0, type: rect, pos_x: 38, pos_y: 62, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_1, type: rect, pos_x: 118, pos_y: 46, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_1, type: rect, pos_x: 96, pos_y: 62, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_2, type: rect, pos_x: 176, pos_y: 46, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_2, type: rect, pos_x: 154, pos_y: 62, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_3, type: rect, pos_x: 234, pos_y: 46, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_3, type: rect, pos_x: 212, pos_y: 62, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_4, type: rect, pos_x: 270, pos_y: 62, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_5, type: rect, pos_x: 60, pos_y: 90, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_5, type: rect, pos_x: 38, pos_y: 106, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_6, type: rect, pos_x: 118, pos_y: 90, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_6, type: rect, pos_x: 96, pos_y: 106, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_7, type: rect, pos_x: 176, pos_y: 90, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_7, type: rect, pos_x: 154, pos_y: 106, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_8, type: rect, pos_x: 234, pos_y: 90, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_8, type: rect, pos_x: 212, pos_y: 106, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_9, type: rect, pos_x: 270, pos_y: 106, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_10, type: rect, pos_x: 60, pos_y: 134, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_10, type: rect, pos_x: 38, pos_y: 150, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_11, type: rect, pos_x: 118, pos_y: 134, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_11, type: rect, pos_x: 96, pos_y: 150, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_12, type: rect, pos_x: 176, pos_y: 134, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_12, type: rect, pos_x: 154, pos_y: 150, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_13, type: rect, pos_x: 234, pos_y: 134, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_13, type: rect, pos_x: 212, pos_y: 150, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_14, type: rect, pos_x: 270, pos_y: 150, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_15, type: rect, pos_x: 60, pos_y: 178, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_15, type: rect, pos_x: 38, pos_y: 194, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_16, type: rect, pos_x: 118, pos_y: 178, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_16, type: rect, pos_x: 96, pos_y: 194, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_17, type: rect, pos_x: 176, pos_y: 178, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_17, type: rect, pos_x: 154, pos_y: 194, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_18, type: rect, pos_x: 234, pos_y: 178, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_18, type: rect, pos_x: 212, pos_y: 194, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_u_19, type: rect, pos_x: 270, pos_y: 194, width: 4, height: 16, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_20, type: rect, pos_x: 60, pos_y: 222, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_21, type: rect, pos_x: 118, pos_y: 222, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_22, type: rect, pos_x: 176, pos_y: 222, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: weg_r_23, type: rect, pos_x: 234, pos_y: 222, width: 18, height: 4, bg_color: 0xE8D9A8FF, visible: false }
-      - { name: knoten_0, type: button, pos_x: 20, pos_y: 34, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_1, type: button, pos_x: 78, pos_y: 34, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_2, type: button, pos_x: 136, pos_y: 34, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_3, type: button, pos_x: 194, pos_y: 34, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_4, type: button, pos_x: 252, pos_y: 34, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_5, type: button, pos_x: 20, pos_y: 78, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_6, type: button, pos_x: 78, pos_y: 78, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_7, type: button, pos_x: 136, pos_y: 78, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_8, type: button, pos_x: 194, pos_y: 78, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_9, type: button, pos_x: 252, pos_y: 78, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_10, type: button, pos_x: 20, pos_y: 122, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_11, type: button, pos_x: 78, pos_y: 122, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_12, type: button, pos_x: 136, pos_y: 122, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_13, type: button, pos_x: 194, pos_y: 122, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_14, type: button, pos_x: 252, pos_y: 122, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_15, type: button, pos_x: 20, pos_y: 166, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_16, type: button, pos_x: 78, pos_y: 166, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_17, type: button, pos_x: 136, pos_y: 166, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_18, type: button, pos_x: 194, pos_y: 166, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_19, type: button, pos_x: 252, pos_y: 166, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_20, type: button, pos_x: 20, pos_y: 210, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_21, type: button, pos_x: 78, pos_y: 210, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_22, type: button, pos_x: 136, pos_y: 210, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_23, type: button, pos_x: 194, pos_y: 210, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: knoten_24, type: button, pos_x: 252, pos_y: 210, width: 40, height: 28, label: "", bg_color: 0x1A255FFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xF4F0E0FF, font: "press_start", font_size: 8, visible: false }
-      - { name: trenn_unten, type: rect, pos_x: 12, pos_y: 244, width: 296, height: 1, bg_color: 0xE8D9A844 }
-      - { name: info_name, type: label, pos_x: 12, pos_y: 250, width: 296, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
-      - { name: info_text, type: label, pos_x: 12, pos_y: 270, width: 296, height: 16, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: grund, type: rect, pos_x: 0, pos_y: 0, width: 720, height: 720, bg_color: 0x080A14FF }
+
+- prefab:
+    name: KartenBild
+    width: 336
+    height: 336
+    children:
+      - { name: karten_bild, type: sprite, pos_x: 0, pos_y: 0, width: 336, height: 336 }
+
+- prefab:
+    name: KartenLeiste
+    width: 720
+    height: 36
+    children:
+      - { name: leiste_grund, type: rect, pos_x: 0, pos_y: 0, width: 720, height: 36, bg_color: 0x1A1426F2 }
+      - { name: titel_text, type: label, pos_x: 10, pos_y: 14, width: 60, height: 10, label: "KARTE", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: knopf_raus, type: button, pos_x: 80, pos_y: 6, width: 30, height: 24, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: knopf_rein, type: button, pos_x: 116, pos_y: 6, width: 30, height: 24, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: knopf_mitte, type: button, pos_x: 152, pos_y: 6, width: 64, height: 24, label: "MITTE", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- prefab:
+    name: KartenZu
+    width: 30
+    height: 24
+    children:
+      - { name: knopf_zu, type: button, pos_x: 0, pos_y: 0, width: 30, height: 24, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- prefab:
+    name: KartenInfo
+    width: 720
+    height: 44
+    children:
+      - { name: info_grund, type: rect, pos_x: 0, pos_y: 0, width: 720, height: 44, bg_color: 0x1A1426F2 }
+      - { name: info_name, type: label, pos_x: 10, pos_y: 4, width: 340, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_text, type: label, pos_x: 10, pos_y: 23, width: 340, height: 16, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
 
 - class:
     name: ZonenKarte
     members:
-      - [tafel,  prefab_instance, null, { access: public }]
-      - [raster, ptr<KartenRaster>, null, { access: public }]
-      - [zonen,  list<Zone>, null, { access: public }]
+      - [grund,   prefab_instance, null, { access: public }]
+      - [bild,    prefab_instance, null, { access: public }]
+      - [leiste,  prefab_instance, null, { access: public }]
+      - [info,    prefab_instance, null, { access: public }]
+      - [zu_knopf, prefab_instance, null, { access: public }]
+      # Kartenbild: als Member, damit es lebt, solange der Sprite es zeigt
+      - [textur,  gl_texture, null, { access: public }]
+      - [ansicht, ptr<UebersichtsKarte>, null, { access: public }]
+      - [zonen,   list<Zone>, null, { access: public }]
       - [aktuelle_id, string, "", { access: public }]
       - [gewaehlt, i32, -1, { access: public }]
+      - [schirm_b, f32, 640.0, { access: public }]
+      - [schirm_h, f32, 360.0, { access: public }]
+      # Ziehen: 1 = Finger liegt auf der Karte; Weg seit dem Druck
+      - [zieht,   i32, 0, { access: public }]
+      - [weg,     f32, 0.0, { access: public }]
+      - [zuletzt_x, f32, 0.0, { access: public }]
+      - [zuletzt_y, f32, 0.0, { access: public }]
     methods:
       - def:
           name: aufbauen
           access: public
-          args: [[maler, ref<RahmenMaler>]]
           body:
-            - set: [<.raster, { new: KartenRaster }]
-            - set: [<.tafel, { call: [engine.instantiate, "KartenTafel"] }]
-            - call: [maler.einrichten, 0]
-            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 320, 300] }]
-            - call: [<.tafel.set_z, 40]
-            - call: [<.tafel.set_input_blocking, 1]
-            - call: [<.tafel.set_visible, 0]
+            - set: [<.ansicht, { new: UebersichtsKarte }]
+            - call: [<.ansicht.einrichten, 21]
+            - set: [<.grund, { call: [engine.instantiate, "KartenGrund"] }]
+            - set: [<.bild, { call: [engine.instantiate, "KartenBild"] }]
+            - set: [<.leiste, { call: [engine.instantiate, "KartenLeiste"] }]
+            - set: [<.info, { call: [engine.instantiate, "KartenInfo"] }]
+            - set: [<.zu_knopf, { call: [engine.instantiate, "KartenZu"] }]
+            - call: [<.zu_knopf.set_z, 63]
+            - call: [<.zu_knopf.set_input_blocking, 1]
+            - call: [<.grund.set_z, 60]
+            - call: [<.bild.set_z, 61]
+            - call: [<.leiste.set_z, 62]
+            - call: [<.info.set_z, 62]
+            - call: [<.grund.set_input_blocking, 1]
+            - call: [<.leiste.set_input_blocking, 1]
+            - call: [<.info.set_input_blocking, 1]
+            - call: [<.verbergen]
 
-      # Kurzname fuer ein Feld: drei Buchstaben, gross.
       - def:
-          name: kuerzel
+          name: offen
           access: public
-          args: [[name, string]]
-          return: string
+          return: bool
           body:
-            - if: [{ le: [name.len, 3] }, true]
-              then:
-                - return: { call: [name.upper] }
-            - decl: [kurz, string, { call: [name.substr, 0, 3] }]
-            - return: { call: [kurz.upper] }
+            - return: { eq: [{ call: [<.grund.get_visible] }, 1] }
+
+      - def:
+          name: bild_setzen
+          access: public
+          body:
+            - call: [<.bild.set_pos, <.ansicht.pos_x, <.ansicht.pos_y]
+            - call: [<.bild.set_scale, <.ansicht.zoom]
 
       - def:
           name: zeigen
           access: public
-          args: [[zonen, list<Zone>], [aktuelle_id, string], [pos_x, f32], [pos_y, f32]]
+          args: [[zonen, list<Zone>], [aktuelle_id, string], [lay, ref<UiLayout>]]
           body:
             - set: [<.zonen, zonen]
             - set: [<.aktuelle_id, "${aktuelle_id}"]
-            - call: [<.raster.legen, zonen, aktuelle_id]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, 25] }
-                body:
-                  - decl: [zelle, string, { at: [<.raster.zellen, idx] }]
-                  - decl: [knoten, string, "knoten_${idx}"]
-                  - if: [{ eq: [zelle.len, 0] }, true]
-                    then:
-                      - call: [<.tafel.set_child_visible, knoten, 0]
-                    else:
-                      - call: [<.tafel.set_child_visible, knoten, 1]
-                      - if: [{ eq: [zelle, "?"] }, true]
-                        then:
-                          - call: [<.tafel.set_text, knoten, "?"]
-                          - call: [<.tafel.set_bg_color, knoten, 0x0E101CFF]
-                          - call: [<.tafel.set_border_color, knoten, 0x5C6699FF]
-                        else:
-                          - decl: [zone, Zone, { at: [zonen, { call: [<.raster.zone_suchen, zonen, zelle] }] }]
-                          - call: [<.tafel.set_text, knoten, { call: [<.kuerzel, zone.name] }]
-                          - call: [<.tafel.set_bg_color, knoten, 0x1A255FFF]
-                          - call: [<.tafel.set_border_color, knoten, 0xE8D9A8FF]
-                          - if: [{ eq: [zelle, aktuelle_id] }, true]
-                            then:
-                              - call: [<.tafel.set_text, knoten, "DU"]
-                              - call: [<.tafel.set_bg_color, knoten, 0x8A6A1AFF]
-                              - call: [<.tafel.set_border_color, knoten, 0xFFD86BFF]
-                  - if: [{ lt: [{ "%": [idx, 5] }, 4] }, true]
-                    then:
-                      - call: [<.tafel.set_child_visible, "weg_r_${idx}", { at: [<.raster.rechts, idx] }]
-                  - if: [{ lt: [idx, 20] }, true]
-                    then:
-                      - call: [<.tafel.set_child_visible, "weg_u_${idx}", { at: [<.raster.unten, idx] }]
-                  - set: [idx, { +: [idx, 1] }]
-            - call: [<.feld_waehlen, 12]
-            - call: [<.tafel.set_pos, pos_x, pos_y]
-            - call: [<.tafel.set_visible, 1]
+            - set: [<.schirm_b, { cast: [lay.design_b, f32] }]
+            - set: [<.schirm_h, { cast: [lay.design_h, f32] }]
+            - call: [<.ansicht.fuellen, zonen, aktuelle_id]
+            - decl: [kante, i32, { call: [<.ansicht.bild_kante] }]
+            - decl: [pixel, buffer]
+            - call: [<.ansicht.malen, pixel]
+            - set: [<.textur, { call: [gl.create_texture, kante, kante, pixel] }]
+            - call: [<.textur.set_filter, gl.NEAREST, gl.NEAREST]
+            - call: [<.bild.set_texture, "karten_bild", <.textur]
+            - call: [<.grund.set_pos, 0.0, 0.0]
+            - call: [<.leiste.set_pos, 0.0, 0.0]
+            - call: [<.info.set_pos, 0.0, { -: [<.schirm_h, 44.0] }]
+            - call: [<.zu_knopf.set_pos, { -: [<.schirm_b, 36.0] }, 6.0]
+            - call: [<.mitte]
+            - call: [<.feld_waehlen, { call: [<.mitte_zelle] }]
+            - call: [<.grund.set_visible, 1]
+            - call: [<.bild.set_visible, 1]
+            - call: [<.leiste.set_visible, 1]
+            - call: [<.info.set_visible, 1]
+            - call: [<.zu_knopf.set_visible, 1]
+
+      - def:
+          name: mitte_zelle
+          access: public
+          return: i32
+          body:
+            - decl: [kante, i32, <.ansicht.raster.kante]
+            - decl: [halb, i32, { "/": [kante, 2] }]
+            - return: { +: [{ "*": [halb, kante] }, halb] }
+
+      # Kartenflaeche zwischen Leiste und Infozeile.
+      - def:
+          name: flaeche_mitte_y
+          access: public
+          return: f32
+          body:
+            - return: { +: [36.0, { "/": [{ -: [<.schirm_h, 80.0] }, 2.0] }] }
+
+      - def:
+          name: mitte
+          access: public
+          body:
+            - call: [<.ansicht.zentrieren, { "/": [<.schirm_b, 2.0] }, { call: [<.flaeche_mitte_y] }]
+            - call: [<.bild_setzen]
+
+      - def:
+          name: zoom_stufe
+          access: public
+          args: [[faktor, f32], [bei_x, f32], [bei_y, f32]]
+          body:
+            - call: [<.ansicht.zoomen, { "*": [<.ansicht.zoom, faktor] }, bei_x, bei_y]
+            - call: [<.bild_setzen]
 
       - def:
           name: feld_waehlen
           access: public
           args: [[feld, i32]]
           body:
+            - if: [{ or: [{ lt: [feld, 0] }, { ge: [feld, <.ansicht.raster.zellen.len] }] }, true]
+              then:
+                - return:
+            - decl: [zelle, string, { at: [<.ansicht.raster.zellen, feld] }]
+            - if: [{ eq: [zelle.len, 0] }, true]
+              then:
+                - return:
             - set: [<.gewaehlt, feld]
-            - decl: [zelle, string, { at: [<.raster.zellen, feld] }]
             - if: [{ eq: [zelle, "?"] }, true]
               then:
-                - call: [<.tafel.set_text, "info_name", "Unbekannt"]
-                - call: [<.tafel.set_text, "info_text", "Noch niemand war dort. Die Welt entsteht, wenn du gehst."]
+                - call: [<.info.set_text, "info_name", "Unbekannt"]
+                - call: [<.info.set_text, "info_text", "Noch niemand war dort. Die Welt entsteht, wenn du gehst."]
                 - return:
-            - decl: [stelle, i32, { call: [<.raster.zone_suchen, <.zonen, zelle] }]
+            - decl: [stelle, i32, { call: [<.ansicht.raster.zone_suchen, <.zonen, zelle] }]
             - if: [{ lt: [stelle, 0] }, true]
               then:
-                - call: [<.tafel.set_text, "info_name", ""]
-                - call: [<.tafel.set_text, "info_text", ""]
                 - return:
             - decl: [zone, Zone, { at: [<.zonen, stelle] }]
             - decl: [zusatz, string, ""]
             - if: [{ eq: [zelle, <.aktuelle_id] }, true]
               then:
-                - set: [zusatz, " - hier bist du"]
-            - call: [<.tafel.set_text, "info_name", "${zone.name}${zusatz}"]
-            - call: [<.tafel.set_text, "info_text", { call: [zone.terrain.title] }]
+                - set: [zusatz, " (hier bist du)"]
+            - call: [<.info.set_text, "info_name", "${zone.name}${zusatz}"]
+            - call: [<.info.set_text, "info_text", { call: [<.beschreibung, zone] }]
+
+      # Terrain und Besonderheiten einer Zone, eine Zeile.
+      - def:
+          name: beschreibung
+          access: public
+          args: [[zone, Zone]]
+          return: string
+          body:
+            - decl: [text, string, { call: [zone.terrain.title] }]
+            - if: [{ call: [zone.zone_tags.contains, "haendler"] }, true]
+              then:
+                - set: [text, "${text}, Händler"]
+            - if: [{ call: [zone.zone_tags.contains, "hoehle"] }, true]
+              then:
+                - set: [text, "${text}, Höhle"]
+            - if: [{ call: [zone.zone_tags.contains, "portal"] }, true]
+              then:
+                - set: [text, "${text}, Portal"]
+            - return: text
 
       - def:
           name: verbergen
           access: public
           body:
-            - call: [<.tafel.set_visible, 0]
+            - set: [<.zieht, 0]
+            - call: [<.grund.set_visible, 0]
+            - call: [<.bild.set_visible, 0]
+            - call: [<.leiste.set_visible, 0]
+            - call: [<.info.set_visible, 0]
+            - call: [<.zu_knopf.set_visible, 0]
+
+      # Finger auf der Kartenflaeche (nicht auf Leiste oder Infozeile)?
+      - def:
+          name: auf_flaeche
+          access: public
+          args: [[maus_x, f32], [maus_y, f32]]
+          return: bool
+          body:
+            - return: { and: [{ gt: [maus_y, 36.0] }, { lt: [maus_y, { -: [<.schirm_h, 44.0] }] }, { ge: [maus_x, 0.0] }] }
+
+      # Ziehen und Tippen auswerten (Design-Koordinaten).
+      - def:
+          name: finger
+          access: public
+          args: [[maus_x, f32], [maus_y, f32]]
+          body:
+            - if: [{ and: [{ call: [input.mouse_pressed, 0] }, { call: [<.auf_flaeche, maus_x, maus_y] }] }, true]
+              then:
+                - set: [<.zieht, 1]
+                - set: [<.weg, 0.0]
+                - set: [<.zuletzt_x, maus_x]
+                - set: [<.zuletzt_y, maus_y]
+            - if: [{ eq: [<.zieht, 0] }, true]
+              then:
+                - return:
+            - if: [{ call: [input.mouse_cancelled, 0] }, true]
+              then:
+                - set: [<.zieht, 0]
+                - return:
+            - decl: [d_x, f32, { -: [maus_x, <.zuletzt_x] }]
+            - decl: [d_y, f32, { -: [maus_y, <.zuletzt_y] }]
+            - if: [{ or: [{ neq: [d_x, 0.0] }, { neq: [d_y, 0.0] }] }, true]
+              then:
+                - set: [<.weg, { +: [<.weg, { +: [{ call: [math.abs, d_x] }, { call: [math.abs, d_y] }] }] }]
+                - call: [<.ansicht.schieben, d_x, d_y]
+                - call: [<.bild_setzen]
+                - set: [<.zuletzt_x, maus_x]
+                - set: [<.zuletzt_y, maus_y]
+            - if: [{ call: [input.mouse_released, 0] }, true]
+              then:
+                - set: [<.zieht, 0]
+                - if: [{ lt: [<.weg, 6.0] }, true]
+                  then:
+                    - call: [<.feld_waehlen, { call: [<.ansicht.zelle_bei, maus_x, maus_y] }]
 
       # Rueckgabe 1 = schliessen.
       - def:
@@ -203,18 +279,31 @@
           access: public
           return: i32
           body:
-            - if: [{ eq: [{ call: [<.tafel.get_visible] }, 0] }, true]
+            - if: [{ eq: [{ call: [<.offen] }, false] }, true]
               then:
                 - return: 0
-            - if: [{ call: [<.tafel.child_clicked, "knopf_zu"] }, true]
+            - if: [{ call: [<.zu_knopf.child_clicked, "knopf_zu"] }, true]
               then:
                 - return: 1
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, 25] }
-                body:
-                  - if: [{ call: [<.tafel.child_clicked, "knoten_${idx}"] }, true]
-                    then:
-                      - call: [<.feld_waehlen, idx]
-                  - set: [idx, { +: [idx, 1] }]
+            - decl: [mitte_x, f32, { "/": [<.schirm_b, 2.0] }]
+            - decl: [mitte_y, f32, { call: [<.flaeche_mitte_y] }]
+            - if: [{ or: [{ call: [<.leiste.child_clicked, "knopf_rein"] }, { call: [input.key_pressed, "NumAdd"] }] }, true]
+              then:
+                - call: [<.zoom_stufe, 1.5, mitte_x, mitte_y]
+            - if: [{ or: [{ call: [<.leiste.child_clicked, "knopf_raus"] }, { call: [input.key_pressed, "NumSub"] }] }, true]
+              then:
+                - call: [<.zoom_stufe, 0.6667, mitte_x, mitte_y]
+            - if: [{ call: [<.leiste.child_clicked, "knopf_mitte"] }, true]
+              then:
+                - call: [<.mitte]
+            - decl: [maus_x, f32, { call: [engine.mouse_design_x] }]
+            - decl: [maus_y, f32, { call: [engine.mouse_design_y] }]
+            - decl: [rad, f32, { call: [input.mouse_scroll_y] }]
+            - if: [{ gt: [rad, 0.0] }, true]
+              then:
+                - call: [<.zoom_stufe, 1.25, maus_x, maus_y]
+            - if: [{ lt: [rad, 0.0] }, true]
+              then:
+                - call: [<.zoom_stufe, 0.8, maus_x, maus_y]
+            - call: [<.finger, maus_x, maus_y]
             - return: 0

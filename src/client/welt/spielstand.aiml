@@ -28,6 +28,7 @@
       - [fakten,      list<WeltFakt>]
       - [werte_da,    bool]
       - [werte,       CharakterWerte]
+      - [gold,        i32]
 
 - model:
     name: ZonenStand

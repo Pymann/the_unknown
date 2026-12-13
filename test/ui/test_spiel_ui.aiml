@@ -25,10 +25,97 @@
 
 - def:
     name: foto
+    static_off: ["same_arg"]
     args: [[drv, ref<ui_test.UiTest>], [name, string]]
     body:
       - call: [drv.wait_frames, 2]
       - call: [drv.screenshot, "logs/ui/${g_test.format}_${name}.png"]
+
+- def:
+    name: karte_pruefen
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [spiel, ref<SpielUi>]]
+    return: i32
+    body:
+        # 4. Karte (Vollbild): Nebelwald liegt noerdlich (Zelle 199 im 21x21-Raster),
+        #    antippen zeigt seinen Namen; Zoom per Knopf, Ziehen verschiebt.
+        - call: [drv.click, { at: [spiel.hud.knoepfe, 2] }, "knopf_flaeche"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ or: [{ eq: [{ call: [spiel.karte.offen] }, false] }, { neq: [spiel.welt.gesperrt, 1] }] }, true]
+          then:
+            - print: ["FAIL Karte nicht offen oder Welt nicht gesperrt"]
+            - return: 1
+        - call: [foto, drv, "05_karte"]
+        - decl: [faktor, f32, { "/": [{ call: [spiel.karte.grund.child_rect_w, "grund"] }, 720.0] }]
+        - call: [drv.click_at, { "*": [{ call: [spiel.karte.ansicht.zelle_mitte_x, 199] }, faktor] }, { "*": [{ call: [spiel.karte.ansicht.zelle_mitte_y, 199] }, faktor] }]
+        - call: [drv.wait_frames, 1]
+        - if: [{ neq: [spiel.karte.gewaehlt, 199] }, true]
+          then:
+            - print: ["FAIL Kartenfeld 199 nicht gewaehlt (${spiel.karte.gewaehlt})"]
+            - return: 1
+        - decl: [zoom_vorher, f32, spiel.karte.ansicht.zoom]
+        - call: [drv.click, spiel.karte.leiste, "knopf_rein"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ le: [spiel.karte.ansicht.zoom, zoom_vorher] }, true]
+          then:
+            - print: ["FAIL + zoomt nicht"]
+            - return: 1
+        - call: [drv.click, spiel.karte.leiste, "knopf_raus"]
+        - call: [drv.click, spiel.karte.leiste, "knopf_raus"]
+        - call: [drv.click, spiel.karte.leiste, "knopf_raus"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ ge: [spiel.karte.ansicht.zoom, zoom_vorher] }, true]
+          then:
+            - print: ["FAIL - zoomt nicht heraus"]
+            - return: 1
+        - call: [foto, drv, "05b_karte_weit"]
+        - decl: [pos_vorher, f32, spiel.karte.ansicht.pos_y]
+        - call: [drv.drag, spiel.karte.bild, "karten_bild", "karten_bild"]
+        - call: [drv.drag, spiel.karte.grund, "grund", "grund"]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.click, spiel.karte.leiste, "knopf_mitte"]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.click, spiel.karte.zu_knopf, "knopf_zu"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ or: [{ eq: [{ call: [spiel.karte.offen] }, true] }, { neq: [spiel.welt.gesperrt, 0] }] }, true]
+          then:
+            - print: ["FAIL Karte nicht zu oder Welt gesperrt"]
+            - return: 1
+        - return: 0
+
+
+- def:
+    name: handel_pruefen
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [spiel, ref<SpielUi>]]
+    return: i32
+    body:
+        # 4b. Handel: mit 50 Gold einen Heiltrank kaufen, ihn wieder verkaufen
+        - set: [spiel.inventar.gold, 50]
+        - decl: [beutel_vorher, i32, spiel.inventar.beutel.len]
+        - call: [spiel.fenster_oeffnen, 6]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.click, spiel.handel_fenster.tafel, "kauf_0"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ or: [{ neq: [spiel.inventar.gold, 38] }, { neq: [spiel.inventar.beutel.len, { +: [beutel_vorher, 1] }] }] }, true]
+          then:
+            - print: ["FAIL Kauf: Gold ${spiel.inventar.gold}, Beutel ${spiel.inventar.beutel.len}"]
+            - return: 1
+        - call: [foto, drv, "05c_handel"]
+        - call: [drv.click, spiel.handel_fenster.tafel, "verk_0"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ le: [spiel.inventar.gold, 38] }, true]
+          then:
+            - print: ["FAIL Verkauf bringt kein Gold"]
+            - return: 1
+        - call: [drv.click, spiel.handel_fenster.tafel, "knopf_zu"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ eq: [{ call: [spiel.handel_fenster.offen] }, true] }, true]
+          then:
+            - print: ["FAIL Handelsfenster bleibt offen"]
+            - return: 1
+        - return: 0
+
 
 - def:
     name: main
@@ -111,18 +198,13 @@
           - print: ["FAIL Taste C schliesst den Bogen nicht"]
           - return: 1
 
-      # 4. Karte: Nebelwald liegt noerdlich (Feld 7), antippen zeigt seinen Namen
-      - call: [drv.click, { at: [spiel.hud.knoepfe, 2] }, "knopf_flaeche"]
-      - call: [drv.wait_frames, 1]
-      - call: [drv.click, spiel.karte.tafel, "knoten_7"]
-      - call: [drv.wait_frames, 1]
-      - if: [{ neq: [spiel.karte.gewaehlt, 7] }, true]
+      # 4. Karte und Handel (eigene Funktionen, main bleibt unter 300 Zeilen)
+      - if: [{ neq: [{ call: [karte_pruefen, drv, spiel] }, 0] }, true]
         then:
-          - print: ["FAIL Kartenfeld 7 nicht gewaehlt (${spiel.karte.gewaehlt})"]
           - return: 1
-      - call: [foto, drv, "05_karte"]
-      - call: [drv.click, spiel.karte.tafel, "knopf_zu"]
-      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [handel_pruefen, drv, spiel] }, 0] }, true]
+        then:
+          - return: 1
 
       # 5. Dialog: tippen zeigt alles, Antwort 1, dann weiter bis zu
       - call: [drv.click, { at: [spiel.hud.knoepfe, 3] }, "knopf_flaeche"]

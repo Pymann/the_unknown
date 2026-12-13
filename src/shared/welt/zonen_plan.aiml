@@ -1,0 +1,115 @@
+# ZonenPlan: was Claude fuer eine neue Zone vorschlaegt (Nikolai, 13.12.2026).
+#
+# Claude liefert nur Daten: Name, Beschreibung, Boden, ob ein Haendler da ist,
+# einen Sonderort (Hoehle oder Portal), bis zu zwei weitere Bewohner und die
+# Gegnerarten.  Den Grundriss legt weiterhin der ZonenErzeuger, die Teile
+# stellt der ZonenAusstatter.  Vor dem Bauen prueft ZonenPlanPruefer jeden
+# Plan gegen feste Listen (CLAUDE.md: alles vom Modell geht durch einen
+# Validator); faellt er durch, entsteht die Zone wie ohne KI.
+
+- model:
+    name: NpcPlan
+    fields:
+      - [name,  string]
+      - [rolle, string]
+      - [wesen, string]
+
+- model:
+    name: ZonenPlan
+    fields:
+      - [name,         string]
+      - [beschreibung, string]
+      # wald, huegel, sumpf (was der ZonenErzeuger legen kann)
+      - [terrain,      string]
+      - [haendler,     bool]
+      # keiner, hoehle, portal
+      - [sonderort,    string]
+      - [npcs,         list<NpcPlan>]
+      - [gegner_arten, list<string>]
+
+- class:
+    name: ZonenPlanPruefer
+    members:
+      - [terrains,   list<string>, null, { access: public }]
+      - [sonderorte, list<string>, null, { access: public }]
+      - [rollen,     list<string>, null, { access: public }]
+      - [gegner_arten, list<string>, null, { access: public }]
+      - [verboten,   string, "0123456789{}<>[]/\\@#$%^&*=+|`~_\"", { access: public }]
+    methods:
+      - def:
+          name: einrichten
+          access: public
+          args: [[gegner, list<string>]]
+          body:
+            - set: [<.terrains, ["wald", "huegel", "sumpf"]]
+            - set: [<.sonderorte, ["keiner", "hoehle", "portal"]]
+            - set: [<.rollen, ["wanderer", "wache", "gelehrter", "einsiedler", "handwerker"]]
+            - set: [<.gegner_arten, gegner]
+
+      # Ein Name: 2..max Bytes, keine Ziffern oder Sonderzeichen.
+      - def:
+          name: name_pruefen
+          access: public
+          args: [[fehler, list<string>], [was, string], [name, string], [max_len, i32]]
+          body:
+            - if: [{ or: [{ lt: [name.len, 2] }, { gt: [name.len, max_len] }] }, true]
+              then:
+                - call: [fehler.push, "${was} muss 2 bis ${max_len} Zeichen lang sein"]
+                - return:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.verboten.len] }
+                body:
+                  - if: [{ eq: [{ call: [name.contains, { call: [<.verboten.substr, idx, 1] }] }, 1] }, true]
+                    then:
+                      - call: [fehler.push, "${was} enthaelt Ziffern oder Sonderzeichen"]
+                      - return:
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Leere Liste = Plan angenommen.
+      - def:
+          name: pruefen
+          access: public
+          args: [[plan, ZonenPlan]]
+          return: list<string>
+          body:
+            - decl: [fehler, list<string>]
+            - call: [<.name_pruefen, fehler, "Zonenname", plan.name, 28]
+            - if: [{ or: [{ lt: [plan.beschreibung.len, 10] }, { gt: [plan.beschreibung.len, 240] }] }, true]
+              then:
+                - call: [fehler.push, "Beschreibung muss 10 bis 240 Zeichen lang sein"]
+            - if: [{ eq: [{ call: [<.terrains.contains, plan.terrain] }, false] }, true]
+              then:
+                - call: [fehler.push, "terrain '${plan.terrain}' ist nicht erlaubt (wald, huegel, sumpf)"]
+            - if: [{ eq: [{ call: [<.sonderorte.contains, plan.sonderort] }, false] }, true]
+              then:
+                - call: [fehler.push, "sonderort '${plan.sonderort}' ist nicht erlaubt (keiner, hoehle, portal)"]
+            - if: [{ gt: [plan.npcs.len, 2] }, true]
+              then:
+                - call: [fehler.push, "Hoechstens 2 Bewohner, nicht ${plan.npcs.len}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, plan.npcs.len] }
+                body:
+                  - decl: [bewohner, NpcPlan, { at: [plan.npcs, idx] }]
+                  - call: [<.name_pruefen, fehler, "Name von Bewohner ${idx}", bewohner.name, 20]
+                  - if: [{ eq: [{ call: [<.rollen.contains, bewohner.rolle] }, false] }, true]
+                    then:
+                      - call: [fehler.push, "Rolle '${bewohner.rolle}' von Bewohner ${idx} ist nicht erlaubt"]
+                  - if: [{ gt: [bewohner.wesen.len, 80] }, true]
+                    then:
+                      - call: [fehler.push, "Wesen von Bewohner ${idx} ist laenger als 80 Zeichen"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ or: [{ lt: [plan.gegner_arten.len, 1] }, { gt: [plan.gegner_arten.len, 3] }] }, true]
+              then:
+                - call: [fehler.push, "1 bis 3 Gegnerarten, nicht ${plan.gegner_arten.len}"]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, plan.gegner_arten.len] }
+                body:
+                  - decl: [art, string, { at: [plan.gegner_arten, idx] }]
+                  - if: [{ eq: [{ call: [<.gegner_arten.contains, art] }, false] }, true]
+                    then:
+                      - call: [fehler.push, "Gegnerart '${art}' steht nicht im Katalog"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: fehler

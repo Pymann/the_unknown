@@ -7,11 +7,14 @@
 # bleiben die mitgelieferten Kacheln.  Jede Zone geht durch den
 # KartenValidator; faellt sie durch, wird mit dem naechsten Seed neu gebaut.
 #
-# Spaeter liefert ein Sprachmodell den Plan (doc/spec/assets_und_karten.md);
-# dieser Erzeuger bleibt dann der Generator, der den Plan in Kacheln legt.
+# Mit einem ZonenPlan von Claude (`plan_setzen`, vorher vom ZonenPlanPruefer
+# geprueft) kommen Name, Beschreibung, Boden und Gegnerarten aus dem Plan;
+# der Grundriss bleibt Sache dieses Generators.  Danach stellt der
+# ZonenAusstatter Haendler, Bewohner, Hoehle oder Portal.
 
 - import: "src/shared/welt/karten_validator.aiml"
 - import: "src/shared/kampf/gegner_katalog.aiml"
+- import: "src/shared/welt/zonen_ausstatter.aiml"
 
 - class:
     name: ZonenErzeuger
@@ -23,6 +26,10 @@
       - [letzte_fehler, list<string>, null, { access: public }]
       # Ohne Katalog bleibt die Zone ohne Gegner (Tests, Server ohne Kampf).
       - [gegner_katalog, ptr<GegnerKatalog>, null, { access: public }]
+      - [ausstatter, ptr<ZonenAusstatter>, null, { access: public }]
+      # Plan fuer die naechste Zone (gilt fuer genau ein `erzeugen`).
+      - [plan,     ZonenPlan, null, { access: public }]
+      - [plan_da,  bool, false, { access: public }]
     methods:
       # Minimal-Standard-Generator (Park/Miller, Schrage-Zerlegung), ganz in
       # i32, damit derselbe Seed nativ und in WASM dieselbe Zone ergibt
@@ -251,6 +258,12 @@
             - decl: [arten, list<string>, ["wald", "huegel", "sumpf"]]
             - decl: [boeden, list<string>, ["^", "#", "~"]]
             - decl: [wahl, i32, { call: [<.zufall, 3] }]
+            - if: [{ eq: [<.plan_da, true] }, true]
+              then:
+                - set: [wahl, { call: [arten.index_of, <.plan.terrain] }]
+                - if: [{ lt: [wahl, 0] }, true]
+                  then:
+                    - set: [wahl, 0]
             - decl: [boden, string, { at: [boeden, wahl] }]
             - decl: [vorne, list<string>, ["Nebel", "Grau", "Dorn", "Moos", "Stille", "Asch"]]
             # je drei Endungen pro Bodenart, hintereinander
@@ -263,6 +276,11 @@
             - set: [frag.zone.realm_id, "erstes_land"]
             - set: [frag.zone.terrain, { at: [arten, wahl] }]
             - set: [frag.zone.beschreibung, "Eine Gegend, die eben erst aus dem Nebel getreten ist."]
+            - if: [{ eq: [<.plan_da, true] }, true]
+              then:
+                - set: [frag.zone.name, "${<.plan.name}"]
+                - set: [frag.zone.beschreibung, "${<.plan.beschreibung}"]
+                - call: [frag.zone.zone_tags.push, "ki"]
             - call: [frag.zone.zone_tags.push, "erzeugt"]
             # Boden: Gras, dann Flecken
             - decl: [zeilen, list<string>]
@@ -388,6 +406,15 @@
       # Zone fuer den Ausgang, durch den man aus `zurueck_zone` kommt: man
       # betritt sie von der Gegenseite.  Bis zu 10 Versuche, bis der
       # KartenValidator nichts mehr findet.
+      # Plan fuer die naechste Zone setzen (nur gepruefte Plaene).
+      - def:
+          name: plan_setzen
+          access: public
+          args: [[neu, ZonenPlan]]
+          body:
+            - set: [<.plan, neu]
+            - set: [<.plan_da, true]
+
       - def:
           name: erzeugen
           access: public
@@ -396,8 +423,15 @@
           body:
             - decl: [ankunft, string, { call: [<.gegenrichtung, hinaus_richtung] }]
             - decl: [pruefer, ptr<KartenValidator>, { new: KartenValidator }]
-            - call: [pruefer.objekt_arten.push, "baum"]
-            - decl: [keine_orte, list<string>]
+            - set: [pruefer.objekt_arten, ["baum", "stand", "fels", "hoehle", "portal"]]
+            - if: [{ eq: [<.gegner_katalog, null] }, true]
+              then:
+                - set: [<.gegner_katalog, { new: GegnerKatalog }]
+            - if: [{ eq: [<.ausstatter, null] }, true]
+              then:
+                - set: [<.ausstatter, { new: ZonenAusstatter }]
+            - decl: [kat, ref<GegnerKatalog>, <.gegner_katalog]
+            - decl: [mit_gegnern, bool, { gt: [kat.arten.len, 0] }]
             - decl: [versuch, i32, 0]
             - decl: [frag, WeltFragment]
             - while:
@@ -405,15 +439,29 @@
                 body:
                   - call: [<.saeen, { +: [seed, versuch] }]
                   - set: [frag, { call: [<.bauen, { +: [seed, versuch] }, zurueck_zone, ankunft] }]
+                  - set: [<.ausstatter.plan, <.plan]
+                  - set: [<.ausstatter.plan_da, <.plan_da]
+                  - set: [<.ausstatter.kat, kat]
+                  - call: [<.ausstatter.ausstatten, frag, mit_gegnern, { +: [seed, versuch] }]
+                  - decl: [ort_ids, list<string>]
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, frag.orte.len] }
+                      body:
+                        - decl: [ort, Ort, { at: [frag.orte, o_idx] }]
+                        - call: [ort_ids.push, "${ort.ort_id}"]
+                        - set: [o_idx, { +: [o_idx, 1] }]
                   - decl: [fehler, list<string>]
-                  - call: [pruefer.pruefen, fehler, frag.karte, frag.zone.ausgaenge, keine_orte]
+                  - call: [pruefer.pruefen, fehler, frag.karte, frag.zone.ausgaenge, ort_ids]
                   - set: [<.letzte_fehler, fehler]
                   - if: [{ eq: [fehler.len, 0] }, true]
                     then:
-                      - call: [<.gegner_setzen, frag]
-                      - return: frag
-                  - set: [versuch, { +: [versuch, 1] }]
+                      - set: [versuch, 99]
+                    else:
+                      - set: [versuch, { +: [versuch, 1] }]
             - call: [<.gegner_setzen, frag]
+            - set: [<.plan_da, false]
+            - set: [<.ausstatter.portal_zwang, 0]
             - return: frag
 
       # Steht ein Kartenobjekt auf Kachel (spalte, reihe)?
@@ -448,7 +496,9 @@
             - if: [{ eq: [kat.arten.len, 0] }, true]
               then:
                 - return: null
-            - decl: [anzahl, i32, { +: [1, { call: [<.zufall, 3] }] }]
+            # Draussen ein bis drei; Hoehlenbewohner zaehlen nicht mit.
+            - decl: [anzahl, i32, { +: [frag.gegner.len, { +: [1, { call: [<.zufall, 3] }] }] }]
+            - set: [anzahl, { call: [math.min, anzahl, kat.pro_zone] }]
             - decl: [versuche, i32, 0]
             - while:
                 condition: { and: [{ lt: [frag.gegner.len, anzahl] }, { lt: [versuche, 60] }] }
@@ -461,5 +511,8 @@
                   - if: [{ and: [{ eq: [zeichen, "."] }, { eq: [{ call: [<.objekt_bei, frag.karte, spalte, reihe] }, false] }] }, true]
                     then:
                       - decl: [art, string, { at: [kat.arten, { call: [<.zufall, kat.arten.len] }] }]
+                      - if: [{ and: [{ eq: [<.plan_da, true] }, { gt: [<.plan.gegner_arten.len, 0] }] }, true]
+                        then:
+                          - set: [art, { at: [<.plan.gegner_arten, { call: [<.zufall, <.plan.gegner_arten.len] }] }]
                       - decl: [neu, Gegner, { call: [kat.erzeugen, art, "${frag.zone.zone_id}_${art}_${frag.gegner.len}", spalte, reihe] }]
                       - call: [frag.gegner.push, neu]
