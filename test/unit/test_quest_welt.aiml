@@ -1,0 +1,136 @@
+# Unit-Test QuestWelt (ohne Fenster): eine Pilz-Quest stellt vier Pilze
+# draussen auf, einmal; neben einem Pilz steht, wer ihn sammelt (Ereignis
+# "sammle", der Pilz ist weg).  Eine untersuche-Quest stellt eine Truhe auf,
+# wenn es keine gibt, und meldet das Untersuchen genau einmal.  Ein Fass gibt
+# es schon (Herberge): dafuer wird nichts aufgestellt.
+
+- import: "src/client/welt/quest_welt.aiml"
+- import: "src/client/story/spiel_story.aiml"
+
+- def:
+    name: schritt
+    args: [[art, string], [ziel, string], [anzahl, i32]]
+    return: QuestSchritt
+    body:
+      - decl: [neu, QuestSchritt]
+      - set: [neu.art, "${art}"]
+      - set: [neu.ziel_id, "${ziel}"]
+      - set: [neu.anzahl, anzahl]
+      - set: [neu.hinweis, "${art} ${ziel}"]
+      - return: neu
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [text, string, { call: [io.read_file, "data/welt/startort.json"] }]
+      - decl: [frag, WeltFragment, { call: [sys.deserialize, text, "WeltFragment"] }]
+      - decl: [szene, ptr<WeltSzene>, { new: WeltSzene }]
+      - call: [szene.laden, frag, 0]
+      - decl: [feld, ptr<KampfFeld>, { new: KampfFeld }]
+      - decl: [kat, ptr<GegnerKatalog>, { new: GegnerKatalog }]
+      - call: [kat.standard_laden]
+      - decl: [pruefer, ptr<GegnerValidator>, { new: GegnerValidator }]
+      - set: [pruefer.katalog, kat]
+      - decl: [welt, ptr<QuestWelt>, { new: QuestWelt }]
+      - decl: [story, ptr<SpielStory>, { new: SpielStory }]
+      - set: [story.questbuch.schluessel, "tu_test_quest_welt"]
+      - call: [story.questbuch.leeren]
+      - decl: [objekte_vorher, i32, szene.fragment.karte.objekte.len]
+
+      # 1. Pilze: vier draussen, beim zweiten Mal keine weiteren.
+      - decl: [pilze, Quest]
+      - set: [pilze.quest_id, "q_pilze"]
+      - set: [pilze.titel, "Pilze"]
+      - call: [pilze.schritte.push, { call: [schritt, "sammle", "pilz", 4] }]
+      - call: [pilze.schritte.push, { call: [schritt, "untersuche", "truhe", 1] }]
+      - call: [pilze.schritte.push, { call: [schritt, "untersuche", "fass", 1] }]
+      - if: [{ eq: [{ call: [welt.stellen, szene, feld, pruefer, pilze] }, false] }, true]
+        then:
+          - print: ["FAIL Pilz-Quest stellt nichts auf"]
+          - return: 1
+      # vier Pilze und eine Truhe, kein Fass (gibt es in der Herberge)
+      - decl: [neu, i32, { -: [szene.fragment.karte.objekte.len, objekte_vorher] }]
+      - if: [{ or: [{ neq: [neu, 5] }, { neq: [{ call: [welt.zaehlen, szene, "q_q_pilze_pilz_"] }, 4] }] }, true]
+        then:
+          - print: ["FAIL ${neu} neue Objekte statt 5"]
+          - return: 1
+      - call: [welt.stellen, szene, feld, pruefer, pilze]
+      - if: [{ neq: [szene.fragment.karte.objekte.len, { +: [objekte_vorher, 5] }] }, true]
+        then:
+          - print: ["FAIL zweites Stellen stellt doppelt auf"]
+          - return: 1
+      - decl: [texte, list<string>, { call: [welt.meldungen_abholen] }]
+      - if: [{ eq: [texte.len, 0] }, true]
+        then:
+          - print: ["FAIL keine Meldung"]
+          - return: 1
+
+      # 2. Ohne aktive Quest passiert neben einem Pilz nichts.
+      - decl: [pilz, KartenObjekt]
+      - decl: [o_idx, i32, 0]
+      - while:
+          condition: { lt: [o_idx, szene.fragment.karte.objekte.len] }
+          body:
+            - decl: [obj, KartenObjekt, { at: [szene.fragment.karte.objekte, o_idx] }]
+            - if: [{ call: [obj.objekt_id.starts_with, "q_q_pilze_pilz_0"] }, true]
+              then:
+                - set: [pilz, obj]
+            - set: [o_idx, { +: [o_idx, 1] }]
+      - decl: [platz, list<i32>, { call: [szene.frei_nahe, pilz.pos_x, pilz.pos_y] }]
+      - call: [szene.stellen, { at: [platz, 0] }, { at: [platz, 1] }, "sued"]
+      - if: [{ call: [welt.takt, szene, story.questbuch] }, true]
+        then:
+          - print: ["FAIL Sammeln ohne Quest"]
+          - return: 1
+
+      # 3. Mit Quest: sammeln, der Pilz verschwindet.
+      - call: [story.questbuch.annehmen, pilze]
+      - if: [{ eq: [{ call: [welt.takt, szene, story.questbuch] }, false] }, true]
+        then:
+          - print: ["FAIL neben dem Pilz nichts gesammelt (Pilz ${pilz.pos_x},${pilz.pos_y})"]
+          - return: 1
+      - if: [{ or: [{ neq: [{ at: [welt.ereignis_arten, 0] }, "sammle"] }, { neq: [{ at: [welt.ereignis_ziele, 0] }, "pilz"] }] }, true]
+        then:
+          - print: ["FAIL falsches Ereignis"]
+          - return: 1
+      - if: [{ neq: [{ call: [welt.zaehlen, szene, "q_q_pilze_pilz_"] }, 3] }, true]
+        then:
+          - print: ["FAIL Pilz nicht von der Karte"]
+          - return: 1
+      - call: [story.questbuch.ereignis, "sammle", "pilz"]
+      - call: [story.questbuch.ereignis, "sammle", "pilz"]
+      - call: [story.questbuch.ereignis, "sammle", "pilz"]
+      - call: [story.questbuch.ereignis, "sammle", "pilz"]
+
+      # 4. Truhe untersuchen: genau einmal.
+      - decl: [truhe, KartenObjekt]
+      - set: [o_idx, 0]
+      - while:
+          condition: { lt: [o_idx, szene.fragment.karte.objekte.len] }
+          body:
+            - decl: [obj, KartenObjekt, { at: [szene.fragment.karte.objekte, o_idx] }]
+            - if: [{ call: [obj.objekt_id.starts_with, "q_q_pilze_truhe"] }, true]
+              then:
+                - set: [truhe, obj]
+            - set: [o_idx, { +: [o_idx, 1] }]
+      - set: [platz, { call: [szene.frei_nahe, truhe.pos_x, truhe.pos_y] }]
+      - call: [szene.stellen, { at: [platz, 0] }, { at: [platz, 1] }, "sued"]
+      - decl: [ansehen, i32, 0]
+      - decl: [runde, i32, 0]
+      - while:
+          condition: { lt: [runde, 3] }
+          body:
+            - if: [{ call: [welt.takt, szene, story.questbuch] }, true]
+              then:
+                - if: [{ call: [welt.ereignis_arten.contains, "untersuche"] }, true]
+                  then:
+                    - set: [ansehen, { +: [ansehen, 1] }]
+            - set: [runde, { +: [runde, 1] }]
+      - if: [{ neq: [ansehen, 1] }, true]
+        then:
+          - print: ["FAIL Truhe ${ansehen} mal untersucht statt einmal"]
+          - return: 1
+      - call: [story.questbuch.leeren]
+      - print: ["PASS quest_welt"]
+      - return: 0

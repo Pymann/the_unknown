@@ -34,6 +34,7 @@
       - [ding_arten,      list<string>, null, { access: public }]
       - [objekt_arten,    list<string>, null, { access: public }]
       - [dinge_max,       i32, 2,   { access: public }]
+      - [sammel_arten,    list<string>, null, { access: public }]
     methods:
       - def:
           name: liste_lesen
@@ -82,6 +83,7 @@
             - call: [<.liste_lesen, { call: [yaml.get, sto, "gegenstaende"] }, <.gegenstaende]
             - call: [<.liste_lesen, { call: [yaml.get, { call: [yaml.get, wurzel, "kataloge"] }, "richtungen"] }, <.richtungen]
             - call: [<.liste_lesen, { call: [yaml.get, sto, "ding_arten"] }, <.ding_arten]
+            - call: [<.liste_lesen, { call: [yaml.get, sto, "sammel_arten"] }, <.sammel_arten]
             - call: [<.liste_lesen, { call: [yaml.get, { call: [yaml.get, wurzel, "kataloge"] }, "objekt_arten"] }, <.objekt_arten]
             - decl: [arten, ref<yaml_node>, { call: [yaml.get, sto, "fakt_arten"] }]
             - decl: [anzahl, i32, { call: [yaml.len, arten] }]

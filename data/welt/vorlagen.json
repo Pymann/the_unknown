@@ -13,7 +13,8 @@
     "ziel": "Die Herberge voll und warm halten",
     "quest_ids": [
      "fass_{npc}",
-     "geist_{npc}"
+     "geist_{npc}",
+     "pilze_{npc}"
     ],
     "behauptungen": [],
     "luegt_ueber": []
@@ -122,6 +123,33 @@
       "aktion": {
        "art": "quest_anbieten",
        "ref_id": "geist_{npc}"
+      },
+      "behauptungen": []
+     },
+     "ziele": [
+      "angenommen",
+      ""
+     ],
+     "sonst": "arbeit3"
+    },
+    {
+     "knoten_id": "arbeit3",
+     "zug": {
+      "npc_id": "{npc}",
+      "text": "Die Suppe braucht Pilze, und draußen wachsen welche, seit der Nebel kam. Bringst du mir vier?",
+      "antworten": [
+       {
+        "text": "Ich sammle welche.",
+        "folge": "quest_annehmen"
+       },
+       {
+        "text": "Keine Zeit.",
+        "folge": "ablehnen"
+       }
+      ],
+      "aktion": {
+       "art": "quest_anbieten",
+       "ref_id": "pilze_{npc}"
       },
       "behauptungen": []
      },
@@ -260,10 +288,10 @@
    "modus": "persoenlich",
    "schritte": [
     {
-     "art": "gehe_zu",
-     "ziel_id": "{ort}",
+     "art": "untersuche",
+     "ziel_id": "fass",
      "anzahl": 1,
-     "hinweis": "Sieh drinnen nach dem Fass hinter der Theke."
+     "hinweis": "Untersuche das Fass hinter der Theke (stell dich daneben)."
     },
     {
      "art": "sprich_mit",
@@ -307,6 +335,39 @@
    ],
    "belohnung": {
     "gold": 25,
+    "gegenstand_ids": [
+     "heiltrank"
+    ],
+    "ruf_fraktion": "",
+    "ruf_wert": 0
+   },
+   "frist_min": 0,
+   "herkunft": "vorlage",
+   "bedarfe": [],
+   "behauptungen": []
+  },
+  {
+   "quest_id": "pilze_{npc}",
+   "titel": "Pilze für die Suppe",
+   "auftraggeber_npc": "{npc}",
+   "anlass": "{name} braucht Pilze für die Suppe.",
+   "modus": "persoenlich",
+   "schritte": [
+    {
+     "art": "sammle",
+     "ziel_id": "pilz",
+     "anzahl": 4,
+     "hinweis": "Sammle draußen vier Pilze (geh nah heran)."
+    },
+    {
+     "art": "sprich_mit",
+     "ziel_id": "{npc}",
+     "anzahl": 1,
+     "hinweis": "Bring {name} die Pilze."
+    }
+   ],
+   "belohnung": {
+    "gold": 15,
     "gegenstand_ids": [
      "heiltrank"
     ],

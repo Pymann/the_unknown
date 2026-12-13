@@ -52,13 +52,16 @@ das es noch nicht gibt.  Der Steckbrief (feste Behauptungen) und die Lage
 ## Ereignisse aus dem Spiel
 
 `SpielUi` meldet dem QuestBuch: Ort betreten und Zone betreten (`gehe_zu`), NPC
-angesprochen (`sprich_mit`), Gegner besiegt (`besiege`, Name in Kleinbuchstaben).
+angesprochen (`sprich_mit`), Gegner besiegt (`besiege`, Art des Gegners), Ding
+untersucht (`untersuche`, Art des Dings) und Sammelding eingesammelt (`sammle`,
+Art).
 Reden spricht den NPC des Raums an, draussen einen der Zone.  Belohnungen:
 Gegenstaende in den Beutel; Gold wird nur gemeldet, bis der Spielstand Gold kennt.
 
-Vorlagen fuer den Wirt (Maren): "Das Fass hinter der Theke" (Herberge betreten,
-mit Maren reden) und "Der Geist am Brunnen" (Nebelgeist besiegen, mit Maren
-reden).  Alle anderen Rollen bekommen die allgemeine Vorlage `*`.
+Vorlagen fuer den Wirt (Maren), wenn Claude aus ist oder ausfaellt: "Das Fass
+hinter der Theke" (Fass untersuchen, mit Maren reden), "Der Geist am Brunnen"
+(Nebelgeist besiegen, mit Maren reden) und "Pilze fuer die Suppe" (vier Pilze
+sammeln, mit Maren reden).  Alle anderen Rollen bekommen die allgemeine Vorlage `*`.
 
 Einschraenkung: `SpielStory` wiederholt die drei Instanzen der `StoryRuntime`,
 weil aiml v2.0.0.16 eine classgroup aus einer anderen Datei nicht als Subgroup
@@ -148,6 +151,44 @@ angezeigt und geht nur an api.anthropic.com.  Test: `test_ki_gespraech`.
   nichts doppelt).  Die Karte im Fragment aendert sich mit und wird mit der Zone
   gespeichert; das HUD meldet die Beschreibung.  Was schon im Raum steht, geht als
   "Im Raum stehen: ..." in den Kontext.
+
+## Quests von Claude (Dezember 2026)
+
+Mit Schluessel und eingeschalteter KI erfindet Claude die Quest selbst, bevor
+der NPC zu sprechen beginnt (`Gespraech.ki_quest_anfragen`, Art
+`quest_erzeugen`, Opus, Effort low):
+
+- **Wann:** wenn der NPC keine aktive Quest beim Spieler hat.  id und
+  Cache-Schluessel sind `ki_<npc_id>_<erledigte Quests dieses NPC>`: bis eine
+  erledigt ist, bietet er dieselbe Quest an (auch nach Ablehnen), danach eine
+  neue.
+- **Was Claude waehlen darf:** zwei bis drei Schritte aus `besiege` (Gegnerart
+  aus `gegner_arten`), `sammle` (aus `sammel_arten`), `untersuche` (aus
+  `ding_arten`), `sprich_mit`/`gehe_zu` (ids aus den Fakten), `bringe`
+  (Gegenstand); der letzte Schritt fuehrt zum Auftraggeber zurueck.  `bedarfe`
+  bleibt vorerst leer (Platzieren neuer NPCs/Orte ist Schritt 5).
+- **Pruefung:** Der KiDienst prueft die Antwort mit `quest_pruefen` (Reparatur-
+  runde bei Fehlern).  Danach setzt das Spiel quest_id, Auftraggeber und
+  Herkunft selbst und prueft noch einmal.  Erst dann ist sie die einzige
+  Quest, die der NPC im folgenden Dialog anbieten darf.  Faellt etwas aus,
+  bleiben die Vorlagen.
+
+## Quest-Teile in der Welt (QuestWelt)
+
+Was eine angenommene Quest braucht, erscheint draussen in der Zone
+(`src/client/welt/quest_welt.aiml`; beim Laden eines Stands fuer alle aktiven
+Quests, idempotent):
+
+| Schritt | in der Welt |
+| --- | --- |
+| `besiege` | die Gegner (hoechstens drei je Schritt), durch den GegnerValidator |
+| `untersuche` | ein Ding dieser Art draussen, wenn es in der Zone (auch drinnen) keines gibt |
+| `sammle` | so viele Sammeldinge draussen, wie fuer `anzahl` fehlen (hoechstens acht) |
+
+Wer neben einem Ding steht, das ein aktueller Schritt verlangt, sammelt es
+(es verschwindet von der Karte) oder untersucht es (je Ding einmal); das
+Ereignis geht ans QuestBuch.  Sammeldinge haben Platzhalter-Grafiken (Pilz,
+Kraut, Beeren).
 
 ## Schritte
 

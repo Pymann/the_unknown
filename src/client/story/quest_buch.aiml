@@ -124,6 +124,48 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: fertig
 
+      # Ziele der aktuellen Schritte aktiver Quests mit dieser Art
+      # (z. B. "sammle" -> ["pilz"]).
+      - def:
+          name: aktuelle_ziele
+          access: public
+          args: [[art, string]]
+          return: list<string>
+          body:
+            - decl: [ziele, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.quests, idx] }]
+                  - decl: [stand, QuestStand, { at: [<.staende, idx] }]
+                  - if: [{ and: [{ eq: [stand.status, "aktiv"] }, { lt: [stand.schritt_idx, quest.schritte.len] }] }, true]
+                    then:
+                      - decl: [schritt, QuestSchritt, { at: [quest.schritte, stand.schritt_idx] }]
+                      - if: [{ eq: [schritt.art, art] }, true]
+                        then:
+                          - call: [ziele.push, "${schritt.ziel_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ziele
+
+      # Aktive Quests (fuer die Welt: ihre Gegner und Dinge aufstellen).
+      - def:
+          name: aktive
+          access: public
+          return: list<Quest>
+          body:
+            - decl: [raus, list<Quest>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quests.len] }
+                body:
+                  - decl: [stand, QuestStand, { at: [<.staende, idx] }]
+                  - if: [{ eq: [stand.status, "aktiv"] }, true]
+                    then:
+                      - call: [raus.push, { at: [<.quests, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: raus
+
       # Hinweis des aktuellen Schritts der ersten aktiven Quest, sonst "".
       - def:
           name: hinweis

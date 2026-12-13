@@ -87,6 +87,14 @@
           args: [[art, string]]
           return: string
           body:
+            # Sammeldinge haben noch keine Bilddatei: Platzhalter.
+            - decl: [ohne_bild, list<string>, ["pilz", "kraut", "beere"]]
+            - if: [{ call: [ohne_bild.contains, art] }, true]
+              then:
+                - if: [{ eq: [<.cache, null] }, true]
+                  then:
+                    - set: [<.cache, { new: PlatzhalterCache }]
+                - return: { call: [<.cache.bereit, "pl_objekt_${art}", "objekt", art, 0, [32, 32]] }
             - return: "objekt_${art}"
 
       - def:
