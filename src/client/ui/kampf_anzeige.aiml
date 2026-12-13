@@ -156,6 +156,12 @@
             - call: [<.plakette.set_pos, { -: [mitte_x, 40.0] }, oben_y]
             - call: [<.plakette.set_visible, 1]
 
+      - def:
+          name: plakette_verbergen
+          access: public
+          body:
+            - call: [<.plakette.set_visible, 0]
+
       # Platzhalter-Bild des Gegners (48x48), bis die Spielwelt Figuren zeichnet.
       - def:
           name: bild_zeigen

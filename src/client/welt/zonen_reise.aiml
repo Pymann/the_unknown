@@ -37,6 +37,9 @@
             - if: [{ eq: [<.erzeuger, null] }, true]
               then:
                 - set: [<.erzeuger, { new: ZonenErzeuger }]
+                # Neue Zonen bekommen Gegner aus dem Katalog der Weltbibel.
+                - set: [<.erzeuger.gegner_katalog, { new: GegnerKatalog }]
+                - call: [<.erzeuger.gegner_katalog.standard_laden]
                 - set: [<.dienst, { new: PixelLabDienst }]
 
       - def:

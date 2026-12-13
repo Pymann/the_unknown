@@ -55,6 +55,11 @@
       - set: [fakt.subjekt_id, "startort_wirtin"]
       - set: [fakt.wert, "fass"]
       - call: [stand.fakten.push, fakt]
+      # Werte (Stufe, Erfahrung, Vorraete) seit dem Kampf
+      - set: [stand.werte_da, true]
+      - set: [stand.werte.stufe, 3]
+      - set: [stand.werte.erfahrung, 42]
+      - set: [stand.werte.treffer, 2]
       - call: [speicher.stand_schreiben, stand]
       - decl: [zurueck, Spielstand, { call: [speicher.stand_lesen] }]
       - if: [{ or: [{ neq: [zurueck.name, "Jorun"] }, { neq: [zurueck.zone_id, "zone_77"] }, { neq: [zurueck.spalte, 9] }, { neq: [zurueck.reihe, 13] }, { neq: [zurueck.blick, "nord"] }] }, true]
@@ -64,6 +69,10 @@
       - if: [{ or: [{ eq: [zurueck.inventar_da, false] }, { neq: [zurueck.beutel.len, 1] }, { neq: [zurueck.fakten.len, 1] }] }, true]
         then:
           - print: ["FAIL Beutel/Fakten nicht im Stand: ${zurueck.beutel.len} ${zurueck.fakten.len}"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ or: [{ eq: [zurueck.werte_da, false] }, { neq: [zurueck.werte.stufe, 3] }, { neq: [zurueck.werte.erfahrung, 42] }, { neq: [zurueck.werte.treffer, 2] }] }, true]
+        then:
+          - print: ["FAIL Werte nicht im Stand: Stufe ${zurueck.werte.stufe}"]
           - set: [rot, { +: [rot, 1] }]
       - if: [{ gt: [zurueck.beutel.len, 0] }, true]
         then:

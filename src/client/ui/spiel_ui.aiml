@@ -21,6 +21,7 @@
 - import: "src/client/ui/quest_log.aiml"
 - import: "src/client/ui/kampf_anzeige.aiml"
 - import: "src/client/welt/zonen_reise.aiml"
+- import: "src/client/welt/kampf_feld.aiml"
 - import: "src/client/welt/spiel_speicher.aiml"
 - import: "src/client/ui/steuer_pad.aiml"
 - import: "src/client/story/spiel_story.aiml"
@@ -42,14 +43,15 @@
       - [slots,      list<string>, null, { access: public }]
       - [kampf,      ptr<KampfAnzeige>, null, { access: public }]
       - [ladung,     ptr<AngriffsLadung>, null, { access: public }]
-      - [gegner,     ptr<KampfVorraete>, null, { access: public }]
+      - [feld,       ptr<KampfFeld>, null, { access: public }]
+      - [held_kampf, ptr<HeldKampf>, null, { access: public }]
+      - [held_blitz, f32, 0.0, { access: public }]
       - [inventar,   ptr<Inventar>, null, { access: public }]
       - [held,       Charakter, null, { access: public }]
       - [werte,      CharakterWerte, null, { access: public }]
       - [zonen,      list<Zone>, null, { access: public }]
       - [zustand,    i32, 0, { access: public }]
       - [offen,      i32, -1, { access: public }]
-      - [gegner_name, string, "", { access: public }]
       - [letzter_wurf, i32, -1, { access: public }]
       - [dialog_schritt, i32, 0, { access: public }]
       - [welt,       ptr<WeltSzene>, null, { access: public }]
@@ -97,7 +99,8 @@
             - set: [<.wahl, { new: CharakterWahl }]
             - set: [<.kampf, { new: KampfAnzeige }]
             - set: [<.ladung, { new: AngriffsLadung }]
-            - set: [<.gegner, { new: KampfVorraete }]
+            - set: [<.feld, { new: KampfFeld }]
+            - set: [<.held_kampf, { new: HeldKampf }]
             - set: [<.welt, { new: WeltSzene }]
             - set: [<.reise, { new: ZonenReise }]
             - set: [<.speicher, { new: SpielSpeicher }]
@@ -316,6 +319,8 @@
             - set: [stand.beutel, <.inventar.beutel]
             - set: [stand.ausruestung, <.inventar.ausruestung]
             - set: [stand.fakten, <.story.fakten.fakten]
+            - set: [stand.werte_da, true]
+            - set: [stand.werte, <.werte]
             - call: [<.speicher.stand_schreiben, stand]
 
       # Beutel, Ausruestung und Fakten aus einem gelesenen Stand; ein alter
@@ -325,6 +330,9 @@
           access: public
           args: [[stand, Spielstand]]
           body:
+            - if: [{ eq: [stand.werte_da, true] }, true]
+              then:
+                - set: [<.werte, stand.werte]
             - if: [{ eq: [stand.inventar_da, false] }, true]
               then:
                 - return: null
@@ -561,60 +569,159 @@
                 - return: { -: [{ call: [<.start.layout.unten_y, 48] }, 400.0] }
             - return: { call: [<.start.layout.mitte_y, 348] }
 
-      # Demo-Gegner in der Bildmitte, bis es eine Spielwelt gibt.
+      # Bildschirmpunkt (Design-Koordinaten) eines Kartenpunkts.
       - def:
-          name: gegner_setzen
+          name: auf_schirm_x
           access: public
-          args: [[name, string], [anz_streifer, i32], [anz_treffer, i32], [anz_kritisch, i32]]
+          args: [[karte_x, f32]]
+          return: f32
           body:
-            - set: [<.gegner_name, "${name}"]
-            - call: [<.gegner.fuellen, anz_streifer, anz_treffer, anz_kritisch]
-            - decl: [mitte, f32, { cast: [{ "/": [<.start.layout.design_b, 2] }, f32] }]
-            - decl: [hoehe, f32, { cast: [{ "/": [<.start.layout.design_h, 2] }, f32] }]
-            - call: [<.kampf.plakette_zeigen, name, mitte, hoehe]
-            - call: [<.kampf.bild_zeigen, { call: [<.symbole.textur, "nebelgeist", 4] }, mitte, { -: [hoehe, 52.0] }]
-            - call: [<.kampf.plakette_auffrischen, <.gegner, <.gegner_name]
+            - return: { -: [karte_x, <.welt.ansicht.kamera_x] }
 
-      # Ausgang eines Schlags anwenden und zeigen (0..3, siehe kampf_zustand).
+      - def:
+          name: auf_schirm_y
+          access: public
+          args: [[karte_y, f32]]
+          return: f32
+          body:
+            - return: { -: [karte_y, <.welt.ansicht.kamera_y] }
+
+      # Ausgang eines Schlags des Helden zeigen und auswerten (0..3, siehe
+      # kampf_zustand): besiegt gibt Erfahrung und zaehlt fuer Quests.
       - def:
           name: schlag_zeigen
           access: public
           args: [[art, i32]]
           body:
             - set: [<.letzter_wurf, art]
-            - decl: [ende, i32, { call: [<.gegner.anwenden, art] }]
-            - decl: [mitte, f32, { cast: [{ "/": [<.start.layout.design_b, 2] }, f32] }]
-            - decl: [hoehe, f32, { cast: [{ "/": [<.start.layout.design_h, 2] }, f32] }]
-            - call: [<.kampf.treffer_zeigen, art, mitte, { -: [hoehe, 70.0] }]
-            - call: [<.kampf.plakette_auffrischen, <.gegner, <.gegner_name]
-            - if: [{ eq: [ende, 1] }, true]
+            - decl: [geg, Gegner, <.feld.getroffen]
+            - call: [<.kampf.treffer_zeigen, art, { call: [<.auf_schirm_x, <.feld.treffer_x] }, { call: [<.auf_schirm_y, <.feld.treffer_y] }]
+            - if: [{ eq: [<.feld.ende, 1] }, true]
               then:
-                - call: [<.hud.melden, "${<.gegner_name} ist besiegt."]
-                - call: [<.quest_ereignis, "besiege", { call: [<.gegner_name.lower] }]
-            - if: [{ eq: [ende, 2] }, true]
+                - call: [<.hud.melden, "${geg.name} ist besiegt."]
+                - decl: [stufe, i32, { call: [<.held_kampf.belohnen, <.werte, geg.stufe] }]
+                - if: [{ gt: [stufe, 0] }, true]
+                  then:
+                    - call: [<.hud.melden, "${geg.name} ist besiegt. Stufe ${stufe}!"]
+                - call: [<.werte_zeigen]
+                - call: [<.beute, geg]
+                - call: [<.quest_ereignis, "besiege", geg.art]
+                - call: [<.speichern]
+            - if: [{ eq: [<.feld.ende, 2] }, true]
               then:
-                - call: [<.hud.melden, "${<.gegner_name} flieht."]
+                - call: [<.hud.melden, "${geg.name} flieht."]
 
-      # Demo-Wurf, bis die Kampfformel steht (doc/spec/charaktersystem.md):
-      # volle Ladung trifft oefter.  Kein Spielregelwerk, nur fuer die Anzeige.
+      # Schlag (Taste 1, Leertaste, Schwert-Knopf): trifft den naechsten Gegner
+      # in Schlagweite; die Ladung bestimmt die Chance (TrefferWurf).
       - def:
           name: angreifen
           access: public
           body:
             - decl: [kraft, i32, { call: [<.ladung.schlagen] }]
-            - decl: [wurf, i32, { call: [math.random_int, 0, 100] }]
-            - decl: [art, i32, 0]
-            - if: [{ lt: [wurf, { +: [20, { "/": [kraft, 2] }] }] }, true]
+            - if: [{ call: [<.feld.held_schlaegt, <.welt, { call: [<.held_kampf.seite, <.werte] }, kraft] }, true]
               then:
-                - set: [art, 2]
-                - if: [{ lt: [wurf, { "/": [kraft, 10] }] }, true]
-                  then:
-                    - set: [art, 3]
+                - call: [<.schlag_zeigen, <.feld.ausgang]
               else:
-                - if: [{ lt: [wurf, { +: [35, { "/": [kraft, 2] }] }] }, true]
+                - set: [<.letzter_wurf, 0]
+                - call: [<.hud.melden, "Kein Gegner in Reichweite."]
+
+      # Skill 2: Heiltrank aus dem Beutel, fuellt alle Vorraete.
+      - def:
+          name: trinken
+          access: public
+          body:
+            - if: [{ call: [<.inventar.verbrauchen, "heiltrank"] }, true]
+              then:
+                - call: [<.held_kampf.auffuellen, <.werte]
+                - call: [<.werte_zeigen]
+                - call: [<.hud.melden, "Du trinkst einen Heiltrank. Schmeckt nach Minze."]
+                - call: [<.stand_merken]
+              else:
+                - call: [<.hud.melden, "Kein Heiltrank im Beutel."]
+
+      # Manchmal laesst ein besiegter Gegner einen Heiltrank zurueck.
+      - def:
+          name: beute
+          access: public
+          args: [[geg, Gegner]]
+          body:
+            - if: [{ lt: [{ call: [math.random_int, 0, 100] }, { +: [25, { "*": [geg.stufe, 5] }] }] }, true]
+              then:
+                - decl: [voll, string, { call: [<.inventar.aufnehmen, { call: [<.story.vorlagen.gegenstand, "heiltrank"] }] }]
+                - if: [{ eq: [voll.len, 0] }, true]
                   then:
-                    - set: [art, 1]
-            - call: [<.schlag_zeigen, art]
+                    - call: [<.hud.melden, "${geg.name} ist besiegt. Er hinterlässt einen Heiltrank."]
+
+      - def:
+          name: werte_zeigen
+          access: public
+          body:
+            - call: [<.hud.fuellen, <.held, <.werte, { call: [<.zone_name] }]
+
+      # Gegner eines Takts: laufen, schlagen; Treffer am Helden zeigen,
+      # Ohnmacht, Erholung, Plakette ueber dem naechsten Gegner.
+      - def:
+          name: kampf_takt
+          access: public
+          body:
+            - decl: [delta, f32, { call: [engine.dt] }]
+            - call: [<.feld.takt, <.welt, { call: [<.held_kampf.seite, <.werte] }, delta]
+            - decl: [kopf_x, f32, { call: [<.auf_schirm_x, <.welt.held.pos_x] }]
+            - decl: [kopf_y, f32, { call: [<.auf_schirm_y, { -: [<.welt.held.pos_y, 52.0] }] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.feld.treffer_held.len] }
+                body:
+                  - decl: [art, i32, { at: [<.feld.treffer_held, idx] }]
+                  - call: [<.kampf.treffer_zeigen, art, kopf_x, kopf_y]
+                  - if: [{ gt: [art, 0] }, true]
+                    then:
+                      - set: [<.held_blitz, 0.25]
+                  - if: [{ eq: [{ call: [<.held_kampf.getroffen, <.werte, art] }, 1] }, true]
+                    then:
+                      - call: [<.ohnmacht]
+                  - call: [<.werte_zeigen]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.feld.geflohen.len] }
+                body:
+                  - decl: [name, string, { at: [<.feld.geflohen, idx] }]
+                  - call: [<.hud.melden, "${name} ist entkommen."]
+                  - call: [<.speichern]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ neq: [<.welt.ansicht.held, null] }, true]
+              then:
+                - if: [{ gt: [<.held_blitz, 0.0] }, true]
+                  then:
+                    - set: [<.held_blitz, { -: [<.held_blitz, delta] }]
+                    - call: [<.welt.ansicht.held.set_color, "kachelbild", 0xFF5040FF]
+                  else:
+                    - call: [<.welt.ansicht.held.set_color, "kachelbild", 0xFFFFFFFF]
+            - if: [{ call: [<.held_kampf.erholen, <.werte, <.feld.ruhe, delta] }, true]
+              then:
+                - call: [<.werte_zeigen]
+            - decl: [naechst, i32, { call: [<.feld.naechster, <.welt.held.pos_x, <.welt.held.pos_y] }]
+            - if: [{ ge: [naechst, 0] }, true]
+              then:
+                - decl: [fig, ref<GegnerFigur>, { at: [<.feld.figuren, naechst] }]
+                - call: [<.kampf.plakette_zeigen, fig.daten.name, { call: [<.auf_schirm_x, fig.bewegung.pos_x] }, { call: [<.auf_schirm_y, { -: [fig.bewegung.pos_y, 72.0] }] }]
+                - call: [<.kampf.plakette_auffrischen, fig.vorraete, fig.daten.name]
+              else:
+                - call: [<.kampf.plakette_verbergen]
+
+      # Held ohnmaechtig: Vorraete voll, wieder auf die Beine nahe der
+      # Kartenmitte, die Gegner lassen kurz von ihm ab.
+      - def:
+          name: ohnmacht
+          access: public
+          body:
+            - call: [<.held_kampf.auffuellen, <.werte]
+            - decl: [platz, list<i32>, { call: [<.welt.frei_nahe, { "/": [<.welt.karte.breite, 2] }, { "/": [<.welt.karte.hoehe, 2] }] }]
+            - call: [<.welt.held.auf_kachel, { at: [platz, 0] }, { at: [platz, 1] }, "sued"]
+            - call: [<.feld.zurueckziehen, 8.0]
+            - call: [<.hud.melden, "Dir wird schwarz vor Augen. Als du erwachst, lassen die Gegner kurz von dir ab."]
+            - call: [<.stand_merken]
 
       # NPC am Ort des Helden (drinnen: der des Raums, draussen: irgendeiner
       # der Zone).  npc_id "" = niemand da.
@@ -688,6 +795,30 @@
                       - call: [<.speichern]
                   - set: [idx, { +: [idx, 1] }]
 
+      # Gegner frisch angenommener Quests (besiege) draussen in die Zone stellen.
+      - def:
+          name: quest_gegner_stellen
+          access: public
+          body:
+            - decl: [quests, list<Quest>, { call: [<.story.gespraech.neue_quests_abholen] }]
+            - if: [{ eq: [quests.len, 0] }, true]
+              then:
+                - return: null
+            - call: [<.reise.einrichten]
+            - decl: [pruefer, ptr<GegnerValidator>, { new: GegnerValidator }]
+            - set: [pruefer.katalog, <.reise.erzeuger.gegner_katalog]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, quests.len] }
+                body:
+                  - decl: [namen, list<string>, { call: [<.feld.quest_gegner, <.welt, pruefer, { at: [quests, idx] }] }]
+                  - if: [{ gt: [namen.len, 0] }, true]
+                    then:
+                      - decl: [wer, string, { at: [namen, 0] }]
+                      - call: [<.hud.melden, "Draußen treibt sich ein ${wer} herum."]
+                      - call: [<.speichern]
+                  - set: [idx, { +: [idx, 1] }]
+
       # Aktuellen Zug des Gespraechs zeigen, oder den Dialog schliessen.
       - def:
           name: gespraech_zeigen
@@ -695,6 +826,7 @@
           body:
             - call: [<.geschenke_geben]
             - call: [<.dinge_stellen]
+            - call: [<.quest_gegner_stellen]
             - call: [<.quest_meldungen]
             - call: [<.story.questbuch.schreiben]
             - if: [{ eq: [<.story.gespraech.laeuft, false] }, true]
@@ -820,6 +952,7 @@
             - call: [<.speicher_takt]
             - call: [<.ladung.takt]
             - call: [<.hud.ladung_zeigen, <.ladung.wert]
+            - call: [<.kampf_takt]
             - call: [<.kampf.takt]
             - decl: [knopf, i32, { call: [<.hud.takt] }]
             - if: [{ ge: [knopf, 0] }, true]
@@ -828,6 +961,9 @@
             - if: [{ eq: [<.hud.skill_gedrueckt, 0] }, true]
               then:
                 - call: [<.angreifen]
+            - if: [{ eq: [<.hud.skill_gedrueckt, 1] }, true]
+              then:
+                - call: [<.trinken]
             - if: [{ eq: [{ call: [<.inventar_fenster.takt, <.symbole] }, 1] }, true]
               then:
                 - call: [<.fenster_schliessen]

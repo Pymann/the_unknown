@@ -53,6 +53,8 @@
       - [neue_dinge, list<DialogDing>, null, { access: public }]
       # was im Raum des NPC steht ("theke, fass, tisch"), setzt das Spiel
       - [raum,       string, "", { access: public }]
+      # Frisch angenommene Quests: das Spiel stellt ihre Gegner in die Welt.
+      - [neue_quests, list<Quest>, null, { access: public }]
     methods:
       - def:
           name: knoten_index
@@ -386,7 +388,19 @@
                 - decl: [erster, string, { at: [<.letzte_fehler, 0] }]
                 - call: [log.warn, "[story] Quest '${quest_id}' abgelehnt: ${erster}"]
                 - return: null
-            - call: [<.questbuch.annehmen, quest]
+            - if: [{ call: [<.questbuch.annehmen, quest] }, true]
+              then:
+                - call: [<.neue_quests.push, quest]
+
+      - def:
+          name: neue_quests_abholen
+          access: public
+          return: list<Quest>
+          body:
+            - decl: [raus, list<Quest>, <.neue_quests]
+            - decl: [leer, list<Quest>]
+            - set: [<.neue_quests, leer]
+            - return: raus
 
       - def:
           name: text

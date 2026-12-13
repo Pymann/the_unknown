@@ -62,6 +62,26 @@
             - call: [<.beutel.push, ding]
             - return: ""
 
+      # Einen Gegenstand mit dieser id aus dem Beutel nehmen (Trank trinken).
+      # false = keiner da.
+      - def:
+          name: verbrauchen
+          access: public
+          args: [[kennung, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.beutel.len] }
+                body:
+                  - decl: [ding, Gegenstand, { at: [<.beutel, idx] }]
+                  - if: [{ eq: [ding.gegenstand_id, kennung] }, true]
+                    then:
+                      - call: [<.beutel.remove, idx]
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
       - def:
           name: belegt
           access: public

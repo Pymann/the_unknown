@@ -29,6 +29,7 @@
       - [objekt_hoehe,     i32,    [[art, string]]]
       - [held,             string, [[blick, string]]]
       - [npc,              string, [[rolle, string]]]
+      - [gegner,           string, [[art, string]]]
 
 # Bilddateien (bisheriges Aussehen).
 - class:
@@ -129,3 +130,15 @@
               then:
                 - set: [<.cache, { new: PlatzhalterCache }]
             - return: { call: [<.cache.bereit, "pl_npc", "npc", "smiley", 0, [68, 68]] }
+
+      # Auch fuer Gegner gibt es noch keine Bilder: der Platzhalter.
+      - def:
+          name: gegner
+          access: public
+          args: [[art, string]]
+          return: string
+          body:
+            - if: [{ eq: [<.cache, null] }, true]
+              then:
+                - set: [<.cache, { new: PlatzhalterCache }]
+            - return: { call: [<.cache.bereit, "pl_gegner", "gegner", "gegner", 0, [68, 68]] }

@@ -1,0 +1,107 @@
+# Unit-Test Kampfformel Stufe 1 (doc/spec/charaktersystem.md): Faktor 2^d,
+# Anteile fehl/kritisch/streifer/normal, Ladung; dazu GegnerKatalog aus der
+# Weltbibel und der GegnerValidator.
+
+- import: "src/shared/kampf/treffer_wurf.aiml"
+- import: "src/shared/kampf/gegner_katalog.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [wurf, ptr<TrefferWurf>, { new: TrefferWurf }]
+      - if: [{ neq: [{ call: [wurf.faktor, 6, 6] }, 1.0] }, true]
+        then:
+          - print: ["FAIL gleiche Werte muessen Faktor 1 geben"]
+          - return: 1
+      - decl: [stark, f32, { call: [wurf.faktor, 9, 3] }]
+      - if: [{ or: [{ le: [stark, 1.3] }, { ge: [stark, 2.0] }] }, true]
+        then:
+          - print: ["FAIL Faktor 9 gegen 3: ${stark}"]
+          - return: 1
+      # Ausgang nach Reihenfolge fehl, kritisch, streifer, normal
+      - if: [{ neq: [{ call: [wurf.ausgang, 0.6, 0.4, 0.1] }, 0] }, true]
+        then:
+          - print: ["FAIL zufall 0.1 bei p 0.6 muss fehlen"]
+          - return: 1
+      - if: [{ neq: [{ call: [wurf.ausgang, 0.6, 0.4, 0.41] }, 3] }, true]
+        then:
+          - print: ["FAIL knapp ueber fehl muss kritisch sein"]
+          - return: 1
+      - if: [{ neq: [{ call: [wurf.ausgang, 0.6, 0.4, 0.99] }, 2] }, true]
+        then:
+          - print: ["FAIL zufall 0.99 muss normal treffen"]
+          - return: 1
+      # Streifer liegt zwischen kritisch (0.4 .. 0.4744) und 0.4744 + 0.192
+      - if: [{ neq: [{ call: [wurf.ausgang, 0.6, 0.4, 0.55] }, 1] }, true]
+        then:
+          - print: ["FAIL zufall 0.55 muss streifen"]
+          - return: 1
+      # Ladung: zu frueh geschlagen senkt die Chance
+      - decl: [held, list<i32>, [1, 6, 5]]
+      - decl: [wolf, list<i32>, [1, 5, 7]]
+      - decl: [voll, f32, { call: [wurf.chance, held, wolf, 100] }]
+      - decl: [leer, f32, { call: [wurf.chance, held, wolf, 0] }]
+      - if: [{ or: [{ le: [leer, 0.0] }, { ge: [leer, voll] }] }, true]
+        then:
+          - print: ["FAIL Ladung: voll ${voll}, leer ${leer}"]
+          - return: 1
+      - if: [{ or: [{ lt: [voll, 0.05] }, { gt: [voll, 0.95] }] }, true]
+        then:
+          - print: ["FAIL Chance ausserhalb der Grenzen: ${voll}"]
+          - return: 1
+      - decl: [art, i32, { call: [wurf.wuerfeln, held, wolf, 100] }]
+      - if: [{ or: [{ lt: [art, 0] }, { gt: [art, 3] }] }, true]
+        then:
+          - print: ["FAIL Wurf ${art}"]
+          - return: 1
+
+      # Katalog aus der Weltbibel
+      - decl: [kat, ptr<GegnerKatalog>, { new: GegnerKatalog }]
+      - call: [kat.standard_laden]
+      - if: [{ or: [{ neq: [kat.fehler.len, 0] }, { lt: [kat.arten.len, 4] }, { neq: [kat.verhalten.len, 3] }] }, true]
+        then:
+          - print: ["FAIL Katalog: ${kat.fehler} arten ${kat.arten.len} verhalten ${kat.verhalten.len}"]
+          - return: 1
+      - decl: [geg, Gegner, { call: [kat.erzeugen, "wolf", "wolf_1", 4, 5] }]
+      - if: [{ or: [{ neq: [geg.name, "Wolf"] }, { neq: [geg.spalte, 4] }, { neq: [geg.treffer, 2] }, { neq: [geg.tempo, 72] }] }, true]
+        then:
+          - print: ["FAIL erzeugen: ${geg.name} ${geg.spalte} ${geg.treffer} ${geg.tempo}"]
+          - return: 1
+      - decl: [drache, Gegner, { call: [kat.erzeugen, "drache", "d", 0, 0] }]
+      - if: [{ neq: [drache.gegner_id.len, 0] }, true]
+        then:
+          - print: ["FAIL unbekannte Art darf nichts erzeugen"]
+          - return: 1
+
+      # Validator
+      - decl: [pruefer, ptr<GegnerValidator>, { new: GegnerValidator }]
+      - set: [pruefer.katalog, kat]
+      - decl: [liste, list<Gegner>]
+      - call: [liste.push, geg]
+      - decl: [fehler, list<string>]
+      - call: [pruefer.pruefen, fehler, liste]
+      - if: [{ neq: [fehler.len, 0] }, true]
+        then:
+          - print: ["FAIL guter Wolf: ${fehler.len} Fehler"]
+          - return: 1
+      - decl: [boese, Gegner, { call: [kat.erzeugen, "wolf", "wolf_1", 1, 1] }]
+      - set: [boese.art, "drache"]
+      - set: [boese.staerke, 99]
+      - set: [boese.verhalten, "zaubert"]
+      - call: [liste.push, boese]
+      - call: [pruefer.pruefen, fehler, liste]
+      # Art, Verhalten, Staerke, doppelte id
+      - if: [{ neq: [fehler.len, 4] }, true]
+        then:
+          - print: ["FAIL boeser Gegner: ${fehler.len} Fehler"]
+          - decl: [f_idx, i32, 0]
+          - while:
+              condition: { lt: [f_idx, fehler.len] }
+              body:
+                - decl: [zeile, string, { at: [fehler, f_idx] }]
+                - print: ["  ${zeile}"]
+                - set: [f_idx, { +: [f_idx, 1] }]
+          - return: 1
+      - print: ["ok treffer_wurf"]
+      - return: 0

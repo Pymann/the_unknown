@@ -344,7 +344,44 @@
                         - return: 2
             - return: gesicht
 
-      # Ein Punkt einer Grafik.  gruppe: "boden", "grund", "objekt", "held", "npc".
+      # Gegner 68 x 68, Fuesse bei (34, 56): dunkler Leib mit Hoernern, schraege
+      # helle Augen (boese Miene) und Zahnreihe.  Klar anders als der Smiley.
+      - def:
+          name: gegner_punkt
+          access: public
+          args: [[p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            # Hoerner: zwei schmale Keile ueber dem Leib
+            - if: [{ and: [{ ge: [p_y, 22] }, { le: [p_y, 33] }] }, true]
+              then:
+                - decl: [hoch, i32, { -: [p_y, 22] }]
+                - decl: [halb, i32, { "/": [hoch, 4] }]
+                - decl: [links, i32, { -: [p_x, { +: [22, { "/": [hoch, 2] }] }] }]
+                - decl: [rechts, i32, { -: [p_x, { -: [46, { "/": [hoch, 2] }] }] }]
+                - if: [{ or: [{ le: [{ "*": [links, links] }, { "*": [halb, halb] }] }, { le: [{ "*": [rechts, rechts] }, { "*": [halb, halb] }] }] }, true]
+                  then:
+                    - return: 2
+            - decl: [leib, i32, { call: [<.ellipse, p_x, p_y, [34, 43, 15, 13]] }]
+            - if: [{ eq: [leib, 0] }, true]
+              then:
+                - return: 0
+            # Augen, innen tiefer: boese
+            - if: [{ and: [{ ge: [p_x, 26] }, { le: [p_x, 31] }, { le: [p_y, 41] }, { ge: [p_y, { +: [36, { "/": [{ -: [p_x, 26] }, 2] }] }] }] }, true]
+              then:
+                - return: 1
+            - if: [{ and: [{ ge: [p_x, 37] }, { le: [p_x, 42] }, { le: [p_y, 41] }, { ge: [p_y, { +: [36, { "/": [{ -: [42, p_x] }, 2] }] }] }] }, true]
+              then:
+                - return: 1
+            # Zahnreihe
+            - if: [{ and: [{ ge: [p_x, 28] }, { le: [p_x, 40] }, { ge: [p_y, 46] }, { le: [p_y, 48] }] }, true]
+              then:
+                - if: [{ eq: [{ "%": [{ +: [p_x, p_y] }, 2] }, 0] }, true]
+                  then:
+                    - return: 1
+            - return: 2
+
+      # Ein Punkt einer Grafik.  gruppe: "boden", "grund", "objekt", "held", "npc", "gegner".
       # boden: name = Ebene, maske = Wang-Maske.  grund: maske 1 = innen.
       # Objekte: Bildgroesse aus `groesse`.
       - def:
@@ -366,6 +403,9 @@
             - if: [{ eq: [gruppe, "npc"] }, true]
               then:
                 - return: { call: [<.npc_punkt, p_x, p_y] }
+            - if: [{ eq: [gruppe, "gegner"] }, true]
+              then:
+                - return: { call: [<.gegner_punkt, p_x, p_y] }
             - return: { call: [<.objekt_punkt, name, p_x, p_y] }
 
       # RGBA-Bytes in der Groesse aus `groesse`, Zeilen von unten nach oben

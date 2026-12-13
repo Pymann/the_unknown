@@ -1,8 +1,10 @@
 # Unit-Test fuer den ZonenErzeuger: viele Seeds muessen gueltige Zonen
 # ergeben (KartenValidator ohne Fehler), der erste Ausgang fuehrt zurueck,
-# gleicher Seed ergibt dieselbe Karte.
+# gleicher Seed ergibt dieselbe Karte.  Mit Gegner-Katalog: 1 bis 3 gueltige
+# Gegner auf Gras.
 
 - import: "src/shared/welt/zonen_erzeuger.aiml"
+- import: "src/shared/kampf/gegner_katalog.aiml"
 
 - def:
     name: main
@@ -63,6 +65,38 @@
             - print: [text]
             - set: [zeile, { +: [zeile, 1] }]
       - print: ["${eins.zone.name} (${eins.zone.terrain}), ${eins.zone.ausgaenge.len} Ausgaenge"]
+      - if: [{ neq: [eins.gegner.len, 0] }, true]
+        then:
+          - print: ["FAIL ohne Katalog keine Gegner"]
+          - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+      - decl: [kat, ptr<GegnerKatalog>, { new: GegnerKatalog }]
+      - call: [kat.standard_laden]
+      - set: [erzeuger.gegner_katalog, kat]
+      - decl: [pruefer, ptr<GegnerValidator>, { new: GegnerValidator }]
+      - set: [pruefer.katalog, erzeuger.gegner_katalog]
+      - decl: [g_seed, i32, 1]
+      - while:
+          condition: { lt: [g_seed, 15] }
+          body:
+            - decl: [mit, WeltFragment, { call: [erzeuger.erzeugen, { "*": [g_seed, 104729] }, "startort", "nord"] }]
+            - decl: [g_fehler, list<string>]
+            - call: [pruefer.pruefen, g_fehler, mit.gegner]
+            - if: [{ or: [{ lt: [mit.gegner.len, 1] }, { gt: [mit.gegner.len, 3] }, { gt: [g_fehler.len, 0] }] }, true]
+              then:
+                - print: ["FAIL Seed ${g_seed}: ${mit.gegner.len} Gegner, ${g_fehler.len} Fehler"]
+                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, mit.gegner.len] }
+                body:
+                  - decl: [geg, Gegner, { at: [mit.gegner, g_idx] }]
+                  - decl: [zeile_g, string, { at: [mit.karte.boden, geg.reihe] }]
+                  - if: [{ neq: [{ call: [zeile_g.substr, geg.spalte, 1] }, "."] }, true]
+                    then:
+                      - print: ["FAIL Gegner ${geg.gegner_id} steht nicht auf Gras"]
+                      - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+                  - set: [g_idx, { +: [g_idx, 1] }]
+            - set: [g_seed, { +: [g_seed, 1] }]
       - if: [{ gt: [fehlschlaege, 0] }, true]
         then:
           - print: ["test_zonen_erzeuger: ${fehlschlaege} Fehler"]

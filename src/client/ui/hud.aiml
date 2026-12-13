@@ -292,7 +292,7 @@
                 condition: { lt: [idx, 4] }
                 body:
                   - decl: [nummer, i32, { +: [idx, 1] }]
-                  - if: [{ or: [{ call: [<.skills.child_clicked, "skill_${idx}"] }, { call: [input.key_pressed, "${nummer}"] }] }, true]
+                  - if: [{ or: [{ call: [<.skills.child_clicked, "skill_${idx}"] }, { call: [input.key_pressed, "${nummer}"] }, { and: [{ eq: [idx, 0] }, { call: [input.key_pressed, "Space"] }] }] }, true]
                     then:
                       - set: [<.skill_gedrueckt, idx]
                   - set: [idx, { +: [idx, 1] }]
