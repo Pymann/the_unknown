@@ -95,6 +95,10 @@
       - [held_blick, string, "", { access: public }]
       - [grafik,     ptr<KartenGrafik>, null, { access: public }]
       - [grafik_name, string, "", { access: public }]
+      # Umgebung als Member statt als lokale Map: im Browser (WASM) stuerzt das
+      # Freigeben einer sys.env-Map ab (aiml_map_free, "memory access out of
+      # bounds", aiml v2.0.0.16/17) und der Bildschirm bleibt schwarz.
+      - [umgebung,   map<string:string>, null]
     methods:
       # "bilder" = BildGrafik (Dateien), sonst PlatzhalterGrafik.  Wirkt beim
       # naechsten `aufbauen`.
@@ -126,8 +130,9 @@
             - set: [<.reihenfolge, ["wasser", "wald", "fels", "innen", "weg"]]
             - if: [{ eq: [<.grafik_name.len, 0] }, true]
               then:
-                - decl: [umgebung, map<string:string>, { call: [sys.env] }]
-                - call: [<.grafik_waehlen, { call: [umgebung.get, "TU_GRAFIK", "platzhalter"] }]
+                - set: [<.umgebung, { call: [sys.env] }]
+                - decl: [wahl, string, { call: [<.umgebung.get, "TU_GRAFIK", "platzhalter"] }]
+                - call: [<.grafik_waehlen, "${wahl}"]
 
       - def:
           name: textur
