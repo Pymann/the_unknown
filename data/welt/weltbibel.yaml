@@ -93,3 +93,27 @@ ki:
     - [npc_profil,     claude-opus-5-5,  low,    3000, data/schemas/npc_profil.json]
     - [quest_erzeugen, claude-opus-5-5,  medium, 6000, data/schemas/quest.json]
     - [dialog_zug,     claude-haiku-5-5, low,    1500, data/schemas/dialog_zug.json]
+
+# Kampf (doc/spec/charaktersystem.md): Gegnerarten mit Grundwerten, das
+# Verhalten aus einem festen Katalog und Grenzen fuer alles, was die KI an
+# Gegnern liefert (GegnerKatalog/GegnerValidator, src/shared/kampf/).
+kampf:
+  #   wandert              streift um seinen Platz, greift an, wer nahe kommt
+  #   bewacht              bleibt an seinem Platz, verfolgt nur kurz
+  #   flieht_bei_schwaeche wie wandert, flieht, wenn kaum noch Vorrat da ist
+  verhalten: [wandert, bewacht, flieht_bei_schwaeche]
+  # [art, Name, stufe, staerke, geschick, ausdauer, streifer, treffer, kritisch, verhalten, tempo]
+  gegner_werte:
+    - [wolf,         Wolf,         1, 5, 7, 4, 3, 2, 1, wandert,              72]
+    - [wegelagerer,  Wegelagerer,  2, 6, 5, 6, 3, 3, 2, bewacht,              60]
+    - [nebelgeist,   Nebelgeist,   2, 4, 6, 5, 4, 2, 2, flieht_bei_schwaeche, 50]
+    - [riesenspinne, Riesenspinne, 3, 7, 4, 6, 2, 3, 2, bewacht,              56]
+  grenzen:
+    stufe_max:        10
+    attribut_max:     30
+    vorrat_max:       9
+    tempo_min:        20
+    tempo_max:        110
+    gegner_pro_zone:  4
+    name_max:         40
+    beschreibung_max: 160

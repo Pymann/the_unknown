@@ -201,36 +201,77 @@
           - print: ["FAIL Questlog schliesst nicht"]
           - return: 1
 
-      # 6. Kampf: Gegner, Skill 1 per Taste, dann feste Ausgaenge fuer das Foto
-      - call: [spiel.gegner_setzen, "Nebelgeist", 3, 3, 2]
+      # 6. Kampf: ein Wolf links neben dem Helden, Schlag per Taste 1, dann
+      #    feste Ausgaenge fuer das Foto; zweiter kritischer Treffer besiegt.
+      - decl: [kat, ptr<GegnerKatalog>, { new: GegnerKatalog }]
+      - call: [kat.standard_laden]
+      - decl: [platz, list<i32>, { call: [spiel.welt.frei_nahe, { -: [{ call: [spiel.welt.held.spalte] }, 1] }, { call: [spiel.welt.held.reihe] }] }]
+      - decl: [wolf, Gegner, { call: [kat.erzeugen, "wolf", "ui_wolf", { at: [platz, 0] }, { at: [platz, 1] }] }]
+      - set: [wolf.kritisch, 3]
+      - set: [wolf.treffer, 3]
+      - call: [spiel.welt.fragment.gegner.push, wolf]
+      - call: [spiel.welt.stellen, { +: [{ at: [platz, 0] }, 1] }, { at: [platz, 1] }, "west"]
+      - set: [spiel.feld.kennung, "-"]
       - call: [drv.wait_frames, 60]
+      - if: [{ neq: [spiel.feld.figuren.len, 1] }, true]
+        then:
+          - print: ["FAIL Wolf steht nicht auf der Karte (${spiel.feld.figuren.len})"]
+          - return: 1
+      - call: [drv.expect_visible, spiel.kampf.plakette, "gegner_name", 1]
+      - set: [spiel.welt.held.blick, "west"]
       - call: [drv.key, "1"]
       - call: [drv.wait_frames, 1]
-      - if: [{ lt: [spiel.letzter_wurf, 0] }, true]
+      - if: [{ or: [{ lt: [spiel.letzter_wurf, 0] }, { neq: [spiel.feld.getroffen.art, "wolf"] }] }, true]
         then:
-          - print: ["FAIL Taste 1 loest keinen Schlag aus"]
+          - print: ["FAIL Taste 1 trifft den Wolf nicht"]
           - return: 1
-      - call: [spiel.gegner.fuellen, 3, 3, 2]
+      - decl: [fig, ref<GegnerFigur>, { at: [spiel.feld.figuren, 0] }]
+      - call: [fig.vorraete.fuellen, 3, 3, 2]
+      - call: [spiel.feld.ausgang_anwenden, spiel.welt, 0, 1]
       - call: [spiel.schlag_zeigen, 1]
       - call: [drv.wait_frames, 22]
+      - call: [spiel.feld.ausgang_anwenden, spiel.welt, 0, 2]
       - call: [spiel.schlag_zeigen, 2]
       - call: [drv.wait_frames, 22]
+      - call: [spiel.feld.ausgang_anwenden, spiel.welt, 0, 3]
       - call: [spiel.schlag_zeigen, 3]
       - call: [drv.wait_frames, 4]
-      - if: [{ or: [{ neq: [spiel.gegner.streifer, 2] }, { neq: [spiel.gegner.treffer, 2] }, { neq: [spiel.gegner.kritisch, 1] }] }, true]
+      - if: [{ or: [{ neq: [fig.vorraete.streifer, 2] }, { neq: [fig.vorraete.treffer, 2] }, { neq: [fig.vorraete.kritisch, 1] }] }, true]
         then:
           - print: ["FAIL Vorraete nach drei Treffern falsch"]
           - return: 1
       - call: [foto, drv, "07_kampf"]
+      - decl: [erfahrung_vorher, i32, spiel.werte.erfahrung]
+      - call: [spiel.feld.ausgang_anwenden, spiel.welt, 0, 3]
       - call: [spiel.schlag_zeigen, 3]
-      - if: [{ neq: [spiel.gegner.ende, 1] }, true]
+      - if: [{ or: [{ neq: [spiel.feld.ende, 1] }, { neq: [spiel.feld.figuren.len, 0] }] }, true]
         then:
           - print: ["FAIL zweiter kritischer Treffer besiegt nicht"]
+          - return: 1
+      - if: [{ eq: [spiel.werte.erfahrung, erfahrung_vorher] }, true]
+        then:
+          - print: ["FAIL keine Erfahrung fuer den Sieg"]
           - return: 1
       - call: [drv.wait_frames, 60]
       - if: [{ neq: [spiel.kampf.aktiv, 0] }, true]
         then:
           - print: ["FAIL Trefferanzeigen verschwinden nicht (${spiel.kampf.aktiv})"]
+          - return: 1
+      # Ohne Gegner: Schlag geht ins Leere
+      - call: [drv.key, "Space"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [spiel.letzter_wurf, 0] }, true]
+        then:
+          - print: ["FAIL Leertaste schlaegt nicht"]
+          - return: 1
+      # Taste 2: Heiltrank fuellt die Vorraete
+      - set: [spiel.werte.treffer, 1]
+      - call: [spiel.inventar.aufnehmen, { call: [spiel.story.vorlagen.gegenstand, "heiltrank"] }]
+      - call: [drv.key, "2"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [spiel.werte.treffer, spiel.werte.treffer_max] }, true]
+        then:
+          - print: ["FAIL Heiltrank wirkt nicht (${spiel.werte.treffer})"]
           - return: 1
 
       - if: [{ neq: [{ call: [drv.finish] }, 0] }, true]

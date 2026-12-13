@@ -137,6 +137,47 @@ Der Client zeigt den Schlag sofort und den Ausgang, sobald die Antwort kommt
 der Client den Kampf allein rechnet und der Server nur das Ergebnis prueft:
 dort kaempft jeder fuer sich, hier teilen sich Spieler die Gegner.
 
+### Umsetzung im Client (Dezember 2026)
+
+Solange es keinen Kampf-Server gibt, rechnet der Client allein; die Teile, die
+spaeter auf den Server wandern, liegen schon in `src/shared/kampf/`.
+
+| Teil | Datei |
+| --- | --- |
+| Gegner als Daten (`Gegner`, Feld `gegner` am Ende von `WeltFragment`) | `src/shared/kampf/gegner.aiml` |
+| Katalog und Grenzen aus der Weltbibel (`kampf:`), `GegnerValidator` | `src/shared/kampf/gegner_katalog.aiml` |
+| Kampfformel Stufe 1 (`TrefferWurf`) | `src/shared/kampf/treffer_wurf.aiml` |
+| Gegner auf der Karte, Verhalten, Schlag, Held-Werte | `src/client/welt/kampf_feld.aiml` |
+
+- **Woher Gegner kommen.**  Neue Zonen (`ZonenErzeuger`) bekommen ein bis drei
+  Gegner aus dem Katalog auf Gras abseits der Raender.  Nimmt der Spieler eine
+  Quest mit Schritt `besiege` an, stellt das Spiel die verlangten Gegner
+  draussen in die Zone (`quest_id` gesetzt, hoechstens drei je Schritt).  Jeder
+  so erzeugte Gegner geht durch den `GegnerValidator`.
+- **Verhalten** (Katalog `kampf.verhalten`): `wandert` streift um seinen Platz
+  und verfolgt bis 400 px weit; `bewacht` bleibt stehen und verfolgt nur
+  128 px vom Platz; `flieht_bei_schwaeche` flieht beim letzten Treffer- oder
+  Kritisch-Vorrat.  Sicht 150 px; in 36 px schlaegt der Gegner alle 2 s.
+- **Schlag des Helden** (Taste 1, Leertaste, Schwert-Knopf): trifft den
+  naechsten Gegner in 52 px, bevorzugt in Blickrichtung.  Die Ladung (0..100)
+  multipliziert `p` mit `0,4 + 0,6 * Ladung/100`; volle Ladung gibt +0,15 Wucht.
+  Grundwerte: `p = 0,6`, `w = 0,4`.
+- **Besiegt / geflohen:** Der Gegner verschwindet aus Karte und Fragment (der
+  Spielstand bringt ihn nicht zurueck).  Besiegt gibt 10 Erfahrung je Stufe
+  des Gegners, zaehlt fuer Quests (`besiege` mit der Art) und laesst mit
+  25 % + 5 % je Stufe einen Heiltrank zurueck.
+- **Stufe:** Erfahrung ueber `erfahrung_naechste` hebt die Stufe; je Stufe +1
+  auf Staerke, Geschick, Ausdauer und jeden Vorrat, danach sind die Vorraete
+  voll; die naechste Schwelle ist das 1,5-fache.
+- **Held getroffen:** Streifer verbraucht Streifer (ist keiner mehr da, zaehlt
+  er als normaler Treffer); leerer Treffer- oder Kritisch-Vorrat macht
+  ohnmaechtig: Vorraete voll, der Held steht nahe der Kartenmitte, die Gegner
+  gehen nach Hause und lassen ihn 8 s in Ruhe.
+- **Erholung:** nach 4 s ohne Treffer alle 1,5 s ein Vorrat (Treffer, dann
+  Kritisch, dann Streifer).  Taste 2 trinkt einen Heiltrank aus dem Beutel und
+  fuellt alle Vorraete.
+- **Spielstand:** Die Werte stehen im `Spielstand` (`werte_da`, `werte`).
+
 ## Charakter ohne Login
 
 Der Charakter wird beim Spielstart angelegt (RPC `beitreten`: Name, Rasse).

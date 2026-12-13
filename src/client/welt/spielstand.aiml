@@ -3,12 +3,15 @@
 # und die Kachelsaetze, die PixelLab gemalt hat (je Bodentyp einmal).  Seit
 # Dezember 2026 auch Beutel, Ausruestung und die Fakten der Welt (was Dialoge
 # und Quests eingefuehrt haben); `inventar_da` false = alter Stand ohne sie.
+# Seit dem Kampf (Dezember 2026) auch die Werte (Stufe, Erfahrung, Vorraete);
+# `werte_da` false = alter Stand, dann gelten die Startwerte.
 #
 # Neue Felder nur am Ende anhaengen, damit alte Spielstaende lesbar bleiben.
 
 - import: "src/shared/welt/welt_fragment.aiml"
 - import: "src/shared/spieler/gegenstand.aiml"
 - import: "src/shared/story/welt_fakt.aiml"
+- import: "src/shared/spieler/werte.aiml"
 
 - model:
     name: Spielstand
@@ -23,6 +26,8 @@
       - [beutel,      list<Gegenstand>]
       - [ausruestung, list<Gegenstand>]
       - [fakten,      list<WeltFakt>]
+      - [werte_da,    bool]
+      - [werte,       CharakterWerte]
 
 - model:
     name: ZonenStand

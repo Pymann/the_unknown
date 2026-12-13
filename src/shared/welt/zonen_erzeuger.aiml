@@ -11,6 +11,7 @@
 # dieser Erzeuger bleibt dann der Generator, der den Plan in Kacheln legt.
 
 - import: "src/shared/welt/karten_validator.aiml"
+- import: "src/shared/kampf/gegner_katalog.aiml"
 
 - class:
     name: ZonenErzeuger
@@ -20,6 +21,8 @@
       - [hoehe,    i32, 15, { access: public }]
       - [richtungen, list<string>, null, { access: public }]
       - [letzte_fehler, list<string>, null, { access: public }]
+      # Ohne Katalog bleibt die Zone ohne Gegner (Tests, Server ohne Kampf).
+      - [gegner_katalog, ptr<GegnerKatalog>, null, { access: public }]
     methods:
       # Minimal-Standard-Generator (Park/Miller, Schrage-Zerlegung), ganz in
       # i32, damit derselbe Seed nativ und in WASM dieselbe Zone ergibt
@@ -407,6 +410,56 @@
                   - set: [<.letzte_fehler, fehler]
                   - if: [{ eq: [fehler.len, 0] }, true]
                     then:
+                      - call: [<.gegner_setzen, frag]
                       - return: frag
                   - set: [versuch, { +: [versuch, 1] }]
+            - call: [<.gegner_setzen, frag]
             - return: frag
+
+      # Steht ein Kartenobjekt auf Kachel (spalte, reihe)?
+      - def:
+          name: objekt_bei
+          access: public
+          args: [[karte, KachelKarte], [spalte, i32], [reihe, i32]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, karte.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [karte.objekte, idx] }]
+                  - if: [{ and: [{ ge: [spalte, obj.pos_x] }, { lt: [spalte, { +: [obj.pos_x, obj.breite] }] }, { ge: [reihe, obj.pos_y] }, { lt: [reihe, { +: [obj.pos_y, obj.hoehe] }] }] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # Ein bis drei Gegner auf Gras, abseits der Raender (dort kommt man an).
+      # Deterministisch wie der Rest der Zone.
+      - def:
+          name: gegner_setzen
+          access: public
+          args: [[frag, ref<WeltFragment>]]
+          body:
+            - if: [{ eq: [<.gegner_katalog, null] }, true]
+              then:
+                - return: null
+            - decl: [kat, ptr<GegnerKatalog>, <.gegner_katalog]
+            - if: [{ eq: [kat.arten.len, 0] }, true]
+              then:
+                - return: null
+            - decl: [anzahl, i32, { +: [1, { call: [<.zufall, 3] }] }]
+            - decl: [versuche, i32, 0]
+            - while:
+                condition: { and: [{ lt: [frag.gegner.len, anzahl] }, { lt: [versuche, 60] }] }
+                body:
+                  - set: [versuche, { +: [versuche, 1] }]
+                  - decl: [spalte, i32, { +: [3, { call: [<.zufall, { -: [<.breite, 6] }] }] }]
+                  - decl: [reihe, i32, { +: [3, { call: [<.zufall, { -: [<.hoehe, 6] }] }] }]
+                  - decl: [zeile, string, { at: [frag.karte.boden, reihe] }]
+                  - decl: [zeichen, string, { call: [zeile.substr, spalte, 1] }]
+                  - if: [{ and: [{ eq: [zeichen, "."] }, { eq: [{ call: [<.objekt_bei, frag.karte, spalte, reihe] }, false] }] }, true]
+                    then:
+                      - decl: [art, string, { at: [kat.arten, { call: [<.zufall, kat.arten.len] }] }]
+                      - decl: [neu, Gegner, { call: [kat.erzeugen, art, "${frag.zone.zone_id}_${art}_${frag.gegner.len}", spalte, reihe] }]
+                      - call: [frag.gegner.push, neu]

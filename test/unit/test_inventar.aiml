@@ -59,6 +59,17 @@
         then:
           - print: ["FAIL leerer Platz abgelegt"]
           - return: 1
+      # Verbrauchen: Trank raus, zweites Mal nichts mehr da
+      - decl: [vorher, i32, inv.beutel.len]
+      - if: [{ or: [{ eq: [{ call: [inv.verbrauchen, "trank"] }, false] }, { neq: [inv.beutel.len, { -: [vorher, 1] }] }] }, true]
+        then:
+          - print: ["FAIL Trank nicht verbraucht"]
+          - return: 1
+      - if: [{ call: [inv.verbrauchen, "trank"] }, true]
+        then:
+          - print: ["FAIL zweiter Trank verbraucht"]
+          - return: 1
+
       # Beutel voll
       - while:
           condition: { lt: [inv.beutel.len, 16] }

@@ -106,3 +106,12 @@
           return: string
           body:
             - return: { call: [<.bereit, "pl_npc", "npc", "smiley", 0, [68, 68]] }
+
+      # Gegner: dunkler Leib mit Hoernern (eine Grafik fuer alle Arten).
+      - def:
+          name: gegner
+          access: public
+          args: [[art, string]]
+          return: string
+          body:
+            - return: { call: [<.bereit, "pl_gegner", "gegner", "gegner", 0, [68, 68]] }
