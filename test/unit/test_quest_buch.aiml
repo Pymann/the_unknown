@@ -3,6 +3,7 @@
 # danach bietet Maren die naechste an.  Kein Netz, kein Schluessel.
 
 - import: "src/client/story/spiel_story.aiml"
+- import: "src/client/ui/quest_log.aiml"
 
 - def:
     name: fehlt
@@ -82,10 +83,32 @@
       - if: [{ neq: [{ call: [knoten_pruefen, story, "arbeit", "Arbeit-Knoten nicht erreicht"] }, 0] }, true]
         then:
           - return: 1
+      # Der Arbeit-Knoten stellt das Fass hinter die Theke.
+      - decl: [dinge, list<DialogDing>, { call: [story.gespraech.dinge_abholen] }]
+      - if: [{ neq: [dinge.len, 1] }, true]
+        then:
+          - return: { call: [fehlt, "Arbeit-Knoten: ${dinge.len} Dinge statt 1"] }
+      - decl: [ding, DialogDing, { at: [dinge, 0] }]
+      - if: [{ or: [{ neq: [ding.art, "fass"] }, { neq: [ding.bei, "theke"] }] }, true]
+        then:
+          - return: { call: [fehlt, "Arbeit-Knoten: Ding ${ding.art} bei ${ding.bei}"] }
       - call: [story.gespraech.waehlen, 0]
       - if: [{ neq: [{ call: [story.questbuch.status, "fass_startort_wirtin"] }, "aktiv"] }, true]
         then:
           - return: { call: [fehlt, "Fass-Quest nicht aktiv"] }
+      # Questlog: die angenommene Quest steht mit Auftraggeber und Schritt drin.
+      - decl: [log_fenster, ptr<QuestLog>, { new: QuestLog }]
+      - decl: [log_text, string, { call: [log_fenster.inhalt, story.questbuch, start.npcs] }]
+      - decl: [fass_quest, Quest, { at: [story.questbuch.quests, 0] }]
+      - if: [{ lt: [{ call: [log_text.index_of, fass_quest.titel] }, 0] }, true]
+        then:
+          - return: { call: [fehlt, "Questlog ohne Titel: ${log_text}"] }
+      - if: [{ lt: [{ call: [log_text.index_of, "von ${maren.name}"] }, 0] }, true]
+        then:
+          - return: { call: [fehlt, "Questlog ohne Auftraggeber: ${log_text}"] }
+      - if: [{ lt: [{ call: [log_text.index_of, "Schritt 1/"] }, 0] }, true]
+        then:
+          - return: { call: [fehlt, "Questlog ohne Schritt: ${log_text}"] }
       - if: [{ neq: [{ call: [story.fakten.wert, "besitz", "startort_wirtin"] }, "fass"] }, true]
         then:
           - return: { call: [fehlt, "Behauptung 'besitz fass' wurde kein Fakt"] }

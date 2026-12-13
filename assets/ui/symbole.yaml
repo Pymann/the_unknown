@@ -64,6 +64,21 @@ reden:
     - "....##......"
     - "............"
     - "............"
+quests:
+  farben: { a: "E8D9A8", b: "FFF4D0", c: "B09A60", r: "C83228" }
+  bild:
+    - ".##########."
+    - "#bbbbbbbbbb#"
+    - "#c########c#"
+    - ".#aaaaaaaa#."
+    - ".#a######a#."
+    - ".#aaaaaaaa#."
+    - ".#a#####aa#."
+    - ".#aaaaaaaa#."
+    - ".#a####arr#."
+    - "#c########c#"
+    - "#bbbbbbbbbb#"
+    - ".##########."
 schwert:
   farben: { a: "A8B0C0", b: "E8F0FF", c: "D8A848", r: "C83228" }
   bild:

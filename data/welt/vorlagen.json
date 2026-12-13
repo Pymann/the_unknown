@@ -89,6 +89,13 @@
         "neu": true,
         "geruecht": false
        }
+      ],
+      "dinge": [
+       {
+        "art": "fass",
+        "bei": "theke",
+        "beschreibung": "Ein Fass, das seltsam riecht."
+       }
       ]
      },
      "ziele": [

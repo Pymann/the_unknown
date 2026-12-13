@@ -7,6 +7,7 @@
 # Neue Felder nur am ENDE anhaengen.
 
 - import: "src/shared/story/welt_fakt.aiml"
+- import: "src/shared/story/dialog_ding.aiml"
 
 - model:
     name: DialogAntwort
@@ -30,3 +31,4 @@
       - [antworten,    list<DialogAntwort>]
       - [aktion,       DialogAktion]
       - [behauptungen, list<Behauptung>]
+      - [dinge,        list<DialogDing>]

@@ -206,6 +206,29 @@
         then:
           - call: [meldungen, "FAIL guter Dialog", fehler]
           - return: 1
+      # Dinge im Raum: Fass neben der Theke ist gut, ein Drache nicht.
+      - decl: [fass, DialogDing]
+      - set: [fass.art, "fass"]
+      - set: [fass.bei, "theke"]
+      - set: [fass.beschreibung, "Ein Fass, das seltsam riecht."]
+      - call: [zug.dinge.push, fass]
+      - set: [fehler, { call: [story.validator.dialog_pruefen, zug, profil] }]
+      - if: [{ neq: [fehler.len, 0] }, true]
+        then:
+          - call: [meldungen, "FAIL Fass neben der Theke", fehler]
+          - return: 1
+      - decl: [drache, DialogDing]
+      - set: [drache.art, "drache"]
+      - set: [drache.bei, "burg"]
+      - set: [drache.beschreibung, ""]
+      - call: [zug.dinge.push, drache]
+      - call: [zug.dinge.push, fass]
+      - set: [fehler, { call: [story.validator.dialog_pruefen, zug, profil] }]
+      - if: [{ neq: [fehler.len, 4] }, true]
+        then:
+          - call: [meldungen, "FAIL Drache im Raum, erwartet 4", fehler]
+          - return: 1
+      - call: [zug.dinge.clear]
       - set: [zug.aktion.art, "gegenstand_geben"]
       - set: [zug.aktion.ref_id, "zauberstab"]
       - decl: [viel, DialogAntwort]

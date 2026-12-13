@@ -17,6 +17,7 @@
 - import: "src/client/ui/charakterbogen.aiml"
 - import: "src/client/ui/dialog_box.aiml"
 - import: "src/client/ui/zonen_karte.aiml"
+- import: "src/client/ui/quest_log.aiml"
 - import: "src/client/ui/kampf_anzeige.aiml"
 - import: "src/client/welt/zonen_reise.aiml"
 - import: "src/client/welt/spiel_speicher.aiml"
@@ -35,6 +36,7 @@
       - [bogen,      ptr<Charakterbogen>, null, { access: public }]
       - [dialog,     ptr<DialogBox>, null, { access: public }]
       - [karte,      ptr<ZonenKarte>, null, { access: public }]
+      - [questlog,   ptr<QuestLog>, null, { access: public }]
       - [kampf,      ptr<KampfAnzeige>, null, { access: public }]
       - [ladung,     ptr<AngriffsLadung>, null, { access: public }]
       - [gegner,     ptr<KampfVorraete>, null, { access: public }]
@@ -88,6 +90,7 @@
             - set: [<.bogen, { new: Charakterbogen }]
             - set: [<.dialog, { new: DialogBox }]
             - set: [<.karte, { new: ZonenKarte }]
+            - set: [<.questlog, { new: QuestLog }]
             - set: [<.kampf, { new: KampfAnzeige }]
             - set: [<.ladung, { new: AngriffsLadung }]
             - set: [<.gegner, { new: KampfVorraete }]
@@ -106,6 +109,7 @@
             - call: [<.bogen.aufbauen, <.maler]
             - call: [<.dialog.aufbauen, <.maler]
             - call: [<.karte.aufbauen, <.maler]
+            - call: [<.questlog.aufbauen, <.maler]
             - call: [<.kampf.aufbauen]
             - call: [<.hud.skill_setzen, <.symbole, 0, "schwert"]
             - call: [<.hud.skill_setzen, <.symbole, 1, "trank"]
@@ -396,11 +400,12 @@
             - call: [<.inventar_fenster.verbergen]
             - call: [<.bogen.verbergen]
             - call: [<.karte.verbergen]
+            - call: [<.questlog.verbergen]
             - call: [<.dialog.verbergen]
             - set: [<.story.gespraech.laeuft, false]
             - set: [<.offen, -1]
 
-      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden.  Nochmal derselbe: schliessen.
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests.  Nochmal derselbe: schliessen.
       - def:
           name: fenster_oeffnen
           access: public
@@ -428,6 +433,9 @@
             - if: [{ eq: [knopf, 3] }, true]
               then:
                 - call: [<.reden]
+            - if: [{ eq: [knopf, 4] }, true]
+              then:
+                - call: [<.questlog.zeigen, <.story.questbuch, <.welt.fragment.npcs, { call: [lay.fenster_x, 320, 58] }, { call: [lay.fenster_y, 300, 104] }]
 
       - def:
           name: dialog_x
@@ -443,8 +451,8 @@
           body:
             - if: [{ eq: [<.start.layout.hochformat, 1] }, true]
               then:
-                - return: { -: [{ call: [<.start.layout.unten_y, 48] }, 144.0] }
-            - return: { -: [{ call: [<.start.layout.unten_y, 92] }, 44.0] }
+                - return: { -: [{ call: [<.start.layout.unten_y, 48] }, 164.0] }
+            - return: { -: [{ call: [<.start.layout.unten_y, 112] }, 44.0] }
 
       # Demo-Gegner in der Bildmitte, bis es eine Spielwelt gibt.
       - def:
@@ -533,8 +541,45 @@
                 - set: [<.offen, -1]
                 - return: null
             - set: [<.story.gespraech.jetzt_ms, <.ki_uhr_ms]
+            - set: [<.story.gespraech.raum, { call: [<.raum_text] }]
             - call: [<.belohnen, { call: [<.story.gespraech.ansprechen, npc] }]
             - call: [<.gespraech_zeigen]
+
+      # Was auf der aktuellen Karte steht, fuer den Kontext ("theke, fass").
+      - def:
+          name: raum_text
+          access: public
+          return: string
+          body:
+            - decl: [arten, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.welt.karte.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [<.welt.karte.objekte, idx] }]
+                  - if: [{ eq: [{ call: [arten.contains, obj.art] }, false] }, true]
+                    then:
+                      - call: [arten.push, "${obj.art}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { call: [arten.join, ", "] }
+
+      # Dinge aus dem Gespraech sichtbar auf die Karte stellen und melden.
+      - def:
+          name: dinge_stellen
+          access: public
+          body:
+            - decl: [dinge, list<DialogDing>, { call: [<.story.gespraech.dinge_abholen] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, dinge.len] }
+                body:
+                  - decl: [ding, DialogDing, { at: [dinge, idx] }]
+                  - decl: [kennung, string, "ding_${<.story.gespraech.npc.npc_id}_${ding.art}"]
+                  - if: [{ call: [<.welt.ding_stellen, kennung, ding.art, ding.bei] }, true]
+                    then:
+                      - call: [<.hud.melden, "${ding.beschreibung}"]
+                      - call: [<.speichern]
+                  - set: [idx, { +: [idx, 1] }]
 
       # Aktuellen Zug des Gespraechs zeigen, oder den Dialog schliessen.
       - def:
@@ -542,6 +587,7 @@
           access: public
           body:
             - call: [<.geschenke_geben]
+            - call: [<.dinge_stellen]
             - call: [<.quest_meldungen]
             - call: [<.story.questbuch.schreiben]
             - if: [{ eq: [<.story.gespraech.laeuft, false] }, true]
@@ -685,6 +731,9 @@
                   then:
                     - call: [<.gespraech_zeigen]
             - if: [{ eq: [{ call: [<.karte.takt] }, 1] }, true]
+              then:
+                - call: [<.fenster_schliessen]
+            - if: [{ eq: [{ call: [<.questlog.takt] }, 1] }, true]
               then:
                 - call: [<.fenster_schliessen]
             - decl: [antwort, i32, { call: [<.dialog.takt] }]

@@ -93,6 +93,124 @@
                   - set: [radius, { +: [radius, 1] }]
             - return: [0, 0]
 
+      # Frei fuer ein neues Ding: auf der Karte, begehbar, nicht der Held.
+      - def:
+          name: frei_fuer_ding
+          access: public
+          args: [[spalte, i32], [reihe, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ lt: [spalte, 0] }, { lt: [reihe, 0] }, { ge: [spalte, <.karte.breite] }, { ge: [reihe, <.karte.hoehe] }] }, true]
+              then:
+                - return: false
+            - if: [{ and: [{ eq: [spalte, { call: [<.held.spalte] }] }, { eq: [reihe, { call: [<.held.reihe] }] }] }, true]
+              then:
+                - return: false
+            - return: { eq: [{ at: [<.raster, { +: [{ "*": [reihe, <.karte.breite] }, spalte] }] }, 0] }
+
+      # Kandidaten (x, y, x, y ...) rund um ein Objekt: erst die Reihe darueber
+      # ("dahinter"), dann links und rechts, dann davor.
+      - def:
+          name: plaetze_um
+          access: public
+          args: [[obj, KartenObjekt]]
+          return: list<i32>
+          body:
+            - decl: [raus, list<i32>]
+            - decl: [d_x, i32, 0]
+            - while:
+                condition: { lt: [d_x, obj.breite] }
+                body:
+                  - call: [raus.push, { +: [obj.pos_x, d_x] }]
+                  - call: [raus.push, { -: [obj.pos_y, 1] }]
+                  - set: [d_x, { +: [d_x, 1] }]
+            - decl: [d_y, i32, 0]
+            - while:
+                condition: { lt: [d_y, obj.hoehe] }
+                body:
+                  - call: [raus.push, { -: [obj.pos_x, 1] }]
+                  - call: [raus.push, { +: [obj.pos_y, d_y] }]
+                  - call: [raus.push, { +: [obj.pos_x, obj.breite] }]
+                  - call: [raus.push, { +: [obj.pos_y, d_y] }]
+                  - set: [d_y, { +: [d_y, 1] }]
+            - set: [d_x, 0]
+            - while:
+                condition: { lt: [d_x, obj.breite] }
+                body:
+                  - call: [raus.push, { +: [obj.pos_x, d_x] }]
+                  - call: [raus.push, { +: [obj.pos_y, obj.hoehe] }]
+                  - set: [d_x, { +: [d_x, 1] }]
+            - return: raus
+
+      # Ein Ding aus einem Dialog sichtbar hinstellen: neben ein Objekt der Art
+      # `bei`, sonst neben den Helden.  Steht `objekt_id` schon da, passiert
+      # nichts.  Die Karte im Fragment wird mitgeaendert (wird mit der Zone
+      # gespeichert).  Rueckgabe: gestellt?
+      - def:
+          name: ding_stellen
+          access: public
+          args: [[objekt_id, string], [art, string], [bei, string]]
+          return: bool
+          body:
+            - decl: [plaetze, list<i32>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.karte.objekte.len] }
+                body:
+                  - decl: [obj, KartenObjekt, { at: [<.karte.objekte, idx] }]
+                  - if: [{ eq: [obj.objekt_id, objekt_id] }, true]
+                    then:
+                      - return: false
+                  - if: [{ and: [{ gt: [bei.len, 0] }, { eq: [obj.art, bei] }] }, true]
+                    then:
+                      - decl: [rundum, list<i32>, { call: [<.plaetze_um, obj] }]
+                      - decl: [u_idx, i32, 0]
+                      - while:
+                          condition: { lt: [u_idx, rundum.len] }
+                          body:
+                            - call: [plaetze.push, { at: [rundum, u_idx] }]
+                            - set: [u_idx, { +: [u_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            # Rueckfall: die acht Nachbarn des Helden
+            - decl: [h_x, i32, { call: [<.held.spalte] }]
+            - decl: [h_y, i32, { call: [<.held.reihe] }]
+            - decl: [nachbarn, list<i32>, [0, -1, -1, 0, 1, 0, 0, 1, -1, -1, 1, -1, -1, 1, 1, 1]]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, nachbarn.len] }
+                body:
+                  - call: [plaetze.push, { +: [h_x, { at: [nachbarn, idx] }] }]
+                  - call: [plaetze.push, { +: [h_y, { at: [nachbarn, { +: [idx, 1] }] }] }]
+                  - set: [idx, { +: [idx, 2] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, plaetze.len] }
+                body:
+                  - decl: [p_x, i32, { at: [plaetze, idx] }]
+                  - decl: [p_y, i32, { at: [plaetze, { +: [idx, 1] }] }]
+                  - if: [{ call: [<.frei_fuer_ding, p_x, p_y] }, true]
+                    then:
+                      - decl: [neu, KartenObjekt]
+                      - set: [neu.objekt_id, "${objekt_id}"]
+                      - set: [neu.art, "${art}"]
+                      - set: [neu.pos_x, p_x]
+                      - set: [neu.pos_y, p_y]
+                      - set: [neu.breite, 1]
+                      - set: [neu.hoehe, 1]
+                      - decl: [karte_neu, KachelKarte, <.karte]
+                      - call: [karte_neu.objekte.push, neu]
+                      - call: [<.karte_setzen, karte_neu]
+                      - if: [{ lt: [<.ort_idx, 0] }, true]
+                        then:
+                          - set: [<.fragment.karte, karte_neu]
+                        else:
+                          - decl: [ort, Ort, { at: [<.fragment.orte, <.ort_idx] }]
+                          - set: [ort.innen, karte_neu]
+                          - idx: [<.fragment.orte, <.ort_idx, ort]
+                      - return: true
+                  - set: [idx, { +: [idx, 2] }]
+            - return: false
+
       - def:
           name: stellen
           access: public

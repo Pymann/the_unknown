@@ -14,6 +14,9 @@
 #
 # `aktion` fuehrt das Spiel aus, nicht der Text: quest_annehmen nimmt die
 # angebotene Quest ins QuestBuch, gegenstand_geben legt die id in `geschenke`.
+# Dinge eines Zuges (`dinge`, "ein Fass hinter der Theke") sammeln sich in
+# `neue_dinge`; das Spiel stellt sie sichtbar auf die Karte.  `raum` (was dort
+# schon steht) setzt das Spiel vor dem Ansprechen; es geht in den Kontext.
 # `vorlagen`, `questbuch`, `validator`, `fakten`, `kidienst` verdrahtet die SpielStory.
 
 - import: "src/client/ki/ki_dienst.aiml"
@@ -46,6 +49,10 @@
       - [pfad,       string, "", { access: public }]
       - [verlauf,    string, "", { access: public }]
       - [ki_profil,  NpcProfil, null, { access: public }]
+      # Dinge, die der letzte Zug in den Raum stellt (das Spiel holt sie ab)
+      - [neue_dinge, list<DialogDing>, null, { access: public }]
+      # was im Raum des NPC steht ("theke, fass, tisch"), setzt das Spiel
+      - [raum,       string, "", { access: public }]
     methods:
       - def:
           name: knoten_index
@@ -127,6 +134,7 @@
                           - call: [<.neutral, "Ach, nicht so wichtig."]
                           - return: null
                       - call: [<.fakten.uebernehmen, kno.zug.behauptungen, "vorlage"]
+                      - call: [<.dinge_merken, kno.zug.dinge]
                       - set: [<.knoten, kno]
                       - set: [<.laeuft, true]
                       - if: [{ eq: [aktion, 2] }, true]
@@ -277,6 +285,9 @@
                     then:
                       - set: [text, "${text}\n- ${quest.quest_id}: ${quest.titel}. ${quest.anlass}"]
                   - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [<.raum.len, 0] }, true]
+              then:
+                - set: [text, "${text}\nIm Raum stehen: ${<.raum}"]
             - if: [{ gt: [<.verlauf.len, 0] }, true]
               then:
                 - set: [text, "${text}\nBisher im Gespraech:${<.verlauf}"]
@@ -290,7 +301,7 @@
             - set: [auf.art, "dialog_zug"]
             - set: [auf.cache_schluessel, "${<.npc.npc_id}_${<.pfad}"]
             - set: [auf.kontext, { call: [<.ki_kontext] }]
-            - set: [auf.aufgabe, "Schreibe den naechsten Zug von ${<.npc.name} als DialogZug mit npc_id ${<.npc.npc_id}. Hoechstens 3 Antworten fuer den Spieler, eine davon beendet das Gespraech (folge ende). Passt eine der Quests, biete sie mit aktion quest_anbieten und ihrer quest_id als ref_id an und gib eine Antwort mit folge quest_annehmen. gegenstand_geben benutzt du nicht. Die Spielerfigur hat zuletzt gesagt, was in spieler_eingabe steht (leer = sie spricht ${<.npc.name} gerade an)."]
+            - set: [auf.aufgabe, "Schreibe den naechsten Zug von ${<.npc.name} als DialogZug mit npc_id ${<.npc.npc_id}. Hoechstens 3 Antworten fuer den Spieler, eine davon beendet das Gespraech (folge ende). Passt eine der Quests, biete sie mit aktion quest_anbieten und ihrer quest_id als ref_id an und gib eine Antwort mit folge quest_annehmen. gegenstand_geben benutzt du nicht. Antworten sind kurz (hoechstens sechs Woerter), der Text hoechstens drei Saetze. Erwaehnst du ein Ding, das neu im Raum stehen soll (z. B. ein Fass hinter der Theke), trage es in dinge ein (art aus dem Schema, bei = Art des Objekts, neben dem es steht, oder leer; beschreibung kurz); sonst bleibt dinge leer, und du erfindest keine anderen sichtbaren Dinge im Raum. Die Spielerfigur hat zuletzt gesagt, was in spieler_eingabe steht (leer = sie spricht ${<.npc.name} gerade an)."]
             - set: [auf.eingabe, "${eingabe}"]
             - decl: [prof, NpcProfil, <.ki_profil]
             - set: [auf.profil, prof]
@@ -353,6 +364,7 @@
                 - return: true
             - decl: [zug, DialogZug, { call: [sys.deserialize, erg.json, "DialogZug"] }]
             - call: [<.fakten.uebernehmen, zug.behauptungen, "ki"]
+            - call: [<.dinge_merken, zug.dinge]
             - decl: [kno, DialogKnoten]
             - set: [kno.knoten_id, "ki"]
             - set: [kno.zug, zug]
@@ -397,6 +409,29 @@
                   - call: [texte.push, "${antw.text}"]
                   - set: [idx, { +: [idx, 1] }]
             - return: texte
+
+      - def:
+          name: dinge_merken
+          args: [[dinge, list<DialogDing>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, dinge.len] }
+                body:
+                  - decl: [ding, DialogDing, { at: [dinge, idx] }]
+                  - call: [<.neue_dinge.push, ding]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Dinge, die das Gespraech in den Raum gestellt hat (danach leer).
+      - def:
+          name: dinge_abholen
+          access: public
+          return: list<DialogDing>
+          body:
+            - decl: [raus, list<DialogDing>, <.neue_dinge]
+            - decl: [leer, list<DialogDing>]
+            - set: [<.neue_dinge, leer]
+            - return: raus
 
       # Gegenstand-ids, die das Gespraech verschenkt hat (danach leer).
       - def:

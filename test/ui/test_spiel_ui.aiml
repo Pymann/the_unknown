@@ -150,6 +150,57 @@
           - print: ["FAIL Dialog schliesst nicht"]
           - return: 1
 
+      # 5b. Langer Text: umgebrochen, seitenweise; Tippen blaettert, "^" zurueck,
+      # Antworten erst auf der letzten Seite.
+      - decl: [lang, string, "Hinter der Theke steht ein Fass, das seit dem letzten Nebel seltsam riecht. Niemand traut sich heran, nicht einmal der Hund. Sieh nach und sag mir, was drin ist. Aber sei vorsichtig: Was der Nebel bringt, nimmt er manchmal wieder mit, und dann fehlt es allen."]
+      - decl: [wahl, list<string>, ["Ich sehe nach, sofort und ohne Angst vor dem Nebel.", "Später."]]
+      - call: [spiel.dialog.zeigen, "Maren", lang, wahl, { call: [spiel.dialog_x] }, { call: [spiel.dialog_y] }]
+      - call: [drv.wait_frames, 2]
+      - if: [{ le: [spiel.dialog.zeilen.len, spiel.dialog.pro_seite] }, true]
+        then:
+          - print: ["FAIL langer Text passt auf eine Seite (${spiel.dialog.zeilen.len} Zeilen)"]
+          - return: 1
+      - call: [drv.click, spiel.dialog.fenster, "weiter_flaeche"]
+      - call: [drv.wait_frames, 1]
+      - call: [foto, drv, "06b_dialog_seite1"]
+      - if: [{ neq: [{ call: [spiel.dialog.wahl.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL Antworten schon auf Seite 1"]
+          - return: 1
+      - call: [drv.click, spiel.dialog.fenster, "weiter_flaeche"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [spiel.dialog.oben, spiel.dialog.pro_seite] }, true]
+        then:
+          - print: ["FAIL Tippen blaettert nicht (oben ${spiel.dialog.oben})"]
+          - return: 1
+      - call: [drv.click, spiel.dialog.fenster, "weiter_flaeche"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_visible, spiel.dialog.wahl, "wahl_0", 1]
+      - call: [foto, drv, "06c_dialog_seite2"]
+      - call: [drv.click, spiel.dialog.fenster, "zurueck_knopf"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [spiel.dialog.oben, 0] }, true]
+        then:
+          - print: ["FAIL zurueck blaettert nicht"]
+          - return: 1
+      - call: [spiel.fenster_schliessen]
+      - call: [drv.wait_frames, 1]
+
+      # 5c. Questlog ueber den fuenften Knopf
+      - call: [drv.click, { at: [spiel.hud.knoepfe, 4] }, "knopf_flaeche"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [{ call: [spiel.questlog.tafel.get_visible] }, 1] }, true]
+        then:
+          - print: ["FAIL Questlog geht nicht auf"]
+          - return: 1
+      - call: [foto, drv, "06d_quests"]
+      - call: [drv.click, spiel.questlog.tafel, "knopf_zu"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [spiel.questlog.tafel.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL Questlog schliesst nicht"]
+          - return: 1
+
       # 6. Kampf: Gegner, Skill 1 per Taste, dann feste Ausgaenge fuer das Foto
       - call: [spiel.gegner_setzen, "Nebelgeist", 3, 3, 2]
       - call: [drv.wait_frames, 60]
