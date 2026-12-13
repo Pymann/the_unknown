@@ -16,6 +16,8 @@
 # `grund_unterlegen` 1, legt die Ansicht unter jede Bodenkachel den Grundboden
 # (die Kacheln der Grafik sind dann ausserhalb der Maske durchsichtig).
 
+- import: "src/client/welt/platzhalter_maler.aiml"
+
 - interface:
     name: KartenGrafik
     methods:
@@ -26,6 +28,7 @@
       - [objekt_breite,    i32,    [[art, string]]]
       - [objekt_hoehe,     i32,    [[art, string]]]
       - [held,             string, [[blick, string]]]
+      - [npc,              string, [[rolle, string]]]
 
 # Bilddateien (bisheriges Aussehen).
 - class:
@@ -34,6 +37,7 @@
     members:
       - [bild_b, map<string:i32>, null, { access: public }]
       - [bild_h, map<string:i32>, null, { access: public }]
+      - [cache,  ptr<PlatzhalterCache>, null, { access: public }]
     methods:
       - def:
           name: einrichten
@@ -113,3 +117,15 @@
           return: string
           body:
             - return: "held_${blick}"
+
+      # Fuer NPCs gibt es noch keine Bilder: auch hier der Smiley.
+      - def:
+          name: npc
+          access: public
+          args: [[rolle, string]]
+          return: string
+          body:
+            - if: [{ eq: [<.cache, null] }, true]
+              then:
+                - set: [<.cache, { new: PlatzhalterCache }]
+            - return: { call: [<.cache.bereit, "pl_npc", "npc", "smiley", 0, [68, 68]] }

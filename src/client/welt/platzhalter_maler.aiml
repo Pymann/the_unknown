@@ -16,8 +16,11 @@
 #   innen   (Wand) schwarz
 #
 # Objekte sind Umrisse: ein Haus ist ein Rechteck mit Tuer und zwei Fenstern,
-# ein Baum ein Kreis auf einem Stamm usw.  Unbekannte Arten: Rechteck mit
-# Kreuz.  Der Held ist ein Strichmaennchen (68 x 68, Fuesse bei (34, 56)).
+# ein Baum ein Kreis auf einem Stamm usw.  Gegenstaende (Fass, Kiste, Truhe)
+# sind Quadrate mit Punkt.  Unbekannte Arten: Rechteck mit Kreuz.  Der Held
+# ist ein Strichmaennchen, ein NPC ein Smiley (68 x 68, Fuesse bei (34, 56)).
+#
+# PlatzhalterCache malt eine Grafik einmal und legt sie in den Asset-Cache.
 
 - class:
     name: PlatzhalterMaler
@@ -242,20 +245,23 @@
                   then:
                     - return: 2
                 - return: 0
-            - if: [{ eq: [art, "fass"] }, true]
+            # Gegenstaende (Dinge, die Dialoge in den Raum stellen): Quadrat mit Punkt.
+            - if: [{ or: [{ eq: [art, "fass"] }, { eq: [art, "kiste"] }, { eq: [art, "truhe"] }] }, true]
               then:
-                - decl: [koerper, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, mitte_h, 11, 14]] }]
-                - if: [{ and: [{ eq: [koerper, 1] }, { or: [{ eq: [p_y, 10] }, { eq: [p_y, 22] }] }] }, true]
+                - decl: [punkt_x, i32, { -: [p_x, mitte_b] }]
+                - decl: [punkt_y, i32, { -: [p_y, mitte_h] }]
+                - if: [{ and: [{ ge: [punkt_x, -2] }, { lt: [punkt_x, 2] }, { ge: [punkt_y, -2] }, { lt: [punkt_y, 2] }] }, true]
                   then:
                     - return: 2
-                - return: koerper
+                - return: { call: [<.rechteck, p_x, p_y, [4, 4, 24, 24, 2]] }
+            # Brunnen: Ring mit Wellen (kein Punkt in der Mitte, das waere ein Gegenstand).
             - if: [{ eq: [art, "brunnen"] }, true]
               then:
-                - decl: [wasser, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, mitte_h, 7, 7]] }]
-                - if: [{ gt: [wasser, 0] }, true]
+                - decl: [ring, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, mitte_h, 14, 14]] }]
+                - if: [{ eq: [ring, 1] }, true]
                   then:
-                    - return: 2
-                - return: { call: [<.ellipse, p_x, p_y, [mitte_b, mitte_h, 14, 14]] }
+                    - return: { call: [<.muster, "wasser", p_x, p_y] }
+                - return: ring
             # Unbekannt: Rechteck mit Kreuz.
             - decl: [kasten, i32, { call: [<.rechteck, p_x, p_y, [0, 0, breite, hoehe, 2]] }]
             - if: [{ eq: [kasten, 1] }, true]
@@ -316,7 +322,29 @@
                     - return: 2
             - return: 0
 
-      # Ein Punkt einer Grafik.  gruppe: "boden", "grund", "objekt", "held".
+      # NPC als Smiley 68 x 68, Fuesse (Kinn) bei (34, 56) wie beim Helden.
+      - def:
+          name: npc_punkt
+          access: public
+          args: [[p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [gesicht, i32, { call: [<.ellipse, p_x, p_y, [34, 42, 14, 14]] }]
+            - if: [{ eq: [gesicht, 1] }, true]
+              then:
+                # Augen
+                - if: [{ and: [{ ge: [p_y, 36] }, { lt: [p_y, 40] }, { or: [{ and: [{ ge: [p_x, 28] }, { lt: [p_x, 31] }] }, { and: [{ ge: [p_x, 37] }, { lt: [p_x, 40] }] }] }] }, true]
+                  then:
+                    - return: 2
+                # Laecheln: unterer Teil eines Rings um (34, 41)
+                - if: [{ ge: [p_y, 45] }, true]
+                  then:
+                    - if: [{ eq: [{ call: [<.ellipse, p_x, p_y, [34, 41, 8, 8]] }, 2] }, true]
+                      then:
+                        - return: 2
+            - return: gesicht
+
+      # Ein Punkt einer Grafik.  gruppe: "boden", "grund", "objekt", "held", "npc".
       # boden: name = Ebene, maske = Wang-Maske.  grund: maske 1 = innen.
       # Objekte: Bildgroesse aus `groesse`.
       - def:
@@ -335,6 +363,9 @@
             - if: [{ eq: [gruppe, "held"] }, true]
               then:
                 - return: { call: [<.held_punkt, name, p_x, p_y] }
+            - if: [{ eq: [gruppe, "npc"] }, true]
+              then:
+                - return: { call: [<.npc_punkt, p_x, p_y] }
             - return: { call: [<.objekt_punkt, name, p_x, p_y] }
 
       # RGBA-Bytes in der Groesse aus `groesse`, Zeilen von unten nach oben
@@ -370,3 +401,39 @@
                         - call: [ziel.write, deckend, u8]
                         - set: [spalte, { +: [spalte, 1] }]
                   - set: [zeile, { -: [zeile, 1] }]
+
+# Malt Grafiken einmal und legt sie unter ihrem Stamm in den Asset-Cache
+# (gl.register_texture, spec/44_7); danach findet gl.tex sie dort.
+- class:
+    name: PlatzhalterCache
+    members:
+      - [maler,  ptr<PlatzhalterMaler>, null, { access: public }]
+      # 0: nur Namen liefern, nichts malen (Unit-Tests ohne GL-Kontext).
+      - [mit_gl, i32, 1, { access: public }]
+      - [gemalt, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: bereit
+          access: public
+          args: [[stamm, string], [gruppe, string], [name, string], [maske, i32], [groesse, list<i32>]]
+          return: string
+          body:
+            - if: [{ eq: [<.mit_gl, 0] }, true]
+              then:
+                - return: stamm
+            - if: [{ eq: [{ call: [gl.has_texture, stamm] }, 1] }, true]
+              then:
+                - return: stamm
+            - if: [{ eq: [<.maler, null] }, true]
+              then:
+                - set: [<.maler, { new: PlatzhalterMaler }]
+            - decl: [breite, i32, { at: [groesse, 0] }]
+            - decl: [hoehe, i32, { at: [groesse, 1] }]
+            - call: [<.maler.groesse, breite, hoehe]
+            - decl: [pixel, buffer]
+            - call: [<.maler.malen, gruppe, name, maske, pixel]
+            - decl: [tex, gl_texture, { call: [gl.create_texture, breite, hoehe, pixel] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - call: [gl.register_texture, stamm, tex]
+            - set: [<.gemalt, { +: [<.gemalt, 1] }]
+            - return: stamm

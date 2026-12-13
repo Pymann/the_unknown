@@ -102,6 +102,23 @@
       - set: [fehler, { +: [fehler, { call: [pruefe, "Unbekannt Kreuz", { call: [maler.objekt_punkt, "statue", 16, 16] }, 2] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Unbekannt innen", { call: [maler.objekt_punkt, "statue", 16, 4] }, 1] }] }]
 
+      # Gegenstaende: Quadrat mit Punkt.  Brunnen: Ring ohne Punkt.
+      - call: [maler.groesse, 32, 32]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Kiste Rand", { call: [maler.objekt_punkt, "kiste", 4, 16] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Kiste Punkt", { call: [maler.objekt_punkt, "kiste", 16, 16] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Kiste innen", { call: [maler.objekt_punkt, "kiste", 10, 10] }, 1] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Fass wie Kiste", { call: [maler.objekt_punkt, "fass", 16, 16] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Truhe aussen", { call: [maler.objekt_punkt, "truhe", 1, 1] }, 0] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Brunnen ohne Punkt", { call: [maler.objekt_punkt, "brunnen", 16, 15] }, 1] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Brunnen Ring", { call: [maler.objekt_punkt, "brunnen", 16, 2] }, 2] }] }]
+
+      # NPC: Smiley mit Augen und Laecheln.
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Smiley Auge", { call: [maler.npc_punkt, 29, 37] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Smiley Wange", { call: [maler.npc_punkt, 34, 37] }, 1] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Smiley Mund", { call: [maler.npc_punkt, 34, 48] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Smiley Rand", { call: [maler.npc_punkt, 34, 28] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Smiley aussen", { call: [maler.npc_punkt, 2, 2] }, 0] }] }]
+
       # Strichmaennchen: Augen nach Blick, Beine, Hintergrund durchsichtig.
       - set: [fehler, { +: [fehler, { call: [pruefe, "Auge sued", { call: [maler.held_punkt, "sued", 32, 19] }, 2] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe, "kein Auge nord", { call: [maler.held_punkt, "nord", 32, 19] }, 1] }] }]
@@ -127,12 +144,13 @@
       - set: [fehler, { +: [fehler, { call: [pruefe, "Haus hoch", { call: [grafik.objekt_hoehe, "haus"] }, 96] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Fass Standard", { call: [grafik.objekt_breite, "fass"] }, 32] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe_text, "Held-Sprite", { call: [grafik.held, "sued"] }, "held_sued"] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe_text, "NPC Smiley", { call: [grafik.npc, "wirt"] }, "pl_npc"] }] }]
       # Ohne Sprite: Strichmaennchen.
       - decl: [ohne_sprite, ptr<PlatzhalterGrafik>, { new: PlatzhalterGrafik }]
       - set: [ohne_sprite.mit_gl, 0]
       - set: [ohne_sprite.held_bild, 0]
       - set: [fehler, { +: [fehler, { call: [pruefe_text, "Strichmaennchen", { call: [ohne_sprite.held, "ost"] }, "pl_held_ost"] }] }]
-      - set: [fehler, { +: [fehler, { call: [pruefe, "nichts gemalt ohne GL", ohne_sprite.gemalt, 0] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "nichts gemalt ohne GL", ohne_sprite.cache.gemalt, 0] }] }]
 
       - decl: [bild_grafik, ptr<KartenGrafik>, { new: BildGrafik }]
       - set: [fehler, { +: [fehler, { call: [pruefe_text, "Bild Kachel", { call: [bild_grafik.kachel, "", "", "wasser", 5] }, "kachel_wasser_5"] }] }]

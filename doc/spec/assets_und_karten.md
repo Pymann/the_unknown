@@ -28,7 +28,9 @@ Bildgroessen.
 Platzhalter: Boden als Muster (Weg Punktraster, Wasser Wellenstriche, Wald
 schwarz mit Tupfen, Fels Kreuzschraffur, Wand schwarz, Dielen Fugen), Kanten
 als schwarze Linie.  Objekte als Umrisse: Haus = Rechteck mit Tuer und zwei
-Fenstern, Baum = Kreis auf Stamm, Zaun, Theke, Tisch, Fass, Brunnen;
+Fenstern, Baum = Kreis auf Stamm, Zaun, Theke, Tisch, Brunnen (Ring mit
+Wellen); Gegenstaende (Fass, Kiste, Truhe) = Quadrat mit Punkt; NPCs = Smiley
+(nahe der Kartenmitte, ihre Kachel ist blockiert);
 unbekannte Arten als Rechteck mit Kreuz.  Der Held bleibt das vorhandene
 Sprite (`held_bild 1`), sonst ein Strichmaennchen.  Eine neue Grafik
 implementiert `KartenGrafik` und kommt in `KartenAnsicht.grafik_waehlen`.

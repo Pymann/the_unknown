@@ -38,6 +38,12 @@
           - print: ["FAIL Start auf blockierter Kachel"]
           - set: [rot, { +: [rot, 1] }]
 
+      # Draussen steht niemand (die Wirtin ist in der Herberge).
+      - if: [{ neq: [szene.npc_zahl, 0] }, true]
+        then:
+          - print: ["FAIL ${szene.npc_zahl} NPCs draussen statt 0"]
+          - set: [rot, { +: [rot, 1] }]
+
       # 2. Nach Osten gegen den Fluss (Spalte 15 ist Wasser): bleibt davor.
       - call: [szene.stellen, 13, 3, "sued"]
       - call: [laufen, szene, 1.0, 0.0, 40]
@@ -55,6 +61,11 @@
           - print: ["FAIL nicht in der Herberge (Meldung '${rein}')"]
           - set: [rot, { +: [rot, 1] }]
         else:
+          # Die Wirtin steht im Raum und blockiert ihre Kachel.
+          - if: [{ neq: [szene.npc_zahl, 1] }, true]
+            then:
+              - print: ["FAIL ${szene.npc_zahl} NPCs in der Herberge statt 1"]
+              - set: [rot, { +: [rot, 1] }]
           - if: [{ neq: [szene.karte.breite, 10] }, true]
             then:
               - print: ["FAIL Innenkarte nicht gesetzt"]

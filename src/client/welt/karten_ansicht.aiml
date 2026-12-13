@@ -307,6 +307,24 @@
             - call: [<.held.set_z, 4]
             - call: [<.held.set_visible, <.sichtbar]
 
+      # Figur (NPC) auf Kachel (spalte, reihe), Fuesse unten mittig wie beim
+      # Helden.  Liegt bei den Objekten: Tiefe nach Fusslinie, `leeren` raeumt sie.
+      - def:
+          name: figur_setzen
+          access: public
+          args: [[spalte, i32], [reihe, i32], [stamm, string]]
+          body:
+            - decl: [inst, prefab_instance, { call: [engine.instantiate, "KartenHeld"] }]
+            - call: [inst.set_texture, "kachelbild", { call: [<.textur, stamm] }]
+            - call: [inst.set_z, 3]
+            - call: [inst.set_visible, <.sichtbar]
+            - decl: [fuss_x, i32, { +: [{ "*": [spalte, 32] }, 16] }]
+            - decl: [fuss_y, i32, { +: [{ "*": [reihe, 32] }, 28] }]
+            - call: [<.objekte.push, inst]
+            - call: [<.objekt_x.push, { cast: [{ -: [fuss_x, 34] }, f32] }]
+            - call: [<.objekt_y.push, { cast: [{ -: [fuss_y, 56] }, f32] }]
+            - call: [<.objekt_fuss.push, { cast: [fuss_y, f32] }]
+
       - def:
           name: zeigen
           access: public
