@@ -1,0 +1,37 @@
+# Auftraege des KiDienstes und ihr Ergebnis.
+#
+# KiArt: eine Zeile aus `ki.arten` der Weltbibel, schema_json ist die gelesene
+# Schemadatei.  KiAuftrag: was das Spiel will; profil braucht nur dialog_zug
+# (der Validator prueft den Zug gegen das Profil des NPC).  KiErgebnis.quelle:
+# "cache", "ki" oder "vorlage"; bei "vorlage" nimmt das Spiel seine Vorlage.
+
+- import: "src/shared/story/npc_profil.aiml"
+
+- model:
+    name: KiArt
+    fields:
+      - [art,          string]
+      - [modell,       string]
+      - [effort,       string]
+      - [max_tokens,   i32]
+      - [schema_datei, string]
+      - [schema_json,  string]
+
+- model:
+    name: KiAuftrag
+    fields:
+      - [art,              string]
+      # leer = nicht cachen
+      - [cache_schluessel, string]
+      - [kontext,          string]
+      - [aufgabe,          string]
+      - [eingabe,          string]
+      - [profil,           NpcProfil]
+
+- model:
+    name: KiErgebnis
+    fields:
+      - [art,     string]
+      - [quelle,  string]
+      - [json,    string]
+      - [meldung, string]

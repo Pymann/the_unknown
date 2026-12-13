@@ -78,3 +78,15 @@ story:
     gegenstaende_max: 2
     ruf_max:        20
     frist_max_min:  10080
+
+# KI-Auftraege (KiDienst, src/client/ki/ki_dienst.aiml).  Je Art: Modell,
+# Effort, max_tokens und das JSON-Schema der Antwort.  Ohne Schluessel, bei
+# Fehlern, Ablehnung oder nach dem Zeitlimit nimmt das Spiel die Vorlage.
+ki:
+  zeitlimit_s: 20
+  wiederholungen: 2          # nach 429/529/5xx, mit Wartezeit
+  regeln: data/welt/ki_regeln.txt
+  arten:                     # [art, modell, effort, max_tokens, schema]
+    - [npc_profil,     claude-opus-5-5,  low,    3000, data/schemas/npc_profil.json]
+    - [quest_erzeugen, claude-opus-5-5,  medium, 6000, data/schemas/quest.json]
+    - [dialog_zug,     claude-haiku-5-5, low,    1500, data/schemas/dialog_zug.json]
