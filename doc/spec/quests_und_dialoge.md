@@ -127,6 +127,28 @@ Charakterbogen (OK speichert, leer + OK entfernt, AN/AUS schaltet).  Er liegt
 nur in `localStorage` (`claude_schluessel`, Schalter `claude_aus`), wird nie
 angezeigt und geht nur an api.anthropic.com.  Test: `test_ki_gespraech`.
 
+## Anzeige: Dialogfenster, Questlog, Dinge im Raum
+
+- **Dialogfenster** (`DialogBox`): Der Text wird auf die Fensterbreite umgebrochen
+  (`engine.text_width`, Szenenschrift pixelify 16) und seitenweise gezeigt, vier Zeilen
+  je Seite.  Tippen zeigt erst die ganze Seite, dann die naechste; `^` blaettert zurueck,
+  `v` zeigt, dass noch etwas kommt.  Antworten erscheinen erst auf der letzten Seite, zu
+  lange werden mit "..." gekuerzt.  Claude soll kurz antworten (Antwort hoechstens sechs
+  Woerter, Text hoechstens drei Saetze).
+- **Questlog** (`QuestLog`, HUD-Knopf "Quests", Taste J): aktive Quests mit Auftraggeber,
+  Anlass und naechstem Schritt (mit Zaehler), darunter die erledigten; in einer
+  scrollbaren `textbox`.
+- **Dinge im Raum** (`DialogDing` am Ende von `DialogZug`): Erwaehnt ein Zug etwas, das
+  sichtbar im Raum stehen soll ("ein Fass hinter der Theke"), steht es unter `dinge`
+  (art aus `story.ding_arten`, `bei` = Objektart daneben oder leer, kurze Beschreibung,
+  hoechstens `story.grenzen.dinge_max`).  Der StoryValidator prueft das wie den Rest des
+  Zugs.  Das Spiel stellt es als `KartenObjekt` mit der id `ding_<npc>_<art>` auf die
+  aktuelle Karte: erst ueber das Objekt `bei` ("dahinter"), dann links/rechts, dann davor,
+  sonst neben den Helden; gibt es die id schon, passiert nichts (ein Cache-Treffer stellt
+  nichts doppelt).  Die Karte im Fragment aendert sich mit und wird mit der Zone
+  gespeichert; das HUD meldet die Beschreibung.  Was schon im Raum steht, geht als
+  "Im Raum stehen: ..." in den Kontext.
+
 ## Schritte
 
 1. [x] Models, Kataloge, Faktenbasis, StoryValidator (`test/unit/test_story_validator.aiml`)

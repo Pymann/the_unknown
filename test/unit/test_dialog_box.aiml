@@ -1,0 +1,51 @@
+# Unit-Test fuer DialogBox ohne Fenster: Umbrechen auf die Breite (ohne
+# Szene zaehlen 8 px je Zeichen), Kuerzen mit "..." ohne ein UTF-8-Zeichen zu
+# zerschneiden, und seitenweises Zeigen (vier Zeilen je Seite).
+
+- import: "src/client/ui/dialog_box.aiml"
+
+- def:
+    name: fehlt
+    args: [[was, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${was}"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [box, ptr<DialogBox>, { new: DialogBox }]
+      # 80 px = 10 Zeichen
+      - decl: [zeilen, list<string>, { call: [box.umbrechen, "Ein Fass riecht giftig hinter der Theke.\nNeu", 80.0] }]
+      - decl: [soll, list<string>, ["Ein Fass", "riecht", "giftig", "hinter der", "Theke.", "Neu"]]
+      - if: [{ neq: [zeilen.len, soll.len] }, true]
+        then:
+          - return: { call: [fehlt, "umbrechen: ${zeilen.len} Zeilen statt ${soll.len}"] }
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, soll.len] }
+          body:
+            - decl: [ist, string, { at: [zeilen, idx] }]
+            - decl: [erwartet, string, { at: [soll, idx] }]
+            - if: [{ neq: [ist, erwartet] }, true]
+              then:
+                - return: { call: [fehlt, "umbrechen Zeile ${idx}: '${ist}' statt '${erwartet}'"] }
+            - set: [idx, { +: [idx, 1] }]
+      # Ein Wort laenger als die Breite bleibt ganz in seiner Zeile.
+      - decl: [lang, list<string>, { call: [box.umbrechen, "Donaudampfschifffahrt ja", 80.0] }]
+      - if: [{ neq: [lang.len, 2] }, true]
+        then:
+          - return: { call: [fehlt, "langes Wort: ${lang.len} Zeilen"] }
+      # Kuerzen: 10 Zeichen passen, "Grüße aus Übersee" wird "Grüße a..."
+      - decl: [kurz, string, { call: [box.kuerzen, "Grüße aus Übersee", 80.0] }]
+      - if: [{ neq: [kurz, "Grüße a..."] }, true]
+        then:
+          - return: { call: [fehlt, "kuerzen: '${kurz}'"] }
+      - decl: [passt, string, { call: [box.kuerzen, "Ja.", 80.0] }]
+      - if: [{ neq: [passt, "Ja."] }, true]
+        then:
+          - return: { call: [fehlt, "kuerzen ohne Not: '${passt}'"] }
+      - print: ["ok DialogBox"]
+      - return: 0

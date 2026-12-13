@@ -1,11 +1,14 @@
 # DialogBox: Textfenster am unteren Rand mit Namensschild, Schreibmaschinen-
 # Effekt und bis zu drei Antworten.
 #
-# Tippen auf das Textfenster zeigt erst den ganzen Text, beim zweiten Tippen
-# geht es weiter (ohne Antworten: Dialog zu).  Antworten erscheinen in einem
-# eigenen Fenster darueber, sobald der Text ganz da ist.  Text und Antworten
-# kommen spaeter vom NPC-Dialog (plan_durchstich Schritt 7); sie sind Daten
-# und werden nur angezeigt.
+# Der Text wird auf die Fensterbreite umgebrochen (engine.text_width, Szenen-
+# schrift pixelify 16) und seitenweise gezeigt: vier Zeilen je Seite.  Tippen
+# auf das Fenster zeigt erst die ganze Seite, dann die naechste; nach der
+# letzten Seite geht es weiter (ohne Antworten: Dialog zu).  "^" oben rechts
+# blaettert zurueck, "v" unten rechts zeigt, dass noch etwas kommt.
+# Antworten erscheinen auf der letzten Seite in einem eigenen Fenster darueber;
+# was nicht in eine Zeile passt, wird mit "..." gekuerzt.  Text und Antworten
+# sind Daten und werden nur angezeigt.
 #
 # Der Schreibmaschinen-Effekt zaehlt Bytes, springt aber nie in ein UTF-8-
 # Zeichen hinein: `grenzen` haelt die Byte-Positionen, an denen ein Zeichen beginnt.
@@ -15,14 +18,17 @@
 - prefab:
     name: DialogFenster
     width: 344
-    height: 92
+    height: 112
     children:
-      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 92 }
-      - { name: dialog_text, type: label, pos_x: 14, pos_y: 14, width: 316, height: 64, valign: top,
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 112 }
+      - { name: dialog_text, type: label, pos_x: 14, pos_y: 12, width: 304, height: 88, valign: top,
           label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: weiter_zeichen, type: label, pos_x: 320, pos_y: 74, width: 12, height: 10,
+      - { name: weiter_zeichen, type: label, pos_x: 322, pos_y: 94, width: 12, height: 10,
           label: "v", color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
-      - { name: weiter_flaeche, type: button, pos_x: 0, pos_y: 0, width: 344, height: 92, label: "" }
+      - { name: weiter_flaeche, type: button, pos_x: 0, pos_y: 0, width: 344, height: 112, label: "" }
+      - { name: zurueck_knopf, type: button, pos_x: 318, pos_y: 4, width: 22, height: 22, label: "^",
+          bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
+          color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
 
 - prefab:
     name: DialogSchild
@@ -36,17 +42,17 @@
 
 - prefab:
     name: DialogWahl
-    width: 220
+    width: 344
     height: 112
     children:
-      - { name: wahl_grund, type: rect, pos_x: 0, pos_y: 0, width: 220, height: 112 }
-      - { name: wahl_0, type: button, pos_x: 8, pos_y: 8, width: 204, height: 30, label: "",
+      - { name: wahl_grund, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 112 }
+      - { name: wahl_0, type: button, pos_x: 8, pos_y: 8, width: 328, height: 30, label: "",
           bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: wahl_1, type: button, pos_x: 8, pos_y: 41, width: 204, height: 30, label: "",
+      - { name: wahl_1, type: button, pos_x: 8, pos_y: 41, width: 328, height: 30, label: "",
           bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: wahl_2, type: button, pos_x: 8, pos_y: 74, width: 204, height: 30, label: "",
+      - { name: wahl_2, type: button, pos_x: 8, pos_y: 74, width: 328, height: 30, label: "",
           bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
 
@@ -56,12 +62,19 @@
       - [fenster,   prefab_instance, null, { access: public }]
       - [schild,    prefab_instance, null, { access: public }]
       - [wahl,      prefab_instance, null, { access: public }]
+      # Text der aktuellen Seite (das tippt die Schreibmaschine)
       - [text,      string, "", { access: public }]
       - [grenzen,   list<i32>, null, { access: public }]
       - [gezeigt,   i32, 0, { access: public }]
       - [tempo,     i32, 2, { access: public }]
       - [optionen,  list<string>, null, { access: public }]
       - [takte,     i32, 0, { access: public }]
+      # umgebrochene Zeilen des ganzen Textes, erste Zeile der Seite
+      - [zeilen,    list<string>, null, { access: public }]
+      - [oben,      i32, 0, { access: public }]
+      - [pro_seite, i32, 4, { access: public }]
+      - [text_breite, f32, 300.0, { access: public }]
+      - [wahl_breite, f32, 316.0, { access: public }]
     methods:
       - def:
           name: aufbauen
@@ -72,8 +85,8 @@
             - set: [<.schild, { call: [engine.instantiate, "DialogSchild"] }]
             - set: [<.wahl, { call: [engine.instantiate, "DialogWahl"] }]
             - call: [maler.einrichten, 0]
-            - call: [<.fenster.set_texture, "fenster_grund", { call: [maler.textur, 344, 92] }]
-            - call: [<.wahl.set_texture, "wahl_grund", { call: [maler.textur, 220, 112] }]
+            - call: [<.fenster.set_texture, "fenster_grund", { call: [maler.textur, 344, 112] }]
+            - call: [<.wahl.set_texture, "wahl_grund", { call: [maler.textur, 344, 112] }]
             - call: [maler.einrichten, 2]
             - call: [<.schild.set_texture, "schild_grund", { call: [maler.textur, 132, 22] }]
             - call: [<.fenster.set_z, 60]
@@ -83,27 +96,147 @@
             - call: [<.wahl.set_input_blocking, 1]
             - call: [<.verbergen]
 
-      # Byte-Positionen, an denen ein UTF-8-Zeichen beginnt, plus das Ende.
+      # Byte-Positionen, an denen ein UTF-8-Zeichen von `wort` beginnt, plus das Ende.
       - def:
-          name: grenzen_berechnen
+          name: zeichen_grenzen
           access: public
+          args: [[wort, string]]
+          return: list<i32>
           body:
-            - call: [<.grenzen.clear]
+            - decl: [raus, list<i32>]
             - decl: [roh, buffer]
-            - call: [roh.alloc, { +: [<.text.len, 1] }]
-            - call: [roh.write_string, <.text]
+            - call: [roh.alloc, { +: [wort.len, 1] }]
+            - call: [roh.write_string, wort]
             - call: [roh.seek, 0]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, <.text.len] }
+                condition: { lt: [idx, wort.len] }
                 body:
                   - decl: [byte, u8, { call: [roh.read, u8] }]
                   - decl: [wert, i32, byte]
                   - if: [{ neq: [{ band: [wert, 192] }, 128] }, true]
                     then:
-                      - call: [<.grenzen.push, idx]
+                      - call: [raus.push, idx]
                   - set: [idx, { +: [idx, 1] }]
-            - call: [<.grenzen.push, <.text.len]
+            - call: [raus.push, wort.len]
+            - return: raus
+
+      - def:
+          name: grenzen_berechnen
+          access: public
+          body:
+            - set: [<.grenzen, { call: [<.zeichen_grenzen, <.text] }]
+
+      # Breite in Pixeln (Szenenschrift, 16 px).  Ohne Szene (Unit-Test)
+      # liefert die Engine 0; dann zaehlen 8 px je Zeichen.
+      - def:
+          name: breite_von
+          access: public
+          args: [[wort, string]]
+          return: f32
+          body:
+            - decl: [pixel, f32, { call: [engine.text_width, wort, 16.0] }]
+            - if: [{ le: [pixel, 0.0] }, true]
+              then:
+                - decl: [zeichen, list<i32>, { call: [<.zeichen_grenzen, wort] }]
+                - set: [pixel, { "*": [{ cast: [{ -: [zeichen.len, 1] }, f32] }, 8.0] }]
+            - return: pixel
+
+      # Wortweise auf `breite` umbrechen; "\n" beginnt eine neue Zeile.
+      - def:
+          name: umbrechen
+          access: public
+          args: [[voll, string], [breite, f32]]
+          return: list<string>
+          body:
+            - decl: [raus, list<string>]
+            - decl: [absaetze, list<string>, { call: [voll.split, "\n"] }]
+            - decl: [a_idx, i32, 0]
+            - while:
+                condition: { lt: [a_idx, absaetze.len] }
+                body:
+                  - decl: [absatz, string, { at: [absaetze, a_idx] }]
+                  - decl: [woerter, list<string>, { call: [absatz.split, " "] }]
+                  - decl: [zeile, string, ""]
+                  - decl: [w_idx, i32, 0]
+                  - while:
+                      condition: { lt: [w_idx, woerter.len] }
+                      body:
+                        - decl: [wort, string, { at: [woerter, w_idx] }]
+                        - if: [{ gt: [wort.len, 0] }, true]
+                          then:
+                            - decl: [probe, string, "${wort}"]
+                            - if: [{ gt: [zeile.len, 0] }, true]
+                              then:
+                                - set: [probe, "${zeile} ${wort}"]
+                            - if: [{ and: [{ gt: [{ call: [<.breite_von, probe] }, breite] }, { gt: [zeile.len, 0] }] }, true]
+                              then:
+                                - call: [raus.push, "${zeile}"]
+                                - set: [zeile, "${wort}"]
+                              else:
+                                - set: [zeile, "${probe}"]
+                        - set: [w_idx, { +: [w_idx, 1] }]
+                  - call: [raus.push, "${zeile}"]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            - return: raus
+
+      # Passt `wort` nicht in `breite`, zeichenweise kuerzen und "..." anhaengen.
+      - def:
+          name: kuerzen
+          access: public
+          args: [[wort, string], [breite, f32]]
+          return: string
+          body:
+            - if: [{ le: [{ call: [<.breite_von, wort] }, breite] }, true]
+              then:
+                - return: "${wort}"
+            - decl: [zeichen, list<i32>, { call: [<.zeichen_grenzen, wort] }]
+            - decl: [anzahl, i32, { -: [zeichen.len, 1] }]
+            - while:
+                condition: { gt: [anzahl, 1] }
+                body:
+                  - set: [anzahl, { -: [anzahl, 1] }]
+                  - decl: [kurz, string, { call: [wort.substr, 0, { at: [zeichen, anzahl] }] }]
+                  - decl: [probe, string, "${kurz}..."]
+                  - if: [{ le: [{ call: [<.breite_von, probe] }, breite] }, true]
+                    then:
+                      - return: probe
+            - return: "..."
+
+      - def:
+          name: letzte_seite
+          access: public
+          return: bool
+          body:
+            - return: { ge: [{ +: [<.oben, <.pro_seite] }, <.zeilen.len] }
+
+      # Seite ab Zeile `<.oben` zum Tippen vorbereiten.
+      - def:
+          name: seite_setzen
+          access: public
+          body:
+            - decl: [seite, string, ""]
+            - decl: [idx, i32, <.oben]
+            - while:
+                condition: { and: [{ lt: [idx, <.zeilen.len] }, { lt: [idx, { +: [<.oben, <.pro_seite] }] }] }
+                body:
+                  - decl: [zeile, string, { at: [<.zeilen, idx] }]
+                  - if: [{ gt: [idx, <.oben] }, true]
+                    then:
+                      - set: [seite, "${seite}\n"]
+                  - set: [seite, "${seite}${zeile}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.text, "${seite}"]
+            - call: [<.grenzen_berechnen]
+            - set: [<.gezeigt, 0]
+            - call: [<.fenster.set_text, "dialog_text", ""]
+            - call: [<.fenster.set_child_visible, "weiter_zeichen", 0]
+            - decl: [zurueck, i32, 0]
+            - if: [{ gt: [<.oben, 0] }, true]
+              then:
+                - set: [zurueck, 1]
+            - call: [<.fenster.set_child_visible, "zurueck_knopf", zurueck]
+            - call: [<.wahl.set_visible, 0]
 
       - def:
           name: zeigen
@@ -111,9 +244,8 @@
           args: [[sprecher, string], [neuer_text, string], [antworten, list<string>],
                  [pos_x, f32], [pos_y, f32]]
           body:
-            - set: [<.text, "${neuer_text}"]
-            - call: [<.grenzen_berechnen]
-            - set: [<.gezeigt, 0]
+            - set: [<.zeilen, { call: [<.umbrechen, neuer_text, <.text_breite] }]
+            - set: [<.oben, 0]
             - set: [<.takte, 0]
             - call: [<.optionen.clear]
             - decl: [idx, i32, 0]
@@ -125,13 +257,11 @@
                   - set: [idx, { +: [idx, 1] }]
             - call: [<.fenster.set_pos, pos_x, pos_y]
             - call: [<.schild.set_pos, { +: [pos_x, 10.0] }, { -: [pos_y, 14.0] }]
-            - call: [<.wahl.set_pos, { -: [{ +: [pos_x, 344.0] }, 220.0] }, { -: [pos_y, 134.0] }]
+            - call: [<.wahl.set_pos, pos_x, { -: [pos_y, 134.0] }]
             - call: [<.schild.set_text, "sprecher_name", sprecher]
-            - call: [<.fenster.set_text, "dialog_text", ""]
-            - call: [<.fenster.set_child_visible, "weiter_zeichen", 0]
+            - call: [<.seite_setzen]
             - call: [<.fenster.set_visible, 1]
             - call: [<.schild.set_visible, 1]
-            - call: [<.wahl.set_visible, 0]
 
       - def:
           name: verbergen
@@ -158,13 +288,14 @@
                 - return: 1
             - return: 0
 
+      # Seite ganz zeigen; auf der letzten Seite auch die Antworten.
       - def:
           name: alles_zeigen
           access: public
           body:
             - set: [<.gezeigt, { -: [<.grenzen.len, 1] }]
             - call: [<.fenster.set_text, "dialog_text", <.text]
-            - if: [{ gt: [<.optionen.len, 0] }, true]
+            - if: [{ and: [{ gt: [<.optionen.len, 0] }, { call: [<.letzte_seite] }] }, true]
               then:
                 - decl: [idx, i32, 0]
                 - while:
@@ -174,12 +305,28 @@
                         then:
                           - decl: [antwort, string, { at: [<.optionen, idx] }]
                           - decl: [nummer, i32, { +: [idx, 1] }]
-                          - call: [<.wahl.set_text, "wahl_${idx}", "${nummer}. ${antwort}"]
+                          - call: [<.wahl.set_text, "wahl_${idx}", { call: [<.kuerzen, "${nummer}. ${antwort}", <.wahl_breite] }]
                           - call: [<.wahl.set_child_visible, "wahl_${idx}", 1]
                         else:
                           - call: [<.wahl.set_child_visible, "wahl_${idx}", 0]
                       - set: [idx, { +: [idx, 1] }]
                 - call: [<.wahl.set_visible, 1]
+
+      # Eine Seite vor (1) oder zurueck (-1), ganz gezeigt.
+      - def:
+          name: blaettern
+          access: public
+          args: [[richtung, i32]]
+          body:
+            - decl: [neu, i32, { +: [<.oben, { "*": [richtung, <.pro_seite] }] }]
+            - if: [{ or: [{ lt: [neu, 0] }, { ge: [neu, <.zeilen.len] }] }, true]
+              then:
+                - return: null
+            - set: [<.oben, neu]
+            - call: [<.seite_setzen]
+            - if: [{ lt: [richtung, 0] }, true]
+              then:
+                - call: [<.alles_zeigen]
 
       # Ein Takt.  Rueckgabe: -1 laeuft, -2 weiter/zu (ohne Antworten), 0..2 gewaehlte Antwort.
       - def:
@@ -202,17 +349,26 @@
                     - call: [<.fenster.set_text, "dialog_text", { call: [<.text.substr, 0, ende] }]
             - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 1] }, true]
               then:
-                # blinkendes Weiter-Zeichen, nur ohne Antworten
+                # blinkendes Weiter-Zeichen: es kommt noch eine Seite, oder ohne Antworten
                 - decl: [blinkt, i32, 0]
-                - if: [{ and: [{ eq: [<.optionen.len, 0] }, { lt: [{ "%": [<.takte, 40] }, 24] }] }, true]
+                - decl: [mehr, bool, { or: [{ eq: [{ call: [<.letzte_seite] }, false] }, { eq: [<.optionen.len, 0] }] }]
+                - if: [{ and: [mehr, { lt: [{ "%": [<.takte, 40] }, 24] }] }, true]
                   then:
                     - set: [blinkt, 1]
                 - call: [<.fenster.set_child_visible, "weiter_zeichen", blinkt]
+            - if: [{ call: [<.fenster.child_clicked, "zurueck_knopf"] }, true]
+              then:
+                - call: [<.blaettern, -1]
+                - return: -1
             - if: [{ call: [<.fenster.child_clicked, "weiter_flaeche"] }, true]
               then:
                 - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 0] }, true]
                   then:
                     - call: [<.alles_zeigen]
+                    - return: -1
+                - if: [{ eq: [{ call: [<.letzte_seite] }, false] }, true]
+                  then:
+                    - call: [<.blaettern, 1]
                     - return: -1
                 - if: [{ eq: [<.optionen.len, 0] }, true]
                   then:

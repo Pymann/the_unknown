@@ -65,6 +65,28 @@
             then:
               - print: ["FAIL Held laeuft in die Wand"]
               - set: [rot, { +: [rot, 1] }]
+          # Ding aus einem Dialog: Fass neben die Theke (darueber ist Wand),
+          # gespeichert im Innenraum des Orts; ein zweites Mal nichts.
+          - decl: [vorher, i32, szene.karte.objekte.len]
+          - if: [{ eq: [{ call: [szene.ding_stellen, "ding_test_fass", "fass", "theke"] }, false] }, true]
+            then:
+              - print: ["FAIL Fass nicht gestellt"]
+              - set: [rot, { +: [rot, 1] }]
+            else:
+              - decl: [fass, KartenObjekt, { at: [szene.karte.objekte, vorher] }]
+              - if: [{ or: [{ neq: [fass.pos_x, 2] }, { neq: [fass.pos_y, 1] }] }, true]
+                then:
+                  - print: ["FAIL Fass auf ${fass.pos_x},${fass.pos_y} statt 2,1"]
+                  - set: [rot, { +: [rot, 1] }]
+              - decl: [herberge, Ort, { at: [szene.fragment.orte, szene.ort_idx] }]
+              - if: [{ neq: [herberge.innen.objekte.len, { +: [vorher, 1] }] }, true]
+                then:
+                  - print: ["FAIL Fass nicht im Fragment"]
+                  - set: [rot, { +: [rot, 1] }]
+              - if: [{ call: [szene.ding_stellen, "ding_test_fass", "fass", "theke"] }, true]
+                then:
+                  - print: ["FAIL Fass doppelt gestellt"]
+                  - set: [rot, { +: [rot, 1] }]
           # 4. Nach Sueden zum Ausgang: wieder draussen vor der Tuer.
           - decl: [raus, string, { call: [laufen, szene, 0.0, 1.0, 80] }]
           - if: [{ neq: [{ call: [szene.ort_id] }, ""] }, true]

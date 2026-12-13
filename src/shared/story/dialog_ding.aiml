@@ -1,0 +1,12 @@
+# DialogDing (eigene Datei: hoechstens drei Models je Datei).
+# Neue Felder nur am ENDE anhaengen.
+
+# Ein Ding, das der Zug in den Raum stellt ("hinter der Theke steht ein
+# Fass"): das Spiel stellt es sichtbar auf die Karte, neben ein Objekt der
+# Art `bei` (leer = irgendwo frei).  `art` aus `story.ding_arten`.
+- model:
+    name: DialogDing
+    fields:
+      - [art,          string]
+      - [bei,          string]
+      - [beschreibung, string]

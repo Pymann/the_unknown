@@ -314,4 +314,27 @@
             - call: [<.im_katalog, fehler, "Aktion", akt.art, <.kataloge.dialog_aktionen]
             - call: [<.aktion_pruefen, fehler, akt, profil]
             - call: [<.behauptungen_pruefen, fehler, zug.behauptungen, profil.luegt_ueber]
+            - call: [<.dinge_pruefen, fehler, zug.dinge]
             - return: fehler
+
+      # Dinge im Raum: Art aus story.ding_arten, `bei` leer oder eine Objektart,
+      # kurze Beschreibung, hoechstens story.grenzen.dinge_max.
+      - def:
+          name: dinge_pruefen
+          access: public
+          args: [[fehler, list<string>], [dinge, list<DialogDing>]]
+          body:
+            - if: [{ gt: [dinge.len, <.kataloge.dinge_max] }, true]
+              then:
+                - call: [fehler.push, "Dialog stellt ${dinge.len} Dinge auf, erlaubt sind hoechstens ${<.kataloge.dinge_max}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, dinge.len] }
+                body:
+                  - decl: [ding, DialogDing, { at: [dinge, idx] }]
+                  - call: [<.im_katalog, fehler, "Ding ${idx}: Art", ding.art, <.kataloge.ding_arten]
+                  - if: [{ gt: [ding.bei.len, 0] }, true]
+                    then:
+                      - call: [<.im_katalog, fehler, "Ding ${idx}: bei", ding.bei, <.kataloge.objekt_arten]
+                  - call: [<.text_pruefen, fehler, "Ding ${idx}", ding.beschreibung, <.kataloge.antwort_max]
+                  - set: [idx, { +: [idx, 1] }]

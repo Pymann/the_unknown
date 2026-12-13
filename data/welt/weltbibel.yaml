@@ -26,7 +26,7 @@ kataloge:
   terrains:   [flussufer, wald, wiese, huegel, gebirge, sumpf, kueste, ruinen, hoehle]
   ort_typen:  [platz, herberge, haendler, schmiede, tempel, ruine, lager, hoehleneingang, aussichtspunkt]
   rollen:     [wirt, haendler, wache, gelehrter, wanderer, handwerker, einsiedler]
-  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg, theke, tisch, fass]
+  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg, theke, tisch, fass, kiste, truhe]
 
 grenzen:
   zonenbeschreibung_max: 1200
@@ -44,6 +44,8 @@ story:
   lagen:           [nah, weit]
   gegner_arten:    [wolf, wegelagerer, nebelgeist, riesenspinne]
   gegenstaende:    [brot, heiltrank, fackel, seil, alter_schluessel, kornsack, brief, amulett]
+  # Dinge, die ein Dialog sichtbar in den Raum stellen darf (DialogDing.art)
+  ding_arten:      [fass, kiste, truhe, tisch, fels]
   # [art, bestaendigkeit, neu aus Dialog erlaubt]
   #   fest      entsteht einmal, aendert sich nur durch ein seltenes Ereignis
   #   langsam   aendert sich nur durch Ereignisse des Welt-Takts
@@ -72,6 +74,7 @@ story:
     text_max:       280
     antwort_max:    80
     antworten_max:  3
+    dinge_max:      2
     hinweis_max:    160
     schritte_max:   6
     gold_max:       200

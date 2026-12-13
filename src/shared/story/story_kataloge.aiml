@@ -31,6 +31,9 @@
       - [frist_max_min,   i32, 10080, { access: public }]
       # "" = geladen, sonst der Grund
       - [fehler,          string, "", { access: public }]
+      - [ding_arten,      list<string>, null, { access: public }]
+      - [objekt_arten,    list<string>, null, { access: public }]
+      - [dinge_max,       i32, 2,   { access: public }]
     methods:
       - def:
           name: liste_lesen
@@ -78,6 +81,8 @@
             - call: [<.liste_lesen, { call: [yaml.get, sto, "gegner_arten"] }, <.gegner_arten]
             - call: [<.liste_lesen, { call: [yaml.get, sto, "gegenstaende"] }, <.gegenstaende]
             - call: [<.liste_lesen, { call: [yaml.get, { call: [yaml.get, wurzel, "kataloge"] }, "richtungen"] }, <.richtungen]
+            - call: [<.liste_lesen, { call: [yaml.get, sto, "ding_arten"] }, <.ding_arten]
+            - call: [<.liste_lesen, { call: [yaml.get, { call: [yaml.get, wurzel, "kataloge"] }, "objekt_arten"] }, <.objekt_arten]
             - decl: [arten, ref<yaml_node>, { call: [yaml.get, sto, "fakt_arten"] }]
             - decl: [anzahl, i32, { call: [yaml.len, arten] }]
             - decl: [idx, i32, 0]
@@ -103,6 +108,7 @@
             - set: [<.gegenstaende_max, { call: [<.zahl_lesen, grz, "gegenstaende_max", <.gegenstaende_max] }]
             - set: [<.ruf_max, { call: [<.zahl_lesen, grz, "ruf_max", <.ruf_max] }]
             - set: [<.frist_max_min, { call: [<.zahl_lesen, grz, "frist_max_min", <.frist_max_min] }]
+            - set: [<.dinge_max, { call: [<.zahl_lesen, grz, "dinge_max", <.dinge_max] }]
 
       - def:
           name: ja_wert

@@ -104,7 +104,7 @@
       - [skills,  prefab_instance, null, { access: public }]
       - [skill_gedrueckt, i32, -1, { access: public }]
     methods:
-      # Knopfreihenfolge: 0 Beutel, 1 Held, 2 Karte, 3 Reden.
+      # Knopfreihenfolge: 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests.
       - def:
           name: aufbauen
           access: public
@@ -128,14 +128,16 @@
             - call: [symbole.push, "held"]
             - call: [symbole.push, "karte"]
             - call: [symbole.push, "reden"]
+            - call: [symbole.push, "quests"]
             - decl: [texte, list<string>]
             - call: [texte.push, "Beutel"]
             - call: [texte.push, "Held"]
             - call: [texte.push, "Karte"]
             - call: [texte.push, "Reden"]
+            - call: [texte.push, "Quests"]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, 4] }
+                condition: { lt: [idx, symbole.len] }
                 body:
                   - decl: [knopf, prefab_instance, { call: [engine.instantiate, "HudKnopf"] }]
                   - call: [knopf.set_texture, "knopf_bild", { call: [sym.holen, { at: [symbole, idx] }] }]
@@ -166,8 +168,8 @@
                 condition: { lt: [idx, <.knoepfe.len] }
                 body:
                   - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
-                  - decl: [pos_x, f32, { call: [layout.leiste_x, idx, 4, 52] }]
-                  - decl: [pos_y, f32, { call: [layout.leiste_y, idx, 4, 52] }]
+                  - decl: [pos_x, f32, { call: [layout.leiste_x, idx, <.knoepfe.len, 52] }]
+                  - decl: [pos_y, f32, { call: [layout.leiste_y, idx, <.knoepfe.len, 52] }]
                   - call: [knopf.set_pos, pos_x, pos_y]
                   - set: [idx, { +: [idx, 1] }]
 
@@ -246,7 +248,7 @@
             - call: [<.skills.set_texture, "skill_bild_${platz}", { call: [sym.holen, symbol] }]
             - call: [<.skills.set_child_visible, "skill_bild_${platz}", 1]
 
-      # Ein Takt.  Rueckgabe: gedrueckter Knopf 0..3 (Beutel, Held, Karte, Reden)
+      # Ein Takt.  Rueckgabe: gedrueckter Knopf 0..4 (Beutel, Held, Karte, Reden, Quests)
       # oder -1.  Eine ausgeloeste Faehigkeit steht danach in `skill_gedrueckt`.
       - def:
           name: takt
@@ -281,6 +283,9 @@
             - if: [{ call: [input.key_pressed, "M"] }, true]
               then:
                 - set: [gedrueckt, 2]
+            - if: [{ call: [input.key_pressed, "J"] }, true]
+              then:
+                - set: [gedrueckt, 4]
             - set: [<.skill_gedrueckt, -1]
             - set: [idx, 0]
             - while:
