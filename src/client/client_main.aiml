@@ -63,7 +63,7 @@
       - decl: [demo, ptr<DemoDaten>, { new: DemoDaten }]
       - call: [demo.fuellen, g_app.spiel]
       - call: [g_app.spiel.erstellung_zeigen]
-      # Gespeicherter Spielstand: gleich weiterspielen (sonst Erstellung).
-      - call: [g_app.spiel.spielstand_laden]
+      # Charaktere auf dem Geraet: Auswahl (sonst gleich die Erstellung).
+      - call: [g_app.spiel.start_waehlen]
       - call: [engine.run, g_app.spiel.start.fenster, aktualisieren, zeichnen]
       - return: 0

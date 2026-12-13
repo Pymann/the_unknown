@@ -150,9 +150,9 @@
           - print: ["FAIL Dialog schliesst nicht"]
           - return: 1
 
-      # 5b. Langer Text: umgebrochen, seitenweise; Tippen blaettert, "^" zurueck,
+      # 5b. Langer Text: umgebrochen, seitenweise (neun Zeilen); Tippen blaettert, "^" zurueck,
       # Antworten erst auf der letzten Seite.
-      - decl: [lang, string, "Hinter der Theke steht ein Fass, das seit dem letzten Nebel seltsam riecht. Niemand traut sich heran, nicht einmal der Hund. Sieh nach und sag mir, was drin ist. Aber sei vorsichtig: Was der Nebel bringt, nimmt er manchmal wieder mit, und dann fehlt es allen."]
+      - decl: [lang, string, "Hinter der Theke steht ein Fass, das seit dem letzten Nebel seltsam riecht. Niemand traut sich heran, nicht einmal der Hund. Sieh nach und sag mir, was drin ist. Aber sei vorsichtig: Was der Nebel bringt, nimmt er manchmal wieder mit, und dann fehlt es allen. Letzten Winter verschwand so der ganze Keller, mit allem Wein und allen Vorräten, und erst im Frühjahr stand er wieder da, als wäre nichts gewesen. Seitdem zählen wir jeden Abend nach."]
       - decl: [wahl, list<string>, ["Ich sehe nach, sofort und ohne Angst vor dem Nebel.", "Später."]]
       - call: [spiel.dialog.zeigen, "Maren", lang, wahl, { call: [spiel.dialog_x] }, { call: [spiel.dialog_y] }]
       - call: [drv.wait_frames, 2]

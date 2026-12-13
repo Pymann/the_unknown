@@ -68,7 +68,9 @@
       - decl: [spiel, ptr<SpielUi>, g_welt.spiel]
       # Eigener Speicher-Praefix: kein echter Spielstand wird ueberschrieben.
       - set: [spiel.speicher.praefix, "tu_uitest_"]
+      - set: [spiel.speicher.slots_name, "tu_uitest_slots"]
       - call: [spiel.speicher.loeschen]
+      - call: [spiel.speicher.slots_loeschen]
       - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, spiel.start.fenster, "post", app_frame] }]
       - call: [drv.wait_frames, 2]
 
@@ -180,6 +182,24 @@
         then:
           - print: ["FAIL geladen: Held auf ${lade_x},${lade_y}, ${spiel.reise.fragmente.len} Zonen, Name ${spiel.held.name}"]
           - return: 1
+      # Neustart: die Auswahl zeigt Jorun; Tippen spielt weiter.
+      - set: [spiel.zustand, 0]
+      - call: [spiel.start_waehlen]
+      - call: [drv.wait_frames, 2]
+      # (ein alter Stand unter tu_spielstand steht ggf. davor)
+      - decl: [mein_slot, i32, { call: [spiel.slots.index_of, "tu_uitest_"] }]
+      - if: [{ or: [{ lt: [mein_slot, 0] }, { ge: [mein_slot, spiel.wahl.anzahl] }] }, true]
+        then:
+          - print: ["FAIL Auswahl ohne Jorun (${spiel.wahl.anzahl} Charaktere)"]
+          - return: 1
+      - call: [drv.screenshot, "logs/ui/welt_06_auswahl.png"]
+      - call: [drv.click, spiel.wahl.tafel, "slot_${mein_slot}"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ or: [{ neq: [spiel.zustand, 1] }, { neq: [{ call: [spiel.held.name.index_of, "Jorun"] }, 0] }] }, true]
+        then:
+          - print: ["FAIL Auswahl laedt nicht: Zustand ${spiel.zustand}, Name ${spiel.held.name}"]
+          - return: 1
       - call: [spiel.speicher.loeschen]
+      - call: [spiel.speicher.slots_loeschen]
       - print: ["PASS test_welt_laufen"]
       - return: 0
