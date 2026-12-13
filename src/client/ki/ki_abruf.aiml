@@ -1,96 +1,19 @@
-# KiAbruf und KiLeitung: der Abruf an Claude laeuft in einem eigenen Thread,
-# damit das Spiel weiterlaeuft, waehrend Claude rechnet (3 bis 30 s).
+# KiLeitung: der Abruf an Claude blockiert das Spiel nicht.  Er laeuft ueber
+# http.fetch_start (aiml spec/32_2 F32-2-67…73): im Browser als
+# fetch().then() ohne Asyncify, nativ in einem Thread der Runtime.  Der Takt
+# fragt mit `bereit()` nach, `abholen()` wertet die Antwort aus.  Es laeuft
+# hoechstens ein Abruf je Leitung.
 #
-# KiLeitung.anfragen startet den Thread, der Takt fragt mit `bereit()` nach,
-# `abholen()` wertet die Antwort aus.  Es laeuft hoechstens ein Abruf je
-# Leitung.  Der Thread liest ziel/kopf/koerper nur; geschrieben wird vor dem
-# spawn, also ohne Wettlauf.  Status und Antwort legt er unter `schloss` ab.
-#
-# Der Schluessel steht nur in `kopf` und geht nur an http.fetch; er wird nie
-# geloggt (CLAUDE.md).
+# Der Schluessel steht nur in den Kopfzeilen und geht nur an http.fetch_start;
+# er wird nie geloggt (CLAUDE.md).
 
 - import: "src/client/ki/claude_client.aiml"
 
 - class:
-    name: KiAbruf
-    members:
-      - [schloss, lock]
-      - [fertig, i32, 0]
-      # 1, sobald der Thread laeuft (im WASM-Build ohne Threads bleibt es 0)
-      - [angelaufen, i32, 0]
-      - [status, i32, 0]
-      - [antwort, string, ""]
-      - [ziel, string, ""]
-      - [kopf, string, ""]
-      - [koerper, string, ""]
-    methods:
-      - def:
-          name: vorbereiten
-          access: public
-          args: [[ziel_url, string], [kopfzeilen, string], [inhalt, string]]
-          body:
-            - call: [<.schloss.init]
-            - set: [<.ziel, "${ziel_url}"]
-            - set: [<.kopf, "${kopfzeilen}"]
-            - set: [<.koerper, "${inhalt}"]
-            - set: [<.fertig, 0]
-
-      # Vom Abruf-Thread aufgerufen.
-      - def:
-          name: ablegen
-          access: public
-          args: [[code, i32], [text, string]]
-          body:
-            - call: [<.schloss.acquire]
-            - set: [<.status, code]
-            - set: [<.antwort, "${text}"]
-            - set: [<.fertig, 1]
-            - call: [<.schloss.release]
-
-      - def:
-          name: anlaufen
-          access: public
-          body:
-            - call: [<.schloss.acquire]
-            - set: [<.angelaufen, 1]
-            - call: [<.schloss.release]
-
-      - def:
-          name: ist_angelaufen
-          access: public
-          return: bool
-          body:
-            - call: [<.schloss.acquire]
-            - decl: [jetzt, i32, <.angelaufen]
-            - call: [<.schloss.release]
-            - return: { eq: [jetzt, 1] }
-
-      - def:
-          name: ist_fertig
-          access: public
-          return: bool
-          body:
-            - call: [<.schloss.acquire]
-            - decl: [jetzt, i32, <.fertig]
-            - call: [<.schloss.release]
-            - return: { eq: [jetzt, 1] }
-
-# Laeuft im Thread: der blockierende Abruf.  http.fetch_status gilt je Thread.
-- def:
-    name: abruf_laufen
-    args: [[auftrag, ref<KiAbruf>]]
-    return: void
-    body:
-      - call: [auftrag.anlaufen]
-      - decl: [text, string, { call: [http.fetch, "POST", auftrag.ziel, auftrag.kopf, auftrag.koerper] }]
-      - decl: [code, i32, { call: [http.fetch_status] }]
-      - call: [auftrag.ablegen, code, text]
-
-- class:
     name: KiLeitung
     members:
-      - [abruf, ptr<KiAbruf>, null]
-      - [faden, thread_handle]
+      # Auftragsnummer von http.fetch_start, 0 = keiner
+      - [auftrag, i32, 0]
       - [laeuft, i32, 0, { access: public }]
     methods:
       # Startet einen Abruf.  false, wenn schon einer laeuft.
@@ -103,9 +26,12 @@
             - if: [{ eq: [<.laeuft, 1] }, true]
               then:
                 - return: false
-            - set: [<.abruf, { new: KiAbruf }]
-            - call: [<.abruf.vorbereiten, cli.url, { call: [cli.kopfzeilen, auf.modell] }, { call: [cli.anfrage, auf] }]
-            - set: [<.faden, { spawn: [abruf_laufen, <.abruf] }]
+            - decl: [kopf, string, { call: [cli.kopfzeilen, auf.modell] }]
+            - decl: [koerper, string, { call: [cli.anfrage, auf] }]
+            - set: [<.auftrag, { call: [http.fetch_start, "POST", cli.url, kopf, koerper] }]
+            - if: [{ le: [<.auftrag, 0] }, true]
+              then:
+                - return: false
             - set: [<.laeuft, 1]
             - return: true
 
@@ -118,37 +44,46 @@
             - if: [{ eq: [<.laeuft, 0] }, true]
               then:
                 - return: false
-            - return: { call: [<.abruf.ist_fertig] }
+            - return: { neq: [{ call: [http.fetch_poll, <.auftrag] }, 0] }
 
-      # Laeuft der Thread des aktuellen Abrufs schon?
+      # Der Abruf laeuft ohne eigenen Thread des Spiels an; fuer den KiDienst
+      # gilt er immer als angelaufen.
       - def:
           name: angelaufen
           access: public
           return: bool
           body:
-            - if: [{ eq: [<.laeuft, 0] }, true]
-              then:
-                - return: true
-            - return: { call: [<.abruf.ist_angelaufen] }
+            - return: true
 
-      # Nach `bereit()`: Thread einsammeln und die Antwort auswerten.
+      # Nach `bereit()`: Status und Text auswerten, Auftrag freigeben.
       - def:
           name: abholen
           access: public
           args: [[cli, ref<ClaudeClient>], [versuch, i32]]
           return: ClaudeErgebnis
           body:
-            - call: [<.faden.join]
+            - decl: [code, i32, { call: [http.fetch_status_of, <.auftrag] }]
+            - decl: [text, string, { call: [http.fetch_result, <.auftrag] }]
+            - decl: [warte, string, { call: [http.fetch_header_of, <.auftrag, "retry-after"] }]
+            - call: [http.fetch_free, <.auftrag]
+            - set: [<.auftrag, 0]
             - set: [<.laeuft, 0]
-            - return: { call: [cli.auswerten, <.abruf.status, <.abruf.antwort, versuch] }
+            - decl: [erg, ClaudeErgebnis, { call: [cli.auswerten, code, text, versuch] }]
+            # retry-after der API geht vor der eigenen Wartezeit
+            - if: [{ and: [{ gt: [warte.len, 0] }, { gt: [erg.warte_s, 0] }] }, true]
+              then:
+                - decl: [sekunden, i32, { call: [warte.parse_i32] }]
+                - if: [{ gt: [sekunden, 0] }, true]
+                  then:
+                    - set: [erg.warte_s, sekunden]
+            - return: erg
 
-      # Beim Beenden: auf einen laufenden Abruf warten, damit der Thread kein
-      # freigegebenes Objekt anfasst.
+      # Beim Beenden: einen laufenden Abruf freigeben (seine Antwort verfaellt).
       - def:
           name: warten
           access: public
           body:
             - if: [{ eq: [<.laeuft, 1] }, true]
               then:
-                - call: [<.faden.join]
+                - call: [http.fetch_free, <.auftrag]
                 - set: [<.laeuft, 0]
