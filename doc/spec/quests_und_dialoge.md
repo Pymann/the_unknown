@@ -84,17 +84,14 @@ verdoppelt je Versuch), `schluessel` (401/403), `ablehnung` (refusal),
 `abgeschnitten` (max_tokens), `fehler` (sonst, auch Status 0 = keine Verbindung).
 Der Schluessel erscheint in keiner Meldung.
 
-`KiLeitung` (`ki_abruf.aiml`) schickt den Abruf in einem eigenen Thread
-(`spawn`); der Takt fragt `bereit()` und holt mit `abholen()` das Ergebnis.
-Hoechstens ein Abruf je Leitung.  `test_ki_abruf` laeuft gegen einen lokalen
-Mock-Server, der 300 ms wartet, und prueft, dass der Takt weiterlaeuft.
-Im WASM-Build laeuft `spawn` nicht (geprueft am 13.12.2026: der Thread startet
-nie, ohne Fehler; mit `-pthread` scheitert der Link, weil `libaiml_wasm.a` ohne
-Atomics gebaut ist).  Im Browser und in der APK endet deshalb jeder Abruf im
-Zeitlimit des KiDienstes, und es gilt die Vorlage, bis aiml einen nicht
-blockierenden Abruf hat (aiml-Befund im Projektordner).  Der KiDienst merkt
-das: laeuft ein Abruf-Thread nach 1,5 s nicht an, setzt er `ohne_threads`,
-und bis zum Neustart sprechen alle NPCs ohne Wartezeit nach Vorlage.
+`KiLeitung` (`ki_abruf.aiml`) schickt den Abruf mit `http.fetch_start`
+(aiml ab v2.0.0.17, spec/32_2 F32-2-67…73): im Browser und in der APK als
+`fetch().then()` ohne Asyncify, nativ in einem Thread der Runtime.  Der Takt
+fragt `bereit()`, `abholen()` wertet aus; ein `retry-after` der API ersetzt
+die eigene Wartezeit.  Hoechstens ein Abruf je Leitung.  `test_ki_abruf` laeuft
+gegen einen lokalen Mock-Server, der 300 ms wartet, und prueft, dass der Takt
+weiterlaeuft.  (Bis v2.0.0.16 lief der Abruf ueber `spawn`, das im WASM-Build
+nie anlief; der KiDienst schaltet in so einem Fall nach 1,5 s auf Vorlagen.)
 
 ## KiDienst
 

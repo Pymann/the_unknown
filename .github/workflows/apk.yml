@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  AIML_VERSION: v2.0.0.16
+  AIML_VERSION: v2.0.0.17
 
 jobs:
   apk:
