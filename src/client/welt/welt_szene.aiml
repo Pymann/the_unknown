@@ -38,6 +38,7 @@
       - [pad_aktiv,  i32, 0, { access: public }]
       - [pad_x,      f32, 0.0, { access: public }]
       - [pad_y,      f32, 0.0, { access: public }]
+      - [npc_zahl,   i32, 0, { access: public }]
     methods:
       # Wo ist der Held gerade?  "" = draussen, sonst die ort_id.
       - def:
@@ -61,6 +62,53 @@
             - if: [{ eq: [<.mit_grafik, 1] }, true]
               then:
                 - call: [<.ansicht.aufbauen, <.karte]
+            - call: [<.npcs_aufstellen]
+
+      # Steht der NPC auf der gerade betretenen Karte?  Drinnen: die NPCs des
+      # Raums.  Draussen: die NPCs von Orten ohne Innenraum (Platz, Brunnen ...).
+      - def:
+          name: npc_hier_sichtbar
+          access: public
+          args: [[npc, Npc]]
+          return: bool
+          body:
+            - if: [{ ge: [<.ort_idx, 0] }, true]
+              then:
+                - return: { eq: [npc.ort_id, { call: [<.ort_id] }] }
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.orte.len] }
+                body:
+                  - decl: [ort, Ort, { at: [<.fragment.orte, idx] }]
+                  - if: [{ eq: [ort.ort_id, npc.ort_id] }, true]
+                    then:
+                      - return: { eq: [ort.innen.breite, 0] }
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # NPCs der Karte auf freie Kacheln nahe der Mitte stellen; ihre Kachel
+      # ist dann blockiert.  Mit Grafik zeigt die Ansicht sie als Figur.
+      - def:
+          name: npcs_aufstellen
+          access: public
+          body:
+            - set: [<.npc_zahl, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [<.fragment.npcs, idx] }]
+                  - if: [{ call: [<.npc_hier_sichtbar, npc] }, true]
+                    then:
+                      - decl: [platz, list<i32>, { call: [<.frei_nahe, { "/": [<.karte.breite, 2] }, { "/": [<.karte.hoehe, 2] }] }]
+                      - decl: [spalte, i32, { at: [platz, 0] }]
+                      - decl: [reihe, i32, { at: [platz, 1] }]
+                      - idx: [<.raster, { +: [{ "*": [reihe, <.karte.breite] }, spalte] }, 1]
+                      - set: [<.npc_zahl, { +: [<.npc_zahl, 1] }]
+                      - if: [{ eq: [<.mit_grafik, 1] }, true]
+                        then:
+                          - call: [<.ansicht.figur_setzen, spalte, reihe, { call: [<.ansicht.grafik.npc, npc.rolle] }]
+                  - set: [idx, { +: [idx, 1] }]
 
       # Naechste freie Kachel zu (spalte, reihe), ringweise gesucht.
       - def:

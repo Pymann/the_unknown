@@ -1,8 +1,7 @@
 # PlatzhalterGrafik: Schwarz-Weiss-Haut der Karte (KartenGrafik).
 #
 # Malt jede Kachel und jedes Objekt beim ersten Gebrauch mit PlatzhalterMaler
-# und legt die Textur unter "pl_<...>" in den Asset-Cache
-# (gl.register_texture, spec/44_7), danach findet gl.tex sie dort.  Die
+# und legt die Textur unter "pl_<...>" in den Asset-Cache (PlatzhalterCache).  Die
 # Groessen der Objektbilder sind dieselben wie bei BildGrafik, damit die
 # Prefabs (KartenBild<b>x<h>) passen.
 #
@@ -16,39 +15,23 @@
     name: PlatzhalterGrafik
     implements: [KartenGrafik]
     members:
-      - [maler,    ptr<PlatzhalterMaler>, null, { access: public }]
+      - [cache,    ptr<PlatzhalterCache>, null, { access: public }]
       - [groessen, ptr<BildGrafik>, null, { access: public }]
       - [held_bild, i32, 1, { access: public }]
       # 0: nur Namen liefern, nichts malen (Unit-Tests ohne GL-Kontext).
       - [mit_gl,   i32, 1, { access: public }]
-      - [gemalt,   i32, 0, { access: public }]
     methods:
-      # Textur `stamm` malen und registrieren, falls noch nicht im Cache.
       - def:
           name: bereit
           access: public
           args: [[stamm, string], [gruppe, string], [name, string], [maske, i32], [groesse, list<i32>]]
           return: string
           body:
-            - if: [{ eq: [<.mit_gl, 0] }, true]
+            - if: [{ eq: [<.cache, null] }, true]
               then:
-                - return: stamm
-            - if: [{ eq: [{ call: [gl.has_texture, stamm] }, 1] }, true]
-              then:
-                - return: stamm
-            - if: [{ eq: [<.maler, null] }, true]
-              then:
-                - set: [<.maler, { new: PlatzhalterMaler }]
-            - decl: [breite, i32, { at: [groesse, 0] }]
-            - decl: [hoehe, i32, { at: [groesse, 1] }]
-            - call: [<.maler.groesse, breite, hoehe]
-            - decl: [pixel, buffer]
-            - call: [<.maler.malen, gruppe, name, maske, pixel]
-            - decl: [tex, gl_texture, { call: [gl.create_texture, breite, hoehe, pixel] }]
-            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
-            - call: [gl.register_texture, stamm, tex]
-            - set: [<.gemalt, { +: [<.gemalt, 1] }]
-            - return: stamm
+                - set: [<.cache, { new: PlatzhalterCache }]
+            - set: [<.cache.mit_gl, <.mit_gl]
+            - return: { call: [<.cache.bereit, stamm, gruppe, name, maske, groesse] }
 
       # Eigene Kachelsaetze (PixelLab) gibt es hier nicht: alles Schwarz-Weiss.
       - def:
@@ -114,3 +97,12 @@
               then:
                 - return: "held_${blick}"
             - return: { call: [<.bereit, "pl_held_${blick}", "held", blick, 0, [68, 68]] }
+
+      # NPCs: Smiley (eine Grafik fuer alle Rollen).
+      - def:
+          name: npc
+          access: public
+          args: [[rolle, string]]
+          return: string
+          body:
+            - return: { call: [<.bereit, "pl_npc", "npc", "smiley", 0, [68, 68]] }
