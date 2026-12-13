@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "beschreibung": {
+      "type": "string"
+    },
+    "terrain": {
+      "type": "string",
+      "enum": [
+        "wald",
+        "huegel",
+        "sumpf"
+      ]
+    },
+    "haendler": {
+      "type": "boolean"
+    },
+    "sonderort": {
+      "type": "string",
+      "enum": [
+        "keiner",
+        "hoehle",
+        "portal"
+      ]
+    },
+    "npcs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rolle": {
+            "type": "string",
+            "enum": [
+              "wanderer",
+              "wache",
+              "gelehrter",
+              "einsiedler",
+              "handwerker"
+            ]
+          },
+          "wesen": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "rolle",
+          "wesen"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "gegner_arten": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "wolf",
+          "wegelagerer",
+          "nebelgeist",
+          "riesenspinne"
+        ]
+      }
+    }
+  },
+  "required": [
+    "name",
+    "beschreibung",
+    "terrain",
+    "haendler",
+    "sonderort",
+    "npcs",
+    "gegner_arten"
+  ],
+  "additionalProperties": false
+}

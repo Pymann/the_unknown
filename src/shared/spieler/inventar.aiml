@@ -14,6 +14,8 @@
       - [ausruestung, list<Gegenstand>, null, { access: public }]
       - [plaetze,     list<string>, null, { access: public }]
       - [beutel_max,  i32, 16, { access: public }]
+      # Waehrung (Nikolai, 13.12.2026): Beute, Quests, Truhen; ausgeben beim Haendler.
+      - [gold,        i32, 0, { access: public }]
     methods:
       - def:
           name: einrichten

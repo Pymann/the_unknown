@@ -1,0 +1,148 @@
+# Unit-Test ZonenAusstatter und ZonenPlan: ueber viele Seeds entstehen
+# Haendler, Hoehlen und Portale, jede Zone besteht den KartenValidator, die
+# Hoehle hat einen Innenraum mit Truhe und Ausgang; gleicher Seed = gleiche
+# Ausstattung.  Ein gepruefter Plan bestimmt Name, Boden, Haendler, Sonderort
+# und Bewohner; der Pruefer lehnt kaputte Plaene ab.
+
+- import: "src/shared/welt/zonen_erzeuger.aiml"
+
+- def:
+    name: tag_da
+    args: [[frag, WeltFragment], [tag, string]]
+    return: bool
+    body:
+      - return: { call: [frag.zone.zone_tags.contains, tag] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [rot, i32, 0]
+      - decl: [erzeuger, ptr<ZonenErzeuger>, { new: ZonenErzeuger }]
+      - set: [erzeuger.gegner_katalog, { new: GegnerKatalog }]
+      - call: [erzeuger.gegner_katalog.standard_laden]
+      - decl: [haendler, i32, 0]
+      - decl: [hoehlen, i32, 0]
+      - decl: [portale, i32, 0]
+      - decl: [seed, i32, 1]
+      - while:
+          condition: { lt: [seed, 41] }
+          body:
+            - decl: [frag, WeltFragment, { call: [erzeuger.erzeugen, { "*": [seed, 7919] }, "startort", "ost"] }]
+            - if: [{ gt: [erzeuger.letzte_fehler.len, 0] }, true]
+              then:
+                - decl: [erster, string, { at: [erzeuger.letzte_fehler, 0] }]
+                - print: ["FAIL Seed ${seed}: ${erster}"]
+                - set: [rot, { +: [rot, 1] }]
+            - if: [{ call: [tag_da, frag, "haendler"] }, true]
+              then:
+                - set: [haendler, { +: [haendler, 1] }]
+                - decl: [h_idx, i32, 0]
+                - decl: [gefunden, bool, false]
+                - while:
+                    condition: { lt: [h_idx, frag.npcs.len] }
+                    body:
+                      - decl: [npc, Npc, { at: [frag.npcs, h_idx] }]
+                      - if: [{ eq: [npc.rolle, "haendler"] }, true]
+                        then:
+                          - set: [gefunden, true]
+                      - set: [h_idx, { +: [h_idx, 1] }]
+                - if: [{ eq: [gefunden, false] }, true]
+                  then:
+                    - print: ["FAIL Seed ${seed}: Haendler-Tag ohne Haendler"]
+                    - set: [rot, { +: [rot, 1] }]
+            - if: [{ call: [tag_da, frag, "hoehle"] }, true]
+              then:
+                - set: [hoehlen, { +: [hoehlen, 1] }]
+                - decl: [o_idx, i32, 0]
+                - while:
+                    condition: { lt: [o_idx, frag.orte.len] }
+                    body:
+                      - decl: [ort, Ort, { at: [frag.orte, o_idx] }]
+                      - if: [{ eq: [ort.ort_typ, "hoehleneingang"] }, true]
+                        then:
+                          - decl: [unten, string, { at: [ort.innen.boden, 9] }]
+                          - if: [{ or: [{ neq: [ort.innen.breite, 14] }, { neq: [ort.innen.objekte.len, 1] }, { neq: [{ call: [unten.substr, 6, 2] }, "__"] }] }, true]
+                            then:
+                              - print: ["FAIL Seed ${seed}: Hoehle ohne Truhe oder Ausgang"]
+                              - set: [rot, { +: [rot, 1] }]
+                      - set: [o_idx, { +: [o_idx, 1] }]
+            - if: [{ call: [tag_da, frag, "portal"] }, true]
+              then:
+                - set: [portale, { +: [portale, 1] }]
+            - set: [seed, { +: [seed, 1] }]
+      - print: ["40 Zonen: ${haendler} Haendler, ${hoehlen} Hoehlen, ${portale} Portale"]
+      - if: [{ or: [{ eq: [haendler, 0] }, { eq: [hoehlen, 0] }, { eq: [portale, 0] }] }, true]
+        then:
+          - print: ["FAIL nicht alle Sonderorte kommen vor"]
+          - set: [rot, { +: [rot, 1] }]
+      # Gleicher Seed: gleiche Ausstattung
+      - decl: [eins, WeltFragment, { call: [erzeuger.erzeugen, 555, "startort", "nord"] }]
+      - decl: [zwei, WeltFragment, { call: [erzeuger.erzeugen, 555, "startort", "nord"] }]
+      - if: [{ or: [{ neq: [eins.npcs.len, zwei.npcs.len] }, { neq: [eins.karte.objekte.len, zwei.karte.objekte.len] }, { neq: [eins.zone.zone_tags.len, zwei.zone.zone_tags.len] }] }, true]
+        then:
+          - print: ["FAIL gleicher Seed, andere Ausstattung"]
+          - set: [rot, { +: [rot, 1] }]
+
+      # Plan: Pruefer nimmt einen guten an ...
+      - decl: [pruefer, ptr<ZonenPlanPruefer>, { new: ZonenPlanPruefer }]
+      - call: [pruefer.einrichten, erzeuger.gegner_katalog.arten]
+      - decl: [plan, ZonenPlan]
+      - set: [plan.name, "Moorgrund"]
+      - set: [plan.beschreibung, "Ein stilles Moor, in dem Irrlichter tanzen."]
+      - set: [plan.terrain, "sumpf"]
+      - set: [plan.haendler, true]
+      - set: [plan.sonderort, "hoehle"]
+      - decl: [edda, NpcPlan]
+      - set: [edda.name, "Edda"]
+      - set: [edda.rolle, "gelehrter"]
+      - set: [edda.wesen, "neugierig, sammelt Irrlichter"]
+      - call: [plan.npcs.push, edda]
+      - call: [plan.gegner_arten.push, "nebelgeist"]
+      - decl: [p_fehler, list<string>, { call: [pruefer.pruefen, plan] }]
+      - if: [{ gt: [p_fehler.len, 0] }, true]
+        then:
+          - decl: [p_erster, string, { at: [p_fehler, 0] }]
+          - print: ["FAIL guter Plan abgelehnt: ${p_erster}"]
+          - set: [rot, { +: [rot, 1] }]
+      # ... und baut danach die Zone
+      - call: [erzeuger.plan_setzen, plan]
+      - decl: [geplant, WeltFragment, { call: [erzeuger.erzeugen, 4242, "startort", "west"] }]
+      - if: [{ or: [{ neq: [geplant.zone.name, "Moorgrund"] }, { neq: [geplant.zone.terrain, "sumpf"] }, { eq: [{ call: [tag_da, geplant, "haendler"] }, false] }, { eq: [{ call: [tag_da, geplant, "hoehle"] }, false] }, { neq: [geplant.npcs.len, 2] }] }, true]
+        then:
+          - print: ["FAIL Plan nicht umgesetzt: ${geplant.zone.name} ${geplant.zone.terrain} ${geplant.npcs.len} NPCs"]
+          - set: [rot, { +: [rot, 1] }]
+      - decl: [g_idx, i32, 0]
+      - while:
+          condition: { lt: [g_idx, geplant.gegner.len] }
+          body:
+            - decl: [geg, Gegner, { at: [geplant.gegner, g_idx] }]
+            - if: [{ and: [{ eq: [geg.ort_id.len, 0] }, { neq: [geg.art, "nebelgeist"] }] }, true]
+              then:
+                - print: ["FAIL Plan-Gegner ${geg.art} statt nebelgeist"]
+                - set: [rot, { +: [rot, 1] }]
+            - set: [g_idx, { +: [g_idx, 1] }]
+      # Der Plan gilt nur einmal
+      - if: [{ eq: [erzeuger.plan_da, true] }, true]
+        then:
+          - print: ["FAIL Plan bleibt haengen"]
+          - set: [rot, { +: [rot, 1] }]
+      # Kaputter Plan: abgelehnt
+      - set: [plan.name, "X1"]
+      - set: [plan.terrain, "lava"]
+      - set: [plan.sonderort, "drachenhort"]
+      - set: [edda.rolle, "drache"]
+      - decl: [kaputt, list<NpcPlan>]
+      - call: [kaputt.push, edda]
+      - set: [plan.npcs, kaputt]
+      - call: [plan.gegner_arten.push, "drache"]
+      - set: [p_fehler, { call: [pruefer.pruefen, plan] }]
+      - if: [{ lt: [p_fehler.len, 5] }, true]
+        then:
+          - print: ["FAIL kaputter Plan: nur ${p_fehler.len} Fehler"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ gt: [rot, 0] }, true]
+        then:
+          - return: 1
+      - print: ["test_zonen_ausstatter: PASS"]
+      - return: 0

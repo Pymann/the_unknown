@@ -18,6 +18,7 @@
 - import: "src/client/ki/ki_abruf.aiml"
 - import: "src/client/ki/ki_auftrag.aiml"
 - import: "src/shared/story/story_validator.aiml"
+- import: "src/shared/welt/zonen_plan.aiml"
 
 - class:
     name: KiDienst
@@ -163,9 +164,9 @@
               then:
                 - call: [fehler.push, "Die Antwort ist kein JSON-Objekt"]
                 - return: fehler
-            # Reihenfolge wie ki.arten: npc_profil, quest_erzeugen, dialog_zug
+            # Reihenfolge: npc_profil, quest_erzeugen, dialog_zug, zonen_plan
             - decl: [eintrag, KiArt, { at: [<.arten, <.art_nr] }]
-            - decl: [bekannt, list<string>, ["npc_profil", "quest_erzeugen", "dialog_zug"]]
+            - decl: [bekannt, list<string>, ["npc_profil", "quest_erzeugen", "dialog_zug", "zonen_plan"]]
             - decl: [welche, i32, { call: [bekannt.index_of, eintrag.art] }]
             - if: [{ eq: [welche, 0] }, true]
               then:
@@ -179,6 +180,12 @@
               then:
                 - decl: [zug, DialogZug, { call: [sys.deserialize, json, "DialogZug"] }]
                 - return: { call: [<.validator.dialog_pruefen, zug, <.auftrag.profil] }
+            - if: [{ eq: [welche, 3] }, true]
+              then:
+                - decl: [plan, ZonenPlan, { call: [sys.deserialize, json, "ZonenPlan"] }]
+                - decl: [pruefer, ptr<ZonenPlanPruefer>, { new: ZonenPlanPruefer }]
+                - call: [pruefer.einrichten, <.validator.kataloge.gegner_arten]
+                - return: { call: [pruefer.pruefen, plan] }
             - call: [fehler.push, "Keine Pruefung fuer Art '${eintrag.art}'"]
             - return: fehler
 
@@ -356,6 +363,18 @@
           return: bool
           body:
             - return: { eq: [<.zustand, 3] }
+
+      # Art des fertigen Ergebnisses ("" = nichts fertig), ohne es abzuholen:
+      # so nimmt jeder nur, was er bestellt hat (Gespraech oder Zonenplan).
+      - def:
+          name: fertige_art
+          access: public
+          return: string
+          body:
+            - if: [{ neq: [<.zustand, 3] }, true]
+              then:
+                - return: ""
+            - return: "${<.ergebnis.art}"
 
       # Ergebnis holen; danach ist der Dienst frei.
       - def:

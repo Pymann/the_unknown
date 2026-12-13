@@ -1,0 +1,116 @@
+# Unit-Test SonderOrte und naechster NPC: neben dem Portal meldet der Takt
+# einmal 2, erst nach dem Weggehen wieder; eine Hoehlentruhe meldet 1 und
+# verschwindet; neben dem Marktstand ist der Haendler der naechste NPC.
+
+- import: "src/shared/welt/zonen_erzeuger.aiml"
+- import: "src/client/welt/sonder_orte.aiml"
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [rot, i32, 0]
+      - decl: [erzeuger, ptr<ZonenErzeuger>, { new: ZonenErzeuger }]
+      - set: [erzeuger.gegner_katalog, { new: GegnerKatalog }]
+      - call: [erzeuger.gegner_katalog.standard_laden]
+      # Seed mit Portal und Haendler suchen
+      # Der Ausstatter entsteht beim ersten Erzeugen.
+      - decl: [frag, WeltFragment, { call: [erzeuger.erzeugen, 5, "startort", "ost"] }]
+      - decl: [seed, i32, 1]
+      - decl: [gefunden, bool, false]
+      - while:
+          condition: { and: [{ lt: [seed, 60] }, { eq: [gefunden, false] }] }
+          body:
+            - set: [erzeuger.ausstatter.portal_zwang, 1]
+            - set: [frag, { call: [erzeuger.erzeugen, { "*": [seed, 104729] }, "startort", "ost"] }]
+            - if: [{ and: [{ call: [frag.zone.zone_tags.contains, "portal"] }, { call: [frag.zone.zone_tags.contains, "haendler"] }] }, true]
+              then:
+                - set: [gefunden, true]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ eq: [gefunden, false] }, true]
+        then:
+          - print: ["FAIL keine Zone mit Portal und Haendler"]
+          - return: 1
+      - decl: [szene, ptr<WeltSzene>, { new: WeltSzene }]
+      - call: [szene.laden, frag, 0]
+      - decl: [sonder, ptr<SonderOrte>, { new: SonderOrte }]
+      - decl: [portal, KartenObjekt]
+      - decl: [stand, KartenObjekt]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, szene.karte.objekte.len] }
+          body:
+            - decl: [obj, KartenObjekt, { at: [szene.karte.objekte, idx] }]
+            - if: [{ eq: [obj.art, "portal"] }, true]
+              then:
+                - set: [portal, obj]
+            - if: [{ eq: [obj.art, "stand"] }, true]
+              then:
+                - set: [stand, obj]
+            - set: [idx, { +: [idx, 1] }]
+      # Weit weg: nichts
+      - decl: [weg_x, i32, { -: [portal.pos_x, 6] }]
+      - if: [{ lt: [weg_x, 1] }, true]
+        then:
+          - set: [weg_x, { +: [portal.pos_x, 6] }]
+      - call: [szene.stellen, weg_x, portal.pos_y, "sued"]
+      - if: [{ neq: [{ call: [sonder.takt, szene] }, 0] }, true]
+        then:
+          - print: ["FAIL weit weg meldet etwas"]
+          - set: [rot, { +: [rot, 1] }]
+      - call: [szene.stellen, portal.pos_x, { +: [portal.pos_y, 1] }, "nord"]
+      - if: [{ neq: [{ call: [sonder.takt, szene] }, 2] }, true]
+        then:
+          - print: ["FAIL Portal nicht gemeldet"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ neq: [{ call: [sonder.takt, szene] }, 0] }, true]
+        then:
+          - print: ["FAIL Portal zweimal gemeldet"]
+          - set: [rot, { +: [rot, 1] }]
+      - call: [szene.stellen, weg_x, portal.pos_y, "sued"]
+      - call: [sonder.takt, szene]
+      - call: [szene.stellen, portal.pos_x, { +: [portal.pos_y, 1] }, "nord"]
+      - if: [{ neq: [{ call: [sonder.takt, szene] }, 2] }, true]
+        then:
+          - print: ["FAIL Portal nach Weggehen nicht wieder frei"]
+          - set: [rot, { +: [rot, 1] }]
+      # Haendler steht vor dem Stand
+      - call: [szene.stellen, stand.pos_x, { +: [stand.pos_y, stand.hoehe] }, "sued"]
+      - decl: [nah, string, { call: [szene.naechster_npc, 3] }]
+      - decl: [rolle, string, ""]
+      - set: [idx, 0]
+      - while:
+          condition: { lt: [idx, frag.npcs.len] }
+          body:
+            - decl: [npc, Npc, { at: [frag.npcs, idx] }]
+            - if: [{ eq: [npc.npc_id, nah] }, true]
+              then:
+                - set: [rolle, "${npc.rolle}"]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ neq: [rolle, "haendler"] }, true]
+        then:
+          - print: ["FAIL naechster NPC am Stand '${nah}' (${rolle})"]
+          - set: [rot, { +: [rot, 1] }]
+      # Truhe neben dem Helden
+      - decl: [truhe, KartenObjekt]
+      - set: [truhe.objekt_id, "probe_hoehle_truhe"]
+      - set: [truhe.art, "truhe"]
+      - set: [truhe.pos_x, { +: [stand.pos_x, 1] }]
+      - set: [truhe.pos_y, { +: [stand.pos_y, { +: [stand.hoehe, 1] }] }]
+      - set: [truhe.breite, 1]
+      - set: [truhe.hoehe, 1]
+      - call: [szene.objekt_draussen, truhe]
+      - if: [{ neq: [{ call: [sonder.takt, szene] }, 1] }, true]
+        then:
+          - print: ["FAIL Truhe nicht gemeldet"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ eq: [{ call: [szene.objekt_entfernen, "probe_hoehle_truhe"] }, true] }, true]
+        then:
+          - print: ["FAIL Truhe noch da"]
+          - set: [rot, { +: [rot, 1] }]
+      - if: [{ gt: [rot, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS sonder_orte"]
+      - return: 0

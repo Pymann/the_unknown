@@ -1,0 +1,256 @@
+# HandelsFenster: Kaufen und Verkaufen beim Haendler (Nikolai, 13.12.2026).
+#
+# Oben die Waren des Haendlers (fuenf je Seite, Pfeile blaettern), unten der
+# Beutel des Spielers (drei je Seite) mit dem Ankaufpreis.  Ein Tipp auf eine
+# Zeile kauft bzw. verkauft sofort; die Zeile darunter sagt, was geschah.
+# Die Rechnung macht HandelsLogik; das Fenster zeigt nur und reicht weiter.
+# 344x300 Design-Pixel: passt in Quer- und Hochformat.
+
+- import: "src/shared/spieler/handel.aiml"
+- import: "src/client/ui/rahmen_maler.aiml"
+
+- prefab:
+    name: HandelsTafel
+    width: 344
+    height: 300
+    children:
+      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 300 }
+      - { name: titel_text, type: label, pos_x: 12, pos_y: 10, width: 120, height: 10, label: "HÄNDLER", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: gold_text, type: label, pos_x: 150, pos_y: 10, width: 140, height: 10, label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
+      - { name: knopf_zu, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: kauf_titel, type: label, pos_x: 12, pos_y: 30, width: 200, height: 10, label: "KAUFEN", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: kauf_zurueck, type: button, pos_x: 272, pos_y: 26, width: 28, height: 16, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: kauf_vor, type: button, pos_x: 304, pos_y: 26, width: 28, height: 16, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: kauf_0, type: button, pos_x: 12, pos_y: 46, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: kauf_1, type: button, pos_x: 12, pos_y: 72, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: kauf_2, type: button, pos_x: 12, pos_y: 98, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: kauf_3, type: button, pos_x: 12, pos_y: 124, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: kauf_4, type: button, pos_x: 12, pos_y: 150, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: verk_titel, type: label, pos_x: 12, pos_y: 184, width: 200, height: 10, label: "VERKAUFEN", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: verk_zurueck, type: button, pos_x: 272, pos_y: 180, width: 28, height: 16, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: verk_vor, type: button, pos_x: 304, pos_y: 180, width: 28, height: 16, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: verk_0, type: button, pos_x: 12, pos_y: 200, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: verk_1, type: button, pos_x: 12, pos_y: 226, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: verk_2, type: button, pos_x: 12, pos_y: 252, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: hinweis_text, type: label, pos_x: 12, pos_y: 280, width: 320, height: 16, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: HandelsFenster
+    members:
+      - [tafel,      prefab_instance, null, { access: public }]
+      - [handel,     ref<HandelsLogik>, null, { access: public }]
+      - [inv,        ref<Inventar>, null, { access: public }]
+      # Gegenstand je Ware (gleiche Reihenfolge wie handel.waren)
+      - [dinge,      list<Gegenstand>, null, { access: public }]
+      - [kauf_seite, i32, 0, { access: public }]
+      - [verk_seite, i32, 0, { access: public }]
+      - [hinweis,    string, "", { access: public }]
+      - [haendler,   string, "", { access: public }]
+    methods:
+      - def:
+          name: aufbauen
+          access: public
+          args: [[maler, ref<RahmenMaler>]]
+          body:
+            - set: [<.tafel, { call: [engine.instantiate, "HandelsTafel"] }]
+            - call: [maler.einrichten, 0]
+            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 344, 300] }]
+            - call: [<.tafel.set_z, 50]
+            - call: [<.tafel.set_input_blocking, 1]
+            - call: [<.verbergen]
+
+      # Text einer Warenzeile (Seite beachtet); "" = leer.
+      - def:
+          name: kauf_zeile
+          access: public
+          args: [[reihe, i32]]
+          return: string
+          body:
+            - decl: [idx, i32, { +: [{ "*": [<.kauf_seite, 5] }, reihe] }]
+            - if: [{ ge: [idx, <.dinge.len] }, true]
+              then:
+                - return: ""
+            - decl: [ding, Gegenstand, { at: [<.dinge, idx] }]
+            - decl: [kosten, i32, { at: [<.handel.preise, idx] }]
+            - return: "${ding.name}  ${kosten} G"
+
+      - def:
+          name: verk_zeile
+          access: public
+          args: [[reihe, i32]]
+          return: string
+          body:
+            - decl: [idx, i32, { +: [{ "*": [<.verk_seite, 3] }, reihe] }]
+            - if: [{ ge: [idx, <.inv.beutel.len] }, true]
+              then:
+                - return: ""
+            - decl: [ding, Gegenstand, { at: [<.inv.beutel, idx] }]
+            - decl: [erloes, i32, { call: [<.handel.ankauf, ding.gegenstand_id] }]
+            - return: "${ding.name}  +${erloes} G"
+
+      - def:
+          name: auffrischen
+          access: public
+          body:
+            - if: [{ gt: [<.verk_seite, 0] }, true]
+              then:
+                - if: [{ ge: [{ "*": [<.verk_seite, 3] }, <.inv.beutel.len] }, true]
+                  then:
+                    - set: [<.verk_seite, { -: [<.verk_seite, 1] }]
+            - call: [<.tafel.set_text, "gold_text", "GOLD ${<.inv.gold}"]
+            - call: [<.tafel.set_text, "titel_text", "${<.haendler}"]
+            - decl: [reihe, i32, 0]
+            - while:
+                condition: { lt: [reihe, 5] }
+                body:
+                  - decl: [text, string, { call: [<.kauf_zeile, reihe] }]
+                  - call: [<.tafel.set_text, "kauf_${reihe}", text]
+                  - decl: [sicht_kauf, i32, 0]
+                  - if: [{ gt: [text.len, 0] }, true]
+                    then:
+                      - set: [sicht_kauf, 1]
+                  - call: [<.tafel.set_child_visible, "kauf_${reihe}", sicht_kauf]
+                  - set: [reihe, { +: [reihe, 1] }]
+            - set: [reihe, 0]
+            - while:
+                condition: { lt: [reihe, 3] }
+                body:
+                  - decl: [zeile, string, { call: [<.verk_zeile, reihe] }]
+                  - call: [<.tafel.set_text, "verk_${reihe}", zeile]
+                  - decl: [sicht_verk, i32, 0]
+                  - if: [{ gt: [zeile.len, 0] }, true]
+                    then:
+                      - set: [sicht_verk, 1]
+                  - call: [<.tafel.set_child_visible, "verk_${reihe}", sicht_verk]
+                  - set: [reihe, { +: [reihe, 1] }]
+            - if: [{ eq: [<.inv.beutel.len, 0] }, true]
+              then:
+                - call: [<.tafel.set_text, "verk_titel", "VERKAUFEN (Beutel leer)"]
+              else:
+                - call: [<.tafel.set_text, "verk_titel", "VERKAUFEN"]
+            - call: [<.tafel.set_text, "hinweis_text", "${<.hinweis}"]
+
+      - def:
+          name: zeigen
+          access: public
+          args: [[name, string], [pos_x, f32], [pos_y, f32]]
+          body:
+            - set: [<.haendler, "${name}"]
+            - set: [<.kauf_seite, 0]
+            - set: [<.verk_seite, 0]
+            - set: [<.hinweis, "Tippe auf eine Zeile."]
+            - call: [<.auffrischen]
+            - call: [<.tafel.set_pos, pos_x, pos_y]
+            - call: [<.tafel.set_visible, 1]
+
+      - def:
+          name: verbergen
+          access: public
+          body:
+            - call: [<.tafel.set_visible, 0]
+
+      - def:
+          name: offen
+          access: public
+          return: bool
+          body:
+            - return: { eq: [{ call: [<.tafel.get_visible] }, 1] }
+
+      # Ware Nummer `idx` kaufen; true = gekauft.
+      - def:
+          name: kaufen
+          access: public
+          args: [[idx, i32]]
+          return: bool
+          body:
+            - if: [{ ge: [idx, <.dinge.len] }, true]
+              then:
+                - return: false
+            - decl: [ding, Gegenstand, { at: [<.dinge, idx] }]
+            - decl: [grund, string, { call: [<.handel.kaufen, <.inv, idx, ding] }]
+            - if: [{ gt: [grund.len, 0] }, true]
+              then:
+                - set: [<.hinweis, "${grund}"]
+                - return: false
+            - set: [<.hinweis, "Gekauft: ${ding.name}"]
+            - return: true
+
+      # Beutelplatz verkaufen; true = verkauft.
+      - def:
+          name: verkaufen
+          access: public
+          args: [[platz, i32]]
+          return: bool
+          body:
+            - if: [{ ge: [platz, <.inv.beutel.len] }, true]
+              then:
+                - return: false
+            - decl: [ding, Gegenstand, { at: [<.inv.beutel, platz] }]
+            - decl: [erloes, i32, { call: [<.handel.verkaufen, <.inv, platz] }]
+            - if: [{ lt: [erloes, 0] }, true]
+              then:
+                - return: false
+            - set: [<.hinweis, "Verkauft: ${ding.name} (+${erloes} Gold)"]
+            - return: true
+
+      - def:
+          name: blaettern
+          access: public
+          body:
+            - if: [{ call: [<.tafel.child_clicked, "kauf_vor"] }, true]
+              then:
+                - if: [{ lt: [{ "*": [{ +: [<.kauf_seite, 1] }, 5] }, <.dinge.len] }, true]
+                  then:
+                    - set: [<.kauf_seite, { +: [<.kauf_seite, 1] }]
+            - if: [{ call: [<.tafel.child_clicked, "kauf_zurueck"] }, true]
+              then:
+                - if: [{ gt: [<.kauf_seite, 0] }, true]
+                  then:
+                    - set: [<.kauf_seite, { -: [<.kauf_seite, 1] }]
+            - if: [{ call: [<.tafel.child_clicked, "verk_vor"] }, true]
+              then:
+                - if: [{ lt: [{ "*": [{ +: [<.verk_seite, 1] }, 3] }, <.inv.beutel.len] }, true]
+                  then:
+                    - set: [<.verk_seite, { +: [<.verk_seite, 1] }]
+            - if: [{ call: [<.tafel.child_clicked, "verk_zurueck"] }, true]
+              then:
+                - if: [{ gt: [<.verk_seite, 0] }, true]
+                  then:
+                    - set: [<.verk_seite, { -: [<.verk_seite, 1] }]
+
+      # Rueckgabe 0 = nichts, 1 = schliessen, 2 = gehandelt (speichern).
+      - def:
+          name: takt
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.tafel.get_visible] }, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ call: [<.tafel.child_clicked, "knopf_zu"] }, true]
+              then:
+                - return: 1
+            - call: [<.blaettern]
+            - decl: [ergebnis, i32, 0]
+            - decl: [reihe, i32, 0]
+            - while:
+                condition: { lt: [reihe, 5] }
+                body:
+                  - if: [{ call: [<.tafel.child_clicked, "kauf_${reihe}"] }, true]
+                    then:
+                      - if: [{ call: [<.kaufen, { +: [{ "*": [<.kauf_seite, 5] }, reihe] }] }, true]
+                        then:
+                          - set: [ergebnis, 2]
+                  - set: [reihe, { +: [reihe, 1] }]
+            - set: [reihe, 0]
+            - while:
+                condition: { lt: [reihe, 3] }
+                body:
+                  - if: [{ call: [<.tafel.child_clicked, "verk_${reihe}"] }, true]
+                    then:
+                      - if: [{ call: [<.verkaufen, { +: [{ "*": [<.verk_seite, 3] }, reihe] }] }, true]
+                        then:
+                          - set: [ergebnis, 2]
+                  - set: [reihe, { +: [reihe, 1] }]
+            - call: [<.auffrischen]
+            - return: ergebnis

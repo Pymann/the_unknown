@@ -81,21 +81,26 @@
             - decl: [mit, WeltFragment, { call: [erzeuger.erzeugen, { "*": [g_seed, 104729] }, "startort", "nord"] }]
             - decl: [g_fehler, list<string>]
             - call: [pruefer.pruefen, g_fehler, mit.gegner]
-            - if: [{ or: [{ lt: [mit.gegner.len, 1] }, { gt: [mit.gegner.len, 3] }, { gt: [g_fehler.len, 0] }] }, true]
-              then:
-                - print: ["FAIL Seed ${g_seed}: ${mit.gegner.len} Gegner, ${g_fehler.len} Fehler"]
-                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+            - decl: [draussen, i32, 0]
             - decl: [g_idx, i32, 0]
             - while:
                 condition: { lt: [g_idx, mit.gegner.len] }
                 body:
                   - decl: [geg, Gegner, { at: [mit.gegner, g_idx] }]
-                  - decl: [zeile_g, string, { at: [mit.karte.boden, geg.reihe] }]
-                  - if: [{ neq: [{ call: [zeile_g.substr, geg.spalte, 1] }, "."] }, true]
+                  # Hoehlenbewohner stehen im Innenraum (ort_id gesetzt).
+                  - if: [{ eq: [geg.ort_id.len, 0] }, true]
                     then:
-                      - print: ["FAIL Gegner ${geg.gegner_id} steht nicht auf Gras"]
-                      - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
+                      - set: [draussen, { +: [draussen, 1] }]
+                      - decl: [zeile_g, string, { at: [mit.karte.boden, geg.reihe] }]
+                      - if: [{ neq: [{ call: [zeile_g.substr, geg.spalte, 1] }, "."] }, true]
+                        then:
+                          - print: ["FAIL Gegner ${geg.gegner_id} steht nicht auf Gras"]
+                          - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
                   - set: [g_idx, { +: [g_idx, 1] }]
+            - if: [{ or: [{ lt: [draussen, 1] }, { gt: [draussen, 3] }, { gt: [g_fehler.len, 0] }] }, true]
+              then:
+                - print: ["FAIL Seed ${g_seed}: ${draussen} Gegner draussen, ${g_fehler.len} Fehler"]
+                - set: [fehlschlaege, { +: [fehlschlaege, 1] }]
             - set: [g_seed, { +: [g_seed, 1] }]
       - if: [{ gt: [fehlschlaege, 0] }, true]
         then:

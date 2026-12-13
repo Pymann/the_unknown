@@ -26,6 +26,8 @@
 - import: "src/client/welt/spiel_speicher.aiml"
 - import: "src/client/ui/steuer_pad.aiml"
 - import: "src/client/story/spiel_story.aiml"
+- import: "src/client/ui/handel_fenster.aiml"
+- import: "src/client/welt/sonder_orte.aiml"
 
 - class:
     name: SpielUi
@@ -68,6 +70,13 @@
       - [ort_vorher, string, "", { access: public }]
       # Spielzeit in ms fuer den KiDienst (Zeitlimit, Wartezeiten)
       - [ki_uhr_ms, i32, 0, { access: public }]
+      # Handel und Sonderorte (Nikolai, 13.12.2026)
+      - [handel,     ptr<HandelsLogik>, null, { access: public }]
+      - [handel_fenster, ptr<HandelsFenster>, null, { access: public }]
+      - [sonder,     ptr<SonderOrte>, null, { access: public }]
+      # Index der Antwort "Lass uns handeln." im Dialog, -1 = keine
+      - [handel_antwort, i32, -1, { access: public }]
+      - [gold_gezeigt, i32, -1, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -121,12 +130,34 @@
             - call: [<.bogen.aufbauen, <.maler]
             - call: [<.menue.aufbauen, <.maler]
             - call: [<.dialog.aufbauen, <.maler]
-            - call: [<.karte.aufbauen, <.maler]
+            - call: [<.karte.aufbauen]
+            - call: [<.handel_aufbauen]
             - call: [<.questlog.aufbauen, <.maler]
             - call: [<.wahl.aufbauen, <.maler, <.start.layout]
             - call: [<.kampf.aufbauen]
             - call: [<.hud.aktion_setzen, <.symbole, <.hud.platz_angriff, "schwert"]
             - call: [<.hud.aktion_setzen, <.symbole, <.hud.platz_trank, "trank"]
+
+      # Haendler-Waren aus der Weltbibel, Sonderorte, KI-Zonenplaene.
+      - def:
+          name: handel_aufbauen
+          access: public
+          body:
+            - set: [<.handel, { new: HandelsLogik }]
+            - call: [<.handel.standard_laden]
+            - set: [<.handel_fenster, { new: HandelsFenster }]
+            - call: [<.handel_fenster.aufbauen, <.maler]
+            - set: [<.handel_fenster.handel, <.handel]
+            - set: [<.handel_fenster.inv, <.inventar]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.handel.waren.len] }
+                body:
+                  - call: [<.handel_fenster.dinge.push, { call: [<.story.vorlagen.gegenstand, { at: [<.handel.waren, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.sonder, { new: SonderOrte }]
+            - set: [<.reise.kidienst, <.story.kidienst]
+            - set: [<.reise.ki_da, true]
 
       # Begehbare Karte der Zone (WeltFragment mit `karte`); sichtbar ab Spielbeginn.
       - def:
@@ -325,6 +356,7 @@
             - set: [stand.inventar_da, true]
             - set: [stand.beutel, <.inventar.beutel]
             - set: [stand.ausruestung, <.inventar.ausruestung]
+            - set: [stand.gold, <.inventar.gold]
             - set: [stand.fakten, <.story.fakten.fakten]
             - set: [stand.werte_da, true]
             - set: [stand.werte, <.werte]
@@ -345,6 +377,7 @@
                 - return: null
             - set: [<.inventar.beutel, stand.beutel]
             - set: [<.inventar.ausruestung, stand.ausruestung]
+            - set: [<.inventar.gold, stand.gold]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, stand.fakten.len] }
@@ -540,6 +573,9 @@
             - call: [<.karte.verbergen]
             - call: [<.questlog.verbergen]
             - call: [<.dialog.verbergen]
+            - call: [<.handel_fenster.verbergen]
+            - set: [<.welt.gesperrt, 0]
+            - set: [<.handel_antwort, -1]
             - set: [<.story.gespraech.laeuft, false]
             # Beutel umgeraeumt?  Gleich mitschreiben.
             - if: [{ eq: [<.offen, 0] }, true]
@@ -547,7 +583,7 @@
                 - call: [<.stand_merken]
             - set: [<.offen, -1]
 
-      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue.  Nochmal derselbe: schliessen.
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel.  Nochmal derselbe: schliessen.
       - def:
           name: fenster_oeffnen
           access: public
@@ -562,7 +598,7 @@
             - decl: [lay, ref<UiLayout>, <.start.layout]
             - if: [{ eq: [knopf, 0] }, true]
               then:
-                - set: [<.inventar_fenster.werte_zeile, "Stärke ${<.werte.staerke}\nGeschick ${<.werte.geschick}"]
+                - set: [<.inventar_fenster.werte_zeile, "Stärke ${<.werte.staerke}\nGeschick ${<.werte.geschick}\nGold ${<.inventar.gold}"]
                 - call: [<.inventar_fenster.zeigen, <.symbole, { call: [lay.fenster_x, 340, 58] }, { call: [lay.fenster_y, 290, 104] }]
             - if: [{ eq: [knopf, 1] }, true]
               then:
@@ -570,7 +606,8 @@
                 - call: [<.bogen.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 270, 56] }]
             - if: [{ eq: [knopf, 2] }, true]
               then:
-                - call: [<.karte.zeigen, <.zonen, <.held.zone_id, { call: [lay.fenster_x, 320, 58] }, { call: [lay.fenster_y, 300, 104] }]
+                - call: [<.karte.zeigen, <.zonen, <.held.zone_id, lay]
+                - set: [<.welt.gesperrt, 1]
             - if: [{ eq: [knopf, 3] }, true]
               then:
                 - call: [<.reden]
@@ -581,6 +618,9 @@
               then:
                 - call: [<.menue_anzeigen]
                 - call: [<.menue.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 252, 56] }]
+            - if: [{ eq: [knopf, 6] }, true]
+              then:
+                - call: [<.handel_fenster.zeigen, <.story.gespraech.npc.name, { call: [lay.fenster_x, 344, 58] }, { call: [lay.fenster_y, 300, 104] }]
 
       - def:
           name: dialog_x
@@ -638,6 +678,9 @@
                     - call: [<.hud.melden, "${geg.name} ist besiegt. Stufe ${stufe}!"]
                 - call: [<.werte_zeigen]
                 - call: [<.beute, geg]
+                - if: [{ gt: [stufe, 0] }, true]
+                  then:
+                    - call: [<.hud.melden, "${geg.name} ist besiegt. Stufe ${stufe}!"]
                 - call: [<.quest_ereignis, "besiege", geg.art]
                 - call: [<.speichern]
             - if: [{ eq: [<.feld.ende, 2] }, true]
@@ -672,18 +715,21 @@
               else:
                 - call: [<.hud.melden, "Kein Heiltrank im Beutel."]
 
-      # Manchmal laesst ein besiegter Gegner einen Heiltrank zurueck.
+      # Gold je nach Stufe; manchmal dazu ein Heiltrank.
       - def:
           name: beute
           access: public
           args: [[geg, Gegner]]
           body:
+            - decl: [gold, i32, { call: [<.handel.beute_gold, geg.stufe] }]
+            - set: [<.inventar.gold, { +: [<.inventar.gold, gold] }]
+            - call: [<.hud.melden, "${geg.name} ist besiegt. +${gold} Gold"]
             - if: [{ lt: [{ call: [math.random_int, 0, 100] }, { +: [25, { "*": [geg.stufe, 5] }] }] }, true]
               then:
                 - decl: [voll, string, { call: [<.inventar.aufnehmen, { call: [<.story.vorlagen.gegenstand, "heiltrank"] }] }]
                 - if: [{ eq: [voll.len, 0] }, true]
                   then:
-                    - call: [<.hud.melden, "${geg.name} ist besiegt. Er hinterlässt einen Heiltrank."]
+                    - call: [<.hud.melden, "${geg.name} ist besiegt. +${gold} Gold und ein Heiltrank"]
 
       - def:
           name: werte_zeigen
@@ -765,7 +811,17 @@
           body:
             - decl: [ort, string, { call: [<.welt.ort_id] }]
             - decl: [treffer, Npc]
+            - decl: [nah, string, { call: [<.welt.naechster_npc, 3] }]
             - decl: [idx, i32, 0]
+            - while:
+                condition: { and: [{ gt: [nah.len, 0] }, { lt: [idx, <.welt.fragment.npcs.len] }] }
+                body:
+                  - decl: [kandidat, Npc, { at: [<.welt.fragment.npcs, idx] }]
+                  - if: [{ eq: [kandidat.npc_id, nah] }, true]
+                    then:
+                      - return: kandidat
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
             - while:
                 condition: { lt: [idx, <.welt.fragment.npcs.len] }
                 body:
@@ -899,7 +955,16 @@
               then:
                 - call: [<.fenster_schliessen]
                 - return: null
-            - call: [<.dialog.zeigen, <.story.gespraech.npc.name, { call: [<.story.gespraech.text] }, { call: [<.story.gespraech.antworten] }, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+            - decl: [antworten, list<string>, { call: [<.story.gespraech.antworten] }]
+            - set: [<.handel_antwort, -1]
+            - if: [{ and: [{ eq: [<.story.gespraech.npc.rolle, "haendler"] }, { gt: [antworten.len, 0] }] }, true]
+              then:
+                - if: [{ ge: [antworten.len, 3] }, true]
+                  then:
+                    - call: [antworten.remove, 2]
+                - set: [<.handel_antwort, antworten.len]
+                - call: [antworten.push, "Lass uns handeln."]
+            - call: [<.dialog.zeigen, <.story.gespraech.npc.name, { call: [<.story.gespraech.text] }, antworten, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
 
       - def:
           name: dialog_weiter
@@ -907,8 +972,40 @@
           args: [[wahl, i32]]
           body:
             - set: [<.dialog_schritt, { +: [<.dialog_schritt, 1] }]
+            - if: [{ and: [{ ge: [<.handel_antwort, 0] }, { eq: [wahl, <.handel_antwort] }] }, true]
+              then:
+                - call: [<.handel_oeffnen]
+                - return: null
             - call: [<.story.gespraech.waehlen, wahl]
             - call: [<.gespraech_zeigen]
+
+      # Vom Haendlerdialog ins Handelsfenster (der Dialog schliesst sich).
+      - def:
+          name: handel_oeffnen
+          access: public
+          body:
+            - call: [<.dialog.verbergen]
+            - set: [<.handel_antwort, -1]
+            - set: [<.offen, -1]
+            - call: [<.fenster_oeffnen, 6]
+
+      # Hoehlentruhe und Portal (SonderOrte): 1 = Truhe, 2 = Portal.
+      - def:
+          name: sonder_takt
+          access: public
+          body:
+            - decl: [art, i32, { call: [<.sonder.takt, <.welt] }]
+            - if: [{ eq: [art, 1] }, true]
+              then:
+                - decl: [gold, i32, { call: [<.handel.truhe_gold] }]
+                - set: [<.inventar.gold, { +: [<.inventar.gold, gold] }]
+                - call: [<.inventar.aufnehmen, { call: [<.story.vorlagen.gegenstand, "heiltrank"] }]
+                - call: [<.hud.melden, "Eine alte Truhe: ${gold} Gold und ein Heiltrank."]
+                - call: [<.speichern]
+            - if: [{ eq: [art, 2] }, true]
+              then:
+                - call: [<.hud.melden, { call: [<.reise.portal_reisen, <.welt, { call: [math.random_int, 1, 2000000000] }] }]
+                - call: [<.zone_nachziehen]
 
       # Ereignis fuer das QuestBuch (gehe_zu, besiege ...); Belohnung und
       # Meldungen gleich ausgeben.
@@ -921,8 +1018,7 @@
             - call: [<.quest_meldungen]
             - call: [<.story.questbuch.schreiben]
 
-      # Gegenstaende der Belohnung in den Beutel.  Gold gibt es im Spielstand
-      # noch nicht; es wird nur gemeldet.
+      # Gegenstaende und Gold der Belohnung in den Beutel.
       - def:
           name: belohnen
           access: public
@@ -941,6 +1037,7 @@
                         - set: [g_idx, { +: [g_idx, 1] }]
                   - if: [{ gt: [quest.belohnung.gold, 0] }, true]
                     then:
+                      - set: [<.inventar.gold, { +: [<.inventar.gold, quest.belohnung.gold] }]
                       - call: [<.story.questbuch.meldungen.push, "+${quest.belohnung.gold} Gold"]
                   - set: [q_idx, { +: [q_idx, 1] }]
             - if: [{ gt: [fertig.len, 0] }, true]
@@ -1010,11 +1107,14 @@
           name: spiel_takt
           access: public
           body:
-            - call: [<.pad.takt]
+            - if: [{ eq: [<.welt.gesperrt, 0] }, true]
+              then:
+                - call: [<.pad.takt]
             - call: [<.welt.steuern, <.pad.aktiv, <.pad.rich_x, <.pad.rich_y]
             - call: [<.welt_meldung, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
             - call: [<.welt_meldung, { call: [<.reise.takt, <.welt, { call: [engine.dt] }] }]
             - call: [<.ort_pruefen]
+            - call: [<.sonder_takt]
             - call: [<.speicher_takt]
             - call: [<.ladung.takt]
             - call: [<.hud.ladung_zeigen, <.ladung.wert]
@@ -1045,6 +1145,18 @@
               then:
                 - call: [<.menue_aktion, menue_wahl]
             - set: [<.ki_uhr_ms, { +: [<.ki_uhr_ms, { cast: [{ "*": [{ call: [engine.dt] }, 1000.0] }, i32] }] }]
+            - set: [<.reise.jetzt_ms, <.ki_uhr_ms]
+            - decl: [handel_wahl, i32, { call: [<.handel_fenster.takt] }]
+            - if: [{ eq: [handel_wahl, 1] }, true]
+              then:
+                - call: [<.fenster_schliessen]
+            - if: [{ eq: [handel_wahl, 2] }, true]
+              then:
+                - call: [<.stand_merken]
+            - if: [{ neq: [<.inventar.gold, <.gold_gezeigt] }, true]
+              then:
+                - set: [<.gold_gezeigt, <.inventar.gold]
+                - call: [<.hud.gold_zeigen, <.inventar.gold]
             - if: [{ call: [<.story.gespraech.takt, <.ki_uhr_ms] }, true]
               then:
                 - if: [{ eq: [<.offen, 3] }, true]

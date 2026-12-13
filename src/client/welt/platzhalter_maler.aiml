@@ -294,6 +294,65 @@
                   then:
                     - return: 2
                 - return: { call: [<.ellipse, p_x, p_y, [mitte_b, 25, 5, 5]] }
+            # Marktstand: gestreiftes Vordach auf zwei Pfosten, darunter die Theke.
+            - if: [{ eq: [art, "stand"] }, true]
+              then:
+                - if: [{ lt: [p_y, 14] }, true]
+                  then:
+                    - if: [{ or: [{ eq: [p_y, 0] }, { eq: [p_y, 13] }, { eq: [p_x, 0] }, { eq: [p_x, { -: [breite, 1] }] }] }, true]
+                      then:
+                        - return: 2
+                    - if: [{ lt: [{ "%": [p_x, 12] }, 6] }, true]
+                      then:
+                        - return: 2
+                    - return: 1
+                - if: [{ lt: [p_y, 26] }, true]
+                  then:
+                    - if: [{ or: [{ lt: [p_x, 4] }, { ge: [p_x, { -: [breite, 4] }] }] }, true]
+                      then:
+                        - return: 2
+                    - return: 0
+                - decl: [tisch_h, i32, { -: [hoehe, 26] }]
+                - return: { call: [<.rechteck, p_x, p_y, [0, 26, breite, tisch_h, 2]] }
+            # Fels: liegende Ellipse mit Schraffur.
+            - if: [{ eq: [art, "fels"] }, true]
+              then:
+                - decl: [stein, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, 20, 14, 10]] }]
+                - if: [{ eq: [stein, 1] }, true]
+                  then:
+                    - return: { call: [<.muster, "fels", p_x, p_y] }
+                - return: stein
+            # Hoehle: Erdhuegel, unten links ein schwarzer Bogen (die Tuer).
+            - if: [{ eq: [art, "hoehle"] }, true]
+              then:
+                - decl: [bogen, i32, { call: [<.ellipse, p_x, p_y, [16, 50, 13, 18]] }]
+                - if: [{ and: [{ gt: [bogen, 0] }, { ge: [p_y, 34] }] }, true]
+                  then:
+                    - return: 2
+                - if: [{ ge: [p_y, 44] }, true]
+                  then:
+                    - if: [{ ge: [p_x, 29] }, true]
+                      then:
+                        - return: { call: [<.rechteck, p_x, p_y, [28, 40, 36, 24, 2]] }
+                - decl: [huegel, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, 46, 31, 44]] }]
+                - if: [{ eq: [huegel, 1] }, true]
+                  then:
+                    - return: { call: [<.muster, "fels", p_x, p_y] }
+                - return: huegel
+            # Portal: aufrechter Ring mit Wirbel aus Ringen.
+            - if: [{ eq: [art, "portal"] }, true]
+              then:
+                - decl: [ring, i32, { call: [<.ellipse, p_x, p_y, [mitte_b, 24, 14, 22]] }]
+                - if: [{ eq: [ring, 1] }, true]
+                  then:
+                    - decl: [d_x, i32, { -: [p_x, mitte_b] }]
+                    - decl: [d_y, i32, { "/": [{ -: [p_y, 24] }, 2] }]
+                    - decl: [quadrat, i32, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }]
+                    - if: [{ lt: [{ "%": [{ "/": [quadrat, 12] }, 3] }, 1] }, true]
+                      then:
+                        - return: 2
+                    - return: 1
+                - return: ring
             # Brunnen: Ring mit Wellen (kein Punkt in der Mitte, das waere ein Gegenstand).
             - if: [{ eq: [art, "brunnen"] }, true]
               then:

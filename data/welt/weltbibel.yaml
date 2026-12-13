@@ -26,7 +26,7 @@ kataloge:
   terrains:   [flussufer, wald, wiese, huegel, gebirge, sumpf, kueste, ruinen, hoehle]
   ort_typen:  [platz, herberge, haendler, schmiede, tempel, ruine, lager, hoehleneingang, aussichtspunkt]
   rollen:     [wirt, haendler, wache, gelehrter, wanderer, handwerker, einsiedler]
-  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg, theke, tisch, fass, kiste, truhe, pilz, kraut, beere]
+  objekt_arten: [haus, baum, zaun, brunnen, fels, stand, steg, theke, tisch, fass, kiste, truhe, pilz, kraut, beere, hoehle, portal]
 
 grenzen:
   zonenbeschreibung_max: 1200
@@ -44,7 +44,7 @@ story:
   bedarf_arten:    [npc, gegenstand, ort, gegner]
   lagen:           [nah, weit]
   gegner_arten:    [wolf, wegelagerer, nebelgeist, riesenspinne]
-  gegenstaende:    [brot, heiltrank, fackel, seil, alter_schluessel, kornsack, brief, amulett]
+  gegenstaende:    [brot, heiltrank, fackel, seil, alter_schluessel, kornsack, brief, amulett, kurzschwert, holzschild, lederwams, wanderstiefel]
   # Dinge, die ein Dialog sichtbar in den Raum stellen darf (DialogDing.art)
   ding_arten:      [fass, kiste, truhe, tisch, fels]
   # Was eine Quest zum Einsammeln draussen verteilt (QuestWelt)
@@ -96,6 +96,7 @@ ki:
     - [npc_profil,     claude-opus-5-5,  low,    3000, data/schemas/npc_profil.json]
     - [quest_erzeugen, claude-opus-5-5,  low,    6000, data/schemas/quest.json]
     - [dialog_zug,     claude-haiku-5-5, low,    1500, data/schemas/dialog_zug.json]
+    - [zonen_plan,     claude-opus-5-5,  low,    3000, data/schemas/zonen_plan.json]
 
 # Kampf (doc/spec/charaktersystem.md): Gegnerarten mit Grundwerten, das
 # Verhalten aus einem festen Katalog und Grenzen fuer alles, was die KI an
@@ -120,3 +121,24 @@ kampf:
     gegner_pro_zone:  4
     name_max:         40
     beschreibung_max: 160
+
+# Handel (HandelsLogik, src/shared/spieler/handel.aiml): was ein Haendler
+# anbietet und zu welchem Preis in Gold.  Verkaufen bringt verkauf_prozent
+# des Preises (mindestens 1); was hier nicht steht, kauft er fuer 1 Gold.
+handel:
+  verkauf_prozent: 50
+  # [gegenstand_id, preis]
+  waren:
+    - [heiltrank,     12]
+    - [brot,           3]
+    - [fackel,         5]
+    - [seil,           6]
+    - [kurzschwert,   40]
+    - [holzschild,    30]
+    - [lederwams,     35]
+    - [wanderstiefel, 25]
+    - [amulett,       60]
+  # Gold, das ein besiegter Gegner fallen laesst: stufe * (min..max)
+  beute_gold: [2, 6]
+  # Gold in einer Hoehlentruhe: min..max
+  truhe_gold: [15, 40]
