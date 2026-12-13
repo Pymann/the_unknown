@@ -49,8 +49,8 @@
       - [sichtbar,  i32, 0, { access: public }]
     methods:
       # Mitte des Pads je Format: Querformat unten links in der Ecke,
-      # Hochformat links ueber Skill-Leiste und Knopfreihe (nur Probe am
-      # Rechner: die APK laeuft immer quer).
+      # Hochformat links ueber der Knopfreihe, auf Hoehe des Aktionsfelds
+      # (nur Probe am Rechner: die APK laeuft immer quer).
       - def:
           name: platz_rechnen
           access: public
@@ -61,7 +61,8 @@
             - set: [<.mitte_x, { +: [{ +: [rand, 6.0] }, halb] }]
             - if: [{ eq: [layout.hochformat, 1] }, true]
               then:
-                - set: [<.mitte_y, { -: [{ -: [{ cast: [layout.design_h, f32] }, { +: [rand, 100.0] }] }, halb] }]
+                - decl: [leiste, f32, { cast: [{ +: [layout.knopf_h, 8] }, f32] }]
+                - set: [<.mitte_y, { -: [{ -: [{ cast: [layout.design_h, f32] }, { +: [rand, leiste] }] }, halb] }]
               else:
                 - set: [<.mitte_y, { -: [{ -: [{ cast: [layout.design_h, f32] }, { +: [rand, 6.0] }] }, halb] }]
 

@@ -1,10 +1,8 @@
 # UI: offene Punkte (11.12.2026)
 
-- **Bewegung per Touch**: es gibt noch keine Spielwelt-Ansicht.  Fuer Telefone
-  braucht es einen Steuerkreis (virtueller Stick) links unten; die Skill-Leiste
-  sitzt im Querformat schon mittig unten, im Hochformat ueber der Aktionsleiste.
-- **Faehigkeiten**: die Skill-Leiste hat vier Plaetze (Tasten 1-4).  Woher
-  Faehigkeiten kommen und wie man sie belegt (Ziehen aus einer Liste?), ist offen.
+- **Faehigkeiten**: das Aktionsfeld hat neun Plaetze (Tasten 1-9); Angriff und
+  Trank sind fest belegt.  Woher Faehigkeiten kommen und wie man die sieben
+  freien Felder belegt (Ziehen aus einer Liste?), ist offen.
 - **Hit-Trace mit Hintergrund**: Fenster-Hintergruende sind `rect`-Kinder und
   tauchen im Hit-Trace auf, `expect_only_hit` passt deshalb nicht fuer Knoepfe
   auf Fenstern; die Tests pruefen `expect_hit` + `expect_no_hit`.

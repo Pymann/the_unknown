@@ -125,8 +125,9 @@ Faellt Claude aus, beginnt das Gespraech nach Vorlage oder endet mitten drin
 neutral.  Der Dank nach einer erledigten Quest kommt immer aus der Vorlage;
 Geschenke verteilt nur die Vorlage.  Cache: `tu_ki_dialog_zug_<npc>_<pfad>`.
 
-Schluessel: Feld "CLAUDE-KEY" in der Charaktererstellung und im
-Charakterbogen (OK speichert, leer + OK entfernt, AN/AUS schaltet).  Er liegt
+Schluessel: Feld "CLAUDE-KEY" in der Charaktererstellung und im Menue
+waehrend des Spiels (Knopf "Menü" in der Leiste oder Esc; OK speichert,
+leer + OK entfernt, AN/AUS schaltet).  Dort steht auch der PixelLab-Key.  Er liegt
 nur in `localStorage` (`claude_schluessel`, Schalter `claude_aus`), wird nie
 angezeigt und geht nur an api.anthropic.com.  Test: `test_ki_gespraech`.
 

@@ -16,6 +16,7 @@
 - import: "src/client/ui/hud.aiml"
 - import: "src/client/ui/inventar_ansicht.aiml"
 - import: "src/client/ui/charakterbogen.aiml"
+- import: "src/client/ui/spiel_menue.aiml"
 - import: "src/client/ui/dialog_box.aiml"
 - import: "src/client/ui/zonen_karte.aiml"
 - import: "src/client/ui/quest_log.aiml"
@@ -36,6 +37,7 @@
       - [hud,        ptr<Hud>, null, { access: public }]
       - [inventar_fenster, ptr<InventarAnsicht>, null, { access: public }]
       - [bogen,      ptr<Charakterbogen>, null, { access: public }]
+      - [menue,      ptr<SpielMenue>, null, { access: public }]
       - [dialog,     ptr<DialogBox>, null, { access: public }]
       - [karte,      ptr<ZonenKarte>, null, { access: public }]
       - [questlog,   ptr<QuestLog>, null, { access: public }]
@@ -94,6 +96,7 @@
             - set: [<.hud, { new: Hud }]
             - set: [<.inventar_fenster, { new: InventarAnsicht }]
             - set: [<.bogen, { new: Charakterbogen }]
+            - set: [<.menue, { new: SpielMenue }]
             - set: [<.dialog, { new: DialogBox }]
             - set: [<.karte, { new: ZonenKarte }]
             - set: [<.questlog, { new: QuestLog }]
@@ -116,13 +119,14 @@
             - call: [<.pad.aufbauen, <.start.layout]
             - call: [<.inventar_fenster.aufbauen, <.maler, <.inventar]
             - call: [<.bogen.aufbauen, <.maler]
+            - call: [<.menue.aufbauen, <.maler]
             - call: [<.dialog.aufbauen, <.maler]
             - call: [<.karte.aufbauen, <.maler]
             - call: [<.questlog.aufbauen, <.maler]
             - call: [<.wahl.aufbauen, <.maler, <.start.layout]
             - call: [<.kampf.aufbauen]
-            - call: [<.hud.skill_setzen, <.symbole, 0, "schwert"]
-            - call: [<.hud.skill_setzen, <.symbole, 1, "trank"]
+            - call: [<.hud.aktion_setzen, <.symbole, <.hud.platz_angriff, "schwert"]
+            - call: [<.hud.aktion_setzen, <.symbole, <.hud.platz_trank, "trank"]
 
       # Begehbare Karte der Zone (WeltFragment mit `karte`); sichtbar ab Spielbeginn.
       - def:
@@ -424,23 +428,24 @@
             - decl: [aus, string, { call: [storage.get, "claude_aus", ""] }]
             - set: [<.story.kidienst.eingeschaltet, { neq: [aus, "1"] }]
 
-      # Aktion aus dem Charakterbogen: 2 = Key uebernehmen ("" = entfernen), 3 = an/aus.
+      # Aktion aus dem Menue (SpielMenue.takt): 2 = Claude-Key uebernehmen
+      # ("" = entfernen), 3 = KI an/aus, 4 = PixelLab-Key, 5 = speichern.
       - def:
-          name: ki_einstellen
+          name: menue_aktion
           access: public
           args: [[aktion, i32]]
           body:
             - if: [{ eq: [aktion, 2] }, true]
               then:
-                - if: [{ eq: [<.bogen.ki_eingabe.len, 0] }, true]
+                - if: [{ eq: [<.menue.claude_eingabe.len, 0] }, true]
                   then:
                     - call: [storage.set, "claude_schluessel", ""]
                     - call: [<.story.kidienst.schluessel_setzen, ""]
                     - call: [<.hud.melden, "Claude-Key entfernt."]
                   else:
-                    - call: [<.claude_uebernehmen, <.bogen.ki_eingabe]
+                    - call: [<.claude_uebernehmen, <.menue.claude_eingabe]
                     - call: [<.hud.melden, "Claude-Key gespeichert."]
-                - set: [<.bogen.ki_eingabe, ""]
+                - set: [<.menue.claude_eingabe, ""]
             - if: [{ eq: [aktion, 3] }, true]
               then:
                 - decl: [jetzt_an, bool, { eq: [<.story.kidienst.eingeschaltet, false] }]
@@ -450,7 +455,28 @@
                     - call: [storage.set, "claude_aus", ""]
                   else:
                     - call: [storage.set, "claude_aus", "1"]
-            - call: [<.bogen.ki_anzeigen, { call: [<.story.kidienst.hat_schluessel] }, <.story.kidienst.eingeschaltet]
+            - if: [{ eq: [aktion, 4] }, true]
+              then:
+                - call: [storage.set, "pixellab_schluessel", <.menue.pixellab_eingabe]
+                - set: [<.reise.schluessel, "${<.menue.pixellab_eingabe}"]
+                - if: [{ eq: [<.menue.pixellab_eingabe.len, 0] }, true]
+                  then:
+                    - call: [<.hud.melden, "PixelLab-Key entfernt."]
+                  else:
+                    - call: [<.hud.melden, "PixelLab-Key gespeichert."]
+                - set: [<.menue.pixellab_eingabe, ""]
+            - if: [{ eq: [aktion, 5] }, true]
+              then:
+                - call: [<.speichern]
+                - call: [<.hud.melden, "Spielstand gespeichert."]
+            - call: [<.menue_anzeigen]
+
+      - def:
+          name: menue_anzeigen
+          access: public
+          body:
+            - decl: [hat_pixellab, bool, { gt: [<.reise.schluessel.len, 0] }]
+            - call: [<.menue.anzeigen, { call: [<.story.kidienst.hat_schluessel] }, <.story.kidienst.eingeschaltet, hat_pixellab]
 
       # Meldung der Welt auswerten: "@ausgang:<richtung>" startet den
       # Zonenwechsel, alles andere geht ans HUD.
@@ -510,6 +536,7 @@
           body:
             - call: [<.inventar_fenster.verbergen]
             - call: [<.bogen.verbergen]
+            - call: [<.menue.verbergen]
             - call: [<.karte.verbergen]
             - call: [<.questlog.verbergen]
             - call: [<.dialog.verbergen]
@@ -520,7 +547,7 @@
                 - call: [<.stand_merken]
             - set: [<.offen, -1]
 
-      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests.  Nochmal derselbe: schliessen.
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue.  Nochmal derselbe: schliessen.
       - def:
           name: fenster_oeffnen
           access: public
@@ -540,8 +567,7 @@
             - if: [{ eq: [knopf, 1] }, true]
               then:
                 - call: [<.bogen.fuellen, <.held, <.werte]
-                - call: [<.bogen.ki_anzeigen, { call: [<.story.kidienst.hat_schluessel] }, <.story.kidienst.eingeschaltet]
-                - call: [<.bogen.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 344, 104] }]
+                - call: [<.bogen.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 270, 56] }]
             - if: [{ eq: [knopf, 2] }, true]
               then:
                 - call: [<.karte.zeigen, <.zonen, <.held.zone_id, { call: [lay.fenster_x, 320, 58] }, { call: [lay.fenster_y, 300, 104] }]
@@ -551,6 +577,10 @@
             - if: [{ eq: [knopf, 4] }, true]
               then:
                 - call: [<.questlog.zeigen, <.story.questbuch, <.welt.fragment.npcs, { call: [lay.fenster_x, 320, 58] }, { call: [lay.fenster_y, 300, 104] }]
+            - if: [{ eq: [knopf, 5] }, true]
+              then:
+                - call: [<.menue_anzeigen]
+                - call: [<.menue.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 252, 56] }]
 
       - def:
           name: dialog_x
@@ -995,22 +1025,25 @@
             - if: [{ ge: [knopf, 0] }, true]
               then:
                 - call: [<.fenster_oeffnen, knopf]
-            - if: [{ eq: [<.hud.skill_gedrueckt, 0] }, true]
+            - if: [{ eq: [<.hud.aktion_gedrueckt, <.hud.platz_angriff] }, true]
               then:
                 - call: [<.angreifen]
-            - if: [{ eq: [<.hud.skill_gedrueckt, 1] }, true]
+            - if: [{ eq: [<.hud.aktion_gedrueckt, <.hud.platz_trank] }, true]
               then:
                 - call: [<.trinken]
             - if: [{ eq: [{ call: [<.inventar_fenster.takt, <.symbole] }, 1] }, true]
               then:
                 - call: [<.fenster_schliessen]
-            - decl: [bogen_aktion, i32, { call: [<.bogen.takt] }]
-            - if: [{ eq: [bogen_aktion, 1] }, true]
+            - if: [{ eq: [{ call: [<.bogen.takt] }, 1] }, true]
               then:
                 - call: [<.fenster_schliessen]
-            - if: [{ gt: [bogen_aktion, 1] }, true]
+            - decl: [menue_wahl, i32, { call: [<.menue.takt] }]
+            - if: [{ eq: [menue_wahl, 1] }, true]
               then:
-                - call: [<.ki_einstellen, bogen_aktion]
+                - call: [<.fenster_schliessen]
+            - if: [{ gt: [menue_wahl, 1] }, true]
+              then:
+                - call: [<.menue_aktion, menue_wahl]
             - set: [<.ki_uhr_ms, { +: [<.ki_uhr_ms, { cast: [{ "*": [{ call: [engine.dt] }, 1000.0] }, i32] }] }]
             - if: [{ call: [<.story.gespraech.takt, <.ki_uhr_ms] }, true]
               then:

@@ -201,8 +201,46 @@
           - print: ["FAIL Questlog schliesst nicht"]
           - return: 1
 
+      # 5d. Menue ueber den sechsten Knopf: Claude-Key eintragen und wieder
+      #     entfernen (nur im Geraete-Speicher), dann Weiterspielen.
+      - call: [drv.click, { at: [spiel.hud.knoepfe, 5] }, "knopf_flaeche"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [{ call: [spiel.menue.tafel.get_visible] }, 1] }, true]
+        then:
+          - print: ["FAIL Menue geht nicht auf"]
+          - return: 1
+      - decl: [alter_key, string, { call: [storage.get, "claude_schluessel", ""] }]
+      - call: [drv.click, spiel.menue.tafel, "claude_feld"]
+      - call: [drv.type, "sk-ant-test"]
+      - call: [drv.click, spiel.menue.tafel, "knopf_claude_ok"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ or: [{ neq: [{ call: [storage.get, "claude_schluessel", ""] }, "sk-ant-test"] }, { eq: [{ call: [spiel.story.kidienst.hat_schluessel] }, false] }] }, true]
+        then:
+          - print: ["FAIL Claude-Key aus dem Menue nicht uebernommen"]
+          - return: 1
+      - if: [{ neq: [{ call: [spiel.menue.tafel.text_value, "claude_feld"] }, ""] }, true]
+        then:
+          - print: ["FAIL Key bleibt im Feld stehen"]
+          - return: 1
+      - call: [foto, drv, "06e_menue"]
+      - call: [drv.click, spiel.menue.tafel, "knopf_claude_ok"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ call: [spiel.story.kidienst.hat_schluessel] }, true]
+        then:
+          - print: ["FAIL leeres Feld + OK entfernt den Key nicht"]
+          - return: 1
+      - call: [storage.set, "claude_schluessel", alter_key]
+      - call: [spiel.claude_uebernehmen, ""]
+      - call: [drv.click, spiel.menue.tafel, "knopf_weiter"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [spiel.menue.tafel.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL Weiterspielen schliesst das Menue nicht"]
+          - return: 1
+
       # 6. Kampf: ein Wolf links neben dem Helden, Schlag per Taste 1, dann
       #    feste Ausgaenge fuer das Foto; zweiter kritischer Treffer besiegt.
+      #    Aktionsfeld: Angriff unten rechts (Taste 9, Leertaste), Trank links daneben (8).
       - decl: [kat, ptr<GegnerKatalog>, { new: GegnerKatalog }]
       - call: [kat.standard_laden]
       - decl: [platz, list<i32>, { call: [spiel.welt.frei_nahe, { -: [{ call: [spiel.welt.held.spalte] }, 1] }, { call: [spiel.welt.held.reihe] }] }]
@@ -219,11 +257,11 @@
           - return: 1
       - call: [drv.expect_visible, spiel.kampf.plakette, "gegner_name", 1]
       - set: [spiel.welt.held.blick, "west"]
-      - call: [drv.key, "1"]
+      - call: [drv.key, "9"]
       - call: [drv.wait_frames, 1]
       - if: [{ or: [{ lt: [spiel.letzter_wurf, 0] }, { neq: [spiel.feld.getroffen.art, "wolf"] }] }, true]
         then:
-          - print: ["FAIL Taste 1 trifft den Wolf nicht"]
+          - print: ["FAIL Taste 9 trifft den Wolf nicht"]
           - return: 1
       - decl: [fig, ref<GegnerFigur>, { at: [spiel.feld.figuren, 0] }]
       - call: [fig.vorraete.fuellen, 3, 3, 2]
@@ -257,7 +295,17 @@
         then:
           - print: ["FAIL Trefferanzeigen verschwinden nicht (${spiel.kampf.aktiv})"]
           - return: 1
-      # Ohne Gegner: Schlag geht ins Leere
+      # Ohne Gegner: Schlag geht ins Leere (Feld unten rechts antippen, dann Leertaste)
+      - set: [spiel.letzter_wurf, -1]
+      - call: [drv.wait_frames, 70]
+      - call: [drv.click, spiel.hud.feld, "aktion_8"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [spiel.letzter_wurf, 0] }, true]
+        then:
+          - print: ["FAIL Angriffsfeld schlaegt nicht (${spiel.letzter_wurf})"]
+          - return: 1
+      - set: [spiel.letzter_wurf, -1]
+      - call: [drv.wait_frames, 70]
       - call: [drv.key, "Space"]
       - call: [drv.wait_frames, 1]
       - if: [{ neq: [spiel.letzter_wurf, 0] }, true]
@@ -267,7 +315,7 @@
       # Taste 2: Heiltrank fuellt die Vorraete
       - set: [spiel.werte.treffer, 1]
       - call: [spiel.inventar.aufnehmen, { call: [spiel.story.vorlagen.gegenstand, "heiltrank"] }]
-      - call: [drv.key, "2"]
+      - call: [drv.key, "8"]
       - call: [drv.wait_frames, 1]
       - if: [{ neq: [spiel.werte.treffer, spiel.werte.treffer_max] }, true]
         then:

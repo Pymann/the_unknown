@@ -1,14 +1,15 @@
 # HUD: Statusplakette (Name, Stufe, Vorraete, Angriffsladung), Zonen-Titel,
-# Aktionsleiste mit vier Knoepfen und eine Meldungszeile.
+# Fensterleiste unten, Aktionsfeld rechts unten und eine Meldungszeile.
 #
-# Skill-Leiste: vier aktive Faehigkeiten auf den Tasten 1-4 (oder antippen).
-# Tastenkuerzel fuer die Fenster: B Beutel, C Held, M Karte.  Kein Ringmenue
-# (Nikolai, 11.12.2026).
+# Aktionsfeld (Nikolai, 13.12.2026): 3x3 Felder als Gegenpol zum Steuerkreuz,
+# Tasten 1-9 zeilenweise.  Unten rechts (Feld 9, auch Leertaste) liegt der
+# Angriff, links daneben der Trank; die uebrigen Felder sind fuer Skills frei.
+# Fensterleiste: Beutel (B), Held (C), Karte (M), Reden, Quests (J), Menue
+# (Esc).  Kein Ringmenue (Nikolai, 11.12.2026).
 #
-# Die Teile sind eigene Prefabs, damit UiLayout sie je Format anders stellt:
-# Querformat Leiste als Spalte rechts, Hochformat als Reihe unten.  Knoepfe
-# sind 52x48 Design-Pixel, bei Skala 2 also gut 100 Bildschirm-Pixel: gross
-# genug fuer Daumen.  Das HUD haelt nie etwas an.
+# Die Teile sind eigene Prefabs, damit UiLayout sie je Format stellt.  Knoepfe
+# sind 52x48 Design-Pixel, Aktionsfelder 40x40, bei Skala 2-3 also gut 100
+# Bildschirm-Pixel: gross genug fuer Daumen.  Das HUD haelt nie etwas an.
 
 - import: "src/shared/spieler/charakter.aiml"
 - import: "src/shared/spieler/werte.aiml"
@@ -76,22 +77,37 @@
           label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
 
 - prefab:
-    name: SkillLeiste
-    width: 164
-    height: 40
+    name: AktionsFeld
+    width: 128
+    height: 128
     children:
-      - { name: skill_0, type: button, pos_x: 2, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: skill_bild_0, type: sprite, pos_x: 8, pos_y: 8, width: 24, height: 24, visible: false }
-      - { name: skill_taste_0, type: label, pos_x: 5, pos_y: 4, width: 10, height: 8, label: "1", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: skill_1, type: button, pos_x: 42, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: skill_bild_1, type: sprite, pos_x: 48, pos_y: 8, width: 24, height: 24, visible: false }
-      - { name: skill_taste_1, type: label, pos_x: 45, pos_y: 4, width: 10, height: 8, label: "2", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: skill_2, type: button, pos_x: 82, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: skill_bild_2, type: sprite, pos_x: 88, pos_y: 8, width: 24, height: 24, visible: false }
-      - { name: skill_taste_2, type: label, pos_x: 85, pos_y: 4, width: 10, height: 8, label: "3", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: skill_3, type: button, pos_x: 122, pos_y: 2, width: 36, height: 36, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: skill_bild_3, type: sprite, pos_x: 128, pos_y: 8, width: 24, height: 24, visible: false }
-      - { name: skill_taste_3, type: label, pos_x: 125, pos_y: 4, width: 10, height: 8, label: "4", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_0, type: button, pos_x: 0, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_0, type: sprite, pos_x: 8, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_0, type: label, pos_x: 4, pos_y: 4, width: 10, height: 8, label: "1", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_1, type: button, pos_x: 44, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_1, type: sprite, pos_x: 52, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_1, type: label, pos_x: 48, pos_y: 4, width: 10, height: 8, label: "2", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_2, type: button, pos_x: 88, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_2, type: sprite, pos_x: 96, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_2, type: label, pos_x: 92, pos_y: 4, width: 10, height: 8, label: "3", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_3, type: button, pos_x: 0, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_3, type: sprite, pos_x: 8, pos_y: 52, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_3, type: label, pos_x: 4, pos_y: 48, width: 10, height: 8, label: "4", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_4, type: button, pos_x: 44, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_4, type: sprite, pos_x: 52, pos_y: 52, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_4, type: label, pos_x: 48, pos_y: 48, width: 10, height: 8, label: "5", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_5, type: button, pos_x: 88, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_5, type: sprite, pos_x: 96, pos_y: 52, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_5, type: label, pos_x: 92, pos_y: 48, width: 10, height: 8, label: "6", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_6, type: button, pos_x: 0, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_6, type: sprite, pos_x: 8, pos_y: 96, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_6, type: label, pos_x: 4, pos_y: 92, width: 10, height: 8, label: "7", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_7, type: button, pos_x: 44, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: aktion_bild_7, type: sprite, pos_x: 52, pos_y: 96, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_7, type: label, pos_x: 48, pos_y: 92, width: 10, height: 8, label: "8", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: aktion_8, type: button, pos_x: 88, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x5A1A1AE8, hover_color: 0x7A2A2AFF, active_color: 0x5A3A1AFF, border_color: 0xFFD86BFF, border_width: 2.0 }
+      - { name: aktion_bild_8, type: sprite, pos_x: 96, pos_y: 96, width: 24, height: 24, visible: false }
+      - { name: aktion_taste_8, type: label, pos_x: 92, pos_y: 92, width: 10, height: 8, label: "9", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
 
 - class:
     name: Hud
@@ -101,10 +117,13 @@
       - [meldung, prefab_instance, null, { access: public }]
       - [knoepfe, list<prefab_instance>, null, { access: public }]
       - [meldung_rest, i32, 0, { access: public }]
-      - [skills,  prefab_instance, null, { access: public }]
-      - [skill_gedrueckt, i32, -1, { access: public }]
+      - [feld,    prefab_instance, null, { access: public }]
+      # Ausgeloestes Aktionsfeld 0..8 in diesem Takt, sonst -1.
+      - [aktion_gedrueckt, i32, -1, { access: public }]
+      - [platz_angriff, i32, 8, { access: public }]
+      - [platz_trank,   i32, 7, { access: public }]
     methods:
-      # Knopfreihenfolge: 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests.
+      # Knopfreihenfolge: 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue.
       - def:
           name: aufbauen
           access: public
@@ -121,20 +140,22 @@
             - call: [<.zone.set_z, 20]
             - call: [<.meldung.set_z, 30]
             - call: [<.meldung.set_visible, 0]
-            - set: [<.skills, { call: [engine.instantiate, "SkillLeiste"] }]
-            - call: [<.skills.set_z, 20]
+            - set: [<.feld, { call: [engine.instantiate, "AktionsFeld"] }]
+            - call: [<.feld.set_z, 20]
             - decl: [symbole, list<string>]
             - call: [symbole.push, "beutel"]
             - call: [symbole.push, "held"]
             - call: [symbole.push, "karte"]
             - call: [symbole.push, "reden"]
             - call: [symbole.push, "quests"]
+            - call: [symbole.push, "menue"]
             - decl: [texte, list<string>]
             - call: [texte.push, "Beutel"]
             - call: [texte.push, "Held"]
             - call: [texte.push, "Karte"]
             - call: [texte.push, "Reden"]
             - call: [texte.push, "Quests"]
+            - call: [texte.push, "Menü"]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, symbole.len] }
@@ -153,24 +174,23 @@
           body:
             - decl: [rand, f32, { cast: [layout.rand, f32] }]
             - call: [<.status.set_pos, rand, rand]
+            - call: [<.feld.set_pos, { call: [layout.feld_x] }, { call: [layout.feld_y] }]
+            - decl: [anzahl, i32, <.knoepfe.len]
+            - decl: [leiste_oben, f32, { call: [layout.leiste_y, anzahl, 52] }]
             - if: [{ eq: [layout.hochformat, 1] }, true]
               then:
-                # Hochformat: Zone unter dem Status, Meldung ueber der Leiste
+                # Hochformat: Zone unter dem Status, Meldung ueber Pad und Feld
                 - call: [<.zone.set_pos, rand, { +: [rand, 66.0] }]
-                - call: [<.skills.set_pos, { call: [layout.mitte_x, 164] }, { -: [{ call: [layout.unten_y, 48] }, 46.0] }]
-                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [{ call: [layout.unten_y, 48] }, 76.0] }]
+                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [{ call: [layout.feld_y] }, 30.0] }]
               else:
                 - call: [<.zone.set_pos, { call: [layout.mitte_x, 200] }, rand]
-                - call: [<.skills.set_pos, { call: [layout.mitte_x, 164] }, { call: [layout.unten_y, 40] }]
-                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [{ call: [layout.unten_y, 40] }, 30.0] }]
+                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [leiste_oben, 30.0] }]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, <.knoepfe.len] }
+                condition: { lt: [idx, anzahl] }
                 body:
                   - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
-                  - decl: [pos_x, f32, { call: [layout.leiste_x, idx, <.knoepfe.len, 52] }]
-                  - decl: [pos_y, f32, { call: [layout.leiste_y, idx, <.knoepfe.len, 52] }]
-                  - call: [knopf.set_pos, pos_x, pos_y]
+                  - call: [knopf.set_pos, { call: [layout.leiste_x, idx, anzahl, 52] }, leiste_oben]
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
@@ -226,7 +246,7 @@
           body:
             - call: [<.status.set_visible, sichtbar]
             - call: [<.zone.set_visible, sichtbar]
-            - call: [<.skills.set_visible, sichtbar]
+            - call: [<.feld.set_visible, sichtbar]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.knoepfe.len] }
@@ -235,21 +255,22 @@
                   - call: [knopf.set_visible, sichtbar]
                   - set: [idx, { +: [idx, 1] }]
 
-      # Faehigkeit auf Platz `platz` (0..3) zeigen; leerer Name = leerer Platz.
+      # Aktion auf Feld `platz` (0..8) zeigen; leerer Name = leeres Feld.
       - def:
-          name: skill_setzen
+          name: aktion_setzen
           access: public
           args: [[sym, ref<PixelSymbole>], [platz, i32], [symbol, string]]
           body:
             - if: [{ eq: [symbol.len, 0] }, true]
               then:
-                - call: [<.skills.set_child_visible, "skill_bild_${platz}", 0]
+                - call: [<.feld.set_child_visible, "aktion_bild_${platz}", 0]
                 - return:
-            - call: [<.skills.set_texture, "skill_bild_${platz}", { call: [sym.holen, symbol] }]
-            - call: [<.skills.set_child_visible, "skill_bild_${platz}", 1]
+            - call: [<.feld.set_texture, "aktion_bild_${platz}", { call: [sym.holen, symbol] }]
+            - call: [<.feld.set_child_visible, "aktion_bild_${platz}", 1]
 
-      # Ein Takt.  Rueckgabe: gedrueckter Knopf 0..4 (Beutel, Held, Karte, Reden, Quests)
-      # oder -1.  Eine ausgeloeste Faehigkeit steht danach in `skill_gedrueckt`.
+      # Ein Takt.  Rueckgabe: gedrueckter Knopf 0..5 (Beutel, Held, Karte,
+      # Reden, Quests, Menue) oder -1.  Ein ausgeloestes Aktionsfeld steht
+      # danach in `aktion_gedrueckt`.
       - def:
           name: takt
           access: public
@@ -286,14 +307,20 @@
             - if: [{ call: [input.key_pressed, "J"] }, true]
               then:
                 - set: [gedrueckt, 4]
-            - set: [<.skill_gedrueckt, -1]
+            - if: [{ call: [input.key_pressed, "Escape"] }, true]
+              then:
+                - set: [gedrueckt, 5]
+            - set: [<.aktion_gedrueckt, -1]
             - set: [idx, 0]
             - while:
-                condition: { lt: [idx, 4] }
+                condition: { lt: [idx, 9] }
                 body:
                   - decl: [nummer, i32, { +: [idx, 1] }]
-                  - if: [{ or: [{ call: [<.skills.child_clicked, "skill_${idx}"] }, { call: [input.key_pressed, "${nummer}"] }, { and: [{ eq: [idx, 0] }, { call: [input.key_pressed, "Space"] }] }] }, true]
+                  - if: [{ or: [{ call: [<.feld.child_clicked, "aktion_${idx}"] }, { call: [input.key_pressed, "${nummer}"] }] }, true]
                     then:
-                      - set: [<.skill_gedrueckt, idx]
+                      - set: [<.aktion_gedrueckt, idx]
                   - set: [idx, { +: [idx, 1] }]
+            - if: [{ call: [input.key_pressed, "Space"] }, true]
+              then:
+                - set: [<.aktion_gedrueckt, <.platz_angriff]
             - return: gedrueckt

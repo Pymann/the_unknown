@@ -52,7 +52,8 @@ Telefon (Hoch- und Querformat, Touch) und am Rechner (Maus, Tasten).
 | Bildschirm | Datei | Test |
 | --- | --- | --- |
 | Charaktererstellung (Name, Volk mit Pfeilen, kein Login) | `charakter_erstellung.aiml` | `test/ui/test_charakter_erstellung.aiml` |
-| HUD: Status, Zone, Aktionsleiste (Beutel/Held/Karte/Reden), Skill-Leiste 1-4, Meldungen | `hud.aiml` | `test/ui/test_spiel_ui.aiml` |
+| HUD: Status, Zone, Fensterleiste unten (Beutel/Held/Karte/Reden/Quests/Menü), Aktionsfeld 3x3 rechts unten (Tasten 1-9, Angriff = Feld 9 unten rechts und Leertaste, Trank = Feld 8), Meldungen | `hud.aiml` + `ui_layout.aiml` | `test/ui/test_spiel_ui.aiml`, `test/unit/test_steuer_pad.aiml` |
+| Menü im Spiel: Weiterspielen, Speichern, Claude-Key mit KI an/aus, PixelLab-Key | `spiel_menue.aiml` | `test/ui/test_spiel_ui.aiml` |
 | Beutel und Ausruestung | `inventar_ansicht.aiml` + `src/shared/spieler/inventar.aiml` | `test/ui/test_inventar_ansicht.aiml`, `test/unit/test_inventar.aiml` |
 | Charakterbogen (Attribute, Stufe, Vorraete) | `charakterbogen.aiml` | `test/ui/test_spiel_ui.aiml` |
 | Dialog mit Namensschild, Schreibmaschine, Antworten | `dialog_box.aiml` | `test/ui/test_spiel_ui.aiml` |
@@ -61,8 +62,12 @@ Telefon (Hoch- und Querformat, Touch) und am Rechner (Maus, Tasten).
 | Steuerpad unten links (Daumen-Joystick zum Laufen) | `steuer_pad.aiml` | `test/unit/test_steuer_pad.aiml`, `test/ui/test_welt_laufen.aiml` |
 | Alles zusammen | `spiel_ui.aiml`, Demo: `src/client/client_main.aiml` | `run_tests.sh` (Rauchtest) |
 
-Steuerung: Tippen/Klicken ueberall; Tasten B (Beutel), C (Held), M (Karte),
-1-4 (Faehigkeiten).  Laufen: WASD/Pfeile, auf dem Handy das Steuerpad unten
+Steuerung (Nikolai, 13.12.2026): links unten das Steuerpad, rechts unten als
+Gegenpol das Aktionsfeld (3x3; unten rechts der Angriff, links daneben der
+Trank, der Rest fuer Skills), dazwischen am unteren Rand die Fensterleiste.
+Passt die Leiste nicht zwischen Pad und Feld (schmale Bildschirme), steht sie
+mittig ueber dem Feld.  Tippen/Klicken ueberall; Tasten B (Beutel), C (Held),
+M (Karte), J (Quests), Esc (Menü), 1-9 (Aktionsfeld), Leertaste (Angriff).  Laufen: WASD/Pfeile, auf dem Handy das Steuerpad unten
 links (aufsetzen und ziehen, Richtung frei, Totzone in der Mitte; der Daumen
 darf aus dem Pad hinauswandern).  Tippen auf die Karte setzt weiterhin ein
 Laufziel.  Die Engine kennt nur einen Finger (spec/44_0 §2.2): ein zweiter
