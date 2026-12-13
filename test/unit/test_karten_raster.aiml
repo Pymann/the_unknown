@@ -65,5 +65,21 @@
         then:
           - print: ["FAIL unbekannte Zone gelegt"]
           - return: 1
+      # Zone ohne Weg (hinter einem Portal): liegt als Insel im Raster, nicht
+      # direkt neben bekannten Feldern.
+      - decl: [insel, Zone]
+      - set: [insel.zone_id, "insel"]
+      - call: [insel.ausgaenge.push, { call: [ausgang, "nord", ""] }]
+      - call: [zonen.push, insel]
+      - call: [raster.legen, zonen, "startort"]
+      - decl: [insel_feld, i32, { call: [raster.zellen.index_of, "insel"] }]
+      - if: [{ lt: [insel_feld, 0] }, true]
+        then:
+          - print: ["FAIL Insel fehlt"]
+          - return: 1
+      - if: [{ and: [{ ge: [insel_feld, 5] }, { neq: [{ at: [raster.zellen, { -: [insel_feld, 5] }] }, "?"] }] }, true]
+        then:
+          - print: ["FAIL Insel ohne Nebel nach nord (${insel_feld})"]
+          - return: 1
       - print: ["PASS karten_raster"]
       - return: 0

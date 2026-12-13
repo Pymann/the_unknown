@@ -77,6 +77,9 @@
       # Index der Antwort "Lass uns handeln." im Dialog, -1 = keine
       - [handel_antwort, i32, -1, { access: public }]
       - [gold_gezeigt, i32, -1, { access: public }]
+      # NPC, neben dem der Held zuletzt stand (Gruss), und angetippter NPC
+      - [npc_gegruesst, string, "", { access: public }]
+      - [npc_ziel,   string, "", { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -563,6 +566,35 @@
             - call: [<.quest_ereignis, "gehe_zu", zone.zone_id]
             - call: [<.speichern]
 
+      # Alle bekannten Zonen fuer die Karte: die gemerkten Fragmente (mit den
+      # aktuellen Ausgaengen) und was sonst bekannt ist (Demo, Server).
+      - def:
+          name: karten_zonen
+          access: public
+          return: list<Zone>
+          body:
+            - call: [<.reise.merken, <.welt.fragment]
+            - decl: [alle, list<Zone>]
+            - decl: [ids, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.reise.fragmente.len] }
+                body:
+                  - decl: [frag, WeltFragment, { at: [<.reise.fragmente, idx] }]
+                  - call: [alle.push, frag.zone]
+                  - call: [ids.push, "${frag.zone.zone_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.zonen.len] }
+                body:
+                  - decl: [zone, Zone, { at: [<.zonen, idx] }]
+                  - if: [{ eq: [{ call: [ids.contains, zone.zone_id] }, false] }, true]
+                    then:
+                      - call: [alle.push, zone]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: alle
+
       - def:
           name: fenster_schliessen
           access: public
@@ -606,7 +638,7 @@
                 - call: [<.bogen.zeigen, { call: [lay.fenster_x, 300, 58] }, { call: [lay.fenster_y, 270, 56] }]
             - if: [{ eq: [knopf, 2] }, true]
               then:
-                - call: [<.karte.zeigen, <.zonen, <.held.zone_id, lay]
+                - call: [<.karte.zeigen, { call: [<.karten_zonen] }, <.held.zone_id, lay]
                 - set: [<.welt.gesperrt, 1]
             - if: [{ eq: [knopf, 3] }, true]
               then:
@@ -1007,6 +1039,44 @@
                 - call: [<.hud.melden, { call: [<.reise.portal_reisen, <.welt, { call: [math.random_int, 1, 2000000000] }] }]
                 - call: [<.zone_nachziehen]
 
+      # NPCs ansprechbar machen (Nikolai: "keiner sagt irgendwas"): wer neben
+      # einem NPC steht, bekommt einen Gruss mit Hinweis; Tippen auf die
+      # Figur laeuft hin und oeffnet das Gespraech.
+      - def:
+          name: npc_takt
+          access: public
+          body:
+            - if: [{ neq: [<.offen, -1] }, true]
+              then:
+                - set: [<.npc_ziel, ""]
+                - return: null
+            - if: [{ call: [input.mouse_pressed, 0] }, true]
+              then:
+                - decl: [treffer, prefab_instance, { call: [engine.hit_test, { call: [input.mouse_pos_x] }, { call: [input.mouse_pos_y] }] }]
+                - if: [{ eq: [treffer, null] }, true]
+                  then:
+                    - set: [<.npc_ziel, { call: [<.welt.npc_bei, { +: [{ call: [engine.mouse_design_x] }, <.welt.ansicht.kamera_x] }, { +: [{ call: [engine.mouse_design_y] }, <.welt.ansicht.kamera_y] }] }]
+            - decl: [nah, string, { call: [<.welt.naechster_npc, 1] }]
+            - if: [{ and: [{ gt: [<.npc_ziel.len, 0] }, { eq: [nah, <.npc_ziel] }] }, true]
+              then:
+                - set: [<.npc_ziel, ""]
+                - set: [<.npc_gegruesst, "${nah}"]
+                - call: [<.fenster_oeffnen, 3]
+                - return: null
+            - if: [{ eq: [nah, <.npc_gegruesst] }, true]
+              then:
+                - return: null
+            - set: [<.npc_gegruesst, "${nah}"]
+            - if: [{ eq: [nah.len, 0] }, true]
+              then:
+                - return: null
+            - decl: [npc, Npc, { call: [<.npc_hier] }]
+            - decl: [gruss, string, "Hm? Ein neues Gesicht."]
+            - if: [{ eq: [npc.rolle, "haendler"] }, true]
+              then:
+                - set: [gruss, "Gold gegen Ware!"]
+            - call: [<.hud.melden, "${npc.name}: ${gruss} (Reden)"]
+
       # Ereignis fuer das QuestBuch (gehe_zu, besiege ...); Belohnung und
       # Meldungen gleich ausgeben.
       - def:
@@ -1114,6 +1184,7 @@
             - call: [<.welt_meldung, { call: [<.welt.takt, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
             - call: [<.welt_meldung, { call: [<.reise.takt, <.welt, { call: [engine.dt] }] }]
             - call: [<.ort_pruefen]
+            - call: [<.npc_takt]
             - call: [<.sonder_takt]
             - call: [<.speicher_takt]
             - call: [<.ladung.takt]

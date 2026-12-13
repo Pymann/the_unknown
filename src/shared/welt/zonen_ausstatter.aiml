@@ -19,8 +19,8 @@
     members:
       - [zustand, i32, 1, { access: public }]
       # Wahrscheinlichkeiten ohne Plan, in Prozent
-      - [haendler_prozent, i32, 40, { access: public }]
-      - [bewohner_prozent, i32, 35, { access: public }]
+      - [haendler_prozent, i32, 30, { access: public }]
+      - [bewohner_prozent, i32, 25, { access: public }]
       - [hoehle_prozent,   i32, 25, { access: public }]
       - [portal_prozent,   i32, 15, { access: public }]
       # 1 = diese Zone bekommt sicher ein Portal (Ziel einer Portalreise)
@@ -348,9 +348,15 @@
                 - if: [{ call: [<.bewohner_stellen, frag, "haendler", "stand", { call: [<.bewohner_wuerfeln, "haendler"] }] }, true]
                   then:
                     - call: [frag.zone.zone_tags.push, "haendler"]
+            # Hoechstens zwei Leute je Zone, mit Haendler nur ein Bewohner
+            # (Nikolai, 13.12.2026: "viel zu viele NPCs").
+            - decl: [platz_frei, i32, 2]
+            - if: [{ eq: [haendler, true] }, true]
+              then:
+                - set: [platz_frei, 1]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, bewohner.len] }
+                condition: { and: [{ lt: [idx, bewohner.len] }, { lt: [idx, platz_frei] }] }
                 body:
                   - call: [<.bewohner_stellen, frag, "platz", "fels", { at: [bewohner, idx] }]
                   - set: [idx, { +: [idx, 1] }]

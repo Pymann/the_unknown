@@ -25,11 +25,18 @@ Bildschirm mit der Karte, wo man hin und her bewegen kann."
 - "Reden" nimmt den nächsten NPC bis 3 Kacheln Abstand
   (`WeltSzene.naechster_npc`), sonst wie bisher den NPC des Orts.
 
+## Ansprechen
+
+- Wer neben einem NPC steht, sieht einen Gruß im HUD ("Name: ... (Reden)").
+- Tippen auf eine Figur läuft hin und öffnet das Gespräch.
+- Der Dialog hat oben rechts ein X; es schließt jederzeit.
+
 ## Bewohner, Höhlen, Portale
 
 `ZonenAusstatter` (src/shared/welt/zonen_ausstatter.aiml) würfelt je neue Zone
-mit eigenem Seed: Händler (40 %), Bewohner am Rastplatz (35 %), Höhle (25 %)
-oder Portal (15 %).  Alles läuft danach durch den KartenValidator.
+mit eigenem Seed: Händler (30 %), Bewohner am Rastplatz (25 %), Höhle (25 %)
+oder Portal (15 %).  Höchstens zwei Leute je Zone, mit Händler nur ein Bewohner
+(Nikolai: "viel zu viele NPCs"; gilt auch für Claude-Pläne).  Alles läuft danach durch den KartenValidator.
 
 - Höhle: 2x2-Eingang mit Tür in einen 14x10-Innenraum, darin 1-2 Gegner
   (Riesenspinne, Nebelgeist) und eine Truhe.  Wer neben der Truhe steht,
@@ -57,11 +64,14 @@ oder ohne Schlüssel: die Zone entsteht wie bisher per Zufall.
   Marken (gelb Händler, schwarz Höhle, violett Portal), goldener Rand + weißer
   Punkt = hier bist du.
 - Ziehen verschiebt, Mausrad und -/+ (auch Num+/Num-) zoomen (0,75x bis 6x),
-  Tippen wählt ein Feld (Name, Terrain, Besonderheiten).  Solange die Karte
+  Tippen wählt ein Feld (Name, Terrain, Besonderheiten).
+- Die Karte liest alle gemerkten Fragmente (`SpielUi.karten_zonen`), damit
+  Ausgänge, die erst nach dem ersten Besuch verbunden wurden, stimmen.
+  Zonen ohne Weg zur aktuellen (hinter einem Portal) liegen als Inseln daneben.  Solange die Karte
   offen ist, bekommt die Spielwelt keine Eingaben (`WeltSzene.gesperrt`).
 
 ## Noch offen
 
 - Ausrüstung gibt noch keine Werte-Boni (Kurzschwert, Wams usw. sind nur
   Gegenstände).
-- Portal-Ziele sind auf der Karte nicht als Verbindung eingezeichnet.
+- Portal-Ziele sind auf der Karte nicht als Verbindung eingezeichnet (nur als Insel).

@@ -265,8 +265,13 @@
         then:
           - print: ["FAIL zurueck blaettert nicht"]
           - return: 1
-      - call: [spiel.fenster_schliessen]
+      # X schliesst den Dialog jederzeit
+      - call: [drv.click, spiel.dialog.fenster, "knopf_zu"]
       - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [spiel.dialog.sichtbar] }, 0] }, true]
+        then:
+          - print: ["FAIL X schliesst den Dialog nicht"]
+          - return: 1
 
       # 5c. Questlog ueber den fuenften Knopf
       - call: [drv.click, { at: [spiel.hud.knoepfe, 4] }, "knopf_flaeche"]

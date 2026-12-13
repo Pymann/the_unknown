@@ -46,6 +46,25 @@
       # 1 = keine Eingaben (Vollbild-Karte offen)
       - [gesperrt,   i32, 0, { access: public }]
     methods:
+      # npc_id des NPCs auf der Kachel unter dem Kartenpunkt (Pixel), sonst "".
+      - def:
+          name: npc_bei
+          access: public
+          args: [[karte_x, f32], [karte_y, f32]]
+          return: string
+          body:
+            - decl: [spalte, i32, { cast: [{ call: [math.floor, { "/": [karte_x, 32.0] }] }, i32] }]
+            - decl: [reihe, i32, { cast: [{ call: [math.floor, { "/": [karte_y, 32.0] }] }, i32] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.npc_ids.len] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [<.npc_spalten, idx] }, spalte] }, { eq: [{ at: [<.npc_reihen, idx] }, reihe] }] }, true]
+                    then:
+                      - return: "${{ at: [<.npc_ids, idx] }}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
       # npc_id des naechsten NPCs hoechstens `weite` Kacheln entfernt, sonst "".
       - def:
           name: naechster_npc
