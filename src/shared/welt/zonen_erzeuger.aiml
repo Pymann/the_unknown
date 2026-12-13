@@ -423,7 +423,7 @@
           body:
             - decl: [ankunft, string, { call: [<.gegenrichtung, hinaus_richtung] }]
             - decl: [pruefer, ptr<KartenValidator>, { new: KartenValidator }]
-            - set: [pruefer.objekt_arten, ["baum", "stand", "fels", "hoehle", "portal"]]
+            - set: [pruefer.objekt_arten, ["baum", "stand", "fels", "hoehle", "portal", "tor"]]
             - if: [{ eq: [<.gegner_katalog, null] }, true]
               then:
                 - set: [<.gegner_katalog, { new: GegnerKatalog }]

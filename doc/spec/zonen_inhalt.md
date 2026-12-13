@@ -41,9 +41,15 @@ oder Portal (15 %).  Höchstens zwei Leute je Zone, mit Händler nur ein Bewohne
 - Höhle: 2x2-Eingang mit Tür in einen 14x10-Innenraum, darin 1-2 Gegner
   (Riesenspinne, Nebelgeist) und eine Truhe.  Wer neben der Truhe steht,
   öffnet sie (`SonderOrte`), sie verschwindet.
-- Portal: wer daneben tritt, reist in eine neue, eigens erzeugte Zone mit
-  Gegenportal (`ZonenReise.portal_reisen`); beide Portale sind verbunden.
-  Erst nach einem Schritt weg ist das Portal wieder aktiv.
+- Portal (rund, violett auf der Karte): verbindet Zonen derselben Ebene.
+  Wer daneben tritt, reist in eine neue Zone mit Gegenportal
+  (`ZonenReise.portal_reisen`); beide sind verbunden.
+- Tor (Steinrahmen, türkis auf der Karte): führt in eine ganz neue Ebene
+  (eine über der höchsten bekannten), dort steht das Gegentor.  Von 100
+  Durchgängen sind etwa 40 Tore (`tor_prozent`).
+- Ebene: Zonen-Tag `ebene_<n>` (ohne Tag Ebene 0; `Ebenen`, kein neues
+  Model-Feld).  Neue Zonen über Ausgänge erben die Ebene.
+- Erst nach einem Schritt weg ist ein Portal/Tor wieder aktiv.
 - Zonen-Tags `haendler`, `hoehle`, `portal` zeigt die Karte als Marken.
 
 ## Zonenplan von Claude
@@ -67,11 +73,14 @@ oder ohne Schlüssel: die Zone entsteht wie bisher per Zufall.
   Tippen wählt ein Feld (Name, Terrain, Besonderheiten).
 - Die Karte liest alle gemerkten Fragmente (`SpielUi.karten_zonen`), damit
   Ausgänge, die erst nach dem ersten Besuch verbunden wurden, stimmen.
-  Zonen ohne Weg zur aktuellen (hinter einem Portal) liegen als Inseln daneben.  Solange die Karte
+  Zonen ohne Weg zur aktuellen (hinter einem Portal) liegen als Inseln daneben.
+- Die Karte zeigt eine Ebene (Titel "EBENE n", für Spieler ab 1 gezählt).
+  Feld mit Portal oder Tor antippen: "ZUM ANDEREN ENDE" (oder nochmal
+  tippen) springt zur Zone am anderen Ende, bei Toren in deren Ebene.
+  MITTE führt zurück zu dir.  Solange die Karte
   offen ist, bekommt die Spielwelt keine Eingaben (`WeltSzene.gesperrt`).
 
 ## Noch offen
 
 - Ausrüstung gibt noch keine Werte-Boni (Kurzschwert, Wams usw. sind nur
   Gegenstände).
-- Portal-Ziele sind auf der Karte nicht als Verbindung eingezeichnet (nur als Insel).

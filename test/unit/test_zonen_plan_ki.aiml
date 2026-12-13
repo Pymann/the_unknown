@@ -140,6 +140,30 @@
           - print: ["FAIL zweite Reise landet nicht in derselben fernen Zone"]
           - set: [rot, { +: [rot, 1] }]
 
+      # 4. Tor: fuehrt in eine neue Ebene (1), das Gegentor zurueck in Ebene 0
+      - decl: [ebenen, ptr<Ebenen>, { new: Ebenen }]
+      - if: [{ neq: [{ call: [ebenen.von, szene_p.fragment.zone] }, 0] }, true]
+        then:
+          - print: ["FAIL Portal wechselt die Ebene"]
+          - set: [rot, { +: [rot, 1] }]
+      - set: [reise.erzeuger.ausstatter.portal_zwang, 2]
+      - decl: [mit_tor, WeltFragment, { call: [reise.erzeuger.erzeugen, 9101, "startort", "ost"] }]
+      - call: [reise.merken, mit_tor]
+      - decl: [szene_t, ptr<WeltSzene>, { new: WeltSzene }]
+      - call: [szene_t.laden, mit_tor, 0]
+      - decl: [tor_hin, string, { call: [reise.portal_reisen, szene_t, 9102] }]
+      - decl: [tor_ebene, i32, { call: [ebenen.von, szene_t.fragment.zone] }]
+      - decl: [gegentor, KartenObjekt, { at: [szene_t.karte.objekte, { call: [reise.portal_index, szene_t.karte] }] }]
+      - if: [{ or: [{ neq: [tor_ebene, 1] }, { neq: [gegentor.art, "tor"] }] }, true]
+        then:
+          - print: ["FAIL Tor: Ebene ${tor_ebene}, Gegenstueck ${gegentor.art} (${tor_hin})"]
+          - set: [rot, { +: [rot, 1] }]
+      - call: [reise.portal_reisen, szene_t, 9103]
+      - if: [{ neq: [szene_t.fragment.zone.zone_id, mit_tor.zone.zone_id] }, true]
+        then:
+          - print: ["FAIL Tor fuehrt nicht zurueck"]
+          - set: [rot, { +: [rot, 1] }]
+
       - call: [storage.delete, "tu_ki_zonen_plan_startort_nord"]
       - call: [storage.delete, "tu_ki_zonen_plan_startort_ost"]
       - call: [srv.stop]

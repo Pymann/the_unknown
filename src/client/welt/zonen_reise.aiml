@@ -16,6 +16,7 @@
 # der Server prueft sie spaeter erneut mit dem Validator (CLAUDE.md).
 
 - import: "src/shared/welt/zonen_erzeuger.aiml"
+- import: "src/shared/welt/ebenen.aiml"
 - import: "src/client/welt/welt_szene.aiml"
 - import: "src/client/welt/pixellab_dienst.aiml"
 - import: "src/client/ki/ki_dienst.aiml"
@@ -37,6 +38,7 @@
       - [neuer_satz, string, "", { access: public }]
       # KI-Zonenplan: Dienst (vom Spiel gesetzt) und die wartende Reise
       - [kidienst,   ref<KiDienst>, null, { access: public }]
+      - [ebenen,     ptr<Ebenen>, null, { access: public }]
       - [ki_da,      bool, false, { access: public }]
       - [jetzt_ms,   i32, 0, { access: public }]
       - [plan_richtung, string, "", { access: public }]
@@ -47,6 +49,9 @@
           name: einrichten
           access: public
           body:
+            - if: [{ eq: [<.ebenen, null] }, true]
+              then:
+                - set: [<.ebenen, { new: Ebenen }]
             - if: [{ eq: [<.erzeuger, null] }, true]
               then:
                 - set: [<.erzeuger, { new: ZonenErzeuger }]
@@ -230,6 +235,7 @@
                   - set: [idx, { +: [idx, 1] }]
             - decl: [ausgang, ZoneExit, { at: [hier.zone.ausgaenge, a_idx] }]
             - decl: [neu, WeltFragment, { call: [<.erzeuger.erzeugen, seed, hier.zone.zone_id, richtung] }]
+            - call: [<.ebenen.setzen, neu.zone, { call: [<.ebenen.von, hier.zone] }]
             - if: [{ gt: [ausgang.ziel_zone_id.len, 0] }, true]
               then:
                 - set: [neu.zone.zone_id, "${ausgang.ziel_zone_id}"]
@@ -292,12 +298,13 @@
           args: [[karte, KachelKarte]]
           return: i32
           body:
+            - decl: [durchgaenge, list<string>, ["portal", "tor"]]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, karte.objekte.len] }
                 body:
                   - decl: [obj, KartenObjekt, { at: [karte.objekte, idx] }]
-                  - if: [{ eq: [obj.art, "portal"] }, true]
+                  - if: [{ call: [durchgaenge.contains, obj.art] }, true]
                     then:
                       - return: idx
                   - set: [idx, { +: [idx, 1] }]
@@ -322,6 +329,7 @@
               then:
                 - return: ""
             - decl: [portal, KartenObjekt, { at: [hier.karte.objekte, p_idx] }]
+            - decl: [ist_tor, bool, { eq: [portal.art, "tor"] }]
             - decl: [bekannt, i32, -1]
             - if: [{ gt: [portal.tuer_ziel_ort_id.len, 0] }, true]
               then:
@@ -334,8 +342,16 @@
                 - if: [{ eq: [<.erzeuger.ausstatter, null] }, true]
                   then:
                     - set: [<.erzeuger.ausstatter, { new: ZonenAusstatter }]
+                # Portal: Gegenstueck auf derselben Ebene.  Tor: neue Ebene
+                # (eine ueber der hoechsten bekannten), Gegentor dort.
+                - decl: [ebene, i32, { call: [<.ebenen.von, hier.zone] }]
                 - set: [<.erzeuger.ausstatter.portal_zwang, 1]
+                - if: [{ eq: [ist_tor, true] }, true]
+                  then:
+                    - set: [ebene, { +: [{ call: [<.hoechste_ebene] }, 1] }]
+                    - set: [<.erzeuger.ausstatter.portal_zwang, 2]
                 - set: [ziel, { call: [<.erzeuger.erzeugen, seed, "", "nord"] }]
+                - call: [<.ebenen.setzen, ziel.zone, ebene]
                 - decl: [z_idx, i32, { call: [<.portal_index, ziel.karte] }]
                 - if: [{ ge: [z_idx, 0] }, true]
                   then:
@@ -358,7 +374,30 @@
                 - decl: [platz, list<i32>, { call: [welt.frei_nahe, ankunft_portal.pos_x, { +: [ankunft_portal.pos_y, 1] }] }]
                 - call: [welt.stellen, { at: [platz, 0] }, { at: [platz, 1] }, "sued"]
             - call: [welt.zeigen, welt.sichtbar]
+            - if: [{ eq: [ist_tor, true] }, true]
+              then:
+                - decl: [nummer, i32, { +: [{ call: [<.ebenen.von, ziel.zone] }, 1] }]
+                - return: "Das Tor führt dich in Ebene ${nummer}: ${ziel.zone.name}."
             - return: "Das Portal trägt dich nach ${ziel.zone.name}."
+
+      # Hoechste Ebene aller bekannten Zonen.
+      - def:
+          name: hoechste_ebene
+          access: public
+          return: i32
+          body:
+            - decl: [hoechste, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragmente.len] }
+                body:
+                  - decl: [frag, WeltFragment, { at: [<.fragmente, idx] }]
+                  - decl: [ebene, i32, { call: [<.ebenen.von, frag.zone] }]
+                  - if: [{ gt: [ebene, hoechste] }, true]
+                    then:
+                      - set: [hoechste, ebene]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: hoechste
 
       # Zone betreten: von der Gegenseite her ankommen.
       - def:

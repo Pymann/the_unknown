@@ -5,10 +5,14 @@
 # Marken fuer Haendler, Hoehle und Portal).  Oben die Leiste mit "-", "+" und
 # "MITTE", rechts oben X, unten die Infozeile zum gewaehlten Feld.
 # Bedienung: Ziehen verschiebt, Mausrad und -/+ zoomen, Tippen waehlt ein Feld.
+# Hat das Feld ein Portal oder Tor, springt "ZUM ANDEREN ENDE" (oder ein
+# zweites Tippen) zur Zone am anderen Ende; die Karte zeigt immer nur eine
+# Ebene (Titel "EBENE n"), MITTE fuehrt zurueck zu dir.
 # Die Spielwelt bekommt waehrenddessen keine Eingaben (SpielUi).
 
 - import: "src/client/ui/uebersichts_karte.aiml"
 - import: "src/client/ui/ui_layout.aiml"
+- import: "src/shared/welt/ebenen.aiml"
 
 - prefab:
     name: KartenGrund
@@ -43,6 +47,13 @@
       - { name: knopf_zu, type: button, pos_x: 0, pos_y: 0, width: 30, height: 24, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
 
 - prefab:
+    name: KartenSprung
+    width: 180
+    height: 30
+    children:
+      - { name: knopf_springen, type: button, pos_x: 0, pos_y: 0, width: 180, height: 30, label: "ZUM ANDEREN ENDE", bg_color: 0x3A2060FF, hover_color: 0x5A3090FF, active_color: 0x7A40B0FF, border_color: 0xB060FFFF, border_width: 1.0, color: 0xF4E0FFFF, font: "press_start", font_size: 8 }
+
+- prefab:
     name: KartenInfo
     width: 720
     height: 44
@@ -61,6 +72,14 @@
       - [zu_knopf, prefab_instance, null, { access: public }]
       # Kartenbild: als Member, damit es lebt, solange der Sprite es zeigt
       - [textur,  gl_texture, null, { access: public }]
+      # Portale/Tore: Zone links_von[i] fuehrt nach links_nach[i] (SpielUi)
+      - [sprung,  prefab_instance, null, { access: public }]
+      - [alle,    list<Zone>, null, { access: public }]
+      - [links_von, list<string>, null, { access: public }]
+      - [links_nach, list<string>, null, { access: public }]
+      - [sprung_ziel, string, "", { access: public }]
+      - [ebene,   i32, 0, { access: public }]
+      - [ebenen,  ptr<Ebenen>, null, { access: public }]
       - [ansicht, ptr<UebersichtsKarte>, null, { access: public }]
       - [zonen,   list<Zone>, null, { access: public }]
       - [aktuelle_id, string, "", { access: public }]
@@ -84,6 +103,10 @@
             - set: [<.leiste, { call: [engine.instantiate, "KartenLeiste"] }]
             - set: [<.info, { call: [engine.instantiate, "KartenInfo"] }]
             - set: [<.zu_knopf, { call: [engine.instantiate, "KartenZu"] }]
+            - set: [<.sprung, { call: [engine.instantiate, "KartenSprung"] }]
+            - call: [<.sprung.set_z, 63]
+            - call: [<.sprung.set_input_blocking, 1]
+            - set: [<.ebenen, { new: Ebenen }]
             - call: [<.zu_knopf.set_z, 63]
             - call: [<.zu_knopf.set_input_blocking, 1]
             - call: [<.grund.set_z, 60]
@@ -114,28 +137,83 @@
           access: public
           args: [[zonen, list<Zone>], [aktuelle_id, string], [lay, ref<UiLayout>]]
           body:
-            - set: [<.zonen, zonen]
+            - set: [<.alle, zonen]
             - set: [<.aktuelle_id, "${aktuelle_id}"]
             - set: [<.schirm_b, { cast: [lay.design_b, f32] }]
             - set: [<.schirm_h, { cast: [lay.design_h, f32] }]
-            - call: [<.ansicht.fuellen, zonen, aktuelle_id]
+            - call: [<.grund.set_pos, 0.0, 0.0]
+            - call: [<.leiste.set_pos, 0.0, 0.0]
+            - call: [<.info.set_pos, 0.0, { -: [<.schirm_h, 44.0] }]
+            - call: [<.zu_knopf.set_pos, { -: [<.schirm_b, 36.0] }, 6.0]
+            - call: [<.sprung.set_pos, { -: [<.schirm_b, 186.0] }, { -: [<.schirm_h, 80.0] }]
+            - call: [<.ansicht_auf, aktuelle_id]
+            - call: [<.grund.set_visible, 1]
+            - call: [<.bild.set_visible, 1]
+            - call: [<.leiste.set_visible, 1]
+            - call: [<.info.set_visible, 1]
+            - call: [<.zu_knopf.set_visible, 1]
+
+      # Karte um `mitte_id` neu legen: nur Zonen derselben Ebene.
+      - def:
+          name: ansicht_auf
+          access: public
+          args: [[mitte_id, string]]
+          body:
+            - decl: [stelle, i32, { call: [<.ansicht.raster.zone_suchen, <.alle, mitte_id] }]
+            - if: [{ lt: [stelle, 0] }, true]
+              then:
+                - return:
+            - set: [<.ebene, { call: [<.ebenen.von, { at: [<.alle, stelle] }] }]
+            - decl: [gleiche, list<Zone>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.alle.len] }
+                body:
+                  - decl: [zone, Zone, { at: [<.alle, idx] }]
+                  - if: [{ eq: [{ call: [<.ebenen.von, zone] }, <.ebene] }, true]
+                    then:
+                      - call: [gleiche.push, zone]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.zonen, gleiche]
+            - call: [<.ansicht.fuellen, gleiche, mitte_id, <.aktuelle_id]
             - decl: [kante, i32, { call: [<.ansicht.bild_kante] }]
             - decl: [pixel, buffer]
             - call: [<.ansicht.malen, pixel]
             - set: [<.textur, { call: [gl.create_texture, kante, kante, pixel] }]
             - call: [<.textur.set_filter, gl.NEAREST, gl.NEAREST]
             - call: [<.bild.set_texture, "karten_bild", <.textur]
-            - call: [<.grund.set_pos, 0.0, 0.0]
-            - call: [<.leiste.set_pos, 0.0, 0.0]
-            - call: [<.info.set_pos, 0.0, { -: [<.schirm_h, 44.0] }]
-            - call: [<.zu_knopf.set_pos, { -: [<.schirm_b, 36.0] }, 6.0]
+            - decl: [nummer, i32, { +: [<.ebene, 1] }]
+            - call: [<.leiste.set_text, "titel_text", "EBENE ${nummer}"]
             - call: [<.mitte]
             - call: [<.feld_waehlen, { call: [<.mitte_zelle] }]
-            - call: [<.grund.set_visible, 1]
-            - call: [<.bild.set_visible, 1]
-            - call: [<.leiste.set_visible, 1]
-            - call: [<.info.set_visible, 1]
-            - call: [<.zu_knopf.set_visible, 1]
+
+      # Ziel des Portals/Tors einer Zone, "" = keins (Links aus SpielUi).
+      - def:
+          name: portal_ziel
+          access: public
+          args: [[zone_id, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.links_von.index_of, zone_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [ziel, string, { at: [<.links_nach, idx] }]
+            - if: [{ lt: [{ call: [<.ansicht.raster.zone_suchen, <.alle, ziel] }, 0] }, true]
+              then:
+                - return: ""
+            - return: ziel
+
+      # Zum anderen Ende des Portals der gewaehlten Zone springen.
+      - def:
+          name: springen
+          access: public
+          body:
+            - if: [{ eq: [<.sprung_ziel.len, 0] }, true]
+              then:
+                - return:
+            - decl: [ziel, string, "${<.sprung_ziel}"]
+            - call: [<.ansicht_auf, ziel]
 
       - def:
           name: mitte_zelle
@@ -182,6 +260,8 @@
               then:
                 - return:
             - set: [<.gewaehlt, feld]
+            - set: [<.sprung_ziel, ""]
+            - call: [<.sprung.set_visible, 0]
             - if: [{ eq: [zelle, "?"] }, true]
               then:
                 - call: [<.info.set_text, "info_name", "Unbekannt"]
@@ -197,7 +277,20 @@
               then:
                 - set: [zusatz, " (hier bist du)"]
             - call: [<.info.set_text, "info_name", "${zone.name}${zusatz}"]
-            - call: [<.info.set_text, "info_text", { call: [<.beschreibung, zone] }]
+            - decl: [text, string, { call: [<.beschreibung, zone] }]
+            - set: [<.sprung_ziel, { call: [<.portal_ziel, zelle] }]
+            - if: [{ gt: [<.sprung_ziel.len, 0] }, true]
+              then:
+                - decl: [ende, Zone, { at: [<.alle, { call: [<.ansicht.raster.zone_suchen, <.alle, <.sprung_ziel] }] }]
+                - decl: [ziel_ebene, i32, { call: [<.ebenen.von, ende] }]
+                - if: [{ eq: [ziel_ebene, <.ebene] }, true]
+                  then:
+                    - set: [text, "${text}. Portal nach ${ende.name}"]
+                  else:
+                    - decl: [ziel_nummer, i32, { +: [ziel_ebene, 1] }]
+                    - set: [text, "${text}. Tor nach Ebene ${ziel_nummer}: ${ende.name}"]
+            - call: [<.info.set_text, "info_text", text]
+            - call: [<.sprung.set_visible, { call: [<.ja_nein, { gt: [<.sprung_ziel.len, 0] }] }]
 
       # Terrain und Besonderheiten einer Zone, eine Zeile.
       - def:
@@ -216,12 +309,26 @@
             - if: [{ call: [zone.zone_tags.contains, "portal"] }, true]
               then:
                 - set: [text, "${text}, Portal"]
+            - if: [{ call: [zone.zone_tags.contains, "tor"] }, true]
+              then:
+                - set: [text, "${text}, Tor"]
             - return: text
+
+      - def:
+          name: ja_nein
+          args: [[wert, bool]]
+          return: i32
+          body:
+            - if: [{ eq: [wert, true] }, true]
+              then:
+                - return: 1
+            - return: 0
 
       - def:
           name: verbergen
           access: public
           body:
+            - call: [<.sprung.set_visible, 0]
             - set: [<.zieht, 0]
             - call: [<.grund.set_visible, 0]
             - call: [<.bild.set_visible, 0]
@@ -271,7 +378,13 @@
                 - set: [<.zieht, 0]
                 - if: [{ lt: [<.weg, 6.0] }, true]
                   then:
-                    - call: [<.feld_waehlen, { call: [<.ansicht.zelle_bei, maus_x, maus_y] }]
+                    # Nochmal auf das gewaehlte Portal-Feld tippen: hinueberspringen
+                    - decl: [feld, i32, { call: [<.ansicht.zelle_bei, maus_x, maus_y] }]
+                    - if: [{ and: [{ eq: [feld, <.gewaehlt] }, { gt: [<.sprung_ziel.len, 0] }] }, true]
+                      then:
+                        - call: [<.springen]
+                      else:
+                        - call: [<.feld_waehlen, feld]
 
       # Rueckgabe 1 = schliessen.
       - def:
@@ -295,7 +408,11 @@
                 - call: [<.zoom_stufe, 0.6667, mitte_x, mitte_y]
             - if: [{ call: [<.leiste.child_clicked, "knopf_mitte"] }, true]
               then:
-                - call: [<.mitte]
+                # MITTE: zurueck zu dir (auch aus einer anderen Ebene)
+                - call: [<.ansicht_auf, <.aktuelle_id]
+            - if: [{ call: [<.sprung.child_clicked, "knopf_springen"] }, true]
+              then:
+                - call: [<.springen]
             - decl: [maus_x, f32, { call: [engine.mouse_design_x] }]
             - decl: [maus_y, f32, { call: [engine.mouse_design_y] }]
             - decl: [rad, f32, { call: [input.mouse_scroll_y] }]

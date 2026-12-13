@@ -3,7 +3,8 @@
 # Die bekannte Welt liegt auf einem 21x21-Raster (KartenRaster, aktuelle Zone
 # in der Mitte).  Jede Zelle wird ein 16x16-Pixelfeld: Terrainfarbe mit Rand
 # (golden = hier bist du), Wege zu Nachbarn, Nebel "?" fuer unerforschte
-# Ausgaenge, Marken fuer Haendler (gelb), Hoehle (schwarz) und Portal (violett).
+# Ausgaenge, Marken fuer Haendler (gelb), Hoehle (schwarz), Portal (violett)
+# und Tor in eine neue Ebene (tuerkis).
 # Zoom (Knoepfe, Mausrad) und Verschieben (Ziehen) rechnen hier, damit der
 # Unit-Test sie ohne Fenster pruefen kann; ZonenKarte zeigt nur das Bild.
 
@@ -69,6 +70,8 @@
             - call: [<.farbe_dazu, 190, 170, 110]
             - call: [<.farbe_dazu, 100, 90, 96]
             - call: [<.farbe_dazu, 60, 52, 48]
+            # 19: Tor in eine neue Ebene
+            - call: [<.farbe_dazu, 80, 220, 230]
 
       - def:
           name: bild_kante
@@ -78,13 +81,14 @@
             - return: { "*": [<.raster.kante, <.zelle_px] }
 
       # Raster legen und je Zelle Art, Terrainfarbe und Marken merken.
-      # Marken als Bits: 1 Haendler, 2 Hoehle, 4 Portal.
+      # Marken als Bits: 1 Haendler, 2 Hoehle, 4 Portal, 8 Tor.  `mitte_id`
+      # liegt in der Mitte, `aktuelle_id` (hier bist du) bekommt den Rand.
       - def:
           name: fuellen
           access: public
-          args: [[zonen, list<Zone>], [aktuelle_id, string]]
+          args: [[zonen, list<Zone>], [mitte_id, string], [aktuelle_id, string]]
           body:
-            - call: [<.raster.legen, zonen, aktuelle_id]
+            - call: [<.raster.legen, zonen, mitte_id]
             - call: [<.arten.clear]
             - call: [<.farben.clear]
             - call: [<.marken.clear]
@@ -122,6 +126,9 @@
                           - if: [{ call: [zone.zone_tags.contains, "portal"] }, true]
                             then:
                               - set: [marke, { +: [marke, 4] }]
+                          - if: [{ call: [zone.zone_tags.contains, "tor"] }, true]
+                            then:
+                              - set: [marke, { +: [marke, 8] }]
                   - call: [<.arten.push, art]
                   - call: [<.farben.push, farbe]
                   - call: [<.marken.push, marke]
@@ -218,6 +225,9 @@
             - if: [{ and: [{ call: [<.hat_marke, marke, 4] }, { call: [<.im_feld, in_x, 10, 12] }, { call: [<.im_feld, in_y, 10, 12] }] }, true]
               then:
                 - return: 8
+            - if: [{ and: [{ call: [<.hat_marke, marke, 8] }, { call: [<.im_feld, in_x, 3, 5] }, { call: [<.im_feld, in_y, 10, 12] }] }, true]
+              then:
+                - return: 19
             - if: [{ and: [{ eq: [art, 3] }, { call: [<.im_feld, in_x, 6, 9] }, { call: [<.im_feld, in_y, 6, 9] }] }, true]
               then:
                 - return: 9

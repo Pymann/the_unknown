@@ -24,7 +24,10 @@
       - [hoehle_prozent,   i32, 25, { access: public }]
       - [portal_prozent,   i32, 15, { access: public }]
       # 1 = diese Zone bekommt sicher ein Portal (Ziel einer Portalreise)
+      # 0 = wuerfeln, 1 = Portal erzwingen, 2 = Tor erzwingen
       - [portal_zwang, i32, 0, { access: public }]
+      # Anteil Tore (neue Ebene) unter den Portalen
+      - [tor_prozent, i32, 40, { access: public }]
       - [namen, list<string>, null, { access: public }]
       - [rollen, list<string>, null, { access: public }]
       - [wesen,  list<string>, null, { access: public }]
@@ -307,15 +310,15 @@
       - def:
           name: portal_stellen
           access: public
-          args: [[frag, ref<WeltFragment>]]
+          args: [[frag, ref<WeltFragment>], [art, string]]
           return: bool
           body:
             - decl: [stelle, list<i32>, { call: [<.platz_suchen, frag, 1, 1] }]
             - if: [{ lt: [{ at: [stelle, 0] }, 0] }, true]
               then:
                 - return: false
-            - call: [frag.karte.objekte.push, { call: [<.objekt, "${frag.zone.zone_id}_portal", "portal", stelle, 1, 1] }]
-            - call: [frag.zone.zone_tags.push, "portal"]
+            - call: [frag.karte.objekte.push, { call: [<.objekt, "${frag.zone.zone_id}_${art}", art, stelle, 1, 1] }]
+            - call: [frag.zone.zone_tags.push, art]
             - return: true
 
       # Alles zusammen.  Ohne Gegnerarten im Katalog bleibt die Hoehle leer.
@@ -365,6 +368,20 @@
             - if: [{ eq: [welcher, 0] }, true]
               then:
                 - call: [<.hoehle_stellen, frag, <.kat, mit_gegnern]
-            - if: [{ or: [{ eq: [welcher, 1] }, { eq: [<.portal_zwang, 1] }] }, true]
+            # Portal (gleiche Ebene) oder Tor (neue Ebene); portal_zwang 1/2 erzwingt.
+            - decl: [tor_wurf, bool, { lt: [{ call: [<.zufall, 100] }, <.tor_prozent] }]
+            - if: [{ eq: [<.portal_zwang, 0] }, true]
               then:
-                - call: [<.portal_stellen, frag]
+                - if: [{ eq: [welcher, 1] }, true]
+                  then:
+                    - if: [{ eq: [tor_wurf, true] }, true]
+                      then:
+                        - call: [<.portal_stellen, frag, "tor"]
+                      else:
+                        - call: [<.portal_stellen, frag, "portal"]
+            - if: [{ eq: [<.portal_zwang, 1] }, true]
+              then:
+                - call: [<.portal_stellen, frag, "portal"]
+            - if: [{ eq: [<.portal_zwang, 2] }, true]
+              then:
+                - call: [<.portal_stellen, frag, "tor"]
