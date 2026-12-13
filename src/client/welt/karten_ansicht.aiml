@@ -1,6 +1,9 @@
 # KartenAnsicht: zeichnet eine Kachelkarte mit Objekten und dem Helden.
 #
-# Grafik (assets/karte/, erzeugt mit PixelLab, 32-px-Kacheln):
+# Woher die Bilder kommen, entscheidet die austauschbare KartenGrafik
+# (karten_grafik.aiml): Standard ist PlatzhalterGrafik (Schwarz-Weiss, zur
+# Laufzeit gemalt); TU_GRAFIK=bilder nimmt BildGrafik mit diesen Dateien
+# (assets/karte/, erzeugt mit PixelLab, 32-px-Kacheln):
 #   kachel_<satz>_<maske>  Wang-Kacheln je Boden-Satz (weg, wasser, wald,
 #                          fels, innen); maske = Ecken NW 8, NE 4, SW 2, SE 1,
 #                          gesetztes Bit = besonderer Boden, sonst Gras/Dielen.
@@ -13,6 +16,7 @@
 # nur Haut; was begehbar ist, steht in den Daten (KartenKollision).
 
 - import: "src/shared/welt/kachel_karte.aiml"
+- import: "src/client/welt/platzhalter_grafik.aiml"
 
 - prefab:
     name: KartenKachel
@@ -75,8 +79,6 @@
     members:
       - [ebenen,     map<string:string>, null, { access: public }]
       - [reihenfolge, list<string>, null, { access: public }]
-      - [bild_b,     map<string:i32>, null, { access: public }]
-      - [bild_h,     map<string:i32>, null, { access: public }]
       - [kacheln,    list<prefab_instance>, null, { access: public }]
       - [kachel_x,   list<f32>, null, { access: public }]
       - [kachel_y,   list<f32>, null, { access: public }]
@@ -91,7 +93,25 @@
       - [kamera_y,   f32, 0.0, { access: public }]
       - [sichtbar,   i32, 0, { access: public }]
       - [held_blick, string, "", { access: public }]
+      - [grafik,     ptr<KartenGrafik>, null, { access: public }]
+      - [grafik_name, string, "", { access: public }]
     methods:
+      # "bilder" = BildGrafik (Dateien), sonst PlatzhalterGrafik.  Wirkt beim
+      # naechsten `aufbauen`.
+      - def:
+          name: grafik_waehlen
+          access: public
+          args: [[name, string]]
+          body:
+            - if: [{ eq: [name, "bilder"] }, true]
+              then:
+                - set: [<.grafik, { new: BildGrafik }]
+                - set: [<.grafik_name, "bilder"]
+              else:
+                - set: [<.grafik, { new: PlatzhalterGrafik }]
+                - set: [<.grafik_name, "platzhalter"]
+            - set: [<.held_blick, ""]
+
       - def:
           name: einrichten
           access: public
@@ -104,14 +124,10 @@
             - call: [<.ebenen.set, "|", "innen"]
             # Spaeter gezeichnete Ebenen liegen oben: der Weg ueber dem Wasser (Furt).
             - set: [<.reihenfolge, ["wasser", "wald", "fels", "innen", "weg"]]
-            - call: [<.bild_b.set, "haus", 128]
-            - call: [<.bild_h.set, "haus", 96]
-            - call: [<.bild_b.set, "baum", 48]
-            - call: [<.bild_h.set, "baum", 64]
-            - call: [<.bild_b.set, "zaun", 128]
-            - call: [<.bild_h.set, "zaun", 32]
-            - call: [<.bild_b.set, "theke", 96]
-            - call: [<.bild_h.set, "theke", 32]
+            - if: [{ eq: [<.grafik_name.len, 0] }, true]
+              then:
+                - decl: [umgebung, map<string:string>, { call: [sys.env] }]
+                - call: [<.grafik_waehlen, { call: [umgebung.get, "TU_GRAFIK", "platzhalter"] }]
 
       - def:
           name: textur
@@ -143,29 +159,23 @@
           body:
             - return: { call: [<.ebenen.get, zeichen, ""] }
 
-      # Bildname einer Kachel: eigener Satz der Karte, wenn geladen, sonst Standard.
+      # Bildname einer Kachel (die Grafik entscheidet, auch ueber eigene Saetze).
       - def:
           name: kachel_stamm
           access: public
           args: [[karte, KachelKarte], [ebene, string], [maske, i32]]
           return: string
           body:
-            - if: [{ and: [{ gt: [karte.satz_stamm.len, 0] }, { eq: [karte.satz_ebene, ebene] }] }, true]
-              then:
-                - decl: [eigen, string, "${karte.satz_stamm}_${maske}"]
-                - if: [{ eq: [{ call: [gl.has_texture, eigen] }, 1] }, true]
-                  then:
-                    - return: eigen
-            - return: "kachel_${ebene}_${maske}"
+            - return: { call: [<.grafik.kachel, karte.satz_ebene, karte.satz_stamm, ebene, maske] }
 
       - def:
           name: kachel_setzen
           access: public
-          args: [[stamm, string], [karte_x, f32], [karte_y, f32]]
+          args: [[stamm, string], [karte_x, f32], [karte_y, f32], [tiefe, i32]]
           body:
             - decl: [inst, prefab_instance, { call: [engine.instantiate, "KartenKachel"] }]
             - call: [inst.set_texture, "kachelbild", { call: [<.textur, stamm] }]
-            - call: [inst.set_z, 1]
+            - call: [inst.set_z, tiefe]
             - call: [inst.set_visible, <.sichtbar]
             - call: [<.kacheln.push, inst]
             - call: [<.kachel_x.push, karte_x]
@@ -208,7 +218,7 @@
             - set: [<.karte_b, { cast: [{ "*": [karte.breite, 32] }, f32] }]
             - set: [<.karte_h, { cast: [{ "*": [karte.hoehe, 32] }, f32] }]
             # Grundboden: Dielen, wenn die Karte Dielen hat, sonst Gras.
-            - decl: [grund, string, "kachel_weg_0"]
+            - decl: [innen, i32, 0]
             - decl: [r_idx, i32, 0]
             - while:
                 condition: { lt: [r_idx, karte.boden.len] }
@@ -216,8 +226,10 @@
                   - decl: [zeile, string, { at: [karte.boden, r_idx] }]
                   - if: [{ eq: [{ call: [zeile.contains, "_"] }, 1] }, true]
                     then:
-                      - set: [grund, "kachel_innen_0"]
+                      - set: [innen, 1]
                   - set: [r_idx, { +: [r_idx, 1] }]
+            - decl: [grund, string, { call: [<.grafik.grund, innen] }]
+            - decl: [unterlegen, i32, { call: [<.grafik.grund_unterlegen] }]
             - decl: [reihe, i32, 0]
             - while:
                 condition: { le: [reihe, karte.hoehe] }
@@ -233,6 +245,10 @@
                         - decl: [bild_x, f32, { cast: [{ -: [{ "*": [spalte, 32] }, 16] }, f32] }]
                         - decl: [bild_y, f32, { cast: [{ -: [{ "*": [reihe, 32] }, 16] }, f32] }]
                         - decl: [gemalt, bool, false]
+                        - if: [{ eq: [unterlegen, 1] }, true]
+                          then:
+                            - call: [<.kachel_setzen, grund, bild_x, bild_y, 1]
+                            - set: [gemalt, true]
                         - decl: [e_idx, i32, 0]
                         - while:
                             condition: { lt: [e_idx, <.reihenfolge.len] }
@@ -253,12 +269,12 @@
                                   - set: [maske, { +: [maske, 1] }]
                               - if: [{ gt: [maske, 0] }, true]
                                 then:
-                                  - call: [<.kachel_setzen, { call: [<.kachel_stamm, karte, ebene, maske] }, bild_x, bild_y]
+                                  - call: [<.kachel_setzen, { call: [<.kachel_stamm, karte, ebene, maske] }, bild_x, bild_y, 2]
                                   - set: [gemalt, true]
                               - set: [e_idx, { +: [e_idx, 1] }]
                         - if: [{ eq: [gemalt, false] }, true]
                           then:
-                            - call: [<.kachel_setzen, grund, bild_x, bild_y]
+                            - call: [<.kachel_setzen, grund, bild_x, bild_y, 1]
                         - set: [spalte, { +: [spalte, 1] }]
                   - set: [reihe, { +: [reihe, 1] }]
             # Objekte: Bild unten mittig auf der Grundflaeche.
@@ -267,10 +283,10 @@
                 condition: { lt: [o_idx, karte.objekte.len] }
                 body:
                   - decl: [obj, KartenObjekt, { at: [karte.objekte, o_idx] }]
-                  - decl: [breite, i32, { call: [<.bild_b.get, obj.art, 32] }]
-                  - decl: [hoehe, i32, { call: [<.bild_h.get, obj.art, 32] }]
+                  - decl: [breite, i32, { call: [<.grafik.objekt_breite, obj.art] }]
+                  - decl: [hoehe, i32, { call: [<.grafik.objekt_hoehe, obj.art] }]
                   - decl: [inst, prefab_instance, { call: [engine.instantiate, "KartenBild${breite}x${hoehe}"] }]
-                  - call: [inst.set_texture, "kachelbild", { call: [<.textur, "objekt_${obj.art}"] }]
+                  - call: [inst.set_texture, "kachelbild", { call: [<.textur, { call: [<.grafik.objekt, obj.art] }] }]
                   - call: [inst.set_z, 3]
                   - call: [inst.set_visible, <.sichtbar]
                   - decl: [fuss, i32, { "*": [{ +: [obj.pos_y, obj.hoehe] }, 32] }]
@@ -351,6 +367,6 @@
               then:
                 - if: [{ neq: [blick, <.held_blick] }, true]
                   then:
-                    - call: [<.held.set_texture, "kachelbild", { call: [<.textur, "held_${blick}"] }]
+                    - call: [<.held.set_texture, "kachelbild", { call: [<.textur, { call: [<.grafik.held, blick] }] }]
                     - set: [<.held_blick, "${blick}"]
                 - call: [<.held.set_pos, { call: [math.floor, { -: [{ -: [held_x, 34.0] }, <.kamera_x] }] }, { call: [math.floor, { -: [{ -: [held_y, 56.0] }, <.kamera_y] }] }]
