@@ -75,6 +75,32 @@
         - call: [drv.wait_frames, 1]
         - call: [drv.click, spiel.karte.leiste, "knopf_mitte"]
         - call: [drv.wait_frames, 1]
+        # Tor: Zone hier fuehrt nach "jenseits" (Ebene 2); Knopf springt hin, MITTE zurueck
+        - decl: [jenseits, Zone]
+        - set: [jenseits.zone_id, "jenseits"]
+        - set: [jenseits.name, "Jenseits"]
+        - set: [jenseits.terrain, "ruinen"]
+        - call: [jenseits.zone_tags.push, "tor"]
+        - call: [jenseits.zone_tags.push, "ebene_1"]
+        - call: [spiel.karte.alle.push, jenseits]
+        - call: [spiel.karte.links_von.push, "${spiel.held.zone_id}"]
+        - call: [spiel.karte.links_nach.push, "jenseits"]
+        - call: [spiel.karte.ansicht_auf, spiel.held.zone_id]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.expect_visible, spiel.karte.sprung, "knopf_springen", 1]
+        - call: [drv.click, spiel.karte.sprung, "knopf_springen"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ neq: [spiel.karte.ebene, 1] }, true]
+          then:
+            - print: ["FAIL Sprung durchs Tor landet in Ebene ${spiel.karte.ebene}"]
+            - return: 1
+        - call: [foto, drv, "05d_karte_ebene2"]
+        - call: [drv.click, spiel.karte.leiste, "knopf_mitte"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ neq: [spiel.karte.ebene, 0] }, true]
+          then:
+            - print: ["FAIL MITTE fuehrt nicht zurueck in Ebene 1"]
+            - return: 1
         - call: [drv.click, spiel.karte.zu_knopf, "knopf_zu"]
         - call: [drv.wait_frames, 1]
         - if: [{ or: [{ eq: [{ call: [spiel.karte.offen] }, true] }, { neq: [spiel.welt.gesperrt, 0] }] }, true]

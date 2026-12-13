@@ -568,6 +568,7 @@
 
       # Alle bekannten Zonen fuer die Karte: die gemerkten Fragmente (mit den
       # aktuellen Ausgaengen) und was sonst bekannt ist (Demo, Server).
+      # Nebenbei die Portal-/Tor-Verbindungen fuer die Karte eintragen.
       - def:
           name: karten_zonen
           access: public
@@ -576,6 +577,9 @@
             - call: [<.reise.merken, <.welt.fragment]
             - decl: [alle, list<Zone>]
             - decl: [ids, list<string>]
+            - call: [<.karte.links_von.clear]
+            - call: [<.karte.links_nach.clear]
+            - decl: [durchgaenge, list<string>, ["portal", "tor"]]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.reise.fragmente.len] }
@@ -583,6 +587,17 @@
                   - decl: [frag, WeltFragment, { at: [<.reise.fragmente, idx] }]
                   - call: [alle.push, frag.zone]
                   - call: [ids.push, "${frag.zone.zone_id}"]
+                  # Portale und Tore mit bekanntem Ziel fuer "zum anderen Ende"
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, frag.karte.objekte.len] }
+                      body:
+                        - decl: [obj, KartenObjekt, { at: [frag.karte.objekte, o_idx] }]
+                        - if: [{ and: [{ call: [durchgaenge.contains, obj.art] }, { gt: [obj.tuer_ziel_ort_id.len, 0] }] }, true]
+                          then:
+                            - call: [<.karte.links_von.push, "${frag.zone.zone_id}"]
+                            - call: [<.karte.links_nach.push, "${obj.tuer_ziel_ort_id}"]
+                        - set: [o_idx, { +: [o_idx, 1] }]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
             - while:

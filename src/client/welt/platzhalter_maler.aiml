@@ -353,6 +353,24 @@
                         - return: 2
                     - return: 1
                 - return: ring
+            # Tor in eine neue Ebene: steinerner Rahmen, innen dunkler Schleier
+            # mit hellen Punkten (anders als das runde Portal).
+            - if: [{ eq: [art, "tor"] }, true]
+              then:
+                - decl: [rahmen, i32, { call: [<.rechteck, p_x, p_y, [3, 4, 26, 44, 5]] }]
+                - if: [{ eq: [rahmen, 2] }, true]
+                  then:
+                    - if: [{ or: [{ eq: [p_x, 3] }, { eq: [p_x, 28] }, { eq: [p_y, 4] }, { eq: [{ "%": [p_y, 6] }, 0] }] }, true]
+                      then:
+                        - return: 2
+                    - return: 1
+                - if: [{ eq: [rahmen, 1] }, true]
+                  then:
+                    - if: [{ and: [{ eq: [{ "%": [p_x, 4] }, 1] }, { eq: [{ "%": [p_y, 4] }, 2] }] }, true]
+                      then:
+                        - return: 1
+                    - return: 2
+                - return: 0
             # Brunnen: Ring mit Wellen (kein Punkt in der Mitte, das waere ein Gegenstand).
             - if: [{ eq: [art, "brunnen"] }, true]
               then:

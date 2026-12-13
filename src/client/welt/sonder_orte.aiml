@@ -3,7 +3,7 @@
 #   - Truhe in einer Hoehle (objekt_id "<zone>_hoehle_truhe"): wer daneben
 #     steht, oeffnet sie; sie verschwindet (das Fragment merkt es sich) und
 #     das Spiel gibt Gold und einen Heiltrank.
-#   - Portal: wer daneben tritt, reist (ZonenReise.portal_reisen).  Danach
+#   - Portal oder Tor: wer daneben tritt, reist (ZonenReise.portal_reisen).  Danach
 #     ist das Portal gesperrt, bis der Held einmal weggegangen ist, damit er
 #     am Ziel nicht gleich zurueckspringt.
 #
@@ -35,6 +35,8 @@
             - if: [{ eq: [{ call: [szene.hat_karte] }, false] }, true]
               then:
                 - return: 0
+            # Portal (gleiche Ebene) und Tor (neue Ebene) reisen beide
+            - decl: [durchgaenge, list<string>, ["portal", "tor"]]
             - decl: [am_portal, bool, false]
             - decl: [truhe, string, ""]
             - decl: [idx, i32, 0]
@@ -44,7 +46,7 @@
                   - decl: [obj, KartenObjekt, { at: [szene.karte.objekte, idx] }]
                   - if: [{ call: [<.neben, szene, obj] }, true]
                     then:
-                      - if: [{ eq: [obj.art, "portal"] }, true]
+                      - if: [{ call: [durchgaenge.contains, obj.art] }, true]
                         then:
                           - set: [am_portal, true]
                       - if: [{ eq: [{ call: [obj.objekt_id.contains, "_hoehle_truhe"] }, 1] }, true]

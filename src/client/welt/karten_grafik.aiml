@@ -58,6 +58,8 @@
             - call: [<.bild_h.set, "hoehle", 64]
             - call: [<.bild_b.set, "portal", 32]
             - call: [<.bild_h.set, "portal", 48]
+            - call: [<.bild_b.set, "tor", 32]
+            - call: [<.bild_h.set, "tor", 48]
 
       # Eigener Satz der Karte (PixelLab), wenn geladen, sonst Standard.
       - def:
@@ -94,7 +96,7 @@
           return: string
           body:
             # Sammeldinge, Stand, Fels, Hoehle, Portal, Truhe: noch keine Bilddatei.
-            - decl: [ohne_bild, list<string>, ["pilz", "kraut", "beere", "stand", "fels", "hoehle", "portal", "truhe", "kiste"]]
+            - decl: [ohne_bild, list<string>, ["pilz", "kraut", "beere", "stand", "fels", "hoehle", "portal", "tor", "truhe", "kiste"]]
             - if: [{ call: [ohne_bild.contains, art] }, true]
               then:
                 - if: [{ eq: [<.cache, null] }, true]

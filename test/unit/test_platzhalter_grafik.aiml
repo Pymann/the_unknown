@@ -108,6 +108,11 @@
       - call: [maler.groesse, 32, 48]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Portal aussen", { call: [maler.objekt_punkt, "portal", 0, 0] }, 0] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Portal Ring", { call: [maler.objekt_punkt, "portal", 16, 2] }, 2] }] }]
+      # Tor: Steinrahmen (Kante dunkel, Stein hell), innen dunkel, aussen leer
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Tor aussen", { call: [maler.objekt_punkt, "tor", 1, 20] }, 0] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Tor Kante", { call: [maler.objekt_punkt, "tor", 3, 20] }, 2] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Tor Stein", { call: [maler.objekt_punkt, "tor", 5, 21] }, 1] }] }]
+      - set: [fehler, { +: [fehler, { call: [pruefe, "Tor innen", { call: [maler.objekt_punkt, "tor", 16, 20] }, 2] }] }]
       - call: [maler.groesse, 64, 48]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Stand Dach", { call: [maler.objekt_punkt, "stand", 2, 5] }, 2] }] }]
       - set: [fehler, { +: [fehler, { call: [pruefe, "Stand unter Dach", { call: [maler.objekt_punkt, "stand", 30, 20] }, 0] }] }]

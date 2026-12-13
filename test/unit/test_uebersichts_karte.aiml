@@ -36,7 +36,7 @@
 
       - decl: [ansicht, ptr<UebersichtsKarte>, { new: UebersichtsKarte }]
       - call: [ansicht.einrichten, 21]
-      - call: [ansicht.fuellen, zonen, "startort"]
+      - call: [ansicht.fuellen, zonen, "startort", "startort"]
       - if: [{ neq: [{ call: [ansicht.bild_kante] }, 336] }, true]
         then:
           - print: ["FAIL Bildkante ${{ call: [ansicht.bild_kante] }}"]
