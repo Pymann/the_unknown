@@ -13,6 +13,26 @@ Der Plan trennt zwei Dinge, die die KI unterschiedlich gut kann:
 | **Kartenlayout** (welche Kachel wo) | Sprachmodell (Claude/ChatGPT) liefert eine Beschreibung, ein Generator im Code legt die Kacheln | Sprachmodelle sind schlecht darin, 64 × 64 Zeichen fehlerfrei zu zaehlen, aber gut in „Fluss von Nord nach Sued, Dorf am Ostufer“ |
 | **Grafik** (Kacheln, Sprites) | Bild-API (z. B. OpenAI `gpt-image-*`) | nur Bildmodelle erzeugen Bilder; Claude kann sie beurteilen, aber nicht malen |
 
+## Platzhalter-Grafik (Stand 13.12.2026)
+
+Bis echte Grafik feststeht, zeichnet der Client die Karte in Schwarz-Weiss.
+Die Haut ist austauschbar: `KartenAnsicht` fragt nur das Interface
+`KartenGrafik` (src/client/welt/karten_grafik.aiml) nach Textur-Namen und
+Bildgroessen.
+
+| Grafik | Woher | Wahl |
+| --- | --- | --- |
+| `PlatzhalterGrafik` | zur Laufzeit gemalt (`PlatzhalterMaler`), Asset-Cache `pl_*` | Standard |
+| `BildGrafik` | Dateien in assets/karte/ (PixelLab) und PixelLab-Saetze neuer Zonen | `TU_GRAFIK=bilder` |
+
+Platzhalter: Boden als Muster (Weg Punktraster, Wasser Wellenstriche, Wald
+schwarz mit Tupfen, Fels Kreuzschraffur, Wand schwarz, Dielen Fugen), Kanten
+als schwarze Linie.  Objekte als Umrisse: Haus = Rechteck mit Tuer und zwei
+Fenstern, Baum = Kreis auf Stamm, Zaun, Theke, Tisch, Fass, Brunnen;
+unbekannte Arten als Rechteck mit Kreuz.  Der Held bleibt das vorhandene
+Sprite (`held_bild 1`), sonst ein Strichmaennchen.  Eine neue Grafik
+implementiert `KartenGrafik` und kommt in `KartenAnsicht.grafik_waehlen`.
+
 ## Karten
 
 ### Aufbau

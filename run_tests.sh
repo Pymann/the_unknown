@@ -42,6 +42,7 @@ else
   }
   for t in test/ui/test_*.aiml; do ui_lauf "$t" - "$t"; done
   ui_lauf "test/ui/test_spiel_ui.aiml (Hochformat)" TU_HOCHFORMAT=1 test/ui/test_spiel_ui.aiml
+  ui_lauf "test/ui/test_welt_laufen.aiml (Bilddateien)" TU_GRAFIK=bilder test/ui/test_welt_laufen.aiml
   ui_lauf "client (Rauchtest, 30 Bilder)" TU_FRAMES=30 src/client/client_main.aiml
 fi
 
