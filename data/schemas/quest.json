@@ -1,0 +1,268 @@
+{
+ "type": "object",
+ "properties": {
+  "quest_id": {
+   "type": "string"
+  },
+  "titel": {
+   "type": "string"
+  },
+  "auftraggeber_npc": {
+   "type": "string"
+  },
+  "anlass": {
+   "type": "string"
+  },
+  "modus": {
+   "type": "string",
+   "enum": [
+    "persoenlich",
+    "welt",
+    "fraktion"
+   ]
+  },
+  "schritte": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "art": {
+      "type": "string",
+      "enum": [
+       "gehe_zu",
+       "sprich_mit",
+       "besiege",
+       "bringe",
+       "finde"
+      ]
+     },
+     "ziel_id": {
+      "type": "string"
+     },
+     "anzahl": {
+      "type": "integer"
+     },
+     "hinweis": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "art",
+     "ziel_id",
+     "anzahl",
+     "hinweis"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "belohnung": {
+   "type": "object",
+   "properties": {
+    "gold": {
+     "type": "integer"
+    },
+    "gegenstand_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "ruf_fraktion": {
+     "type": "string"
+    },
+    "ruf_wert": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "gold",
+    "gegenstand_ids",
+    "ruf_fraktion",
+    "ruf_wert"
+   ],
+   "additionalProperties": false
+  },
+  "frist_min": {
+   "type": "integer"
+  },
+  "herkunft": {
+   "type": "string",
+   "enum": [
+    "ki"
+   ]
+  },
+  "bedarfe": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "bedarf_id": {
+      "type": "string"
+     },
+     "quest_id": {
+      "type": "string"
+     },
+     "art": {
+      "type": "string",
+      "enum": [
+       "npc",
+       "gegenstand",
+       "ort",
+       "gegner"
+      ]
+     },
+     "beschreibung": {
+      "type": "string"
+     },
+     "steckbrief": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "art": {
+         "type": "string",
+         "enum": [
+          "ort_existiert",
+          "ort_typ",
+          "npc_rolle",
+          "npc_ort",
+          "npc_volk",
+          "npc_beruf",
+          "gilde_sitz",
+          "mitglied_von",
+          "lage",
+          "verwandt_mit",
+          "beziehung",
+          "herrscher",
+          "npc_status",
+          "wetter",
+          "besitz",
+          "ernte"
+         ]
+        },
+        "subjekt_id": {
+         "type": "string"
+        },
+        "wert": {
+         "type": "string"
+        },
+        "zone_id": {
+         "type": "string"
+        },
+        "neu": {
+         "type": "boolean"
+        },
+        "geruecht": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "art",
+        "subjekt_id",
+        "wert",
+        "zone_id",
+        "neu",
+        "geruecht"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "terrain": {
+      "type": "string"
+     },
+     "bezug_zone": {
+      "type": "string"
+     },
+     "lage": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "offen"
+      ]
+     }
+    },
+    "required": [
+     "bedarf_id",
+     "quest_id",
+     "art",
+     "beschreibung",
+     "steckbrief",
+     "terrain",
+     "bezug_zone",
+     "lage",
+     "status"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "behauptungen": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "art": {
+      "type": "string",
+      "enum": [
+       "ort_existiert",
+       "ort_typ",
+       "npc_rolle",
+       "npc_ort",
+       "npc_volk",
+       "npc_beruf",
+       "gilde_sitz",
+       "mitglied_von",
+       "lage",
+       "verwandt_mit",
+       "beziehung",
+       "herrscher",
+       "npc_status",
+       "wetter",
+       "besitz",
+       "ernte"
+      ]
+     },
+     "subjekt_id": {
+      "type": "string"
+     },
+     "wert": {
+      "type": "string"
+     },
+     "zone_id": {
+      "type": "string"
+     },
+     "neu": {
+      "type": "boolean"
+     },
+     "geruecht": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "art",
+     "subjekt_id",
+     "wert",
+     "zone_id",
+     "neu",
+     "geruecht"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "quest_id",
+  "titel",
+  "auftraggeber_npc",
+  "anlass",
+  "modus",
+  "schritte",
+  "belohnung",
+  "frist_min",
+  "herkunft",
+  "bedarfe",
+  "behauptungen"
+ ],
+ "additionalProperties": false
+}

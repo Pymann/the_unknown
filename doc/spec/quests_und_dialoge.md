@@ -63,11 +63,38 @@ Einschraenkung: `SpielStory` wiederholt die drei Instanzen der `StoryRuntime`,
 weil aiml v2.0.0.16 eine classgroup aus einer anderen Datei nicht als Subgroup
 findet ("unknown group").
 
+## Claude-Client
+
+`src/client/ki/`: `ClaudeAuftrag` (Modell, Effort, max_tokens, stabiler Teil,
+Kontext, Aufgabe, Spielereingabe, Schema) wird mit `ClaudeClient.anfrage` zu
+Request-JSON fuer `POST /v1/messages`:
+
+- `system[0]` ist der stabile Teil mit `cache_control: ephemeral`, danach der
+  Kontext ohne Cache, zuletzt die Nachricht mit Aufgabe und Eingabe.
+- Die Spielereingabe steht in `<spieler_eingabe>`, `<` wird zu `&lt;`.
+- `output_config.format` ist `json_schema` mit einem Schema aus `data/schemas/`
+  (Quest, NpcProfil, DialogZug, streng, Enums aus der Weltbibel).
+  `test_claude_client` prueft, dass die Schemas zu den Models passen.
+- Opus bekommt `fallbacks: "default"` und den Beta-Header, Haiku nicht.
+
+`ClaudeClient.auswerten(status, text, versuch)` liefert ein `ClaudeErgebnis`:
+`ok` (Text des letzten Textblocks), `wiederholen` (429, 529, 5xx; Wartezeit 5 s,
+verdoppelt je Versuch), `schluessel` (401/403), `ablehnung` (refusal),
+`abgeschnitten` (max_tokens), `fehler` (sonst, auch Status 0 = keine Verbindung).
+Der Schluessel erscheint in keiner Meldung.
+
+`KiLeitung` (`ki_abruf.aiml`) schickt den Abruf in einem eigenen Thread
+(`spawn`); der Takt fragt `bereit()` und holt mit `abholen()` das Ergebnis.
+Hoechstens ein Abruf je Leitung.  `test_ki_abruf` laeuft gegen einen lokalen
+Mock-Server, der 300 ms wartet, und prueft, dass der Takt weiterlaeuft.
+Offen: Der WASM-Build linkt ohne `-pthread`; ob `spawn` im Browser laeuft, ist
+ungeprueft (aiml-Befund im Projektordner).
+
 ## Schritte
 
 1. [x] Models, Kataloge, Faktenbasis, StoryValidator (`test/unit/test_story_validator.aiml`)
-2. [ ] Vorlagen (`data/welt/vorlagen.json`), QuestBuch, DialogBox an Vorlagen
-3. [ ] Claude-Client (vorher: blockiert `http.fetch` im Browser das Spiel?)
+2. [x] Vorlagen (`data/welt/vorlagen.json`), QuestBuch, DialogBox an Vorlagen
+3. [x] Claude-Client mit Abruf im Thread (`test_claude_client`, `test_ki_abruf`)
 4. [ ] KiDienst: Auftragsarten, Reparaturrunde, Cache, Fallback
 5. [ ] Server: `story_holen`, `story_einreichen`, Fakten, Wetter-Takt, Bedarfe platzieren
 6. [ ] Weltzustand aus `story_und_quests.md`

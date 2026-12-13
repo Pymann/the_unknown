@@ -1,0 +1,26 @@
+# Was der ClaudeClient aus Status und Text einer Antwort macht.
+#
+# zustand: "ok" (json = Ergebnis), "wiederholen" (nach warte_s Sekunden),
+# "ablehnung" (refusal), "abgeschnitten" (max_tokens), "schluessel" (401/403),
+# "fehler" (alles andere).  Ausser "ok" und "wiederholen" fuehrt jeder Zustand
+# zur Vorlage.
+
+- model:
+    name: ClaudeFehlerText
+    fields:
+      - [art,     string, "", { alias: "type" }]
+      - [message, string]
+
+- model:
+    name: ClaudeFehler
+    fields:
+      - [error, ClaudeFehlerText]
+
+- model:
+    name: ClaudeErgebnis
+    fields:
+      - [zustand, string]
+      - [json,    string]
+      - [warte_s, i32]
+      - [meldung, string]
+      - [nutzung, ClaudeNutzung]
