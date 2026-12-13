@@ -34,6 +34,10 @@
                 - decl: [erster, string, { at: [erzeuger.letzte_fehler, 0] }]
                 - print: ["FAIL Seed ${seed}: ${erster}"]
                 - set: [rot, { +: [rot, 1] }]
+            - if: [{ gt: [frag.npcs.len, 2] }, true]
+              then:
+                - print: ["FAIL Seed ${seed}: ${frag.npcs.len} NPCs (hoechstens 2)"]
+                - set: [rot, { +: [rot, 1] }]
             - if: [{ call: [tag_da, frag, "haendler"] }, true]
               then:
                 - set: [haendler, { +: [haendler, 1] }]

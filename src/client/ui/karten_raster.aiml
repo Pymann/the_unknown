@@ -4,7 +4,8 @@
 # in Breitensuche weitergelegt: nord = oben, sued = unten, ost = rechts,
 # west = links.  Ein Ausgang ohne Ziel (Zone noch nicht erzeugt) wird ein
 # Nebelfeld "?"; genau dort entsteht die Welt, wenn jemand hingeht.
-# Zellen ausserhalb des Rasters entfallen.  Kein GL, daher als Unit-Test pruefbar.
+# Zellen ausserhalb des Rasters entfallen.  Bekannte Zonen ohne Weg zur
+# aktuellen (hinter einem Portal) liegen als Inseln daneben.  Kein GL, daher als Unit-Test pruefbar.
 
 - import: "src/shared/welt/zone.aiml"
 
@@ -18,6 +19,7 @@
       - [warte_ids, list<string>, null, { access: public }]
       - [warte_x,   list<i32>, null, { access: public }]
       - [warte_y,   list<i32>, null, { access: public }]
+      - [kopf,      i32, 0, { access: public }]
     methods:
       - def:
           name: leeren
@@ -103,14 +105,23 @@
             - call: [<.warte_ids.push, "${aktuelle_id}"]
             - call: [<.warte_x.push, mitte]
             - call: [<.warte_y.push, mitte]
-            - decl: [kopf, i32, 0]
+            - set: [<.kopf, 0]
+            - call: [<.ausbreiten, zonen]
+            - call: [<.inseln_legen, zonen]
+
+      # Breitensuche ab der Warteschlange: Nachbarn ueber die Ausgaenge legen.
+      - def:
+          name: ausbreiten
+          access: public
+          args: [[zonen, list<Zone>]]
+          body:
             - while:
-                condition: { lt: [kopf, <.warte_ids.len] }
+                condition: { lt: [<.kopf, <.warte_ids.len] }
                 body:
-                  - decl: [hier_id, string, { at: [<.warte_ids, kopf] }]
-                  - decl: [hier_x, i32, { at: [<.warte_x, kopf] }]
-                  - decl: [hier_y, i32, { at: [<.warte_y, kopf] }]
-                  - set: [kopf, { +: [kopf, 1] }]
+                  - decl: [hier_id, string, { at: [<.warte_ids, <.kopf] }]
+                  - decl: [hier_x, i32, { at: [<.warte_x, <.kopf] }]
+                  - decl: [hier_y, i32, { at: [<.warte_y, <.kopf] }]
+                  - set: [<.kopf, { +: [<.kopf, 1] }]
                   - decl: [zone, Zone, { at: [zonen, { call: [<.zone_suchen, zonen, hier_id] }] }]
                   - decl: [aus_idx, i32, 0]
                   - while:
@@ -119,6 +130,76 @@
                         - decl: [ausgang, ZoneExit, { at: [zone.ausgaenge, aus_idx] }]
                         - set: [aus_idx, { +: [aus_idx, 1] }]
                         - call: [<.ausgang_legen, zonen, hier_x, hier_y, ausgang]
+
+      # Ist die Zelle (x, y) im Raster und leer?
+      - def:
+          name: frei
+          access: public
+          args: [[pos_x, i32], [pos_y, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ lt: [pos_x, 0] }, { lt: [pos_y, 0] }, { ge: [pos_x, <.kante] }, { ge: [pos_y, <.kante] }] }, true]
+              then:
+                - return: true
+            - decl: [zelle, string, { at: [<.zellen, { +: [{ "*": [pos_y, <.kante] }, pos_x] }] }]
+            - return: { eq: [zelle.len, 0] }
+
+      # Bekannte Zonen ohne Weg zur aktuellen (z. B. hinter einem Portal) als
+      # eigene Inseln legen: auf die naechste leere Zelle mit leerer Umgebung,
+      # ab dort wieder ueber die Ausgaenge.
+      - def:
+          name: inseln_legen
+          access: public
+          args: [[zonen, list<Zone>]]
+          body:
+            - decl: [z_idx, i32, 0]
+            - while:
+                condition: { lt: [z_idx, zonen.len] }
+                body:
+                  - decl: [zone, Zone, { at: [zonen, z_idx] }]
+                  - set: [z_idx, { +: [z_idx, 1] }]
+                  - if: [{ eq: [{ call: [<.zellen.contains, zone.zone_id] }, false] }, true]
+                    then:
+                      - decl: [platz, i32, { call: [<.insel_platz] }]
+                      - if: [{ ge: [platz, 0] }, true]
+                        then:
+                          - idx: [<.zellen, platz, "${zone.zone_id}"]
+                          - call: [<.warte_ids.push, "${zone.zone_id}"]
+                          - call: [<.warte_x.push, { "%": [platz, <.kante] }]
+                          - call: [<.warte_y.push, { "/": [platz, <.kante] }]
+                          - call: [<.ausbreiten, zonen]
+
+      # Leere Zelle mit leeren Nachbarn, ringweise von der Mitte aus; -1 = keine.
+      - def:
+          name: insel_platz
+          access: public
+          return: i32
+          body:
+            - decl: [mitte, i32, { "/": [<.kante, 2] }]
+            - decl: [radius, i32, 2]
+            - while:
+                condition: { le: [radius, mitte] }
+                body:
+                  - decl: [d_y, i32, { -: [0, radius] }]
+                  - while:
+                      condition: { le: [d_y, radius] }
+                      body:
+                        - decl: [d_x, i32, { -: [0, radius] }]
+                        - while:
+                            condition: { le: [d_x, radius] }
+                            body:
+                              - decl: [p_x, i32, { +: [mitte, d_x] }]
+                              - decl: [p_y, i32, { +: [mitte, d_y] }]
+                              - decl: [rand, bool, { or: [{ eq: [d_x, radius] }, { eq: [d_x, { -: [0, radius] }] }, { eq: [d_y, radius] }, { eq: [d_y, { -: [0, radius] }] }] }]
+                              - if: [{ and: [rand, { ge: [p_x, 0] }, { ge: [p_y, 0] }, { lt: [p_x, <.kante] }, { lt: [p_y, <.kante] }] }, true]
+                                then:
+                                  - if: [{ and: [{ call: [<.frei, p_x, p_y] }, { call: [<.frei, { +: [p_x, 1] }, p_y] }, { call: [<.frei, { -: [p_x, 1] }, p_y] }, { call: [<.frei, p_x, { +: [p_y, 1] }] }, { call: [<.frei, p_x, { -: [p_y, 1] }] }] }, true]
+                                    then:
+                                      - return: { +: [{ "*": [p_y, <.kante] }, p_x] }
+                              - set: [d_x, { +: [d_x, 1] }]
+                        - set: [d_y, { +: [d_y, 1] }]
+                  - set: [radius, { +: [radius, 1] }]
+            - return: -1
 
       # Einen Ausgang der Zone bei (hier_x, hier_y) eintragen; neue Zonen kommen in die Warteschlange.
       - def:

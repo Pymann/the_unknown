@@ -28,7 +28,10 @@
       - { name: weiter_zeichen, type: label, pos_x: 300, pos_y: 226, width: 12, height: 10,
           label: "v", color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
       - { name: weiter_flaeche, type: button, pos_x: 0, pos_y: 30, width: 320, height: 210, label: "" }
-      - { name: zurueck_knopf, type: button, pos_x: 292, pos_y: 8, width: 22, height: 22, label: "^",
+      - { name: knopf_zu, type: button, pos_x: 288, pos_y: 6, width: 26, height: 20, label: "X",
+          bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF,
+          border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: zurueck_knopf, type: button, pos_x: 262, pos_y: 8, width: 22, height: 22, label: "^",
           bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
 
@@ -329,7 +332,7 @@
               then:
                 - call: [<.alles_zeigen]
 
-      # Ein Takt.  Rueckgabe: -1 laeuft, -2 weiter/zu (ohne Antworten), 0..2 gewaehlte Antwort.
+      # Ein Takt.  Rueckgabe: -1 laeuft, -2 zu (X oder Ende ohne Antworten), 0..2 gewaehlte Antwort.
       - def:
           name: takt
           access: public
@@ -357,6 +360,10 @@
                   then:
                     - set: [blinkt, 1]
                 - call: [<.fenster.set_child_visible, "weiter_zeichen", blinkt]
+            # X oben rechts schliesst immer (Nikolai: wie wird man einen Dialog los?)
+            - if: [{ call: [<.fenster.child_clicked, "knopf_zu"] }, true]
+              then:
+                - return: -2
             - if: [{ call: [<.fenster.child_clicked, "zurueck_knopf"] }, true]
               then:
                 - call: [<.blaettern, -1]
