@@ -1,20 +1,14 @@
-# Antwort von PixelLab GET /v2/tilesets/{id}, nur die Felder, die der Client
-# braucht (sys.deserialize ueberliest den Rest).  Die Bilder sind Daten
-# (PNG, base64), kein Code; sie gehen nur in den Textur-Speicher.
+# Antworten von PixelLab.  Die Models erzeugt der Schema-Generator von aiml
+# (spec/77, `aiml build gen-hooks -c exodus-schemas.json`) aus dem offiziellen
+# OpenAPI-Dokument in data/api_schemas/pixellab_openapi.json
+# (doc/spec/api_schemas.md):
+#
+#   CreateTilesetBackgroundResponse  POST /v2/create-tileset (202): tileset_id
+#   CreateTilesetResponse            GET /v2/tilesets/{id} (200): tileset.tiles
+#   Tile                             eine Kachel: image.base64, corners (nw_key ..)
+#
+# Die Bilder sind Daten (PNG, base64), kein Code; sie gehen nur in den
+# Textur-Speicher.  Nichts davon von Hand aendern: Schema aktualisieren und neu
+# erzeugen.
 
-- model:
-    name: PixelLabBild
-    fields:
-      - [base64, string]
-
-# corners: NW/NE/SW/SE -> "lower" (Gras) oder "upper" (Zonen-Boden).
-- model:
-    name: PixelLabKachel
-    fields:
-      - [image,   PixelLabBild]
-      - [corners, map<string:string>]
-
-- model:
-    name: PixelLabSatz
-    fields:
-      - [tiles, list<PixelLabKachel>]
+- import: "src/generated/pixellab.aiml"

@@ -1,26 +1,14 @@
-# Antwort der Messages API, so weit das Spiel sie braucht.  sys.deserialize
-# ignoriert Felder, die hier fehlen (spec/29 F29-16), deshalb reichen diese.
-# content kann thinking-, text- und fallback-Bloecke enthalten; das Ergebnis
-# steht im letzten text-Block.
+# Antwort der Messages API.  Die Models erzeugt der Schema-Generator von aiml
+# (spec/77, `aiml build gen-hooks -c exodus-schemas.json`) aus dem offiziellen
+# Schema in data/api_schemas/anthropic_messages.json (doc/spec/api_schemas.md):
+#
+#   BetaMessage            die Antwort (content, stop_reason, usage, ...)
+#   BetaMessageContentItem ein content-Block; alle Blockarten (text, thinking,
+#                          fallback, ...) in einem flachen Model, `type` sagt
+#                          welche ("union": "merge")
+#   BetaUsage              Token-Verbrauch
+#   BetaErrorResponse      Fehler-Antwort (error.type, error.message)
+#
+# Nichts davon von Hand aendern: Schema aktualisieren und neu erzeugen.
 
-- model:
-    name: ClaudeBlock
-    fields:
-      - [art,  string, "", { alias: "type" }]
-      - [text, string]
-
-- model:
-    name: ClaudeNutzung
-    fields:
-      - [input_tokens,                i32]
-      - [output_tokens,               i32]
-      - [cache_read_input_tokens,     i32]
-      - [cache_creation_input_tokens, i32]
-
-- model:
-    name: ClaudeAntwort
-    fields:
-      - [model,       string]
-      - [stop_reason, string]
-      - [content,     list<ClaudeBlock>]
-      - [usage,       ClaudeNutzung]
+- import: "src/generated/anthropic.aiml"

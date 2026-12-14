@@ -1,0 +1,29 @@
+{
+    "$schema": "exodus.project.config-1.0",
+    "name": "api_modelle",
+    "version": "0.1.0",
+    "output_type": "executable",
+    "sources": [
+        "src/main.aiml"
+    ],
+    "schemed_model_out_dir": "src/generated",
+    "schemed_model": [
+        {
+            "file": "data/api_schemas/pixellab_openapi.json",
+            "stem": "pixellab",
+            "pointer": [
+                "#/components/schemas/CreateTilesetBackgroundResponse",
+                "#/components/schemas/CreateTilesetResponse"
+            ]
+        },
+        {
+            "file": "data/api_schemas/anthropic_messages.json",
+            "stem": "anthropic",
+            "union": "merge",
+            "pointer": [
+                "#/$defs/BetaMessage",
+                "#/$defs/BetaErrorResponse"
+            ]
+        }
+    ]
+}

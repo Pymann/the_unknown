@@ -12,11 +12,11 @@
     args: [[inhalt, string]]
     return: string
     body:
-      - decl: [antw, ClaudeAntwort]
+      - decl: [antw, BetaMessage]
       - set: [antw.model, "claude-opus-5-5"]
       - set: [antw.stop_reason, "end_turn"]
-      - decl: [block, ClaudeBlock]
-      - set: [block.art, "text"]
+      - decl: [block, BetaMessageContentItem]
+      - set: [block.type, "text"]
       - set: [block.text, "${inhalt}"]
       - call: [antw.content.push, block]
       - decl: [stil, JsonStyle]

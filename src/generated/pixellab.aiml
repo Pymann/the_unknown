@@ -1,0 +1,13 @@
+# Generated barrel by schemagen (spec/77) — do not edit by hand.
+- import: "pixellab/Usage.aiml"
+- import: "pixellab/CreateTilesetBackgroundResponse.aiml"
+- import: "pixellab/Base64Image.aiml"
+- import: "pixellab/TileCorners.aiml"
+- import: "pixellab/TilePattern4x4.aiml"
+- import: "pixellab/OriginalPosition.aiml"
+- import: "pixellab/TileConnections.aiml"
+- import: "pixellab/Tile.aiml"
+- import: "pixellab/TilesetData.aiml"
+- import: "pixellab/TilesetMetadata.aiml"
+- import: "pixellab/TilesetSheet.aiml"
+- import: "pixellab/CreateTilesetResponse.aiml"

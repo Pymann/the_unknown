@@ -1,0 +1,9243 @@
+{
+ "title": "Anthropic Messages API (beta) responses",
+ "description": "JSON Schema of BetaMessage and BetaErrorResponse, exported from the official anthropic Python SDK 2.20.0 (pydantic TypeAdapter, mode=serialization). Do not edit by hand; see doc/spec/api_schemas.md.",
+ "$defs": {
+  "BetaAPIErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "api_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaAPIErrorObject",
+   "type": "object"
+  },
+  "BetaAdvisorMessageIterationUsage": {
+   "additionalProperties": true,
+   "description": "Token usage for an advisor sub-inference iteration.",
+   "properties": {
+    "cache_creation": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheCreation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cache_creation_input_tokens": {
+     "title": "Cache Creation Input Tokens",
+     "type": "integer"
+    },
+    "cache_read_input_tokens": {
+     "title": "Cache Read Input Tokens",
+     "type": "integer"
+    },
+    "input_tokens": {
+     "title": "Input Tokens",
+     "type": "integer"
+    },
+    "model": {
+     "anyOf": [
+      {
+       "enum": [
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5-5",
+        "claude-mythos-5-1",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-mythos-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Model"
+    },
+    "output_tokens": {
+     "title": "Output Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "advisor_message",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "input_tokens",
+    "model",
+    "output_tokens",
+    "type"
+   ],
+   "title": "BetaAdvisorMessageIterationUsage",
+   "type": "object"
+  },
+  "BetaAdvisorRedactedResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "encrypted_content": {
+     "title": "Encrypted Content",
+     "type": "string"
+    },
+    "stop_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stop Reason"
+    },
+    "type": {
+     "const": "advisor_redacted_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "encrypted_content",
+    "type"
+   ],
+   "title": "BetaAdvisorRedactedResultBlock",
+   "type": "object"
+  },
+  "BetaAdvisorResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "stop_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stop Reason"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    },
+    "type": {
+     "const": "advisor_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "text",
+    "type"
+   ],
+   "title": "BetaAdvisorResultBlock",
+   "type": "object"
+  },
+  "BetaAdvisorTool20260301": {
+   "additionalProperties": true,
+   "properties": {
+    "model": {
+     "anyOf": [
+      {
+       "enum": [
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5-5",
+        "claude-mythos-5-1",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-mythos-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Model"
+    },
+    "name": {
+     "const": "advisor",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "advisor_20260301",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "caching": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Tokens"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "model",
+    "name",
+    "type"
+   ],
+   "title": "BetaAdvisorTool20260301",
+   "type": "object"
+  },
+  "BetaAdvisorToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaAdvisorToolResultErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaAdvisorResultBlock"
+      },
+      {
+       "$ref": "#/$defs/BetaAdvisorRedactedResultBlock"
+      }
+     ],
+     "title": "Content"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "advisor_tool_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaAdvisorToolResultBlock",
+   "type": "object"
+  },
+  "BetaAdvisorToolResultErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "error_code": {
+     "enum": [
+      "max_uses_exceeded",
+      "prompt_too_long",
+      "too_many_requests",
+      "overloaded",
+      "unavailable",
+      "execution_time_exceeded",
+      "model_not_found"
+     ],
+     "title": "Error Code",
+     "type": "string"
+    },
+    "type": {
+     "const": "advisor_tool_result_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error_code",
+    "type"
+   ],
+   "title": "BetaAdvisorToolResultErrorObject",
+   "type": "object"
+  },
+  "BetaAuthenticationErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "authentication_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaAuthenticationErrorObject",
+   "type": "object"
+  },
+  "BetaBase64PDFSource": {
+   "additionalProperties": true,
+   "properties": {
+    "data": {
+     "title": "Data",
+     "type": "string"
+    },
+    "media_type": {
+     "const": "application/pdf",
+     "title": "Media Type",
+     "type": "string"
+    },
+    "type": {
+     "const": "base64",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "data",
+    "media_type",
+    "type"
+   ],
+   "title": "BetaBase64PDFSource",
+   "type": "object"
+  },
+  "BetaBashCodeExecutionOutputBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "file_id": {
+     "title": "File Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "bash_code_execution_output",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_id",
+    "type"
+   ],
+   "title": "BetaBashCodeExecutionOutputBlock",
+   "type": "object"
+  },
+  "BetaBashCodeExecutionResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "items": {
+      "$ref": "#/$defs/BetaBashCodeExecutionOutputBlock"
+     },
+     "title": "Content",
+     "type": "array"
+    },
+    "return_code": {
+     "title": "Return Code",
+     "type": "integer"
+    },
+    "stderr": {
+     "title": "Stderr",
+     "type": "string"
+    },
+    "stdout": {
+     "title": "Stdout",
+     "type": "string"
+    },
+    "type": {
+     "const": "bash_code_execution_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "return_code",
+    "stderr",
+    "stdout",
+    "type"
+   ],
+   "title": "BetaBashCodeExecutionResultBlock",
+   "type": "object"
+  },
+  "BetaBashCodeExecutionToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBashCodeExecutionToolResultErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaBashCodeExecutionResultBlock"
+      }
+     ],
+     "title": "Content"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "bash_code_execution_tool_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaBashCodeExecutionToolResultBlock",
+   "type": "object"
+  },
+  "BetaBashCodeExecutionToolResultErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "error_code": {
+     "enum": [
+      "invalid_tool_input",
+      "unavailable",
+      "too_many_requests",
+      "execution_time_exceeded",
+      "output_file_too_large"
+     ],
+     "title": "Error Code",
+     "type": "string"
+    },
+    "type": {
+     "const": "bash_code_execution_tool_result_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error_code",
+    "type"
+   ],
+   "title": "BetaBashCodeExecutionToolResultErrorObject",
+   "type": "object"
+  },
+  "BetaBillingErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "billing_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaBillingErrorObject",
+   "type": "object"
+  },
+  "BetaBrowserCloseTabConfig": {
+   "additionalProperties": true,
+   "description": "``close_tab``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserCloseTabConfig",
+   "type": "object"
+  },
+  "BetaBrowserDoubleClickConfig": {
+   "additionalProperties": true,
+   "description": "``double_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserDoubleClickConfig",
+   "type": "object"
+  },
+  "BetaBrowserFileUploadConfig": {
+   "additionalProperties": true,
+   "description": "``file_upload``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserFileUploadConfig",
+   "type": "object"
+  },
+  "BetaBrowserFindConfig": {
+   "additionalProperties": true,
+   "description": "``find``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserFindConfig",
+   "type": "object"
+  },
+  "BetaBrowserFormInputConfig": {
+   "additionalProperties": true,
+   "description": "``form_input``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserFormInputConfig",
+   "type": "object"
+  },
+  "BetaBrowserGetPageTextConfig": {
+   "additionalProperties": true,
+   "description": "``get_page_text``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserGetPageTextConfig",
+   "type": "object"
+  },
+  "BetaBrowserHoldKeyConfig": {
+   "additionalProperties": true,
+   "description": "``hold_key``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserHoldKeyConfig",
+   "type": "object"
+  },
+  "BetaBrowserHoverConfig": {
+   "additionalProperties": true,
+   "description": "``hover``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserHoverConfig",
+   "type": "object"
+  },
+  "BetaBrowserJavascriptExecConfig": {
+   "additionalProperties": true,
+   "description": "``javascript_exec``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserJavascriptExecConfig",
+   "type": "object"
+  },
+  "BetaBrowserKeyConfig": {
+   "additionalProperties": true,
+   "description": "``key``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserKeyConfig",
+   "type": "object"
+  },
+  "BetaBrowserLeftClickConfig": {
+   "additionalProperties": true,
+   "description": "``left_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserLeftClickConfig",
+   "type": "object"
+  },
+  "BetaBrowserLeftClickDragConfig": {
+   "additionalProperties": true,
+   "description": "``left_click_drag``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserLeftClickDragConfig",
+   "type": "object"
+  },
+  "BetaBrowserLeftMouseDownConfig": {
+   "additionalProperties": true,
+   "description": "``left_mouse_down``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserLeftMouseDownConfig",
+   "type": "object"
+  },
+  "BetaBrowserLeftMouseUpConfig": {
+   "additionalProperties": true,
+   "description": "``left_mouse_up``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserLeftMouseUpConfig",
+   "type": "object"
+  },
+  "BetaBrowserListTabsConfig": {
+   "additionalProperties": true,
+   "description": "``list_tabs``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserListTabsConfig",
+   "type": "object"
+  },
+  "BetaBrowserMiddleClickConfig": {
+   "additionalProperties": true,
+   "description": "``middle_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserMiddleClickConfig",
+   "type": "object"
+  },
+  "BetaBrowserMouseMoveConfig": {
+   "additionalProperties": true,
+   "description": "``mouse_move``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserMouseMoveConfig",
+   "type": "object"
+  },
+  "BetaBrowserNavigateConfig": {
+   "additionalProperties": true,
+   "description": "``navigate``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserNavigateConfig",
+   "type": "object"
+  },
+  "BetaBrowserNewTabConfig": {
+   "additionalProperties": true,
+   "description": "``new_tab``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserNewTabConfig",
+   "type": "object"
+  },
+  "BetaBrowserReadConsoleConfig": {
+   "additionalProperties": true,
+   "description": "``read_console``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserReadConsoleConfig",
+   "type": "object"
+  },
+  "BetaBrowserReadNetworkConfig": {
+   "additionalProperties": true,
+   "description": "``read_network``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserReadNetworkConfig",
+   "type": "object"
+  },
+  "BetaBrowserReadPageConfig": {
+   "additionalProperties": true,
+   "description": "``read_page``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserReadPageConfig",
+   "type": "object"
+  },
+  "BetaBrowserRightClickConfig": {
+   "additionalProperties": true,
+   "description": "``right_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserRightClickConfig",
+   "type": "object"
+  },
+  "BetaBrowserScreenshotConfig": {
+   "additionalProperties": true,
+   "description": "``screenshot``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserScreenshotConfig",
+   "type": "object"
+  },
+  "BetaBrowserScrollConfig": {
+   "additionalProperties": true,
+   "description": "``scroll``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserScrollConfig",
+   "type": "object"
+  },
+  "BetaBrowserScrollToConfig": {
+   "additionalProperties": true,
+   "description": "``scroll_to``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserScrollToConfig",
+   "type": "object"
+  },
+  "BetaBrowserSwitchTabConfig": {
+   "additionalProperties": true,
+   "description": "``switch_tab``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserSwitchTabConfig",
+   "type": "object"
+  },
+  "BetaBrowserToolset20260801": {
+   "additionalProperties": true,
+   "description": "The browser toolset: a single ``tools[]`` entry (carrying no\n``name``) that declares the browser tool family. The model is served\nthe family's tool with any members disabled via ``configs`` removed\nfrom its schema.",
+   "properties": {
+    "type": {
+     "const": "browser_toolset_20260801",
+     "title": "Type",
+     "type": "string"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "configs": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserToolsetConfigs"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaBrowserToolset20260801",
+   "type": "object"
+  },
+  "BetaBrowserToolsetConfigs": {
+   "additionalProperties": true,
+   "description": "Per-member configuration for ``browser_toolset_20260801``: one\noptional field per member tool, keyed by the member name — the same\nname the member's ``tool_use`` blocks carry. Every member is an\naccepted key, and a member's defaults apply wherever its key is\nabsent. Unknown keys are rejected: the field set is this toolset\nversion's complete member set.",
+   "properties": {
+    "close_tab": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserCloseTabConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "double_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserDoubleClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "file_upload": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserFileUploadConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "find": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserFindConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "form_input": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserFormInputConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "get_page_text": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserGetPageTextConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "hold_key": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserHoldKeyConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "hover": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserHoverConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "javascript_exec": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserJavascriptExecConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "key": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserKeyConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserLeftClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_click_drag": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserLeftClickDragConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_mouse_down": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserLeftMouseDownConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_mouse_up": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserLeftMouseUpConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "list_tabs": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserListTabsConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "middle_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserMiddleClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mouse_move": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserMouseMoveConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "navigate": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserNavigateConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "new_tab": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserNewTabConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "read_console": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserReadConsoleConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "read_network": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserReadNetworkConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "read_page": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserReadPageConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "right_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserRightClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "screenshot": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserScreenshotConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "scroll": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserScrollConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "scroll_to": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserScrollToConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "switch_tab": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserSwitchTabConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "triple_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserTripleClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserTypeConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "wait": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserWaitConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "zoom": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBrowserZoomConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "title": "BetaBrowserToolsetConfigs",
+   "type": "object"
+  },
+  "BetaBrowserTripleClickConfig": {
+   "additionalProperties": true,
+   "description": "``triple_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserTripleClickConfig",
+   "type": "object"
+  },
+  "BetaBrowserTypeConfig": {
+   "additionalProperties": true,
+   "description": "``type``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserTypeConfig",
+   "type": "object"
+  },
+  "BetaBrowserWaitConfig": {
+   "additionalProperties": true,
+   "description": "``wait``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserWaitConfig",
+   "type": "object"
+  },
+  "BetaBrowserZoomConfig": {
+   "additionalProperties": true,
+   "description": "``zoom``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaBrowserZoomConfig",
+   "type": "object"
+  },
+  "BetaCacheControlEphemeral": {
+   "additionalProperties": true,
+   "properties": {
+    "type": {
+     "const": "ephemeral",
+     "title": "Type",
+     "type": "string"
+    },
+    "ttl": {
+     "anyOf": [
+      {
+       "enum": [
+        "5m",
+        "1h"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Ttl"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaCacheControlEphemeral",
+   "type": "object"
+  },
+  "BetaCacheCreation": {
+   "additionalProperties": true,
+   "properties": {
+    "ephemeral_1h_input_tokens": {
+     "title": "Ephemeral 1H Input Tokens",
+     "type": "integer"
+    },
+    "ephemeral_5m_input_tokens": {
+     "title": "Ephemeral 5M Input Tokens",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "ephemeral_1h_input_tokens",
+    "ephemeral_5m_input_tokens"
+   ],
+   "title": "BetaCacheCreation",
+   "type": "object"
+  },
+  "BetaCacheMissMessagesChanged": {
+   "additionalProperties": true,
+   "description": "A `cache_miss_reason` for a request whose `messages` differ from the previous request's in an earlier entry, instead of only having entries appended. The `model`, `system`, and `tools` match.\n\nSee the [cache diagnostics guide](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics#cache-miss-reason-types) to learn what to change for each reason.",
+   "properties": {
+    "cache_missed_input_tokens": {
+     "title": "Cache Missed Input Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "messages_changed",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_missed_input_tokens",
+    "type"
+   ],
+   "title": "BetaCacheMissMessagesChanged",
+   "type": "object"
+  },
+  "BetaCacheMissModelChanged": {
+   "additionalProperties": true,
+   "description": "A `cache_miss_reason` for a request whose `model` or `speed` differs from the previous request's.\n\nSee the [cache diagnostics guide](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics#cache-miss-reason-types) to learn what to change for each reason.",
+   "properties": {
+    "cache_missed_input_tokens": {
+     "title": "Cache Missed Input Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "model_changed",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_missed_input_tokens",
+    "type"
+   ],
+   "title": "BetaCacheMissModelChanged",
+   "type": "object"
+  },
+  "BetaCacheMissPreviousMessageNotFound": {
+   "additionalProperties": true,
+   "description": "A `cache_miss_reason` for when the API doesn't have a stored record of the request that `diagnostics.previous_message_id` references.\n\nThis doesn't mean that this request changed.\n\nSee the [cache diagnostics guide](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics#cache-miss-reason-types) to learn what to change for each reason.",
+   "properties": {
+    "type": {
+     "const": "previous_message_not_found",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaCacheMissPreviousMessageNotFound",
+   "type": "object"
+  },
+  "BetaCacheMissSystemChanged": {
+   "additionalProperties": true,
+   "description": "A `cache_miss_reason` for a request whose `system` differs from the previous request's.\n\nSee the [cache diagnostics guide](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics#cache-miss-reason-types) to learn what to change for each reason.",
+   "properties": {
+    "cache_missed_input_tokens": {
+     "title": "Cache Missed Input Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "system_changed",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_missed_input_tokens",
+    "type"
+   ],
+   "title": "BetaCacheMissSystemChanged",
+   "type": "object"
+  },
+  "BetaCacheMissToolsChanged": {
+   "additionalProperties": true,
+   "description": "A `cache_miss_reason` for a request whose `tools` differ from the previous request's, for example because tools were added, removed, or reordered.\n\nSee the [cache diagnostics guide](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics#cache-miss-reason-types) to learn what to change for each reason.",
+   "properties": {
+    "cache_missed_input_tokens": {
+     "title": "Cache Missed Input Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "tools_changed",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_missed_input_tokens",
+    "type"
+   ],
+   "title": "BetaCacheMissToolsChanged",
+   "type": "object"
+  },
+  "BetaCacheMissUnavailable": {
+   "additionalProperties": true,
+   "description": "A `cache_miss_reason` for when the API can't give a diagnosis.\n\nThe request itself was processed normally.\n\nThis includes a request whose `model`, `system`, and `tools` match the previous request's but whose other prompt-affecting parameters, such as `thinking` or `tool_choice`, differ.\n\nSee the [cache diagnostics guide](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics#cache-miss-reason-types) to learn what to change for each reason.",
+   "properties": {
+    "type": {
+     "const": "unavailable",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaCacheMissUnavailable",
+   "type": "object"
+  },
+  "BetaCitationCharLocation": {
+   "additionalProperties": true,
+   "properties": {
+    "cited_text": {
+     "title": "Cited Text",
+     "type": "string"
+    },
+    "document_index": {
+     "title": "Document Index",
+     "type": "integer"
+    },
+    "document_title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Document Title"
+    },
+    "end_char_index": {
+     "title": "End Char Index",
+     "type": "integer"
+    },
+    "file_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "File Id"
+    },
+    "start_char_index": {
+     "title": "Start Char Index",
+     "type": "integer"
+    },
+    "type": {
+     "const": "char_location",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cited_text",
+    "document_index",
+    "end_char_index",
+    "start_char_index",
+    "type"
+   ],
+   "title": "BetaCitationCharLocation",
+   "type": "object"
+  },
+  "BetaCitationConfig": {
+   "additionalProperties": true,
+   "properties": {
+    "enabled": {
+     "title": "Enabled",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "title": "BetaCitationConfig",
+   "type": "object"
+  },
+  "BetaCitationContentBlockLocation": {
+   "additionalProperties": true,
+   "properties": {
+    "cited_text": {
+     "title": "Cited Text",
+     "type": "string"
+    },
+    "document_index": {
+     "title": "Document Index",
+     "type": "integer"
+    },
+    "document_title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Document Title"
+    },
+    "end_block_index": {
+     "title": "End Block Index",
+     "type": "integer"
+    },
+    "file_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "File Id"
+    },
+    "start_block_index": {
+     "title": "Start Block Index",
+     "type": "integer"
+    },
+    "type": {
+     "const": "content_block_location",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cited_text",
+    "document_index",
+    "end_block_index",
+    "start_block_index",
+    "type"
+   ],
+   "title": "BetaCitationContentBlockLocation",
+   "type": "object"
+  },
+  "BetaCitationPageLocation": {
+   "additionalProperties": true,
+   "properties": {
+    "cited_text": {
+     "title": "Cited Text",
+     "type": "string"
+    },
+    "document_index": {
+     "title": "Document Index",
+     "type": "integer"
+    },
+    "document_title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Document Title"
+    },
+    "end_page_number": {
+     "title": "End Page Number",
+     "type": "integer"
+    },
+    "file_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "File Id"
+    },
+    "start_page_number": {
+     "title": "Start Page Number",
+     "type": "integer"
+    },
+    "type": {
+     "const": "page_location",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cited_text",
+    "document_index",
+    "end_page_number",
+    "start_page_number",
+    "type"
+   ],
+   "title": "BetaCitationPageLocation",
+   "type": "object"
+  },
+  "BetaCitationSearchResultLocation": {
+   "additionalProperties": true,
+   "properties": {
+    "cited_text": {
+     "title": "Cited Text",
+     "type": "string"
+    },
+    "end_block_index": {
+     "title": "End Block Index",
+     "type": "integer"
+    },
+    "search_result_index": {
+     "title": "Search Result Index",
+     "type": "integer"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    },
+    "start_block_index": {
+     "title": "Start Block Index",
+     "type": "integer"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Title"
+    },
+    "type": {
+     "const": "search_result_location",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cited_text",
+    "end_block_index",
+    "search_result_index",
+    "source",
+    "start_block_index",
+    "type"
+   ],
+   "title": "BetaCitationSearchResultLocation",
+   "type": "object"
+  },
+  "BetaCitationsConfigParam": {
+   "additionalProperties": true,
+   "properties": {
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaCitationsConfigParam",
+   "type": "object"
+  },
+  "BetaCitationsWebSearchResultLocation": {
+   "additionalProperties": true,
+   "properties": {
+    "cited_text": {
+     "title": "Cited Text",
+     "type": "string"
+    },
+    "encrypted_index": {
+     "title": "Encrypted Index",
+     "type": "string"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Title"
+    },
+    "type": {
+     "const": "web_search_result_location",
+     "title": "Type",
+     "type": "string"
+    },
+    "url": {
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cited_text",
+    "encrypted_index",
+    "type",
+    "url"
+   ],
+   "title": "BetaCitationsWebSearchResultLocation",
+   "type": "object"
+  },
+  "BetaClearThinking20251015EditResponse": {
+   "additionalProperties": true,
+   "properties": {
+    "cleared_input_tokens": {
+     "title": "Cleared Input Tokens",
+     "type": "integer"
+    },
+    "cleared_thinking_turns": {
+     "title": "Cleared Thinking Turns",
+     "type": "integer"
+    },
+    "type": {
+     "const": "clear_thinking_20251015",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cleared_input_tokens",
+    "cleared_thinking_turns",
+    "type"
+   ],
+   "title": "BetaClearThinking20251015EditResponse",
+   "type": "object"
+  },
+  "BetaClearToolUses20250919EditResponse": {
+   "additionalProperties": true,
+   "properties": {
+    "cleared_input_tokens": {
+     "title": "Cleared Input Tokens",
+     "type": "integer"
+    },
+    "cleared_tool_uses": {
+     "title": "Cleared Tool Uses",
+     "type": "integer"
+    },
+    "type": {
+     "const": "clear_tool_uses_20250919",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cleared_input_tokens",
+    "cleared_tool_uses",
+    "type"
+   ],
+   "title": "BetaClearToolUses20250919EditResponse",
+   "type": "object"
+  },
+  "BetaCodeExecutionOutputBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "file_id": {
+     "title": "File Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_output",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_id",
+    "type"
+   ],
+   "title": "BetaCodeExecutionOutputBlock",
+   "type": "object"
+  },
+  "BetaCodeExecutionResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "items": {
+      "$ref": "#/$defs/BetaCodeExecutionOutputBlock"
+     },
+     "title": "Content",
+     "type": "array"
+    },
+    "return_code": {
+     "title": "Return Code",
+     "type": "integer"
+    },
+    "stderr": {
+     "title": "Stderr",
+     "type": "string"
+    },
+    "stdout": {
+     "title": "Stdout",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "return_code",
+    "stderr",
+    "stdout",
+    "type"
+   ],
+   "title": "BetaCodeExecutionResultBlock",
+   "type": "object"
+  },
+  "BetaCodeExecutionTool20250522": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "code_execution",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_20250522",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaCodeExecutionTool20250522",
+   "type": "object"
+  },
+  "BetaCodeExecutionTool20250825": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "code_execution",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_20250825",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaCodeExecutionTool20250825",
+   "type": "object"
+  },
+  "BetaCodeExecutionTool20260120": {
+   "additionalProperties": true,
+   "description": "A `tools` entry for the code execution tool, version `code_execution_20260120`.\n\nIt adds REPL state persistence to version `code_execution_20250825`.\n\nREPL state persistence applies with programmatic tool calling. With it, the Python interpreter state, such as variable bindings, persists across requests that reuse the container.\n\nSee the [code execution tool guide](https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool#tool-versions) to learn what each tool version adds.",
+   "properties": {
+    "name": {
+     "const": "code_execution",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_20260120",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaCodeExecutionTool20260120",
+   "type": "object"
+  },
+  "BetaCodeExecutionTool20260521": {
+   "additionalProperties": true,
+   "description": "Code execution tool with REPL state persistence.",
+   "properties": {
+    "name": {
+     "const": "code_execution",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_20260521",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaCodeExecutionTool20260521",
+   "type": "object"
+  },
+  "BetaCodeExecutionToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCodeExecutionToolResultErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaCodeExecutionResultBlock"
+      },
+      {
+       "$ref": "#/$defs/BetaEncryptedCodeExecutionResultBlock"
+      }
+     ],
+     "title": "Content"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_tool_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaCodeExecutionToolResultBlock",
+   "type": "object"
+  },
+  "BetaCodeExecutionToolResultErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "error_code": {
+     "enum": [
+      "invalid_tool_input",
+      "unavailable",
+      "too_many_requests",
+      "execution_time_exceeded"
+     ],
+     "title": "Error Code",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_tool_result_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error_code",
+    "type"
+   ],
+   "title": "BetaCodeExecutionToolResultErrorObject",
+   "type": "object"
+  },
+  "BetaCompactionBlock": {
+   "additionalProperties": true,
+   "description": "A compaction block returned when autocompact is triggered.\n\nWhen content is None, it indicates the compaction failed to produce a valid\nsummary (e.g., malformed output from the model). Clients may round-trip\ncompaction blocks with null content; the server treats them as no-ops.",
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Content"
+    },
+    "encrypted_content": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Encrypted Content"
+    },
+    "type": {
+     "const": "compaction",
+     "title": "Type",
+     "type": "string"
+    },
+    "signature": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Signature"
+    },
+    "tool_changes": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/BetaResponseToolAdditionBlock"
+         },
+         {
+          "$ref": "#/$defs/BetaResponseToolRemovalBlock"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tool Changes"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaCompactionBlock",
+   "type": "object"
+  },
+  "BetaCompactionIterationUsage": {
+   "additionalProperties": true,
+   "description": "Token usage for a compaction iteration.",
+   "properties": {
+    "cache_creation": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheCreation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cache_creation_input_tokens": {
+     "title": "Cache Creation Input Tokens",
+     "type": "integer"
+    },
+    "cache_read_input_tokens": {
+     "title": "Cache Read Input Tokens",
+     "type": "integer"
+    },
+    "input_tokens": {
+     "title": "Input Tokens",
+     "type": "integer"
+    },
+    "output_tokens": {
+     "title": "Output Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "compaction",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "input_tokens",
+    "output_tokens",
+    "type"
+   ],
+   "title": "BetaCompactionIterationUsage",
+   "type": "object"
+  },
+  "BetaComputerCursorPositionConfig": {
+   "additionalProperties": true,
+   "description": "``cursor_position``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerCursorPositionConfig",
+   "type": "object"
+  },
+  "BetaComputerDoubleClickConfig": {
+   "additionalProperties": true,
+   "description": "``double_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerDoubleClickConfig",
+   "type": "object"
+  },
+  "BetaComputerHoldKeyConfig": {
+   "additionalProperties": true,
+   "description": "``hold_key``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerHoldKeyConfig",
+   "type": "object"
+  },
+  "BetaComputerKeyConfig": {
+   "additionalProperties": true,
+   "description": "``key``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerKeyConfig",
+   "type": "object"
+  },
+  "BetaComputerLeftClickConfig": {
+   "additionalProperties": true,
+   "description": "``left_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerLeftClickConfig",
+   "type": "object"
+  },
+  "BetaComputerLeftClickDragConfig": {
+   "additionalProperties": true,
+   "description": "``left_click_drag``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerLeftClickDragConfig",
+   "type": "object"
+  },
+  "BetaComputerLeftMouseDownConfig": {
+   "additionalProperties": true,
+   "description": "``left_mouse_down``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerLeftMouseDownConfig",
+   "type": "object"
+  },
+  "BetaComputerLeftMouseUpConfig": {
+   "additionalProperties": true,
+   "description": "``left_mouse_up``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerLeftMouseUpConfig",
+   "type": "object"
+  },
+  "BetaComputerMiddleClickConfig": {
+   "additionalProperties": true,
+   "description": "``middle_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerMiddleClickConfig",
+   "type": "object"
+  },
+  "BetaComputerMouseMoveConfig": {
+   "additionalProperties": true,
+   "description": "``mouse_move``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerMouseMoveConfig",
+   "type": "object"
+  },
+  "BetaComputerRightClickConfig": {
+   "additionalProperties": true,
+   "description": "``right_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerRightClickConfig",
+   "type": "object"
+  },
+  "BetaComputerScreenshotConfig": {
+   "additionalProperties": true,
+   "description": "``screenshot``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerScreenshotConfig",
+   "type": "object"
+  },
+  "BetaComputerScrollConfig": {
+   "additionalProperties": true,
+   "description": "``scroll``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerScrollConfig",
+   "type": "object"
+  },
+  "BetaComputerToolset20260801": {
+   "additionalProperties": true,
+   "description": "The computer toolset: a single ``tools[]`` entry (carrying no\n``name``) that declares the computer tool family. The model is\nserved the family's tool with any members disabled via ``configs``\nremoved from its schema. Every member is enabled by default, zoom\nincluded. The single-tool options ``display_number`` and\n``enable_zoom`` are not fields of a toolset entry — it carries only\n``type``, ``configs``, and ``cache_control``; zoom is controlled\nvia ``configs.zoom.enabled``.",
+   "properties": {
+    "type": {
+     "const": "computer_toolset_20260801",
+     "title": "Type",
+     "type": "string"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "configs": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerToolsetConfigs"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaComputerToolset20260801",
+   "type": "object"
+  },
+  "BetaComputerToolsetConfigs": {
+   "additionalProperties": true,
+   "description": "Per-member configuration for ``computer_toolset_20260801``: one\noptional field per member tool, keyed by the member name — the same\nname the member's ``tool_use`` blocks carry. Every member is an\naccepted key, and a member's defaults apply wherever its key is\nabsent. Unknown keys are rejected: the field set is this toolset\nversion's complete member set.",
+   "properties": {
+    "cursor_position": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerCursorPositionConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "double_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerDoubleClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "hold_key": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerHoldKeyConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "key": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerKeyConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerLeftClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_click_drag": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerLeftClickDragConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_mouse_down": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerLeftMouseDownConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "left_mouse_up": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerLeftMouseUpConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "middle_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerMiddleClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mouse_move": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerMouseMoveConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "right_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerRightClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "screenshot": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerScreenshotConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "scroll": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerScrollConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "triple_click": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerTripleClickConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerTypeConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "wait": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerWaitConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "zoom": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaComputerZoomConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "title": "BetaComputerToolsetConfigs",
+   "type": "object"
+  },
+  "BetaComputerTripleClickConfig": {
+   "additionalProperties": true,
+   "description": "``triple_click``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerTripleClickConfig",
+   "type": "object"
+  },
+  "BetaComputerTypeConfig": {
+   "additionalProperties": true,
+   "description": "``type``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerTypeConfig",
+   "type": "object"
+  },
+  "BetaComputerWaitConfig": {
+   "additionalProperties": true,
+   "description": "``wait``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerWaitConfig",
+   "type": "object"
+  },
+  "BetaComputerZoomConfig": {
+   "additionalProperties": true,
+   "description": "``zoom``'s config overrides.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaComputerZoomConfig",
+   "type": "object"
+  },
+  "BetaContainer": {
+   "additionalProperties": true,
+   "description": "Information about the container used in the request (for the code execution tool)",
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "expires_at": {
+     "format": "date-time",
+     "title": "Expires At",
+     "type": "string"
+    },
+    "skills": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/BetaContainerSkill"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Skills"
+    }
+   },
+   "required": [
+    "id",
+    "expires_at"
+   ],
+   "title": "BetaContainer",
+   "type": "object"
+  },
+  "BetaContainerSkill": {
+   "additionalProperties": true,
+   "description": "A skill that was loaded in a container (response model).",
+   "properties": {
+    "skill_id": {
+     "title": "Skill Id",
+     "type": "string"
+    },
+    "type": {
+     "enum": [
+      "anthropic",
+      "custom"
+     ],
+     "title": "Type",
+     "type": "string"
+    },
+    "version": {
+     "title": "Version",
+     "type": "string"
+    }
+   },
+   "required": [
+    "skill_id",
+    "type",
+    "version"
+   ],
+   "title": "BetaContainerSkill",
+   "type": "object"
+  },
+  "BetaContainerUploadBlock": {
+   "additionalProperties": true,
+   "description": "Response model for a file uploaded to the container.",
+   "properties": {
+    "file_id": {
+     "title": "File Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "container_upload",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_id",
+    "type"
+   ],
+   "title": "BetaContainerUploadBlock",
+   "type": "object"
+  },
+  "BetaContextManagementResponse": {
+   "additionalProperties": true,
+   "properties": {
+    "applied_edits": {
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/BetaClearToolUses20250919EditResponse"
+       },
+       {
+        "$ref": "#/$defs/BetaClearThinking20251015EditResponse"
+       }
+      ]
+     },
+     "title": "Applied Edits",
+     "type": "array"
+    }
+   },
+   "required": [
+    "applied_edits"
+   ],
+   "title": "BetaContextManagementResponse",
+   "type": "object"
+  },
+  "BetaDiagnostics": {
+   "additionalProperties": true,
+   "description": "Request-level diagnostics: why the prompt cache could not fully reuse\nthe prefix of the request named by `diagnostics.previous_message_id`.",
+   "properties": {
+    "cache_miss_reason": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheMissModelChanged"
+      },
+      {
+       "$ref": "#/$defs/BetaCacheMissSystemChanged"
+      },
+      {
+       "$ref": "#/$defs/BetaCacheMissToolsChanged"
+      },
+      {
+       "$ref": "#/$defs/BetaCacheMissMessagesChanged"
+      },
+      {
+       "$ref": "#/$defs/BetaCacheMissPreviousMessageNotFound"
+      },
+      {
+       "$ref": "#/$defs/BetaCacheMissUnavailable"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cache Miss Reason"
+    }
+   },
+   "title": "BetaDiagnostics",
+   "type": "object"
+  },
+  "BetaDirectCaller": {
+   "additionalProperties": true,
+   "description": "Tool invocation directly from the model.",
+   "properties": {
+    "type": {
+     "const": "direct",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaDirectCaller",
+   "type": "object"
+  },
+  "BetaDocumentBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "citations": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCitationConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "source": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaBase64PDFSource"
+      },
+      {
+       "$ref": "#/$defs/BetaPlainTextSource"
+      }
+     ],
+     "title": "Source"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Title"
+    },
+    "type": {
+     "const": "document",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "type"
+   ],
+   "title": "BetaDocumentBlock",
+   "type": "object"
+  },
+  "BetaEncryptedCodeExecutionResultBlock": {
+   "additionalProperties": true,
+   "description": "The output and exit code of Python code that Claude ran with the code execution tool, with standard output in encrypted form.\n\nThe API returns this block in place of `code_execution_result` when the code called the web search tool.\n\nSee the [programmatic tool calling guide](https://platform.claude.com/docs/en/agents-and-tools/tool-use/programmatic-tool-calling) to learn more about programmatic tool calling.",
+   "properties": {
+    "content": {
+     "items": {
+      "$ref": "#/$defs/BetaCodeExecutionOutputBlock"
+     },
+     "title": "Content",
+     "type": "array"
+    },
+    "encrypted_stdout": {
+     "title": "Encrypted Stdout",
+     "type": "string"
+    },
+    "return_code": {
+     "title": "Return Code",
+     "type": "integer"
+    },
+    "stderr": {
+     "title": "Stderr",
+     "type": "string"
+    },
+    "type": {
+     "const": "encrypted_code_execution_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "encrypted_stdout",
+    "return_code",
+    "stderr",
+    "type"
+   ],
+   "title": "BetaEncryptedCodeExecutionResultBlock",
+   "type": "object"
+  },
+  "BetaErrorResponse": {
+   "additionalProperties": true,
+   "properties": {
+    "error": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaInvalidRequestErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaAuthenticationErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaBillingErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaPermissionErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaNotFoundErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaRateLimitErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaGatewayTimeoutErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaAPIErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaOverloadedErrorObject"
+      }
+     ],
+     "title": "Error"
+    },
+    "request_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Request Id"
+    },
+    "type": {
+     "const": "error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "type"
+   ],
+   "title": "BetaErrorResponse",
+   "type": "object"
+  },
+  "BetaFallbackBlock": {
+   "additionalProperties": true,
+   "description": "Marks the point in `content` where one model's output gives way to the next.\n\nOne block appears per hop where a preceding model actually ran this turn and\ndeclined. A turn where no preceding model ran and declined has no such\nboundary and carries no block — the signal for whether a fallback model\nserved the response is the presence of a `fallback_message` entry in\n`usage.iterations`, not this block.\n\nThe block is treated like a server-tool content block for streaming: it\narrives via the standard `content_block_start` / `content_block_stop`\npair and carries no deltas.",
+   "properties": {
+    "from": {
+     "$ref": "#/$defs/BetaFallbackInfo"
+    },
+    "to": {
+     "$ref": "#/$defs/BetaFallbackInfo"
+    },
+    "trigger": {
+     "$ref": "#/$defs/BetaFallbackRefusalTrigger"
+    },
+    "type": {
+     "const": "fallback",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "trigger",
+    "type"
+   ],
+   "title": "BetaFallbackBlock",
+   "type": "object"
+  },
+  "BetaFallbackCreditNotApplied": {
+   "additionalProperties": true,
+   "description": "No reprice was applied; ``reason`` says why.",
+   "properties": {
+    "reason": {
+     "enum": [
+      "body_mismatch",
+      "continuation_excluded",
+      "continuation_only",
+      "expired",
+      "invalid_target_model",
+      "not_enabled",
+      "reprice_unavailable",
+      "temporarily_unavailable",
+      "variant_fields_present",
+      "wrong_organization",
+      "wrong_platform",
+      "wrong_workspace"
+     ],
+     "title": "Reason",
+     "type": "string"
+    },
+    "type": {
+     "const": "not_applied",
+     "title": "Type",
+     "type": "string"
+    },
+    "remove_to_redeem": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Remove To Redeem"
+    }
+   },
+   "required": [
+    "reason",
+    "type"
+   ],
+   "title": "BetaFallbackCreditNotApplied",
+   "type": "object"
+  },
+  "BetaFallbackCreditRedeemed": {
+   "additionalProperties": true,
+   "description": "The reprice was applied: the retry is billed as if the conversation\nhad been on the retry model all along.",
+   "properties": {
+    "type": {
+     "const": "redeemed",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaFallbackCreditRedeemed",
+   "type": "object"
+  },
+  "BetaFallbackCreditUsage": {
+   "additionalProperties": true,
+   "description": "Outcome of the ``fallback_credit_token`` presented on this request.",
+   "properties": {
+    "status": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaFallbackCreditRedeemed"
+      },
+      {
+       "$ref": "#/$defs/BetaFallbackCreditNotApplied"
+      }
+     ],
+     "title": "Status"
+    }
+   },
+   "required": [
+    "status"
+   ],
+   "title": "BetaFallbackCreditUsage",
+   "type": "object"
+  },
+  "BetaFallbackInfo": {
+   "additionalProperties": true,
+   "description": "Identifies one hop of a fallback transition.",
+   "properties": {
+    "model": {
+     "anyOf": [
+      {
+       "enum": [
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5-5",
+        "claude-mythos-5-1",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-mythos-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Model"
+    }
+   },
+   "required": [
+    "model"
+   ],
+   "title": "BetaFallbackInfo",
+   "type": "object"
+  },
+  "BetaFallbackMessageIterationUsage": {
+   "additionalProperties": true,
+   "description": "Token usage for the fallback-model attempt of a server-side fallback request.\n\nThe terminal entry of a fallback-served turn: when a fallback hop's\noutput is the returned message, the entry for the iteration that\ncompleted it carries this type in place of `message`. A declined hop\nand the serving hop's earlier tool-loop iterations produce `message`\nentries. Whether a fallback model served the response is signalled by\nthe presence of this entry in `usage.iterations`.",
+   "properties": {
+    "cache_creation": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheCreation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cache_creation_input_tokens": {
+     "title": "Cache Creation Input Tokens",
+     "type": "integer"
+    },
+    "cache_read_input_tokens": {
+     "title": "Cache Read Input Tokens",
+     "type": "integer"
+    },
+    "input_tokens": {
+     "title": "Input Tokens",
+     "type": "integer"
+    },
+    "model": {
+     "anyOf": [
+      {
+       "enum": [
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5-5",
+        "claude-mythos-5-1",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-mythos-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Model"
+    },
+    "output_tokens": {
+     "title": "Output Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "fallback_message",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "input_tokens",
+    "model",
+    "output_tokens",
+    "type"
+   ],
+   "title": "BetaFallbackMessageIterationUsage",
+   "type": "object"
+  },
+  "BetaFallbackRefusalTrigger": {
+   "additionalProperties": true,
+   "description": "The `from` model declined for policy reasons.",
+   "properties": {
+    "category": {
+     "anyOf": [
+      {
+       "enum": [
+        "cyber",
+        "bio",
+        "frontier_llm",
+        "reasoning_extraction",
+        "general_harms",
+        "cryptanalysis"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Category"
+    },
+    "type": {
+     "const": "refusal",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaFallbackRefusalTrigger",
+   "type": "object"
+  },
+  "BetaGatewayTimeoutErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "timeout_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaGatewayTimeoutErrorObject",
+   "type": "object"
+  },
+  "BetaInvalidRequestErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "invalid_request_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaInvalidRequestErrorObject",
+   "type": "object"
+  },
+  "BetaMCPTool": {
+   "additionalProperties": true,
+   "description": "A tool as an MCP server lists it: its name on that server, its\ndescription, and its input schema.",
+   "properties": {
+    "input_schema": {
+     "additionalProperties": true,
+     "title": "Input Schema",
+     "type": "object"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Description"
+    }
+   },
+   "required": [
+    "input_schema",
+    "name"
+   ],
+   "title": "BetaMCPTool",
+   "type": "object"
+  },
+  "BetaMCPToolConfig": {
+   "additionalProperties": true,
+   "description": "Configuration for a specific tool in an MCP toolset.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaMCPToolConfig",
+   "type": "object"
+  },
+  "BetaMCPToolDefaultConfig": {
+   "additionalProperties": true,
+   "description": "Default configuration for tools in an MCP toolset.",
+   "properties": {
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "enabled": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enabled"
+    }
+   },
+   "title": "BetaMCPToolDefaultConfig",
+   "type": "object"
+  },
+  "BetaMCPToolListingBlock": {
+   "additionalProperties": true,
+   "description": "The tool listing the server fetched from an MCP server while producing\nthis response. Send the assistant message back unchanged, this block\nincluded, so later requests use this listing instead of asking the MCP\nserver again.",
+   "properties": {
+    "mcp_server_name": {
+     "title": "Mcp Server Name",
+     "type": "string"
+    },
+    "tools": {
+     "items": {
+      "$ref": "#/$defs/BetaMCPTool"
+     },
+     "title": "Tools",
+     "type": "array"
+    },
+    "type": {
+     "const": "mcp_tool_listing",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "mcp_server_name",
+    "tools",
+    "type"
+   ],
+   "title": "BetaMCPToolListingBlock",
+   "type": "object"
+  },
+  "BetaMCPToolParam": {
+   "additionalProperties": true,
+   "description": "A tool as an MCP server lists it: its name on that server, its\ndescription, and its input schema.",
+   "properties": {
+    "input_schema": {
+     "additionalProperties": true,
+     "title": "Input Schema",
+     "type": "object"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Description"
+    }
+   },
+   "required": [
+    "input_schema",
+    "name"
+   ],
+   "title": "BetaMCPToolParam",
+   "type": "object"
+  },
+  "BetaMCPToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "items": {
+        "$ref": "#/$defs/BetaTextBlock"
+       },
+       "type": "array"
+      }
+     ],
+     "title": "Content"
+    },
+    "is_error": {
+     "title": "Is Error",
+     "type": "boolean"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "mcp_tool_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "is_error",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaMCPToolResultBlock",
+   "type": "object"
+  },
+  "BetaMCPToolUseBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "input": {
+     "additionalProperties": true,
+     "title": "Input",
+     "type": "object"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "server_name": {
+     "title": "Server Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "mcp_tool_use",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "input",
+    "name",
+    "server_name",
+    "type"
+   ],
+   "title": "BetaMCPToolUseBlock",
+   "type": "object"
+  },
+  "BetaMCPToolset": {
+   "additionalProperties": true,
+   "description": "Configuration for a group of tools from an MCP server.\n\nAllows configuring enabled status and defer_loading for all tools\nfrom an MCP server, with optional per-tool overrides.",
+   "properties": {
+    "mcp_server_name": {
+     "title": "Mcp Server Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "mcp_toolset",
+     "title": "Type",
+     "type": "string"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "configs": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "$ref": "#/$defs/BetaMCPToolConfig"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Configs"
+    },
+    "default_config": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaMCPToolDefaultConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "tools": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/BetaMCPToolParam"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tools"
+    }
+   },
+   "required": [
+    "mcp_server_name",
+    "type"
+   ],
+   "title": "BetaMCPToolset",
+   "type": "object"
+  },
+  "BetaMemoryTool20250818": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "memory",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "memory_20250818",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaMemoryTool20250818",
+   "type": "object"
+  },
+  "BetaMessage": {
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "container": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaContainer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "content": {
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/BetaTextBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaThinkingBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaRedactedThinkingBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaToolUseBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaServerToolUseBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaWebSearchToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaWebFetchToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaAdvisorToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaCodeExecutionToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaBashCodeExecutionToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaTextEditorCodeExecutionToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaToolSearchToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaMCPToolUseBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaMCPToolResultBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaContainerUploadBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaCompactionBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaFallbackBlock"
+       },
+       {
+        "$ref": "#/$defs/BetaMCPToolListingBlock"
+       }
+      ]
+     },
+     "title": "Content",
+     "type": "array"
+    },
+    "context_management": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaContextManagementResponse"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "diagnostics": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaDiagnostics"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "model": {
+     "anyOf": [
+      {
+       "enum": [
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5-5",
+        "claude-mythos-5-1",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-mythos-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Model"
+    },
+    "role": {
+     "const": "assistant",
+     "title": "Role",
+     "type": "string"
+    },
+    "stop_details": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaRefusalStopDetails"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "stop_reason": {
+     "anyOf": [
+      {
+       "enum": [
+        "end_turn",
+        "max_tokens",
+        "stop_sequence",
+        "tool_use",
+        "pause_turn",
+        "compaction",
+        "refusal",
+        "model_context_window_exceeded"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stop Reason"
+    },
+    "stop_sequence": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stop Sequence"
+    },
+    "type": {
+     "const": "message",
+     "title": "Type",
+     "type": "string"
+    },
+    "usage": {
+     "$ref": "#/$defs/BetaUsage"
+    },
+    "input_transformations": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/BetaThinkingDroppedInputTransformation"
+         },
+         {
+          "$ref": "#/$defs/BetaThinkingMismatchAllowedInputTransformation"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Transformations"
+    }
+   },
+   "required": [
+    "id",
+    "content",
+    "model",
+    "role",
+    "type",
+    "usage"
+   ],
+   "title": "BetaMessage",
+   "type": "object"
+  },
+  "BetaMessageIterationUsage": {
+   "additionalProperties": true,
+   "description": "Token usage for a sampling iteration.",
+   "properties": {
+    "cache_creation": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheCreation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cache_creation_input_tokens": {
+     "title": "Cache Creation Input Tokens",
+     "type": "integer"
+    },
+    "cache_read_input_tokens": {
+     "title": "Cache Read Input Tokens",
+     "type": "integer"
+    },
+    "input_tokens": {
+     "title": "Input Tokens",
+     "type": "integer"
+    },
+    "model": {
+     "anyOf": [
+      {
+       "enum": [
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5-5",
+        "claude-mythos-5-1",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-mythos-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5",
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Model"
+    },
+    "output_tokens": {
+     "title": "Output Tokens",
+     "type": "integer"
+    },
+    "type": {
+     "const": "message",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "input_tokens",
+    "output_tokens",
+    "type"
+   ],
+   "title": "BetaMessageIterationUsage",
+   "type": "object"
+  },
+  "BetaNotFoundErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "not_found_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaNotFoundErrorObject",
+   "type": "object"
+  },
+  "BetaOutputTokensDetails": {
+   "additionalProperties": true,
+   "properties": {
+    "thinking_tokens": {
+     "title": "Thinking Tokens",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "thinking_tokens"
+   ],
+   "title": "BetaOutputTokensDetails",
+   "type": "object"
+  },
+  "BetaOverloadedErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "overloaded_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaOverloadedErrorObject",
+   "type": "object"
+  },
+  "BetaPermissionErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "permission_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaPermissionErrorObject",
+   "type": "object"
+  },
+  "BetaPlainTextSource": {
+   "additionalProperties": true,
+   "properties": {
+    "data": {
+     "title": "Data",
+     "type": "string"
+    },
+    "media_type": {
+     "const": "text/plain",
+     "title": "Media Type",
+     "type": "string"
+    },
+    "type": {
+     "const": "text",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "data",
+    "media_type",
+    "type"
+   ],
+   "title": "BetaPlainTextSource",
+   "type": "object"
+  },
+  "BetaRateLimitErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "message": {
+     "title": "Message",
+     "type": "string"
+    },
+    "type": {
+     "const": "rate_limit_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message",
+    "type"
+   ],
+   "title": "BetaRateLimitErrorObject",
+   "type": "object"
+  },
+  "BetaRedactedThinkingBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "data": {
+     "title": "Data",
+     "type": "string"
+    },
+    "type": {
+     "const": "redacted_thinking",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "data",
+    "type"
+   ],
+   "title": "BetaRedactedThinkingBlock",
+   "type": "object"
+  },
+  "BetaRefusalStopDetails": {
+   "additionalProperties": true,
+   "description": "Structured information about a refusal.",
+   "properties": {
+    "category": {
+     "anyOf": [
+      {
+       "enum": [
+        "cyber",
+        "bio",
+        "frontier_llm",
+        "reasoning_extraction",
+        "general_harms",
+        "cryptanalysis"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Category"
+    },
+    "explanation": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Explanation"
+    },
+    "fallback_credit_token": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Fallback Credit Token"
+    },
+    "fallback_has_prefill_claim": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Fallback Has Prefill Claim"
+    },
+    "recommended_model": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Recommended Model"
+    },
+    "type": {
+     "const": "refusal",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaRefusalStopDetails",
+   "type": "object"
+  },
+  "BetaResponseTool": {
+   "additionalProperties": true,
+   "description": "A custom tool definition, as sent.",
+   "properties": {
+    "input_schema": {
+     "$ref": "#/$defs/BetaResponseToolInputSchema"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Description"
+    },
+    "eager_input_streaming": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Eager Input Streaming"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "type": {
+     "anyOf": [
+      {
+       "const": "custom",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Type"
+    }
+   },
+   "required": [
+    "input_schema",
+    "name"
+   ],
+   "title": "BetaResponseTool",
+   "type": "object"
+  },
+  "BetaResponseToolAdditionBlock": {
+   "additionalProperties": true,
+   "description": "An entry of a `compaction` block's `tool_changes`: a tool the\ncompacted range made available, as a reference to a `tools` entry or\nMCP toolset, or as the tool definition in effect at the end of the\nrange, by value. Send it back unchanged.",
+   "properties": {
+    "tool": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaResponseToolChangeToolReference"
+      },
+      {
+       "$ref": "#/$defs/BetaResponseToolChangeMCPToolReference"
+      },
+      {
+       "$ref": "#/$defs/BetaResponseToolChangeMCPToolsetReference"
+      },
+      {
+       "$ref": "#/$defs/BetaToolChangeToolDefinition"
+      }
+     ],
+     "title": "Tool"
+    },
+    "type": {
+     "const": "tool_addition",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tool",
+    "type"
+   ],
+   "title": "BetaResponseToolAdditionBlock",
+   "type": "object"
+  },
+  "BetaResponseToolChangeMCPToolReference": {
+   "additionalProperties": true,
+   "description": "Reference to a single MCP tool, by its server and its name on that\nserver, as a ``compaction`` block's ``tool_changes`` entry reports it.\nSend it back unchanged with the block.",
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "server_name": {
+     "title": "Server Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "mcp_tool_reference",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "server_name",
+    "type"
+   ],
+   "title": "BetaResponseToolChangeMCPToolReference",
+   "type": "object"
+  },
+  "BetaResponseToolChangeMCPToolsetReference": {
+   "additionalProperties": true,
+   "description": "Reference to every tool in the named MCP server's toolset, as a\n``compaction`` block's ``tool_changes`` entry reports it. Send it back\nunchanged with the block.",
+   "properties": {
+    "server_name": {
+     "title": "Server Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "mcp_toolset_reference",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "server_name",
+    "type"
+   ],
+   "title": "BetaResponseToolChangeMCPToolsetReference",
+   "type": "object"
+  },
+  "BetaResponseToolChangeToolReference": {
+   "additionalProperties": true,
+   "description": "Reference to a single tool, by the name the model uses to call it, as\na ``compaction`` block's ``tool_changes`` entry reports it: a tool\ndeclared in ``tools`` or defined by an earlier ``tool_addition`` block.\nSend it back unchanged with the block.",
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "tool_reference",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaResponseToolChangeToolReference",
+   "type": "object"
+  },
+  "BetaResponseToolInputSchema": {
+   "additionalProperties": {},
+   "description": "[JSON schema](https://json-schema.org/draft/2020-12) for this tool's input.\n\nThis defines the shape of the `input` that your tool accepts and that the model will produce.",
+   "properties": {
+    "type": {
+     "const": "object",
+     "title": "Type",
+     "type": "string"
+    },
+    "properties": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Properties"
+    },
+    "required": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Required"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaResponseToolInputSchema",
+   "type": "object"
+  },
+  "BetaResponseToolRemovalBlock": {
+   "additionalProperties": true,
+   "description": "An entry of a `compaction` block's `tool_changes`: a tool of the\nrequest's `tools` (or an MCP tool or toolset) that the compacted range\nwithdrew. Send it back unchanged.",
+   "properties": {
+    "tool": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaResponseToolChangeToolReference"
+      },
+      {
+       "$ref": "#/$defs/BetaResponseToolChangeMCPToolReference"
+      },
+      {
+       "$ref": "#/$defs/BetaResponseToolChangeMCPToolsetReference"
+      }
+     ],
+     "title": "Tool"
+    },
+    "type": {
+     "const": "tool_removal",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tool",
+    "type"
+   ],
+   "title": "BetaResponseToolRemovalBlock",
+   "type": "object"
+  },
+  "BetaServerToolCaller": {
+   "additionalProperties": true,
+   "description": "Tool invocation generated by a server-side tool.",
+   "properties": {
+    "tool_id": {
+     "title": "Tool Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_20250825",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tool_id",
+    "type"
+   ],
+   "title": "BetaServerToolCaller",
+   "type": "object"
+  },
+  "BetaServerToolCaller20260120": {
+   "additionalProperties": true,
+   "properties": {
+    "tool_id": {
+     "title": "Tool Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "code_execution_20260120",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tool_id",
+    "type"
+   ],
+   "title": "BetaServerToolCaller20260120",
+   "type": "object"
+  },
+  "BetaServerToolUsage": {
+   "additionalProperties": true,
+   "properties": {
+    "web_fetch_requests": {
+     "title": "Web Fetch Requests",
+     "type": "integer"
+    },
+    "web_search_requests": {
+     "title": "Web Search Requests",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "web_fetch_requests",
+    "web_search_requests"
+   ],
+   "title": "BetaServerToolUsage",
+   "type": "object"
+  },
+  "BetaServerToolUseBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "input": {
+     "additionalProperties": true,
+     "title": "Input",
+     "type": "object"
+    },
+    "name": {
+     "enum": [
+      "advisor",
+      "web_search",
+      "web_fetch",
+      "code_execution",
+      "bash_code_execution",
+      "text_editor_code_execution",
+      "tool_search_tool_regex",
+      "tool_search_tool_bm25"
+     ],
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "server_tool_use",
+     "title": "Type",
+     "type": "string"
+    },
+    "caller": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaDirectCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller20260120"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Caller"
+    }
+   },
+   "required": [
+    "id",
+    "input",
+    "name",
+    "type"
+   ],
+   "title": "BetaServerToolUseBlock",
+   "type": "object"
+  },
+  "BetaTextBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "citations": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/BetaCitationCharLocation"
+         },
+         {
+          "$ref": "#/$defs/BetaCitationPageLocation"
+         },
+         {
+          "$ref": "#/$defs/BetaCitationContentBlockLocation"
+         },
+         {
+          "$ref": "#/$defs/BetaCitationsWebSearchResultLocation"
+         },
+         {
+          "$ref": "#/$defs/BetaCitationSearchResultLocation"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Citations"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    },
+    "type": {
+     "const": "text",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "text",
+    "type"
+   ],
+   "title": "BetaTextBlock",
+   "type": "object"
+  },
+  "BetaTextEditorCodeExecutionCreateResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "is_file_update": {
+     "title": "Is File Update",
+     "type": "boolean"
+    },
+    "type": {
+     "const": "text_editor_code_execution_create_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "is_file_update",
+    "type"
+   ],
+   "title": "BetaTextEditorCodeExecutionCreateResultBlock",
+   "type": "object"
+  },
+  "BetaTextEditorCodeExecutionStrReplaceResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "lines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Lines"
+    },
+    "new_lines": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "New Lines"
+    },
+    "new_start": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "New Start"
+    },
+    "old_lines": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Old Lines"
+    },
+    "old_start": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Old Start"
+    },
+    "type": {
+     "const": "text_editor_code_execution_str_replace_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaTextEditorCodeExecutionStrReplaceResultBlock",
+   "type": "object"
+  },
+  "BetaTextEditorCodeExecutionToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaTextEditorCodeExecutionToolResultErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaTextEditorCodeExecutionViewResultBlock"
+      },
+      {
+       "$ref": "#/$defs/BetaTextEditorCodeExecutionCreateResultBlock"
+      },
+      {
+       "$ref": "#/$defs/BetaTextEditorCodeExecutionStrReplaceResultBlock"
+      }
+     ],
+     "title": "Content"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "text_editor_code_execution_tool_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaTextEditorCodeExecutionToolResultBlock",
+   "type": "object"
+  },
+  "BetaTextEditorCodeExecutionToolResultErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "error_code": {
+     "enum": [
+      "invalid_tool_input",
+      "unavailable",
+      "too_many_requests",
+      "execution_time_exceeded",
+      "file_not_found"
+     ],
+     "title": "Error Code",
+     "type": "string"
+    },
+    "error_message": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Error Message"
+    },
+    "type": {
+     "const": "text_editor_code_execution_tool_result_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error_code",
+    "type"
+   ],
+   "title": "BetaTextEditorCodeExecutionToolResultErrorObject",
+   "type": "object"
+  },
+  "BetaTextEditorCodeExecutionViewResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "title": "Content",
+     "type": "string"
+    },
+    "file_type": {
+     "enum": [
+      "text",
+      "image",
+      "pdf"
+     ],
+     "title": "File Type",
+     "type": "string"
+    },
+    "num_lines": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Num Lines"
+    },
+    "start_line": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Line"
+    },
+    "total_lines": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Total Lines"
+    },
+    "type": {
+     "const": "text_editor_code_execution_view_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "file_type",
+    "type"
+   ],
+   "title": "BetaTextEditorCodeExecutionViewResultBlock",
+   "type": "object"
+  },
+  "BetaThinkingBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "signature": {
+     "title": "Signature",
+     "type": "string"
+    },
+    "thinking": {
+     "title": "Thinking",
+     "type": "string"
+    },
+    "type": {
+     "const": "thinking",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "signature",
+    "thinking",
+    "type"
+   ],
+   "title": "BetaThinkingBlock",
+   "type": "object"
+  },
+  "BetaThinkingDroppedInputTransformation": {
+   "additionalProperties": true,
+   "properties": {
+    "path": {
+     "title": "Path",
+     "type": "string"
+    },
+    "reason": {
+     "enum": [
+      "model_binding_mismatch",
+      "prefix_binding_mismatch",
+      "organization_binding_mismatch",
+      "end_user_binding_mismatch"
+     ],
+     "title": "Reason",
+     "type": "string"
+    },
+    "type": {
+     "const": "thinking_dropped",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path",
+    "reason",
+    "type"
+   ],
+   "title": "BetaThinkingDroppedInputTransformation",
+   "type": "object"
+  },
+  "BetaThinkingMismatchAllowedInputTransformation": {
+   "additionalProperties": true,
+   "properties": {
+    "path": {
+     "title": "Path",
+     "type": "string"
+    },
+    "reason": {
+     "enum": [
+      "model_binding_mismatch",
+      "prefix_binding_mismatch",
+      "organization_binding_mismatch",
+      "end_user_binding_mismatch"
+     ],
+     "title": "Reason",
+     "type": "string"
+    },
+    "type": {
+     "const": "thinking_mismatch_allowed",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path",
+    "reason",
+    "type"
+   ],
+   "title": "BetaThinkingMismatchAllowedInputTransformation",
+   "type": "object"
+  },
+  "BetaToolBash20241022": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "bash",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "bash_20241022",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolBash20241022",
+   "type": "object"
+  },
+  "BetaToolBash20250124": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "bash",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "bash_20250124",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolBash20250124",
+   "type": "object"
+  },
+  "BetaToolChangeToolDefinition": {
+   "additionalProperties": true,
+   "description": "A tool defined by value, as a `compaction` block's `tool_changes` entry\nreports it: `definition` is the tool's definition as it was sent, in the\nform of a `tools` entry, without `cache_control`. Send it back unchanged\nwith the block.",
+   "properties": {
+    "definition": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaResponseTool"
+      },
+      {
+       "$ref": "#/$defs/BetaToolBash20241022"
+      },
+      {
+       "$ref": "#/$defs/BetaToolBash20250124"
+      },
+      {
+       "$ref": "#/$defs/BetaCodeExecutionTool20250522"
+      },
+      {
+       "$ref": "#/$defs/BetaCodeExecutionTool20250825"
+      },
+      {
+       "$ref": "#/$defs/BetaCodeExecutionTool20260120"
+      },
+      {
+       "$ref": "#/$defs/BetaCodeExecutionTool20260521"
+      },
+      {
+       "$ref": "#/$defs/BetaBrowserToolset20260801"
+      },
+      {
+       "$ref": "#/$defs/BetaToolComputerUse20241022"
+      },
+      {
+       "$ref": "#/$defs/BetaMemoryTool20250818"
+      },
+      {
+       "$ref": "#/$defs/BetaToolComputerUse20250124"
+      },
+      {
+       "$ref": "#/$defs/BetaToolTextEditor20241022"
+      },
+      {
+       "$ref": "#/$defs/BetaToolComputerUse20251124"
+      },
+      {
+       "$ref": "#/$defs/BetaComputerToolset20260801"
+      },
+      {
+       "$ref": "#/$defs/BetaToolTextEditor20250124"
+      },
+      {
+       "$ref": "#/$defs/BetaToolTextEditor20250429"
+      },
+      {
+       "$ref": "#/$defs/BetaToolTextEditor20250728"
+      },
+      {
+       "$ref": "#/$defs/BetaWebSearchTool20250305"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchTool20250910"
+      },
+      {
+       "$ref": "#/$defs/BetaWebSearchTool20260209"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchTool20260209"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchTool20260309"
+      },
+      {
+       "$ref": "#/$defs/BetaWebSearchTool20260318"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchTool20260318"
+      },
+      {
+       "$ref": "#/$defs/BetaAdvisorTool20260301"
+      },
+      {
+       "$ref": "#/$defs/BetaToolSearchToolBm25_20251119"
+      },
+      {
+       "$ref": "#/$defs/BetaToolSearchToolRegex20251119"
+      },
+      {
+       "$ref": "#/$defs/BetaMCPToolset"
+      },
+      {
+       "$ref": "#/$defs/BetaWaitTool20261101"
+      }
+     ],
+     "title": "Definition"
+    },
+    "type": {
+     "const": "tool_definition",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "definition",
+    "type"
+   ],
+   "title": "BetaToolChangeToolDefinition",
+   "type": "object"
+  },
+  "BetaToolComputerUse20241022": {
+   "additionalProperties": true,
+   "properties": {
+    "display_height_px": {
+     "title": "Display Height Px",
+     "type": "integer"
+    },
+    "display_width_px": {
+     "title": "Display Width Px",
+     "type": "integer"
+    },
+    "name": {
+     "const": "computer",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "computer_20241022",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "display_number": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Display Number"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "display_height_px",
+    "display_width_px",
+    "name",
+    "type"
+   ],
+   "title": "BetaToolComputerUse20241022",
+   "type": "object"
+  },
+  "BetaToolComputerUse20250124": {
+   "additionalProperties": true,
+   "properties": {
+    "display_height_px": {
+     "title": "Display Height Px",
+     "type": "integer"
+    },
+    "display_width_px": {
+     "title": "Display Width Px",
+     "type": "integer"
+    },
+    "name": {
+     "const": "computer",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "computer_20250124",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "display_number": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Display Number"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "display_height_px",
+    "display_width_px",
+    "name",
+    "type"
+   ],
+   "title": "BetaToolComputerUse20250124",
+   "type": "object"
+  },
+  "BetaToolComputerUse20251124": {
+   "additionalProperties": true,
+   "properties": {
+    "display_height_px": {
+     "title": "Display Height Px",
+     "type": "integer"
+    },
+    "display_width_px": {
+     "title": "Display Width Px",
+     "type": "integer"
+    },
+    "name": {
+     "const": "computer",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "computer_20251124",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "display_number": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Display Number"
+    },
+    "enable_zoom": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Enable Zoom"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "display_height_px",
+    "display_width_px",
+    "name",
+    "type"
+   ],
+   "title": "BetaToolComputerUse20251124",
+   "type": "object"
+  },
+  "BetaToolReferenceBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "tool_name": {
+     "title": "Tool Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "tool_reference",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tool_name",
+    "type"
+   ],
+   "title": "BetaToolReferenceBlock",
+   "type": "object"
+  },
+  "BetaToolSearchToolBm25_20251119": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "tool_search_tool_bm25",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "enum": [
+      "tool_search_tool_bm25_20251119",
+      "tool_search_tool_bm25"
+     ],
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolSearchToolBm25_20251119",
+   "type": "object"
+  },
+  "BetaToolSearchToolRegex20251119": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "tool_search_tool_regex",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "enum": [
+      "tool_search_tool_regex_20251119",
+      "tool_search_tool_regex"
+     ],
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolSearchToolRegex20251119",
+   "type": "object"
+  },
+  "BetaToolSearchToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaToolSearchToolResultErrorObject"
+      },
+      {
+       "$ref": "#/$defs/BetaToolSearchToolSearchResultBlock"
+      }
+     ],
+     "title": "Content"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "tool_search_tool_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaToolSearchToolResultBlock",
+   "type": "object"
+  },
+  "BetaToolSearchToolResultErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "error_code": {
+     "enum": [
+      "invalid_tool_input",
+      "unavailable",
+      "too_many_requests",
+      "execution_time_exceeded"
+     ],
+     "title": "Error Code",
+     "type": "string"
+    },
+    "error_message": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Error Message"
+    },
+    "type": {
+     "const": "tool_search_tool_result_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error_code",
+    "type"
+   ],
+   "title": "BetaToolSearchToolResultErrorObject",
+   "type": "object"
+  },
+  "BetaToolSearchToolSearchResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "tool_references": {
+     "items": {
+      "$ref": "#/$defs/BetaToolReferenceBlock"
+     },
+     "title": "Tool References",
+     "type": "array"
+    },
+    "type": {
+     "const": "tool_search_tool_search_result",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tool_references",
+    "type"
+   ],
+   "title": "BetaToolSearchToolSearchResultBlock",
+   "type": "object"
+  },
+  "BetaToolTextEditor20241022": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "str_replace_editor",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "text_editor_20241022",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolTextEditor20241022",
+   "type": "object"
+  },
+  "BetaToolTextEditor20250124": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "str_replace_editor",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "text_editor_20250124",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolTextEditor20250124",
+   "type": "object"
+  },
+  "BetaToolTextEditor20250429": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "str_replace_based_edit_tool",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "text_editor_20250429",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolTextEditor20250429",
+   "type": "object"
+  },
+  "BetaToolTextEditor20250728": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "str_replace_based_edit_tool",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "text_editor_20250728",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "input_examples": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Input Examples"
+    },
+    "max_characters": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Characters"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaToolTextEditor20250728",
+   "type": "object"
+  },
+  "BetaToolUseBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "input": {
+     "additionalProperties": true,
+     "title": "Input",
+     "type": "object"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "tool_use",
+     "title": "Type",
+     "type": "string"
+    },
+    "caller": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaDirectCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller20260120"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Caller"
+    },
+    "toolset_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Toolset Name"
+    }
+   },
+   "required": [
+    "id",
+    "input",
+    "name",
+    "type"
+   ],
+   "title": "BetaToolUseBlock",
+   "type": "object"
+  },
+  "BetaUsage": {
+   "additionalProperties": true,
+   "properties": {
+    "cache_creation": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheCreation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cache_creation_input_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cache Creation Input Tokens"
+    },
+    "cache_read_input_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cache Read Input Tokens"
+    },
+    "fallback_credit": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaFallbackCreditUsage"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "inference_geo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Inference Geo"
+    },
+    "input_tokens": {
+     "title": "Input Tokens",
+     "type": "integer"
+    },
+    "iterations": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/BetaMessageIterationUsage"
+         },
+         {
+          "$ref": "#/$defs/BetaCompactionIterationUsage"
+         },
+         {
+          "$ref": "#/$defs/BetaAdvisorMessageIterationUsage"
+         },
+         {
+          "$ref": "#/$defs/BetaFallbackMessageIterationUsage"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Iterations"
+    },
+    "output_tokens": {
+     "title": "Output Tokens",
+     "type": "integer"
+    },
+    "output_tokens_details": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaOutputTokensDetails"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "server_tool_use": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaServerToolUsage"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "service_tier": {
+     "anyOf": [
+      {
+       "enum": [
+        "standard",
+        "priority",
+        "batch"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Service Tier"
+    },
+    "speed": {
+     "anyOf": [
+      {
+       "enum": [
+        "standard",
+        "fast"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Speed"
+    }
+   },
+   "required": [
+    "input_tokens",
+    "output_tokens"
+   ],
+   "title": "BetaUsage",
+   "type": "object"
+  },
+  "BetaUserLocation": {
+   "additionalProperties": true,
+   "properties": {
+    "type": {
+     "const": "approximate",
+     "title": "Type",
+     "type": "string"
+    },
+    "city": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "City"
+    },
+    "country": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Country"
+    },
+    "region": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Region"
+    },
+    "timezone": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Timezone"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaUserLocation",
+   "type": "object"
+  },
+  "BetaWaitTool20261101": {
+   "additionalProperties": true,
+   "description": "The tool that the model calls when it has nothing to do until a running\ntool call has a result.\n\nDeclare it from the first request of a conversation, so that `tools` does not\nchange midway. A request must declare it once `messages` holds a `tool_result`\nwhose `status` is `running`, or a later result for the same call.\n\nThe API does not wait. After a `wait` call, send your next request when a\nresult is ready, or when any `timeout_seconds` in the `wait` call's input or\nyour `max_wait_seconds` has passed. In that request, answer the `wait` call\nwith a `tool_result` of its own, and send each ready result as a `tool_result`\nwith the `tool_use_id` of the call that it belongs to.",
+   "properties": {
+    "name": {
+     "const": "wait",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "wait_20261101",
+     "title": "Type",
+     "type": "string"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "max_wait_seconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Wait Seconds"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWaitTool20261101",
+   "type": "object"
+  },
+  "BetaWebFetchBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "$ref": "#/$defs/BetaDocumentBlock"
+    },
+    "retrieved_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Retrieved At"
+    },
+    "type": {
+     "const": "web_fetch_result",
+     "title": "Type",
+     "type": "string"
+    },
+    "url": {
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "type",
+    "url"
+   ],
+   "title": "BetaWebFetchBlock",
+   "type": "object"
+  },
+  "BetaWebFetchTool20250910": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "web_fetch",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_fetch_20250910",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "allowed_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Domains"
+    },
+    "blocked_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Blocked Domains"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "citations": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCitationsConfigParam"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_content_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Content Tokens"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "url_sources": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSources"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebFetchTool20250910",
+   "type": "object"
+  },
+  "BetaWebFetchTool20260209": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "web_fetch",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_fetch_20260209",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "allowed_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Domains"
+    },
+    "blocked_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Blocked Domains"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "citations": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCitationsConfigParam"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_content_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Content Tokens"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "url_sources": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSources"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebFetchTool20260209",
+   "type": "object"
+  },
+  "BetaWebFetchTool20260309": {
+   "additionalProperties": true,
+   "description": "Web fetch tool with use_cache parameter for bypassing cached content.",
+   "properties": {
+    "name": {
+     "const": "web_fetch",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_fetch_20260309",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "allowed_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Domains"
+    },
+    "blocked_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Blocked Domains"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "citations": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCitationsConfigParam"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_content_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Content Tokens"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "url_sources": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSources"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "use_cache": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Use Cache"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebFetchTool20260309",
+   "type": "object"
+  },
+  "BetaWebFetchTool20260318": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "web_fetch",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_fetch_20260318",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "allowed_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Domains"
+    },
+    "blocked_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Blocked Domains"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "citations": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCitationsConfigParam"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_content_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Content Tokens"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "response_inclusion": {
+     "anyOf": [
+      {
+       "enum": [
+        "full",
+        "excluded"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Response Inclusion"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "url_sources": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSources"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "use_cache": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Use Cache"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebFetchTool20260318",
+   "type": "object"
+  },
+  "BetaWebFetchToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchToolResultErrorBlock"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchBlock"
+      }
+     ],
+     "title": "Content"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_fetch_tool_result",
+     "title": "Type",
+     "type": "string"
+    },
+    "caller": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaDirectCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller20260120"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Caller"
+    }
+   },
+   "required": [
+    "content",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaWebFetchToolResultBlock",
+   "type": "object"
+  },
+  "BetaWebFetchToolResultErrorBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "error_code": {
+     "enum": [
+      "invalid_tool_input",
+      "url_too_long",
+      "url_not_allowed",
+      "url_not_in_prior_context",
+      "url_not_accessible",
+      "unsupported_content_type",
+      "too_many_requests",
+      "max_uses_exceeded",
+      "unavailable",
+      "content_too_large"
+     ],
+     "title": "Error Code",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_fetch_tool_result_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error_code",
+    "type"
+   ],
+   "title": "BetaWebFetchToolResultErrorBlock",
+   "type": "object"
+  },
+  "BetaWebFetchURLSourceAll": {
+   "additionalProperties": true,
+   "description": "The ``url_sources`` variant under which a source contributes in\nfull: every result of the tool filter's source, or all user input.",
+   "properties": {
+    "type": {
+     "const": "all",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaWebFetchURLSourceAll",
+   "type": "object"
+  },
+  "BetaWebFetchURLSourceExcept": {
+   "additionalProperties": true,
+   "description": "The tool filter variant under which every result but the named\ntools' contributes.",
+   "properties": {
+    "tools": {
+     "items": {
+      "$ref": "#/$defs/BetaWebFetchURLSourceToolReference"
+     },
+     "title": "Tools",
+     "type": "array"
+    },
+    "type": {
+     "const": "except",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tools",
+    "type"
+   ],
+   "title": "BetaWebFetchURLSourceExcept",
+   "type": "object"
+  },
+  "BetaWebFetchURLSourceNone": {
+   "additionalProperties": true,
+   "description": "The ``url_sources`` variant under which a source contributes nothing:\nno result of the tool filter's source, or no user input.",
+   "properties": {
+    "type": {
+     "const": "none",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "BetaWebFetchURLSourceNone",
+   "type": "object"
+  },
+  "BetaWebFetchURLSourceOnly": {
+   "additionalProperties": true,
+   "description": "The tool filter variant under which only the named tools' results\ncontribute.",
+   "properties": {
+    "tools": {
+     "items": {
+      "$ref": "#/$defs/BetaWebFetchURLSourceToolReference"
+     },
+     "title": "Tools",
+     "type": "array"
+    },
+    "type": {
+     "const": "only",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "tools",
+    "type"
+   ],
+   "title": "BetaWebFetchURLSourceOnly",
+   "type": "object"
+  },
+  "BetaWebFetchURLSourceToolReference": {
+   "additionalProperties": true,
+   "description": "One entry of a tool filter's ``tools``: it must name a tool declared\nin this request's ``tools[]``.",
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "tool_reference",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebFetchURLSourceToolReference",
+   "type": "object"
+  },
+  "BetaWebFetchURLSources": {
+   "additionalProperties": true,
+   "description": "Which sources contribute to the set of URLs web fetch may fetch.\n\nEach key is a tagged variant: ``user_input`` is ``all`` or ``none``; the\ntwo tool filters are ``all``, ``none``, ``only`` (only the named tools'\nresults) or ``except`` (every result but the named tools'). A named tool\nmust be declared in this request's ``tools[]``.",
+   "properties": {
+    "client_tool_results": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceAll"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceNone"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceOnly"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceExcept"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Client Tool Results"
+    },
+    "server_tool_results": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceAll"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceNone"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceOnly"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceExcept"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Server Tool Results"
+    },
+    "user_input": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceAll"
+      },
+      {
+       "$ref": "#/$defs/BetaWebFetchURLSourceNone"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "User Input"
+    }
+   },
+   "title": "BetaWebFetchURLSources",
+   "type": "object"
+  },
+  "BetaWebSearchResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "encrypted_content": {
+     "title": "Encrypted Content",
+     "type": "string"
+    },
+    "page_age": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Page Age"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_search_result",
+     "title": "Type",
+     "type": "string"
+    },
+    "url": {
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "encrypted_content",
+    "title",
+    "type",
+    "url"
+   ],
+   "title": "BetaWebSearchResultBlock",
+   "type": "object"
+  },
+  "BetaWebSearchTool20250305": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "web_search",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_search_20250305",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "allowed_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Domains"
+    },
+    "blocked_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Blocked Domains"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "user_location": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaUserLocation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebSearchTool20250305",
+   "type": "object"
+  },
+  "BetaWebSearchTool20260209": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "web_search",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_search_20260209",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "allowed_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Domains"
+    },
+    "blocked_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Blocked Domains"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "user_location": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaUserLocation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebSearchTool20260209",
+   "type": "object"
+  },
+  "BetaWebSearchTool20260318": {
+   "additionalProperties": true,
+   "properties": {
+    "name": {
+     "const": "web_search",
+     "title": "Name",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_search_20260318",
+     "title": "Type",
+     "type": "string"
+    },
+    "allowed_callers": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "direct",
+         "code_execution_20250825",
+         "code_execution_20260120",
+         "code_execution_20260521"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Callers"
+    },
+    "allowed_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Allowed Domains"
+    },
+    "blocked_domains": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Blocked Domains"
+    },
+    "cache_control": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaCacheControlEphemeral"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "defer_loading": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Defer Loading"
+    },
+    "max_uses": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Max Uses"
+    },
+    "response_inclusion": {
+     "anyOf": [
+      {
+       "enum": [
+        "full",
+        "excluded"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Response Inclusion"
+    },
+    "strict": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Strict"
+    },
+    "user_location": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaUserLocation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ],
+   "title": "BetaWebSearchTool20260318",
+   "type": "object"
+  },
+  "BetaWebSearchToolResultBlock": {
+   "additionalProperties": true,
+   "properties": {
+    "content": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaWebSearchToolResultErrorObject"
+      },
+      {
+       "items": {
+        "$ref": "#/$defs/BetaWebSearchResultBlock"
+       },
+       "type": "array"
+      }
+     ],
+     "title": "Content"
+    },
+    "tool_use_id": {
+     "title": "Tool Use Id",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_search_tool_result",
+     "title": "Type",
+     "type": "string"
+    },
+    "caller": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BetaDirectCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller"
+      },
+      {
+       "$ref": "#/$defs/BetaServerToolCaller20260120"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Caller"
+    }
+   },
+   "required": [
+    "content",
+    "tool_use_id",
+    "type"
+   ],
+   "title": "BetaWebSearchToolResultBlock",
+   "type": "object"
+  },
+  "BetaWebSearchToolResultErrorObject": {
+   "additionalProperties": true,
+   "properties": {
+    "error_code": {
+     "enum": [
+      "invalid_tool_input",
+      "unavailable",
+      "max_uses_exceeded",
+      "too_many_requests",
+      "query_too_long",
+      "request_too_large"
+     ],
+     "title": "Error Code",
+     "type": "string"
+    },
+    "type": {
+     "const": "web_search_tool_result_error",
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "error_code",
+    "type"
+   ],
+   "title": "BetaWebSearchToolResultErrorObject",
+   "type": "object"
+  }
+ }
+}

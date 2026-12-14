@@ -17,6 +17,28 @@ fehler=0
 
 ASSETS="--asset-roots=assets"
 
+# Generierte API-Models (src/generated/, doc/spec/api_schemas.md) aktuell?  Neu
+# erzeugen in ein Temp-Verzeichnis und vergleichen.  Braucht einen Generator,
+# der `pointer` kennt (aiml nach v2.0.0.20); mit einem aelteren: skip.
+gen="${AIML_SCHEMAGEN:-}"
+if [ -z "$gen" ] && [ -n "${AIML_VENV:-}" ]; then gen="$AIML_VENV/lib/aiml-builtin/hooks/schemagen.aiml"; fi
+if [ -z "$gen" ] || [ ! -f "$gen" ] || ! grep -q '"pointer"' "$gen"; then
+  echo "skip  src/generated (Generator ohne pointer, aiml > v2.0.0.20 noetig)"
+else
+  neu=$(mktemp -d)
+  mkdir -p "$neu/data" "$neu/src"
+  cp -r data/api_schemas "$neu/data/"; cp exodus-schemas.json "$neu/"
+  echo '- call: [sys.exit, 0]' > "$neu/src/main.aiml"
+  if out=$(cd "$neu" && AIML_SCHEMAGEN="$gen" AIML_LINT_GLOBALS=0 "$AIML" build gen-hooks -c exodus-schemas.json 2>&1) \
+     && out=$(diff -r src/generated "$neu/src/generated" 2>&1); then
+    echo "ok    src/generated (aktuell)"
+  else
+    echo "FAIL  src/generated: neu erzeugen mit aiml build gen-hooks -c exodus-schemas.json"
+    echo "$out" | grep -v WARNING | tail -10 | sed 's/^/      /'; fehler=$((fehler + 1))
+  fi
+  rm -rf "$neu"
+fi
+
 for t in test/unit/test_*.aiml test/integration/test_*.aiml; do
   if out=$("$AIML" "$ASSETS" "$t" 2>&1); then
     echo "ok    $t"
