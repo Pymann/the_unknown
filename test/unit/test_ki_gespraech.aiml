@@ -75,10 +75,10 @@
     args: [[req, http_request_handle], [resp, http_response_handle]]
     body:
       - decl: [inhalt, string, req.body]
-      - decl: [antw, ClaudeAntwort]
+      - decl: [antw, BetaMessage]
       - set: [antw.stop_reason, "end_turn"]
-      - decl: [block, ClaudeBlock]
-      - set: [block.art, "text"]
+      - decl: [block, BetaMessageContentItem]
+      - set: [block.type, "text"]
       - set: [block.text, { call: [zug_json, { eq: [{ call: [inhalt.contains, "Erzaehl mehr"] }, 1] }] }]
       - if: [{ eq: [{ call: [inhalt.contains, "Erfinde eine neue"] }, 1] }, true]
         then:

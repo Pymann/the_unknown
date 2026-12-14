@@ -49,6 +49,7 @@ Teil der Welt wird.
 | Weltdienst | `src/server/welt_dienst.aiml` | laedt Weltbibel und Startort, bindet neue Zonen an (erstes gueltiges gewinnt) |
 | SpielServer | `src/server/spiel_server.aiml` | RPCs `beitreten`, `zone_holen`, `fragment_einreichen`; Integrationstest mit zwei Clients |
 | RPC-Models | `src/shared/netz/` | Anfragen und Antworten |
+| API-Antworten | `src/generated/` | aus den offiziellen Schemas von PixelLab und Claude erzeugt (`aiml build gen-hooks -c exodus-schemas.json`, [doc/spec/api_schemas.md](doc/spec/api_schemas.md)) |
 | Server | `src/server/server_main.aiml` | lauscht auf ws://0.0.0.0:8765 |
 | Static-Host | `src/static/static_main.aiml` | HTTP auf 8080 fuer den Client |
 | Weltbibel | `data/welt/weltbibel.yaml` | Ton, Rassen, Kataloge (Platzhalter) |
