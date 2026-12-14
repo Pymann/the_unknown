@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # v2.0.0.17 enthaelt http.fetch_start (aiml PR 160).
-  AIML_VERSION: v2.0.0.17
+  # v2.0.0.22 enthaelt den Schema-Generator mit pointer/merge (aiml PR 166).
+  AIML_VERSION: v2.0.0.22
   # Gesetzt: aiml aus dem gruenen CI-Lauf dieses masterv2-Commits statt aus dem
   # Release (Artefakt aiml-linux-x86_64, gleicher Aufbau wie das Release).
   # Leer = Release AIML_VERSION.
