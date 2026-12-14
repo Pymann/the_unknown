@@ -45,9 +45,10 @@ Repo, damit JIT-Laeufe, Tests und die Web-/Android-Builds sie ohne
 Generator-Lauf importieren.  `./run_tests.sh` erzeugt sie in ein
 Temp-Verzeichnis neu und bricht ab, wenn sie nicht mehr zum Schema passen.
 
-Braucht einen Generator mit `pointer`, `stem` und `"union": "merge"`
-(aiml PR #166, nach v2.0.0.20).  Bis zu dem Release:
-`AIML_SCHEMAGEN=<aiml-Checkout>/lib/hooks/schemagen.aiml`.
+Braucht aiml ab v2.0.0.22 (Generator mit `pointer`, `stem` und
+`"union": "merge"`, aiml PR #166); der Compiler findet den mitgelieferten
+Generator selbst.  `AIML_SCHEMAGEN` setzt nur, wer einen anderen Generator
+testen will.
 
 ## Abbildung
 
