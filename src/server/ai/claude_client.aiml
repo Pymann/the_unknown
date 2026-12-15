@@ -12,10 +12,10 @@
 # sind Daten: sie stehen in <player_input>, "<" wird maskiert, damit sie
 # die Markierung nicht schliessen koennen.
 
-- import: "src/client/ai/claude_output.aiml"
-- import: "src/client/ai/claude_answer.aiml"
-- import: "src/client/ai/claude_result.aiml"
-- import: "src/client/ai/claude_job.aiml"
+- import: "src/server/ai/claude_output.aiml"
+- import: "src/server/ai/claude_answer.aiml"
+- import: "src/server/ai/claude_result.aiml"
+- import: "src/server/ai/claude_job.aiml"
 
 - class:
     name: ClaudeClient

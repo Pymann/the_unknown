@@ -125,7 +125,7 @@ und die Zone dort einen Ausgang hat, meldet `WorldScene` `@exit:<direction>`;
   Gleicher Seed = gleiche Zone, nativ wie in WASM (Zufall ganz in i32).
 - Hat der Spieler einen PixelLab-Schluessel hinterlegt (Feld in der
   Charaktererstellung, gespeichert nur im Browser unter
-  `pixellab_key`), malt `PixelLabService` den Zonen-Boden als
+  `pixellab_key`), malt der Server (`PixelLabGateway`, GameApi `tileset_order`) den Zonen-Boden als
   Wang-Tileset (`POST /v2/create-tileset` mit Gras-Referenzbild
   `assets/map/grass_reference.txt`, dann `GET /v2/tilesets/{id}` alle 5 s,
   423 = malt noch, ~1–1,5 min).  Gemalt wird **je Bodentyp einmal**: die

@@ -378,7 +378,7 @@
       - call: [drv.type, "sk-ant-test"]
       - call: [drv.click, game.menu.panel, "button_claude_ok"]
       - call: [drv.wait_frames, 1]
-      - if: [{ or: [{ neq: [{ call: [storage.get, "claude_key", ""] }, "sk-ant-test"] }, { eq: [{ call: [game.story.ai_service.has_key] }, false] }] }, true]
+      - if: [{ or: [{ neq: [{ call: [storage.get, "claude_key", ""] }, "sk-ant-test"] }, { eq: [{ call: [game.story.ai_client.has_key] }, false] }] }, true]
         then:
           - print: ["FAIL Claude key from the menu not taken over"]
           - return: 1
@@ -389,7 +389,7 @@
       - call: [photo, drv, "06e_menu"]
       - call: [drv.click, game.menu.panel, "button_claude_ok"]
       - call: [drv.wait_frames, 1]
-      - if: [{ call: [game.story.ai_service.has_key] }, true]
+      - if: [{ call: [game.story.ai_client.has_key] }, true]
         then:
           - print: ["FAIL empty field + OK does not remove the key"]
           - return: 1

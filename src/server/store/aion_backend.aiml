@@ -1,0 +1,183 @@
+# AionBackend: der eigenstaendige Server speichert in AionDB (aiml spec/31),
+# eine persistente Kv<string:string> je Sammlung (Datei <name>.kvwal unter
+# dem Speicherort: AIONDB_PATH, sonst db.set_path, sonst ./aiondb/).
+#
+# Die Sammlungen sind fest (doc/spec/server_storage.md); eine unbekannte
+# Sammlung ist ein Programmierfehler und wird geloggt, nicht still angelegt.
+# Je Store genau eine Oeffnungsstelle (spec/31 §6.10): `open`.
+#
+# Nur der Server-Einstieg (src/server/server_main.aiml, GameServer) importiert
+# diese Datei; der Client (auch als WASM) kennt sie nicht.
+
+- import: "src/server/store/kv_backend.aiml"
+
+- class:
+    name: AionBackend
+    implements: [KvBackend]
+    members:
+      - [characters, Kv<string:string>]
+      - [character_zones, Kv<string:string>]
+      - [quest_books, Kv<string:string>]
+      - [character_index, Kv<string:string>]
+      - [tilesets, Kv<string:string>]
+      - [ai_cache, Kv<string:string>]
+      - [world_zones, Kv<string:string>]
+      - [opened, bool, false, { access: public }]
+    methods:
+      # Die EINZIGE Oeffnungsstelle der Stores.
+      - def:
+          name: open
+          access: public
+          body:
+            - set: [<.characters, { call: [db.open_kv, "tu_characters", {persist: true}] }]
+            - set: [<.character_zones, { call: [db.open_kv, "tu_character_zones", {persist: true}] }]
+            - set: [<.quest_books, { call: [db.open_kv, "tu_quest_books", {persist: true}] }]
+            - set: [<.character_index, { call: [db.open_kv, "tu_character_index", {persist: true}] }]
+            - set: [<.tilesets, { call: [db.open_kv, "tu_tilesets", {persist: true}] }]
+            - set: [<.ai_cache, { call: [db.open_kv, "tu_ai_cache", {persist: true}] }]
+            - set: [<.world_zones, { call: [db.open_kv, "tu_world_zones", {persist: true}] }]
+            - set: [<.opened, true]
+
+      # Nummer der Sammlung, -1 = unbekannt.
+      - def:
+          name: slot
+          args: [[collection, string]]
+          return: i32
+          body:
+            - decl: [names, list<string>, ["characters", "character_zones", "quest_books", "character_index", "tilesets", "ai_cache", "world_zones"]]
+            - decl: [idx, i32, { call: [names.index_of, collection] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - call: [log.error, "[store] unknown collection '${collection}'"]
+            - return: idx
+
+      - def:
+          name: read
+          args: [[collection, string], [key, string]]
+          return: string
+          body:
+            - decl: [which, i32, { call: [<.slot, collection] }]
+            - if: [{ eq: [which, 0] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.characters.has, key] }, 0] }, true]
+                  then:
+                    - return: ""
+                - decl: [found_characters, string, { call: [<.characters.get, key] }]
+                - return: "${found_characters}"
+            - if: [{ eq: [which, 1] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.character_zones.has, key] }, 0] }, true]
+                  then:
+                    - return: ""
+                - decl: [found_character_zones, string, { call: [<.character_zones.get, key] }]
+                - return: "${found_character_zones}"
+            - if: [{ eq: [which, 2] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.quest_books.has, key] }, 0] }, true]
+                  then:
+                    - return: ""
+                - decl: [found_quest_books, string, { call: [<.quest_books.get, key] }]
+                - return: "${found_quest_books}"
+            - if: [{ eq: [which, 3] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.character_index.has, key] }, 0] }, true]
+                  then:
+                    - return: ""
+                - decl: [found_character_index, string, { call: [<.character_index.get, key] }]
+                - return: "${found_character_index}"
+            - if: [{ eq: [which, 4] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.tilesets.has, key] }, 0] }, true]
+                  then:
+                    - return: ""
+                - decl: [found_tilesets, string, { call: [<.tilesets.get, key] }]
+                - return: "${found_tilesets}"
+            - if: [{ eq: [which, 5] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.ai_cache.has, key] }, 0] }, true]
+                  then:
+                    - return: ""
+                - decl: [found_ai_cache, string, { call: [<.ai_cache.get, key] }]
+                - return: "${found_ai_cache}"
+            - if: [{ eq: [which, 6] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.world_zones.has, key] }, 0] }, true]
+                  then:
+                    - return: ""
+                - decl: [found_world_zones, string, { call: [<.world_zones.get, key] }]
+                - return: "${found_world_zones}"
+            - return: ""
+
+      - def:
+          name: write
+          args: [[collection, string], [key, string], [value, string]]
+          body:
+            - decl: [which, i32, { call: [<.slot, collection] }]
+            - if: [{ eq: [which, 0] }, true]
+              then:
+                - call: [<.characters.set, key, value]
+            - if: [{ eq: [which, 1] }, true]
+              then:
+                - call: [<.character_zones.set, key, value]
+            - if: [{ eq: [which, 2] }, true]
+              then:
+                - call: [<.quest_books.set, key, value]
+            - if: [{ eq: [which, 3] }, true]
+              then:
+                - call: [<.character_index.set, key, value]
+            - if: [{ eq: [which, 4] }, true]
+              then:
+                - call: [<.tilesets.set, key, value]
+            - if: [{ eq: [which, 5] }, true]
+              then:
+                - call: [<.ai_cache.set, key, value]
+            - if: [{ eq: [which, 6] }, true]
+              then:
+                - call: [<.world_zones.set, key, value]
+
+      - def:
+          name: remove
+          args: [[collection, string], [key, string]]
+          body:
+            - decl: [which, i32, { call: [<.slot, collection] }]
+            - if: [{ eq: [which, 0] }, true]
+              then:
+                - if: [{ call: [<.characters.has, key] }, true]
+                  then:
+                    - call: [<.characters.delete, key]
+            - if: [{ eq: [which, 1] }, true]
+              then:
+                - if: [{ call: [<.character_zones.has, key] }, true]
+                  then:
+                    - call: [<.character_zones.delete, key]
+            - if: [{ eq: [which, 2] }, true]
+              then:
+                - if: [{ call: [<.quest_books.has, key] }, true]
+                  then:
+                    - call: [<.quest_books.delete, key]
+            - if: [{ eq: [which, 3] }, true]
+              then:
+                - if: [{ call: [<.character_index.has, key] }, true]
+                  then:
+                    - call: [<.character_index.delete, key]
+            - if: [{ eq: [which, 4] }, true]
+              then:
+                - if: [{ call: [<.tilesets.has, key] }, true]
+                  then:
+                    - call: [<.tilesets.delete, key]
+            - if: [{ eq: [which, 5] }, true]
+              then:
+                - if: [{ call: [<.ai_cache.has, key] }, true]
+                  then:
+                    - call: [<.ai_cache.delete, key]
+            - if: [{ eq: [which, 6] }, true]
+              then:
+                - if: [{ call: [<.world_zones.has, key] }, true]
+                  then:
+                    - call: [<.world_zones.delete, key]
+
+      - def:
+          name: label
+          return: string
+          body:
+            - return: "aiondb"

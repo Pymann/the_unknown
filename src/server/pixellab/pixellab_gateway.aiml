@@ -1,33 +1,37 @@
-# PixelLabService: laesst PixelLab ein Wang-Tileset (16 Kacheln, 32 px) fuer
-# den Boden einer neu erzeugten Zone malen und legt die Kacheln als Texturen
-# unter "<stamm>_<maske>" ab (Maske wie in MapView: NW 8, NE 4, SW 2,
-# SE 1, Bit gesetzt = Zonen-Boden).
+# PixelLabGateway (Server): laesst PixelLab ein Wang-Tileset (16 Kacheln,
+# 32 px) fuer den Boden eines Terrains malen und legt es als TileSentence
+# (Maske + PNG je Kachel) in der Sammlung tilesets ab, je Terrain einmal fuer
+# alle Charaktere.  Die Texturen meldet der Client selbst an (TileTextures);
+# hier gibt es kein GL.  Masken wie in MapView: NW 8, NE 4, SW 2, SE 1, Bit
+# gesetzt = Zonen-Boden.
 #
-# Der Schluessel gehoert dem Spieler: er kommt aus dem Browser-Speicher, geht
-# nur als Authorization-Header an api.pixellab.ai und wird nie geloggt oder in
-# eine Meldung geschrieben.  Ablauf: POST /v2/create-tileset (202, Hintergrund-
-# Auftrag), dann alle paar Sekunden GET /v2/tilesets/{id} (423 = malt noch,
-# 200 = fertig).  Ohne Schluessel oder bei Fehlern bleiben die mitgelieferten
-# Kacheln (doc/spec/map_collision.md, "Zonen am Rand").
+# Der Schluessel gehoert dem Spieler: er kommt mit dem Auftrag vom Client
+# (GameApi tileset_order), geht nur als Authorization-Header an
+# api.pixellab.ai, wird nie gespeichert oder geloggt und nach dem Auftrag
+# geloescht.  Ablauf: POST /v2/create-tileset (202, Hintergrund-Auftrag), dann
+# alle `gap_ms` GET /v2/tilesets/{id} (423 = malt noch, 200 = fertig).  Ohne
+# Schluessel oder bei Fehlern bleiben die mitgelieferten Kacheln
+# (doc/spec/map_collision.md, "Zonen am Rand").  `data` verdrahtet die ServerCore.
 
-- import: "src/client/world/pixellab_answer.aiml"
-- import: "src/client/world/save_state.aiml"
+- import: "src/server/pixellab/pixellab_answer.aiml"
+- import: "src/shared/player/save_state.aiml"
+- import: "src/server/store/data_store.aiml"
 
 - class:
-    name: PixelLabService
+    name: PixelLabGateway
     members:
       - [basis,      string, "https://api.pixellab.ai/v2", { access: public }]
       - [sentence_id,    string, "", { access: public }]
       # 0 frei, 1 malt, 2 fertig, 3 Fehler
       - [state,    i32, 0, { access: public }]
-      - [wait_time, f32, 0.0, { access: public }]
-      - [gap,    f32, 5.0, { access: public }]
+      - [last_ms, i32, 0, { access: public }]
+      - [gap_ms,    i32, 5000, { access: public }]
       - [query_number, i32, 0, { access: public }]
-      - [trunk,      string, "", { access: public }]
+      - [terrain,      string, "", { access: public }]
       - [notice,    string, "", { access: public }]
       - [key, string, "", { access: public }]
-      - [loaded,    i32, 0, { access: public }]
       - [painted,     TileSentence, null, { access: public }]
+      - [data, ref<DataStore>, null, { access: public }]
     methods:
       # Beschreibungen fuer die Zonen-Boeden (unsere Daten, kein Spielertext).
       - def:
@@ -64,34 +68,70 @@
           body:
             - return: "Authorization: Bearer ${<.key}\nContent-Type: application/json"
 
-      # Auftrag starten.  Rueckgabe 1 = laeuft, 0 = nicht gestartet (meldung).
+      # Gespeicherter Kachelsatz eines Terrains (leer = keiner).
+      - def:
+          name: stored
+          access: public
+          args: [[terrain, string]]
+          return: TileSentence
+          body:
+            - decl: [sentence, TileSentence]
+            - decl: [raw, string, { call: [<.data.read, "tilesets", terrain] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - set: [sentence, { call: [sys.deserialize, raw, "TileSentence"] }]
+            - return: sentence
+
+      # Auftrag starten.  Rueckgabe 1 = laeuft, 0 = nicht gestartet (notice).
       - def:
           name: start
           access: public
-          args: [[key, string], [layer, string], [reference, string], [trunk, string]]
+          args: [[key, string], [terrain, string], [layer, string], [reference, string], [now_ms, i32]]
           return: i32
           body:
-            - set: [<.key, "${key}"]
-            - set: [<.trunk, "${trunk}"]
-            - set: [<.loaded, 0]
+            - set: [<.terrain, "${terrain}"]
             - set: [<.query_number, 0]
-            - set: [<.wait_time, 0.0]
+            - set: [<.last_ms, now_ms]
+            - set: [<.notice, ""]
+            - if: [{ eq: [key.len, 0] }, true]
+              then:
+                - set: [<.state, 3]
+                - set: [<.notice, "No PixelLab key"]
+                - return: 0
+            - set: [<.key, "${key}"]
             - decl: [answer, string, { call: [http.fetch, "POST", "${<.basis}/create-tileset", { call: [<.header_lines] }, { call: [<.request, layer, reference] }] }]
             - decl: [status, i32, { call: [http.fetch_status] }]
             - if: [{ or: [{ lt: [status, 200] }, { gt: [status, 299] }] }, true]
               then:
-                - set: [<.state, 3]
-                - set: [<.notice, { call: [<.status_text, status] }]
+                - call: [<.fail, { call: [<.status_text, status] }]
                 - return: 0
             - decl: [job, CreateTilesetBackgroundResponse, { call: [sys.deserialize, answer, "CreateTilesetBackgroundResponse"] }]
             - if: [{ eq: [job.tileset_id.len, 0] }, true]
               then:
-                - set: [<.state, 3]
-                - set: [<.notice, "PixelLab: unexpected answer"]
+                - call: [<.fail, "PixelLab: unexpected answer"]
                 - return: 0
             - set: [<.sentence_id, job.tileset_id]
             - set: [<.state, 1]
             - return: 1
+
+      # Fehler: Meldung merken, Schluessel vergessen.
+      - def:
+          name: fail
+          args: [[notice, string]]
+          body:
+            - set: [<.notice, "${notice}"]
+            - set: [<.state, 3]
+            - set: [<.key, ""]
+
+      # Ergebnis abgeholt: frei fuer den naechsten Auftrag.
+      - def:
+          name: release
+          access: public
+          body:
+            - set: [<.state, 0]
+            - set: [<.key, ""]
+            - decl: [empty, TileSentence]
+            - set: [<.painted, empty]
 
       - def:
           name: status_text
@@ -113,21 +153,20 @@
                 - return: "PixelLab is busy right now"
             - return: "PixelLab answers ${status}"
 
-      # Ein Takt.  Fragt alle `gap` Sekunden nach.  Rueckgabe: zustand.
+      # Ein Takt des Servers.  Fragt alle `gap_ms` nach.  Rueckgabe: state.
       - def:
           name: tick
           access: public
-          args: [[delta, f32]]
+          args: [[now_ms, i32]]
           return: i32
           body:
             - if: [{ neq: [<.state, 1] }, true]
               then:
                 - return: <.state
-            - set: [<.wait_time, { +: [<.wait_time, delta] }]
-            - if: [{ lt: [<.wait_time, <.gap] }, true]
+            - if: [{ lt: [{ -: [now_ms, <.last_ms] }, <.gap_ms] }, true]
               then:
                 - return: <.state
-            - set: [<.wait_time, 0.0]
+            - set: [<.last_ms, now_ms]
             - call: [<.query]
             - return: <.state
 
@@ -141,17 +180,16 @@
             - if: [{ eq: [status, 200] }, true]
               then:
                 - call: [<.tile_load, answer]
-                - return:
+                - return: null
             # 423: malt noch.  Nach ~5 Minuten aufgeben.
             - if: [{ and: [{ eq: [status, 423] }, { lt: [<.query_number, 60] }] }, true]
               then:
                 - return:
             - if: [{ eq: [status, 423] }, true]
               then:
-                - set: [<.notice, "PixelLab takes too long"]
+                - call: [<.fail, "PixelLab takes too long"]
               else:
-                - set: [<.notice, { call: [<.status_text, status] }]
-            - set: [<.state, 3]
+                - call: [<.fail, { call: [<.status_text, status] }]
 
       # Maske einer Kachel aus ihren Ecken ("upper" = Zonen-Boden).
       - def:
@@ -191,34 +229,39 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: list_of
 
-      # Bilder dekodieren und als "<stamm>_<maske>" in den Textur-Speicher.
+      # Antwort in einen TileSentence (testbar ohne Netz).
       - def:
-          name: tile_load
+          name: sentence_from
           access: public
           args: [[answer, string]]
+          return: TileSentence
           body:
             - decl: [sentence, CreateTilesetResponse, { call: [sys.deserialize, answer, "CreateTilesetResponse"] }]
-            - decl: [new, TileSentence]
-            - set: [<.painted, new]
+            - decl: [out, TileSentence]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, sentence.tileset.tiles.len] }
                 body:
                   - decl: [tile, Tile, { at: [sentence.tileset.tiles, idx] }]
-                  - decl: [value, i32, { call: [<.mask, tile] }]
-                  - call: [<.painted.masks.push, value]
-                  - call: [<.painted.images.push, tile.image.base64]
-                  - decl: [raw, buffer<u8>, { call: [base64.decode, tile.image.base64] }]
-                  - decl: [tex, gl_texture, { call: [gl.decode_texture, raw] }]
-                  - if: [{ pneq: [tex, null] }, true]
+                  - if: [{ gt: [tile.image.base64.len, 0] }, true]
                     then:
-                      - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
-                      - call: [gl.register_texture, "${<.trunk}_${value}", tex]
-                      - set: [<.loaded, { +: [<.loaded, 1] }]
+                      - call: [out.masks.push, { call: [<.mask, tile] }]
+                      - call: [out.images.push, tile.image.base64]
                   - set: [idx, { +: [idx, 1] }]
-            - if: [{ eq: [<.loaded, 0] }, true]
+            - return: out
+
+      # Fertige Antwort: Kachelsatz ablegen (tilesets/<terrain>).
+      - def:
+          name: tile_load
+          access: public
+          args: [[answer, string]]
+          body:
+            - decl: [fresh, TileSentence, { call: [<.sentence_from, answer] }]
+            - if: [{ eq: [fresh.images.len, 0] }, true]
               then:
-                - set: [<.notice, "PixelLab images unreadable"]
-                - set: [<.state, 3]
-                - return:
+                - call: [<.fail, "PixelLab images unreadable"]
+                - return: null
+            - set: [<.painted, fresh]
+            - call: [<.data.write, "tilesets", <.terrain, { call: [sys.serialize, fresh] }]
+            - set: [<.key, ""]
             - set: [<.state, 2]

@@ -1,0 +1,35 @@
+# GameApi, KI-Inhalte: ai_submit gibt einen Auftrag ab, ai_poll fragt nach
+# (doc/spec/rpc.md).  Der Server prueft jede Antwort mit dem Validator, bevor
+# sie zurueckgeht oder in den Cache kommt.
+#
+# `api_key` ist der Claude-Schluessel des Spielers ("" = keine KI, Vorlage).
+# Der Server haelt ihn nur bis zum Abholen des Ergebnisses.  `facts` ist der
+# Faktenstand des Charakters, gegen den geprueft wird (bis die Fakten auf dem
+# Server leben, schickt ihn der Client mit).
+
+- import: "src/shared/api/ai_job.aiml"
+- import: "src/shared/story/world_fact.aiml"
+- import: "src/shared/story/quest.aiml"
+
+- model:
+    name: AiSubmitReq
+    fields:
+      - [api_key, string]
+      - [job,     AiJob]
+      - [facts,   list<WorldFact>]
+
+# ai_poll: take = true holt ein fertiges Ergebnis ab, danach ist die Leitung frei.
+- model:
+    name: AiPollReq
+    fields:
+      - [take, bool]
+
+# state wie AiService: 0 frei, 1 Abruf laeuft, 2 wartet auf Wiederholung,
+# 3 fertig (result gefuellt).  accepted nur bei ai_submit.
+- model:
+    name: AiStatusResp
+    fields:
+      - [accepted,        bool]
+      - [state,           i32]
+      - [without_threads, bool]
+      - [result,          AiResult]

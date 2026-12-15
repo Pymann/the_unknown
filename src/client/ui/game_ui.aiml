@@ -7,8 +7,8 @@
 # nehmen nur in ihrer Flaeche die Eingaben (set_input_blocking), Kampfanzeige,
 # Angriffsladung und Meldungen laufen weiter (Regel in doc/spec/ui_style.md).
 #
-# Daten (Character, Werte, Inventory, Zonen) kommen von aussen: heute aus
-# DemoData, spaeter vom Server (RPC `join`, Zonen-Sync aus PR 2).
+# Daten (Character, Werte, Inventory, Zonen) kommen von aussen: aus DemoData
+# und vom Server (GameApi ueber `story.link`, heute im selben Prozess).
 
 - import: "src/client/ui/ui_start.aiml"
 - import: "src/client/ui/character_creation.aiml"
@@ -71,7 +71,7 @@
       - [pad,        ptr<ControlPad>, null, { access: public }]
       - [story,      ptr<GameStory>, null, { access: public }]
       - [place_prior, string, "", { access: public }]
-      # Spielzeit in ms fuer den AiService (Zeitlimit, Wartezeiten)
+      # Spielzeit in ms fuer KI und Server (Zeitlimit, Wartezeiten)
       - [ai_clock_ms, i32, 0, { access: public }]
       # Handel und Sonderorte (Nikolai, 13.12.2026)
       - [trade,     ptr<TradeLogic>, null, { access: public }]
@@ -130,6 +130,7 @@
             - set: [<.travel, { new: ZoneTravel }]
             - set: [<.store, { new: GameStorage }]
             - set: [<.story, { new: GameStory }]
+            - set: [<.store.link, <.story.link]
             - call: [<.story.quest_book.read]
             - call: [<.claude_adopt, ""]
             - call: [<.hud.build, <.painter, <.symbols]
@@ -226,7 +227,8 @@
                   - call: [<.trade_window.things.push, { call: [<.story.templates.item, { at: [<.trade.goods, idx] }] }]
                   - set: [idx, { +: [idx, 1] }]
             - set: [<.special, { new: SpecialPlaces }]
-            - set: [<.travel.ai_service, <.story.ai_service]
+            - set: [<.travel.ai_client, <.story.ai_client]
+            - set: [<.travel.link, <.story.link]
             - set: [<.travel.ai_enabled, true]
 
       # Begehbare Karte der Zone (WorldFragment mit `map`); sichtbar ab Spielbeginn.
@@ -299,7 +301,7 @@
           args: [[prefix, string]]
           body:
             - set: [<.store.prefix, "${prefix}"]
-            - set: [<.story.quest_book.key, "${prefix}quests"]
+            - set: [<.story.quest_book.character_id, "${prefix}"]
             - call: [<.story.quest_book.quests.clear]
             - call: [<.story.quest_book.states.clear]
             - call: [<.story.quest_book.read]
@@ -346,7 +348,6 @@
             - call: [<.world.show, 1]
             - decl: [place, string, { call: [<.zone_name] }]
             - call: [<.hud.report, "You wake up in ${place}."]
-            - call: [<.store.slot_remember, <.store.prefix]
             - call: [<.save]
 
       # SaveState vom Geraet: Zonen, gemalte Kachelsaetze, Character und
@@ -479,16 +480,13 @@
             - call: [<.progress_save]
             - call: [<.story.quest_book.write]
 
-      # Im Spiel alle 2 s: Position schreiben, wenn der Held weitergegangen ist;
-      # frisch gemalte Kachelsaetze einmal ablegen.
+      # Im Spiel alle 2 s: Position schreiben, wenn der Held weitergegangen ist.
       - def:
           name: storage_tick
           access: public
           body:
-            - if: [{ gt: [<.travel.new_sentence.len, 0] }, true]
-              then:
-                - call: [<.store.sentence_write, <.travel.new_sentence, <.travel.service.painted]
-                - set: [<.travel.new_sentence, ""]
+            # Frisch gemalte Kachelsaetze legt der Server selbst ab.
+            - set: [<.travel.new_sentence, ""]
             - set: [<.storage_clock, { +: [<.storage_clock, { call: [engine.dt] }] }]
             - if: [{ lt: [<.storage_clock, 2.0] }, true]
               then:
@@ -501,8 +499,9 @@
                 - call: [<.progress_save]
 
       # PixelLab-Schluessel: neu eingegeben -> im Browser-Speicher ablegen,
-      # sonst den gespeicherten nehmen.  Er verlaesst das Geraet nur Richtung
-      # api.pixellab.ai (CLAUDE.md: Schluessel gehoeren dem Spieler).
+      # sonst den gespeicherten nehmen.  Er geht nur mit einem Malauftrag an
+      # den Server (tileset_order), der ihn an api.pixellab.ai weitergibt und
+      # nicht speichert (CLAUDE.md: Schluessel gehoeren dem Spieler).
       - def:
           name: key_adopt
           access: public
@@ -517,8 +516,9 @@
             - set: [<.travel.reference, { call: [io.read_asset, "grass_reference"] }]
 
       # Claude-Schluessel: neu eingegeben -> am Geraet ablegen (localStorage),
-      # sonst den gespeicherten nehmen.  Er verlaesst das Geraet nur Richtung
-      # api.anthropic.com, wird nie angezeigt oder geloggt.  "claude_off" = "1"
+      # sonst den gespeicherten nehmen.  Er geht nur mit einem KI-Auftrag an
+      # den Server (ai_submit), der ihn an api.anthropic.com weitergibt und
+      # nicht speichert; nie angezeigt oder geloggt.  "claude_off" = "1"
       # schaltet die KI-Dialoge ab.
       - def:
           name: claude_adopt
@@ -531,9 +531,9 @@
                 - call: [storage.set, "claude_key", key]
               else:
                 - set: [key, { call: [storage.get, "claude_key", ""] }]
-            - call: [<.story.ai_service.key_set, key]
+            - call: [<.story.ai_client.key_set, key]
             - decl: [off, string, { call: [storage.get, "claude_off", ""] }]
-            - set: [<.story.ai_service.enabled, { neq: [off, "1"] }]
+            - set: [<.story.ai_client.enabled, { neq: [off, "1"] }]
 
       # Aktion aus dem Menue (GameMenu.takt): 2 = Claude-Key uebernehmen
       # ("" = entfernen), 3 = KI on/off, 4 = PixelLab-Key, 5 = speichern.
@@ -547,7 +547,7 @@
                 - if: [{ eq: [<.menu.claude_input.len, 0] }, true]
                   then:
                     - call: [storage.set, "claude_key", ""]
-                    - call: [<.story.ai_service.key_set, ""]
+                    - call: [<.story.ai_client.key_set, ""]
                     - call: [<.hud.report, "Claude key removed."]
                   else:
                     - call: [<.claude_adopt, <.menu.claude_input]
@@ -555,8 +555,8 @@
                 - set: [<.menu.claude_input, ""]
             - if: [{ eq: [action, 3] }, true]
               then:
-                - decl: [now_on, bool, { eq: [<.story.ai_service.enabled, false] }]
-                - set: [<.story.ai_service.enabled, now_on]
+                - decl: [now_on, bool, { eq: [<.story.ai_client.enabled, false] }]
+                - set: [<.story.ai_client.enabled, now_on]
                 - if: [{ eq: [now_on, true] }, true]
                   then:
                     - call: [storage.set, "claude_off", ""]
@@ -583,7 +583,7 @@
           access: public
           body:
             - decl: [has_pixellab, bool, { gt: [<.travel.key.len, 0] }]
-            - call: [<.menu.present, { call: [<.story.ai_service.has_key] }, <.story.ai_service.enabled, has_pixellab]
+            - call: [<.menu.present, { call: [<.story.ai_client.has_key] }, <.story.ai_client.enabled, has_pixellab]
 
       # Meldung der Welt auswerten: "@ausgang:<richtung>" startet den
       # Zonenwechsel, alles andere geht ans HUD.
@@ -1348,6 +1348,8 @@
                 - call: [<.menu_action, menu_choice]
             - set: [<.ai_clock_ms, { +: [<.ai_clock_ms, { cast: [{ "*": [{ call: [engine.dt] }, 1000.0] }, i32] }] }]
             - set: [<.travel.now_ms, <.ai_clock_ms]
+            # Die Zeit des Servers (im selben Prozess) laeuft mit.
+            - call: [<.story.link.pump, <.ai_clock_ms]
             - decl: [trade_choice, i32, { call: [<.trade_window.tick] }]
             - if: [{ eq: [trade_choice, 1] }, true]
               then:

@@ -6,7 +6,7 @@
 # zur Vorlage.  Die Fehler-Antwort selbst ist BetaErrorResponse (generiert,
 # claude_answer.aiml).
 
-- import: "src/client/ai/claude_answer.aiml"
+- import: "src/server/ai/claude_answer.aiml"
 
 - model:
     name: ClaudeResult

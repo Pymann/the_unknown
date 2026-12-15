@@ -2,12 +2,21 @@
 #
 # Weltbibel-Kataloge laden, Startort laden und pruefen, neue Zonen an einen
 # freien Ausgang anbinden (erstes gueltiges Fragment gewinnt).
-# Naechster Schritt (doc/spec/plan_vertical_slice.md): Zonen dauerhaft speichern.
 #
 # Zonen liegen als JSON-Text je zone_id vor; das ist dasselbe Format, das per
-# RPC an die Clients geht und das der Generator liefert.
+# RPC an die Clients geht und das der Generator liefert.  Dauerhaft liegen sie
+# in der Sammlung world_zones (DataStore, doc/spec/server_storage.md); die
+# Liste der zone_ids steht unter world_zones/_index.  `restore` liest sie nach
+# dem Start ein (gespeicherte Staende gehen vor, auch fuer den Startort) und
+# schaltet das Mitschreiben ein.  `data` verdrahtet die ServerCore.
 
 - import: "src/server/world_validator.aiml"
+- import: "src/server/store/data_store.aiml"
+
+- model:
+    name: IdList
+    fields:
+      - [ids, list<string>]
 
 - class:
     name: WorldService
@@ -15,7 +24,74 @@
       - [validator, ptr<WorldValidator>, null, { access: public }]
       - [zones,     map<string:string>, null, { access: public }]
       - [races,    list<string>,       null, { access: public }]
+      - [data,     ref<DataStore>,     null, { access: public }]
+      - [persisting, bool, false, { access: public }]
     methods:
+      # Konstruktor der ServerCore: Weltbibel und Startort aus data/world/.
+      - def:
+          name: start_default
+          access: public
+          body:
+            - call: [<.start, "data/world/world_bible.yaml", "data/world/start_town.json"]
+
+      # Zone in den Speicher schreiben (erst nach `restore`).
+      - def:
+          name: persist
+          args: [[zone_id, string], [text, string]]
+          body:
+            - if: [{ eq: [<.persisting, false] }, true]
+              then:
+                - return: null
+            - call: [<.data.write, "world_zones", zone_id, text]
+            - decl: [index, IdList]
+            - decl: [raw, string, { call: [<.data.read, "world_zones", "_index"] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - set: [index, { call: [sys.deserialize, raw, "IdList"] }]
+            - if: [{ call: [index.ids.contains, zone_id] }, true]
+              then:
+                - return: null
+            - call: [index.ids.push, "${zone_id}"]
+            - call: [<.data.write, "world_zones", "_index", { call: [sys.serialize, index] }]
+
+      # Gespeicherte Zonen laden, dann jede Aenderung mitschreiben.  Zonen,
+      # die nur im Speicher stehen (der Startort beim ersten Lauf), werden
+      # dabei geschrieben.  Rueckgabe: Zahl der gelesenen Zonen.
+      - def:
+          name: restore
+          access: public
+          return: i32
+          body:
+            - decl: [index, IdList]
+            - decl: [raw, string, { call: [<.data.read, "world_zones", "_index"] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - set: [index, { call: [sys.deserialize, raw, "IdList"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, index.ids.len] }
+                body:
+                  - decl: [zone_id, string, { at: [index.ids, idx] }]
+                  - decl: [text, string, { call: [<.data.read, "world_zones", zone_id] }]
+                  - if: [{ gt: [text.len, 0] }, true]
+                    then:
+                      - call: [<.zones.set, zone_id, text]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.persisting, true]
+            - decl: [known, list<string>, { call: [<.zones.keys] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, known.len] }
+                body:
+                  - decl: [zone_id, string, { at: [known, idx] }]
+                  - if: [{ eq: [{ call: [index.ids.contains, zone_id] }, false] }, true]
+                    then:
+                      - call: [<.persist, zone_id, { call: [<.zone_text, zone_id] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [source, string, { call: [<.data.label] }]
+            - call: [log.info, "[world] ${index.ids.len} zone(s) restored from ${source}"]
+            - return: index.ids.len
+
       # Liest eine Liste von Skalaren aus `catalogs.<name>` bzw. `<name>`.
       - def:
           name: list_of_read
@@ -65,6 +141,7 @@
             - if: [{ eq: [error.len, 0] }, true]
               then:
                 - call: [<.zones.set, ask.zone.zone_id, text]
+                - call: [<.persist, ask.zone.zone_id, text]
                 - call: [log.info, "[world] zone '${ask.zone.zone_id}' added (${ask.places.len} places, ${ask.npcs.len} NPCs)"]
             - return: error
 
@@ -214,8 +291,12 @@
             - decl: [forth, ZoneExit, { at: [from.zone.exits, from_idx] }]
             - set: [forth.target_zone_id, ask.zone.zone_id]
             - idx: [from.zone.exits, from_idx, forth]
-            - call: [<.zones.set, ask.zone.zone_id, { call: [<.as_json, ask] }]
-            - call: [<.zones.set, from_id, { call: [<.as_json, from] }]
+            - decl: [new_text, string, { call: [<.as_json, ask] }]
+            - decl: [from_new, string, { call: [<.as_json, from] }]
+            - call: [<.zones.set, ask.zone.zone_id, new_text]
+            - call: [<.zones.set, from_id, from_new]
+            - call: [<.persist, ask.zone.zone_id, new_text]
+            - call: [<.persist, from_id, from_new]
             - call: [log.info, "[world] zone '${ask.zone.zone_id}' attached to '${from_id}' (${direction})"]
             - return: error
 

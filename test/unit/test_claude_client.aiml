@@ -3,7 +3,7 @@
 # (ok, Ablehnung, abgeschnitten, 429, 401, 400) und Abgleich der JSON-Schemas
 # in data/schemas/ mit den Models.
 
-- import: "src/client/ai/claude_client.aiml"
+- import: "src/server/ai/claude_client.aiml"
 - import: "src/shared/story/quest.aiml"
 - import: "src/shared/story/dialog.aiml"
 - import: "src/shared/story/npc_profile.aiml"

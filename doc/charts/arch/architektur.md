@@ -1,33 +1,48 @@
-# Architektur (Stand 11.12.2026)
+# Architektur (Stand 15.12.2026)
 
-Jeder Spieler hinterlegt nach der Account-Anlage seinen eigenen API-Schluessel.
-Der Schluessel bleibt im Browser; der Server speichert ihn nicht.  Der Server
-ist trotzdem noetig: er entscheidet, welche Version einer neuen Zone gilt, und
-speichert die gemeinsame Welt.
+Client und Server stehen getrennt im selben Code.  Der Client spricht den
+Server nur ueber die `GameApi` an (doc/spec/rpc.md); heute ruft der
+`ServerLink` den Server im selben Prozess auf und serialisiert dabei jede
+Anfrage und Antwort, spaeter ersetzt ihn ein RPC-Link.  Der Server ist die
+Classgroup `ServerCore`; er spricht mit Claude und PixelLab und haelt alle
+Daten (doc/spec/server_storage.md).  Die API-Schluessel gehoeren dem Spieler,
+liegen im Client und gehen nur mit dem jeweiligen Auftrag an den Server.
 
 ```mermaid
 flowchart TB
-  subgraph Browser["Browser des Spielers (WASM)"]
-    UI["2D-Prefabs, Tileset, Dialog-UI"]
-    KEY["eigener API-Schluessel<br/>(nur lokal)"]
-    LLM["LLM-Client"]
-    VAL_C["Validator (geteilt)"]
+  subgraph Client["Client (nativ / WASM)"]
+    UI["GameUi, Szenen, Dialog-UI"]
+    KEY["API-Schluessel des Spielers<br/>(nur lokal, storage.*)"]
+    STORY["GameStory: Conversation, QuestBook,<br/>AiClient, Faktenstand"]
+    STORE["GameStorage, ZoneTravel, TileTextures"]
+    LINK["ServerLink (Stub)<br/>implements GameApi<br/>JSON hin und zurueck"]
   end
-  CLAUDE["Claude API<br/>(direkt aus dem Browser,<br/>anthropic-dangerous-direct-browser-access)"]
-  subgraph Server["Spielserver (AIML, autoritativ)"]
-    SYNC["Welt-Sync und Praesenz (mirror)"]
-    VAL_S["Validator"]
-    WELT["WorldService: erstes gueltiges Fragment gewinnt"]
+  subgraph Server["ServerCore (Classgroup)"]
+    API["GameApiServer<br/>implements GameApi"]
+    WORLD["WorldService + WorldValidator"]
+    VAL["StoryValidator, Kataloge, Fakten"]
+    AI["AiService (Claude)"]
+    PIX["PixelLabGateway"]
+    CHAR["CharacterRepository"]
+    DATA["DataStore"]
   end
-  DB[("AionDB: Zonen, Kanon, Spieler")]
-  OPENAI["OpenAI API (Bilder)<br/>ueber den Server durchgereicht,<br/>Schluessel nicht gespeichert"]
+  BACK[("KvBackend:<br/>Memory | Geraet | AionDB")]
+  CLAUDE["Claude API"]
+  PIXL["PixelLab API"]
+  MIRROR["GameServer (mirror, ws)"]
 
-  KEY --> LLM --> CLAUDE
-  LLM --> VAL_C -->|"WorldFragment per RPC"| SYNC
-  SYNC --> VAL_S --> WELT --> DB
-  WELT -->|"gueltige Zone an alle"| SYNC --> UI
-  Server -.-> OPENAI
+  UI --> STORY --> LINK
+  UI --> STORE --> LINK
+  KEY -. "nur mit dem Auftrag" .-> LINK
+  LINK -->|"GameApi (heute in-process)"| API
+  MIRROR -->|"join, zone_get, fragment_submit"| API
+  API --> WORLD & VAL & AI & PIX & CHAR
+  AI --> VAL
+  AI --> CLAUDE
+  PIX --> PIXL
+  WORLD & AI & PIX & CHAR --> DATA --> BACK
 ```
 
-Offen: OpenAI-Aufrufe direkt aus dem Browser sind laut Berichten im OpenAI-Forum
-nicht verlaesslich (CORS); deshalb laufen sie ueber den Server.
+Naechste Schritte: RPC-Link statt Stub (alle GameApi-Methoden ueber den
+`GameServer`), Sitzungen je Verbindung, Fakten auf dem Server, Zonen-Sync
+der geteilten Welt.

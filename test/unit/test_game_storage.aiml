@@ -1,6 +1,7 @@
-# Unit-Test fuer den SaveState auf dem Geraet: Stand, Zonen und ein
-# Kachelsatz kommen nach Schreiben und Lesen unveraendert zurueck.  Eigener
-# Praefix, damit kein echter SaveState beruehrt wird.
+# Unit-Test fuer die Spielstaende ueber die GameApi: GameStorage (Client)
+# -> ServerLink (JSON-Rundreise) -> GameApiServer -> CharacterRepository ->
+# DataStore im Speicher.  Stand, Zonen und ein Kachelsatz kommen unveraendert
+# zurueck; die Liste der Charaktere fuellt sich beim ersten Schreiben.
 
 - import: "src/client/world/game_storage.aiml"
 - import: "src/shared/world/zone_generator.aiml"
@@ -10,30 +11,22 @@
     return: i32
     body:
       - decl: [red, i32, 0]
+      - decl: [link, ptr<ServerLink>, { new: ServerLink }]
+      - call: [link.open, "memory"]
       - decl: [store, ptr<GameStorage>, { new: GameStorage }]
-      - set: [store.prefix, "tu_test_"]
-      - call: [store.delete]
-      # Character-Slots: leer, neuer Praefix, merken, ohne Doppel
-      - set: [store.slots_name, "tu_test_slots"]
-      - call: [store.slots_delete]
-      # (ein alter Stand unter tu_save_state zaehlt als erster Slot)
+      - set: [store.link, link]
+      # Character-Slots: leer, zwei neue ids, erst Schreiben nimmt sie auf
       - decl: [old, list<string>, { call: [store.slots_read] }]
-      - decl: [prior, i32, old.len]
       - decl: [fresh, string, { call: [store.slot_new] }]
-      - call: [store.slot_remember, fresh]
-      - call: [store.slot_remember, fresh]
-      - decl: [second, string, { call: [store.slot_new] }]
-      - call: [store.slot_remember, second]
-      - decl: [slots, list<string>, { call: [store.slots_read] }]
-      - if: [{ or: [{ neq: [slots.len, { +: [prior, 2] }] }, { eq: [fresh, second] }] }, true]
+      - if: [{ or: [{ neq: [old.len, 0] }, { neq: [fresh, "tu_s1_"] }] }, true]
         then:
-          - print: ["FAIL slots: ${slots.len} (${fresh}, ${second})"]
+          - print: ["FAIL fresh server: ${old.len} slots, new id '${fresh}'"]
           - set: [red, { +: [red, 1] }]
-      - call: [store.slots_delete]
+      - set: [store.prefix, "${fresh}"]
       - decl: [nothing, SaveState, { call: [store.progress_read] }]
       - if: [{ neq: [nothing.name.len, 0] }, true]
         then:
-          - print: ["FAIL deleted save has name '${nothing.name}'"]
+          - print: ["FAIL unsaved character has name '${nothing.name}'"]
           - set: [red, { +: [red, 1] }]
 
       # Stand
@@ -61,6 +54,13 @@
       - set: [progress.stats.experience, 42]
       - set: [progress.stats.hit, 2]
       - call: [store.progress_write, progress]
+      - call: [store.progress_write, progress]
+      - decl: [second, string, { call: [store.slot_new] }]
+      - decl: [slots, list<string>, { call: [store.slots_read] }]
+      - if: [{ or: [{ neq: [slots.len, 1] }, { eq: [fresh, second] }] }, true]
+        then:
+          - print: ["FAIL slots: ${slots.len} (${fresh}, ${second})"]
+          - set: [red, { +: [red, 1] }]
       - decl: [back, SaveState, { call: [store.progress_read] }]
       - if: [{ or: [{ neq: [back.name, "Jorun"] }, { neq: [back.zone_id, "zone_77"] }, { neq: [back.column, 9] }, { neq: [back.row, 13] }, { neq: [back.facing, "north"] }] }, true]
         then:
@@ -112,15 +112,32 @@
       - decl: [sentence, TileSentence]
       - call: [sentence.masks.push, 13]
       - call: [sentence.images.push, "QUJD"]
-      - call: [store.sentence_write, "hills", sentence]
+      # (der Server legt ihn nach PixelLab selbst ab)
+      - call: [link.server.data.write, "tilesets", "hills", { call: [sys.serialize, sentence] }]
       - decl: [sentence2, TileSentence, { call: [store.sentence_read, "hills"] }]
       - decl: [empty, TileSentence, { call: [store.sentence_read, "swamp"] }]
       - if: [{ or: [{ neq: [sentence2.masks.len, 1] }, { neq: [empty.images.len, 0] }] }, true]
         then:
           - print: ["FAIL tile set"]
           - set: [red, { +: [red, 1] }]
+
+      # Loeschen: Stand weg, Liste leer.
       - call: [store.delete]
-      - call: [storage.delete, "tu_test_sentence_hills"]
+      - decl: [gone, SaveState, { call: [store.progress_read] }]
+      - decl: [left, list<string>, { call: [store.slots_read] }]
+      - decl: [no_zones, list<WorldFragment>, { call: [store.zone_read] }]
+      - if: [{ neq: [no_zones.len, 0] }, true]
+        then:
+          - print: ["FAIL erase left ${no_zones.len} zones"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ gt: [gone.name.len, 0] }, { neq: [left.len, 0] }] }, true]
+        then:
+          - print: ["FAIL erase: '${gone.name}', ${left.len} slots"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ lt: [link.calls, 10] }, true]
+        then:
+          - print: ["FAIL only ${link.calls} calls went through the link"]
+          - set: [red, { +: [red, 1] }]
 
       - if: [{ gt: [red, 0] }, true]
         then:

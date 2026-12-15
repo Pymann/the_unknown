@@ -3,7 +3,7 @@
 # Grundriss im Code (deterministisch, gleicher Seed = gleiche Zone):
 # Gras, ein paar Flecken des Zonen-Bodens (Wald, Fels oder Wasser), Wege von
 # jedem Ausgang zur Mitte, Baeume.  Die Grafik des Zonen-Bodens kann danach
-# PixelLab malen (src/client/world/pixellab_service.aiml); ohne Schluessel
+# PixelLab malen (src/server/pixellab/pixellab_gateway.aiml); ohne Schluessel
 # bleiben die mitgelieferten Kacheln.  Jede Zone geht durch den
 # MapValidator; faellt sie durch, wird mit dem naechsten Seed neu gebaut.
 #

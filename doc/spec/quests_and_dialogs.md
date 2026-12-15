@@ -47,7 +47,8 @@ das es noch nicht gibt.  Der Steckbrief (feste Behauptungen) und die Lage
 | `src/client/story/quest_book.aiml` | QuestBook: Quests, Fortschritt ueber Ereignisse, Speichern (`tu_quests`) |
 | `src/client/story/conversation.aiml` | Conversation durch einen Dialogbaum, jeder Zug durch den Validator |
 | `src/client/story/game_story.aiml` | classgroup `GameStory` fuer den Client |
-| `src/client/ai/` | Claude-Client, Abruf im Thread, AiService |
+| `src/server/ai/` | Claude-Client, Abruf im Thread, AiService (Server) |
+| `src/client/net/ai_client.aiml` | AiClient: Auftraege ueber die GameApi |
 
 ## Ereignisse aus dem Spiel
 
@@ -69,7 +70,7 @@ findet ("unknown group").
 
 ## Claude-Client
 
-`src/client/ai/`: `ClaudeJob` (Modell, Effort, max_tokens, stabiler Teil,
+`src/server/ai/`: `ClaudeJob` (Modell, Effort, max_tokens, stabiler Teil,
 Kontext, Aufgabe, Spielereingabe, Schema) wird mit `ClaudeClient.request` zu
 Request-JSON fuer `POST /v1/messages`:
 
@@ -98,14 +99,17 @@ nie anlief; der AiService schaltet in so einem Fall nach 1,5 s auf Templates.)
 
 ## AiService
 
-`src/client/ai/ai_service.aiml`, Instanz `ai_service` in `GameStory`.  Das Spiel
+`src/server/ai/ai_service.aiml`, Instanz `claude` in der Server-Classgroup `ServerCore`.
+Der Client spricht ihn ueber die GameApi an (`ai_submit`, `ai_poll`; `AiClient`, Instanz
+`ai_client` in `GameStory`, gleiche Methodennamen).  Das Spiel
 gibt einen `AiJob` (Art, Cache-Schluessel, Kontext, Aufgabe,
 Spielereingabe, bei `dialog_turn` das Profil) und holt ein `AiResult` mit
 `source` "cache", "ki" oder "vorlage".  Bei "vorlage" nimmt es die Vorlage.
 
 - Arten, Modelle, Effort, max_tokens und Schemas: `ai:` in der Weltbibel;
   die Regeln fuer den stabilen Prompt-Teil: `data/world/ai_rules.txt`.
-- Geraete-Cache `tu_ai_<kind>_<key>`; ein Eintrag zaehlt nur, wenn er
+- Cache des Servers: Sammlung `ai_cache`, Schluessel `<kind>_<key>` (auf dem
+  Geraet `tu_ai_<kind>_<key>`); ein Eintrag zaehlt nur, wenn er
   heute noch durch den Validator kommt.
 - Ohne Schluessel oder ausgeschaltet: sofort Vorlage.
 - 429, 529, 5xx: bis zu `repetitions` Mal nach der Wartezeit.
@@ -113,7 +117,8 @@ Spielereingabe, bei `dialog_turn` das Profil) und holt ein `AiResult` mit
 - Ablehnung, Abschneiden, falscher Schluessel, Zeitlimit (20 s): Vorlage.
   Ein nach dem Zeitlimit noch laufender Abruf wird verworfen.
 
-`test_ai_service` spielt alle Faelle gegen einen lokalen Mock-Server durch.
+`test_ai_service` spielt alle Faelle ueber AiClient, ServerLink und AiService gegen
+einen lokalen Mock-Server durch.
 ## KI im Conversation
 
 Mit Claude-Schluessel und eingeschalteter KI schreibt Claude die Zuege eines

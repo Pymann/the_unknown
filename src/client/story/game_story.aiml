@@ -10,10 +10,13 @@
 #   - decl: [fertig, list<Quest>, { call: [story.gespraech.ansprechen, npc] }]
 #   - call: [story.gespraech.waehlen, 0]
 #   - call: [story.questbuch.ereignis, "besiege", "nebelgeist"]
-#   - call: [story.kidienst.starten, auftrag, now_ms]      # KI-Inhalte, sonst Vorlage
+#   - call: [story.ai_client.start, job, now_ms]       # KI-Inhalte, sonst Vorlage
+#
+# `link` ist die Verbindung zum Server (GameApi, heute im selben Prozess,
+# Spielstaende im Geraetespeicher).  Tests oeffnen ihn neu mit
+# `story.link.open("memory")`.
 
 - import: "src/client/story/conversation.aiml"
-- import: "src/client/ai/ai_service.aiml"
 
 - classgroup:
     name: GameStory
@@ -34,15 +37,18 @@
         instance: templates
         constructor: [load_default]
 
+      - class: ServerLink
+        instance: link
+        constructor: [open, "device"]
+
       - class: QuestBook
         instance: quest_book
-        sees: [facts]
+        sees: [facts, link]
 
-      - class: AiService
-        instance: ai_service
-        constructor: [load_default]
-        sees: [validator]
+      - class: AiClient
+        instance: ai_client
+        sees: [link, facts]
 
       - class: Conversation
         instance: conversation
-        sees: [templates, quest_book, validator, facts, ai_service]
+        sees: [templates, quest_book, validator, facts, ai_client, link]

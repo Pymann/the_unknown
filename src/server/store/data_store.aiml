@@ -1,0 +1,63 @@
+# DataStore: der Zugang des Servers zu seinem Speicher.  Haelt genau ein
+# KvBackend; die Repositories (CharacterRepository, WorldService, AiService,
+# PixelLabGateway) sehen nur den DataStore, nie das Backend direkt.
+#
+# Sammlungen (Schluessel -> Model als JSON), siehe doc/spec/server_storage.md:
+#   characters       character_id -> SaveState
+#   character_zones  character_id -> ZoneProgress
+#   quest_books      character_id -> QuestBookProgress
+#   character_index  "slots"      -> SlotListOf (Reihenfolge der Charaktere)
+#   world_zones      zone_id      -> WorldFragment, "_index" -> IdList
+#   tilesets         terrain      -> TileSentence
+#   ai_cache         <art>_<key>  -> gueltige KI-Antwort (JSON der Art)
+#
+# Das Backend waehlt der Einstieg: im Client `use_device`, im Server
+# AionBackend (server_main), in Tests der Standard `use_memory`.
+
+- import: "src/server/store/device_backend.aiml"
+
+- class:
+    name: DataStore
+    members:
+      - [backend, ptr<KvBackend>, null, { access: public }]
+    methods:
+      - def:
+          name: use_memory
+          access: public
+          body:
+            - set: [<.backend, { new: MemoryBackend }]
+
+      - def:
+          name: use_device
+          access: public
+          body:
+            - set: [<.backend, { new: DeviceBackend }]
+
+      - def:
+          name: read
+          access: public
+          args: [[collection, string], [key, string]]
+          return: string
+          body:
+            - return: { call: [<.backend.read, collection, key] }
+
+      - def:
+          name: write
+          access: public
+          args: [[collection, string], [key, string], [value, string]]
+          body:
+            - call: [<.backend.write, collection, key, value]
+
+      - def:
+          name: remove
+          access: public
+          args: [[collection, string], [key, string]]
+          body:
+            - call: [<.backend.remove, collection, key]
+
+      - def:
+          name: label
+          access: public
+          return: string
+          body:
+            - return: { call: [<.backend.label] }

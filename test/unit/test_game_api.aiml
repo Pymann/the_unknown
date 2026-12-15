@@ -1,0 +1,200 @@
+# Unit-Test fuer den Vertrag GameApi: derselbe Testablauf laeuft einmal gegen
+# den ServerLink (Client-Stub, jede Anfrage und Antwort als JSON) und einmal
+# direkt gegen GameApiServer (ServerCore.api).  Beide erfuellen das Interface;
+# die Funktion `contract` kennt nur `ref<GameApi>`.
+#
+#   1. join: gueltig / unbekannte Rasse
+#   2. Charaktere: neu, speichern (in die Liste), lesen, loeschen
+#   3. Zonen: gueltige werden gespeichert, eine regelwidrige weist der Server ab
+#   4. Quests: Buch speichern und lesen; quest_check mit und ohne Faktenstand
+#   5. KI ohne Schluessel: der Server antwortet sofort mit "template"
+#   6. Kachelsatz ohne Schluessel: Fehler, nichts gemalt
+
+- import: "src/client/net/server_link.aiml"
+- import: "src/shared/story/story_runtime.aiml"
+- import: "test/help/zones.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: small_quest
+    return: Quest
+    body:
+      - decl: [quest, Quest]
+      - set: [quest.quest_id, "q_api_test"]
+      - set: [quest.title, "A Word with Maren"]
+      - set: [quest.quest_giver_npc, "start_town_innkeeper"]
+      - set: [quest.occasion, "Maren wants to hear how the road was."]
+      - set: [quest.mode, "personal"]
+      - set: [quest.origin, "template"]
+      - decl: [step, QuestStep]
+      - set: [step.kind, "talk_with"]
+      - set: [step.target_id, "start_town_innkeeper"]
+      - set: [step.count, 1]
+      - set: [step.hint, "Talk to Maren."]
+      - call: [quest.steps.push, step]
+      - set: [quest.reward.gold, 10]
+      - return: quest
+
+- def:
+    name: contract
+    args: [[api, ref<GameApi>], [facts, list<WorldFact>], [label, string]]
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      # 1. Beitritt
+      - decl: [join, JoinReq]
+      - set: [join.name, "Ada"]
+      - set: [join.race, "elf"]
+      - decl: [joined, JoinResp, { call: [api.join, join] }]
+      - if: [{ or: [{ neq: [joined.success, 1] }, { eq: [joined.zone_json.len, 0] }, { neq: [joined.character.zone_id, "start_town"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: join '${joined.notice}'"] }] }]
+      - set: [join.race, "dragon"]
+      - set: [joined, { call: [api.join, join] }]
+      - if: [{ neq: [joined.success, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: unknown race accepted"] }] }]
+
+      # 2. Charaktere
+      - decl: [none, CharacterRef]
+      - decl: [fresh, CharacterListResp, { call: [api.character_new, none] }]
+      - decl: [cid, string, { at: [fresh.character_ids, 0] }]
+      - decl: [save, CharacterSaveReq]
+      - set: [save.character_id, "${cid}"]
+      - set: [save.state.name, "Ada"]
+      - set: [save.state.race, "elf"]
+      - set: [save.state.zone_id, "start_town"]
+      - set: [save.enlist, true]
+      - decl: [saved, CheckResp, { call: [api.character_save, save] }]
+      - decl: [all, CharacterListResp, { call: [api.character_list, none] }]
+      - if: [{ or: [{ gt: [saved.error.len, 0] }, { neq: [all.character_ids.len, 1] }, { neq: [all.states.len, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: save/list (${all.character_ids.len})"] }] }]
+      - decl: [mine, CharacterRef]
+      - set: [mine.character_id, "${cid}"]
+      - decl: [loaded, CharacterListResp, { call: [api.character_load, mine] }]
+      - decl: [state, SaveState, { at: [loaded.states, 0] }]
+      - if: [{ or: [{ eq: [loaded.found, false] }, { neq: [state.name, "Ada"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: load '${state.name}'"] }] }]
+      - decl: [no_id, CharacterSaveReq]
+      - set: [saved, { call: [api.character_save, no_id] }]
+      - if: [{ eq: [saved.error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: save without character_id accepted"] }] }]
+
+      # 3. Zonen
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [zones, ProgressSaveReq]
+      - set: [zones.character_id, "${cid}"]
+      - call: [zones.fragments.push, start]
+      - call: [zones.fragments.push, { call: [new_zone, "api_path", "south"] }]
+      - decl: [zones_resp, ProgressResp, { call: [api.zones_save, zones] }]
+      - decl: [zones_back, ProgressResp, { call: [api.zones_load, mine] }]
+      - if: [{ or: [{ neq: [zones_resp.success, 1] }, { neq: [zones_back.fragments.len, 2] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: zones ${zones_back.fragments.len} ${zones_resp.error}"] }] }]
+      - decl: [bad, WorldFragment, { call: [new_zone, "api_bad", "south"] }]
+      - set: [bad.zone.terrain, "lava"]
+      - call: [zones.fragments.push, bad]
+      - set: [zones_resp, { call: [api.zones_save, zones] }]
+      - set: [zones_back, { call: [api.zones_load, mine] }]
+      - if: [{ or: [{ neq: [zones_resp.success, 0] }, { eq: [zones_resp.error.len, 0] }, { neq: [zones_back.fragments.len, 2] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: invalid zone was stored"] }] }]
+
+      # 4. Quests
+      - decl: [quest, Quest, { call: [small_quest] }]
+      - decl: [check, QuestCheckReq]
+      - set: [check.quest, quest]
+      - set: [check.facts, facts]
+      - decl: [verdict, CheckResp, { call: [api.quest_check, check] }]
+      - if: [{ gt: [verdict.error.len, 0] }, true]
+        then:
+          - decl: [why, string, { at: [verdict.error, 0] }]
+          - set: [red, { +: [red, { call: [missing, "${label}: good quest rejected: ${why}"] }] }]
+      - decl: [no_facts, list<WorldFact>]
+      - set: [check.facts, no_facts]
+      - set: [verdict, { call: [api.quest_check, check] }]
+      - if: [{ eq: [verdict.error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: quest without known giver accepted"] }] }]
+      - decl: [book, ProgressSaveReq]
+      - set: [book.character_id, "${cid}"]
+      - call: [book.book.quests.push, quest]
+      - decl: [progress, QuestProgress]
+      - call: [book.book.states.push, progress]
+      - decl: [book_resp, ProgressResp, { call: [api.quests_save, book] }]
+      - decl: [book_back, ProgressResp, { call: [api.quests_load, mine] }]
+      - if: [{ or: [{ neq: [book_resp.success, 1] }, { neq: [book_back.book.quests.len, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: quest book ${book_back.book.quests.len}"] }] }]
+
+      # 5. KI ohne Schluessel
+      - decl: [ask, AiSubmitReq]
+      - set: [ask.job.kind, "dialog_turn"]
+      - set: [ask.job.task, "say hello"]
+      - set: [ask.facts, facts]
+      - decl: [status, AiStatusResp, { call: [api.ai_submit, ask] }]
+      - decl: [take, AiPollReq]
+      - set: [take.take, true]
+      - decl: [taken, AiStatusResp, { call: [api.ai_poll, take] }]
+      - decl: [after, AiStatusResp, { call: [api.ai_poll, take] }]
+      - if: [{ or: [{ eq: [status.accepted, false] }, { neq: [status.state, 3] }, { neq: [taken.result.source, "template"] }, { neq: [after.state, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: AI without key: ${status.state} '${taken.result.source}' ${after.state}"] }] }]
+
+      # 6. Kachelsatz ohne Schluessel
+      - decl: [order, TilesetReq]
+      - set: [order.terrain, "forest"]
+      - set: [order.layer, "forest"]
+      - decl: [painted, TilesetResp, { call: [api.tileset_order, order] }]
+      - if: [{ neq: [painted.state, 3] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: tileset without key: state ${painted.state}"] }] }]
+
+      # Aufraeumen
+      - decl: [erased, CheckResp, { call: [api.character_erase, mine] }]
+      - set: [all, { call: [api.character_list, none] }]
+      - if: [{ neq: [all.character_ids.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: erase left ${all.character_ids.len}"] }] }]
+      - return: red
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [story, ptr<StoryRuntime>, { new: StoryRuntime }]
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - call: [story.facts.off_fragment, start]
+      - decl: [red, i32, 0]
+
+      - decl: [link, ptr<ServerLink>, { new: ServerLink }]
+      - call: [link.open, "memory"]
+      - set: [red, { +: [red, { call: [contract, link, story.facts.facts, "link"] }] }]
+      - if: [{ lt: [link.calls, 20] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "only ${link.calls} calls through the link"] }] }]
+
+      - decl: [direct, ptr<ServerLink>, { new: ServerLink }]
+      - call: [direct.open, "memory"]
+      # Die Gruppeninstanz als ihre Basisklasse sehen; die traegt das Interface.
+      - decl: [server_api, ref<GameApiServer>, direct.server.api]
+      - set: [red, { +: [red, { call: [contract, server_api, story.facts.facts, "server"] }] }]
+
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - print: ["test_game_api: ${red} errors"]
+          - return: 1
+      - print: ["test_game_api: PASS"]
+      - return: 0

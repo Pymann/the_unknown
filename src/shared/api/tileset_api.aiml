@@ -1,0 +1,23 @@
+# GameApi, Kachelsaetze (PixelLab): tileset_get liest einen gespeicherten,
+# tileset_order gibt einen in Auftrag, tileset_poll fragt nach
+# (doc/spec/rpc.md).  `api_key` ist der PixelLab-Schluessel des Spielers; der
+# Server nutzt ihn nur fuer diesen Auftrag und speichert ihn nicht.
+
+- import: "src/shared/player/save_state.aiml"
+
+- model:
+    name: TilesetReq
+    fields:
+      - [terrain,   string]
+      - [layer,     string]
+      - [reference, string]
+      - [api_key,   string]
+
+# state: 0 nichts da, 1 malt, 2 fertig (sentence gefuellt), 3 Fehler (notice)
+- model:
+    name: TilesetResp
+    fields:
+      - [state,    i32]
+      - [notice,   string]
+      - [terrain,  string]
+      - [sentence, TileSentence]

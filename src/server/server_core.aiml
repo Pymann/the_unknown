@@ -1,0 +1,64 @@
+# ServerCore: die Classgroup des Servers (aiml spec/58).  Jede Instanz sieht
+# nur, was sie braucht; nach aussen zeigt die Gruppe `api` (GameApi) und fuer
+# Gastgeber und Tests die Dienste darunter.
+#
+#   catalogs, facts, validator   Weltbibel-Kataloge, Faktenstand, Story-Validator
+#   data                         DataStore mit dem Backend (Memory/Geraet/AionDB)
+#   characters                   Spielstaende, Zonen, Quests je Charakter
+#   world                        geteilte Welt: Startort, neue Zonen, Rassen
+#   claude                       Claude (KI-Inhalte, Cache, Pruefung)
+#   tiles                        PixelLab (Kachelsaetze)
+#   api                          GameApiServer: der Vertrag nach aussen
+#
+#   - decl: [server, ptr<ServerCore>, { new: ServerCore }]   # Backend: Speicher
+#   - call: [server.data.use_device]                          # oder AionBackend setzen
+#   - call: [server.api.open]                                 # Welt aus dem Speicher
+#   - call: [server.api.tick, now_ms]                         # je Takt
+#
+# Gastgeber sind der mirror-Server (GameServer) und, solange es keinen
+# entfernten Server gibt, der ServerLink im Client.
+
+- import: "src/server/api/game_api_server.aiml"
+
+- classgroup:
+    name: ServerCore
+    instances:
+      - class: StoryCatalogs
+        instance: catalogs
+        constructor: [load_default]
+
+      - class: FactBasis
+        instance: facts
+        sees: [catalogs]
+
+      - class: StoryValidator
+        instance: validator
+        sees: [catalogs, facts]
+
+      - class: DataStore
+        instance: data
+        constructor: [use_memory]
+
+      - class: CharacterRepository
+        instance: characters
+        sees: [data]
+
+      - class: WorldService
+        instance: world
+        constructor: [start_default]
+        sees: [data]
+
+      - class: AiService
+        instance: claude
+        constructor: [load_default]
+        sees: [validator, data]
+
+      - class: PixelLabGateway
+        instance: tiles
+        sees: [data]
+
+      - class: GameApiServer
+        instance: api
+        sees: [world, characters, claude, tiles, facts, validator]
+
+    export: [catalogs, facts, validator, data, characters, world, claude, tiles, api]

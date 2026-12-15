@@ -1,0 +1,59 @@
+# KvBackend: die unterste Schicht der Server-Speicherarchitektur
+# (doc/spec/server_storage.md).  Ein Backend kennt nur Sammlungen
+# (collection) mit Schluessel -> Text; der Text ist immer ein Model als JSON.
+# Was in welcher Sammlung liegt, entscheiden die Repositories darueber.
+#
+# Drei Backends, dieselbe Schnittstelle:
+#   MemoryBackend  (hier)                   Tests, kurzlebige Server
+#   DeviceBackend  (device_backend.aiml)    In-Process-Server im Client:
+#                                           storage.* (localStorage), altes Layout
+#   AionBackend    (aion_backend.aiml)      eigenstaendiger Server: AionDB, persistent
+#
+# "" heisst immer "nicht vorhanden".
+
+- interface:
+    name: KvBackend
+    methods:
+      - [read,   [[collection, string], [key, string]], string]
+      - [write,  [[collection, string], [key, string], [value, string]], void]
+      - [remove, [[collection, string], [key, string]], void]
+      - [label,  [], string]
+
+- class:
+    name: MemoryBackend
+    implements: [KvBackend]
+    members:
+      - [entries, map<string:string>, null]
+    methods:
+      - def:
+          name: read
+          args: [[collection, string], [key, string]]
+          return: string
+          body:
+            - decl: [name, string, "${collection}/${key}"]
+            - if: [{ eq: [{ call: [<.entries.has, name] }, 0] }, true]
+              then:
+                - return: ""
+            - decl: [value, string, { call: [<.entries.get, name] }]
+            - return: "${value}"
+
+      - def:
+          name: write
+          args: [[collection, string], [key, string], [value, string]]
+          body:
+            - call: [<.entries.set, "${collection}/${key}", value]
+
+      - def:
+          name: remove
+          args: [[collection, string], [key, string]]
+          body:
+            - decl: [name, string, "${collection}/${key}"]
+            - if: [{ call: [<.entries.has, name] }, true]
+              then:
+                - call: [<.entries.delete, name]
+
+      - def:
+          name: label
+          return: string
+          body:
+            - return: "memory"

@@ -1,0 +1,163 @@
+# CharacterRepository: alles, was zu einem Charakter gespeichert wird.
+#
+#   characters/<id>        SaveState         (Name, Position, Beutel, Werte, Fakten)
+#   character_zones/<id>   ZoneProgress      (die Zonen, die er kennt)
+#   quest_books/<id>       QuestBookProgress (Quests und ihr Fortschritt)
+#   character_index/slots  SlotListOf        (alle Charaktere, aeltester zuerst)
+#
+# Eine character_id ist heute der alte Geraete-Praefix ("tu_", "tu_s2_" ...),
+# damit Staende von vor der Trennung lesbar bleiben.  Ein Stand ohne Liste
+# (nur characters/tu_) zaehlt als erster Charakter.  Ein Login gibt es noch
+# nicht; jeder Client sieht alle Charaktere seines Servers.
+#
+# `data` verdrahtet die ServerCore (classgroup).
+
+- import: "src/server/store/data_store.aiml"
+- import: "src/shared/player/save_state.aiml"
+- import: "src/shared/story/quest_book_state.aiml"
+
+- model:
+    name: SlotListOf
+    fields:
+      - [prefixes, list<string>]
+
+- class:
+    name: CharacterRepository
+    members:
+      - [data, ref<DataStore>, null, { access: public }]
+    methods:
+      # Alle Charaktere, aeltester zuerst.
+      - def:
+          name: ids
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [raw, string, { call: [<.data.read, "character_index", "slots"] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - decl: [list_of, SlotListOf, { call: [sys.deserialize, raw, "SlotListOf"] }]
+                - set: [out, list_of.prefixes]
+            - if: [{ eq: [out.len, 0] }, true]
+              then:
+                - decl: [old, string, { call: [<.data.read, "characters", "tu_"] }]
+                - if: [{ gt: [old.len, 0] }, true]
+                  then:
+                    - call: [out.push, "tu_"]
+            - return: out
+
+      # Eine noch freie character_id (noch nicht in der Liste).
+      - def:
+          name: fresh_id
+          access: public
+          return: string
+          body:
+            - decl: [known, list<string>, { call: [<.ids] }]
+            - decl: [number, i32, { +: [known.len, 1] }]
+            - decl: [candidate, string, "tu_s${number}_"]
+            - while:
+                condition: { call: [known.contains, candidate] }
+                body:
+                  - set: [number, { +: [number, 1] }]
+                  - set: [candidate, "tu_s${number}_"]
+            - return: candidate
+
+      # In die Liste aufnehmen (ohne Doppel).
+      - def:
+          name: enlist
+          access: public
+          args: [[character_id, string]]
+          body:
+            - decl: [list_of, SlotListOf]
+            - set: [list_of.prefixes, { call: [<.ids] }]
+            - if: [{ call: [list_of.prefixes.contains, character_id] }, true]
+              then:
+                - return: null
+            - call: [list_of.prefixes.push, "${character_id}"]
+            - call: [<.data.write, "character_index", "slots", { call: [sys.serialize, list_of] }]
+
+      # Leerer Name = kein Stand.
+      - def:
+          name: state_read
+          access: public
+          args: [[character_id, string]]
+          return: SaveState
+          body:
+            - decl: [state, SaveState]
+            - decl: [raw, string, { call: [<.data.read, "characters", character_id] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - set: [state, { call: [sys.deserialize, raw, "SaveState"] }]
+            - return: state
+
+      - def:
+          name: state_write
+          access: public
+          args: [[character_id, string], [state, SaveState]]
+          body:
+            - call: [<.data.write, "characters", character_id, { call: [sys.serialize, state] }]
+
+      - def:
+          name: zones_read
+          access: public
+          args: [[character_id, string]]
+          return: list<WorldFragment>
+          body:
+            - decl: [empty, list<WorldFragment>]
+            - decl: [raw, string, { call: [<.data.read, "character_zones", character_id] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then:
+                - return: empty
+            - decl: [package, ZoneProgress, { call: [sys.deserialize, raw, "ZoneProgress"] }]
+            - return: package.fragments
+
+      - def:
+          name: zones_write
+          access: public
+          args: [[character_id, string], [fragments, list<WorldFragment>]]
+          body:
+            - decl: [package, ZoneProgress]
+            - set: [package.fragments, fragments]
+            - call: [<.data.write, "character_zones", character_id, { call: [sys.serialize, package] }]
+
+      - def:
+          name: quests_read
+          access: public
+          args: [[character_id, string]]
+          return: QuestBookProgress
+          body:
+            - decl: [book, QuestBookProgress]
+            - decl: [raw, string, { call: [<.data.read, "quest_books", character_id] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - set: [book, { call: [sys.deserialize, raw, "QuestBookProgress"] }]
+            - return: book
+
+      - def:
+          name: quests_write
+          access: public
+          args: [[character_id, string], [book, QuestBookProgress]]
+          body:
+            - call: [<.data.write, "quest_books", character_id, { call: [sys.serialize, book] }]
+
+      # Stand, Zonen und Quests loeschen und aus der Liste nehmen.
+      - def:
+          name: erase
+          access: public
+          args: [[character_id, string]]
+          body:
+            - call: [<.data.remove, "characters", character_id]
+            - call: [<.data.remove, "character_zones", character_id]
+            - call: [<.data.remove, "quest_books", character_id]
+            - decl: [list_of, SlotListOf]
+            - decl: [known, list<string>, { call: [<.ids] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, known.len] }
+                body:
+                  - decl: [one, string, { at: [known, idx] }]
+                  - if: [{ neq: [one, character_id] }, true]
+                    then:
+                      - call: [list_of.prefixes.push, "${one}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.data.write, "character_index", "slots", { call: [sys.serialize, list_of] }]

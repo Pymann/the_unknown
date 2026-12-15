@@ -1,0 +1,107 @@
+# Unit-Test fuer die Speicherarchitektur des Servers
+# (doc/spec/server_storage.md):
+#
+#   1. DeviceBackend: jede Sammlung landet unter dem alten Geraete-Schluessel;
+#      ein Stand von vor der Trennung ist ueber das Repository lesbar.
+#   2. AionBackend: schreiben, lesen, loeschen in AionDB (eigenes Verzeichnis
+#      unter /tmp); eine unbekannte Sammlung liefert nichts.
+#   3. WorldService: eine neu angebundene Zone steht in world_zones; eine
+#      zweite ServerCore auf demselben Speicher findet sie mit `restore`.
+
+- import: "src/server/server_core.aiml"
+- import: "src/server/store/aion_backend.aiml"
+- import: "test/help/zones.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: key_check
+    args: [[device, ref<DeviceBackend>], [collection, string], [key, string], [wanted, string]]
+    return: i32
+    body:
+      - decl: [actual, string, { call: [device.device_key, collection, key] }]
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - return: { call: [missing, "device key ${collection}/${key}: '${actual}' instead of '${wanted}'"] }
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+
+      # 1. Geraet: altes Layout
+      - decl: [device, ptr<DeviceBackend>, { new: DeviceBackend }]
+      - set: [red, { +: [red, { call: [key_check, device, "characters", "tu_s2_", "tu_s2_save_state"] }] }]
+      - set: [red, { +: [red, { call: [key_check, device, "character_zones", "tu_", "tu_zones"] }] }]
+      - set: [red, { +: [red, { call: [key_check, device, "quest_books", "tu_s3_", "tu_s3_quests"] }] }]
+      - set: [red, { +: [red, { call: [key_check, device, "character_index", "slots", "tu_slots"] }] }]
+      - set: [red, { +: [red, { call: [key_check, device, "tilesets", "hills", "tu_sentence_hills"] }] }]
+      - set: [red, { +: [red, { call: [key_check, device, "ai_cache", "dialog_turn_x", "tu_ai_dialog_turn_x"] }] }]
+      - set: [red, { +: [red, { call: [key_check, device, "world_zones", "start_town", "tu_world_zones_start_town"] }] }]
+      - decl: [legacy, SaveState]
+      - set: [legacy.name, "Orla"]
+      - call: [storage.set, "tu_t9test_save_state", { call: [sys.serialize, legacy] }]
+      - decl: [core, ptr<ServerCore>, { new: ServerCore }]
+      - call: [core.data.use_device]
+      - decl: [back, SaveState, { call: [core.characters.state_read, "tu_t9test_"] }]
+      - if: [{ neq: [back.name, "Orla"] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "legacy save not readable: '${back.name}'"] }] }]
+      - call: [core.data.remove, "characters", "tu_t9test_"]
+      - decl: [left, string, { call: [storage.get, "tu_t9test_save_state", ""] }]
+      - if: [{ gt: [left.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "device remove left the key"] }] }]
+
+      # 2. AionDB
+      - decl: [root, string, "/tmp/tu_aion_test"]
+      - call: [db.set_path, root]
+      - decl: [aion, ptr<AionBackend>, { new: AionBackend }]
+      - call: [aion.open]
+      - call: [aion.write, "tilesets", "forest", "{\"masks\":[1]}"]
+      - if: [{ neq: [{ call: [aion.read, "tilesets", "forest"] }, "{\"masks\":[1]}"] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "aion read after write"] }] }]
+      - call: [aion.remove, "tilesets", "forest"]
+      - if: [{ neq: [{ call: [aion.read, "tilesets", "forest"] }, ""] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "aion remove"] }] }]
+      - if: [{ neq: [{ call: [aion.read, "no_such", "x"] }, ""] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "unknown collection returned data"] }] }]
+
+      # 3. Welt dauerhaft (Reste eines frueheren Laufs weg)
+      - call: [aion.remove, "world_zones", "_index"]
+      - call: [aion.remove, "world_zones", "start_town"]
+      - call: [aion.remove, "world_zones", "aion_path"]
+      - decl: [first, ptr<ServerCore>, { new: ServerCore }]
+      - set: [first.data.backend, aion]
+      - call: [first.api.open]
+      - decl: [error, list<string>, { call: [first.world.fragment_attach, "start_town", "north", { call: [new_zone, "aion_path", "south"] }] }]
+      - if: [{ gt: [error.len, 0] }, true]
+        then:
+          - decl: [why, string, { at: [error, 0] }]
+          - set: [red, { +: [red, { call: [missing, "attach: ${why}"] }] }]
+      - decl: [second, ptr<ServerCore>, { new: ServerCore }]
+      - decl: [aion_again, ptr<AionBackend>, { new: AionBackend }]
+      - call: [aion_again.open]
+      - set: [second.data.backend, aion_again]
+      - call: [second.api.open]
+      - if: [{ or: [{ eq: [{ call: [second.world.zones.has, "aion_path"] }, 0] }, { neq: [{ call: [second.world.exit_target, "start_town", "north"] }, "aion_path"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "world not restored from AionDB"] }] }]
+
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - print: ["test_server_storage: ${red} errors"]
+          - return: 1
+      - print: ["test_server_storage: PASS"]
+      - return: 0

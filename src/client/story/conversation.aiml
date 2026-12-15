@@ -1,6 +1,6 @@
 # Conversation: fuehrt ein Conversation mit einem NPC durch einen Dialogbaum.
 #
-# Mit Claude-Schluessel und eingeschalteter KI schreibt der AiService jeden
+# Mit Claude-Schluessel und eingeschalteter KI schreibt der Server (AiService, ueber den AiClient) jeden
 # Zug (dialog_turn), sonst und bei jedem Fehler kommen die Zuege aus den
 # Templates.  Das Profil des NPC und die Quests, die er anbieten darf, kommen
 # aus der Vorlage seiner Rolle.  Jeder Zug geht vor dem Anzeigen durch den
@@ -17,9 +17,11 @@
 # Dinge eines Zuges (`things`, "ein Fass hinter der Theke") sammeln sich in
 # `new_things`; das Spiel stellt sie sichtbar auf die Karte.  `room` (was dort
 # schon steht) setzt das Spiel vor dem Ansprechen; es geht in den Kontext.
-# `templates`, `quest_book`, `validator`, `facts`, `ai_service` verdrahtet die GameStory.
+# `templates`, `quest_book`, `validator`, `facts`, `ai_client`, `link` verdrahtet die
+# GameStory.  Ob eine Quest angenommen werden darf, entscheidet der Server
+# (GameApi quest_check); der eigene Validator prueft nur Vorlagen-Zuege.
 
-- import: "src/client/ai/ai_service.aiml"
+- import: "src/client/net/ai_client.aiml"
 - import: "src/shared/story/templates.aiml"
 - import: "src/shared/story/story_validator.aiml"
 - import: "src/client/story/quest_book.aiml"
@@ -39,7 +41,8 @@
       - [runs,     bool, false, { access: public }]
       - [gifts,  list<string>, null, { access: public }]
       - [last_error, list<string>, null, { access: public }]
-      - [ai_service,   ref<AiService>,        null, { access: public }]
+      - [ai_client,   ref<AiClient>,        null, { access: public }]
+      - [link,        ref<ServerLink>,      null, { access: public }]
       # true = dieses Conversation schreibt Claude
       - [ai_mode,   bool, false, { access: public }]
       # true = ein Zug von Claude steht aus
@@ -244,7 +247,7 @@
           name: ai_ready
           return: bool
           body:
-            - return: { call: [<.ai_service.ready] }
+            - return: { call: [<.ai_client.ready] }
 
       # Profil aus der Vorlage; anbieten darf der NPC nur Quests, die der
       # Spieler noch nicht kennt.
@@ -375,7 +378,7 @@
             - set: [job.input, ""]
             - decl: [prof, NpcProfile, <.ai_profile]
             - set: [job.profile, prof]
-            - if: [{ eq: [{ call: [<.ai_service.start, job, <.now_ms] }, false] }, true]
+            - if: [{ eq: [{ call: [<.ai_client.start, job, <.now_ms] }, false] }, true]
               then:
                 - call: [<.ai_requests, ""]
                 - return: null
@@ -399,7 +402,7 @@
                 - set: [quest.quest_id, { call: [<.ai_quest_id] }]
                 - set: [quest.quest_giver_npc, "${<.npc.npc_id}"]
                 - set: [quest.origin, "ai"]
-                - decl: [error, list<string>, { call: [<.validator.quest_check, quest] }]
+                - decl: [error, list<string>, { call: [<.quest_rules, quest] }]
                 - if: [{ eq: [error.len, 0] }, true]
                   then:
                     - if: [{ lt: [{ call: [<.quest_index, quest.quest_id] }, 0] }, true]
@@ -429,7 +432,7 @@
             - set: [job.input, "${input}"]
             - decl: [prof, NpcProfile, <.ai_profile]
             - set: [job.profile, prof]
-            - if: [{ eq: [{ call: [<.ai_service.start, job, <.now_ms] }, false] }, true]
+            - if: [{ eq: [{ call: [<.ai_client.start, job, <.now_ms] }, false] }, true]
               then:
                 - call: [<.ai_give_up]
                 - return: null
@@ -470,15 +473,15 @@
           return: bool
           body:
             - set: [<.now_ms, now]
-            - call: [<.ai_service.tick, now]
-            - if: [{ eq: [{ call: [<.ai_service.done] }, false] }, true]
+            - call: [<.ai_client.tick, now]
+            - if: [{ eq: [{ call: [<.ai_client.done] }, false] }, true]
               then:
                 - return: false
             # Ein Zonenplan gehoert der ZoneTravel.
-            - if: [{ eq: [{ call: [<.ai_service.finished_kind] }, "zone_plan"] }, true]
+            - if: [{ eq: [{ call: [<.ai_client.finished_kind] }, "zone_plan"] }, true]
               then:
                 - return: false
-            - decl: [res, AiResult, { call: [<.ai_service.collect] }]
+            - decl: [res, AiResult, { call: [<.ai_client.collect] }]
             # Conversation schon zu (oder ein alter Auftrag): Ergebnis verwerfen.
             - if: [{ or: [{ eq: [<.waits, false] }, { eq: [<.runs, false] }] }, true]
               then:
@@ -503,6 +506,19 @@
             - set: [<.node, node]
             - return: true
 
+      # Regeln fuer eine Quest pruefen lassen (Server, mit dem Faktenstand).
+      - def:
+          name: quest_rules
+          access: public
+          args: [[quest, Quest]]
+          return: list<string>
+          body:
+            - decl: [req, QuestCheckReq]
+            - set: [req.quest, quest]
+            - set: [req.facts, <.facts.facts]
+            - decl: [resp, CheckResp, { call: [<.link.quest_check, req] }]
+            - return: resp.error
+
       - def:
           name: quest_accept
           args: [[quest_id, string]]
@@ -512,7 +528,7 @@
               then:
                 - return: null
             - decl: [quest, Quest, { at: [<.sentence.quests, idx] }]
-            - set: [<.last_error, { call: [<.validator.quest_check, quest] }]
+            - set: [<.last_error, { call: [<.quest_rules, quest] }]
             - if: [{ gt: [<.last_error.len, 0] }, true]
               then:
                 - decl: [first, string, { at: [<.last_error, 0] }]

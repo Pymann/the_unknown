@@ -1,42 +1,44 @@
-# GameServer: mirror-Session, Spieler pro peer_id, RPC-Dispatch.
+# GameServer: der mirror-Transport vor der ServerCore.  Er nimmt RPCs an,
+# liest die Anfrage-Models, ruft dieselbe GameApi wie der ServerLink im
+# Client (ServerCore.api) und schickt die Antwort mit reply_rpc zurueck.
+# Spiellogik steht hier keine.
 #
-# RPCs (alle als Request, Antwort per reply_rpc mit "set_result"):
-#   beitreten            JoinReq  -> JoinResp
-#   zone_get           ZoneReq      -> ZoneResp
-#   fragment_submit  FragmentReq  -> FragmentResp
+# Heute ueber die Leitung (doc/spec/rpc.md): join, zone_get, fragment_submit.
+# Die uebrigen GameApi-Methoden folgen demselben Muster, sobald der Client
+# statt des ServerLink einen RPC-Link nutzt.
 #
 # Zustand pro Verbindung ist nach peer_id geschluesselt (spec/44_5 §7.2).
-# Der Server speichert keine API-Schluessel; Fragmente kommen fertig vom
-# Client und laufen hier erneut durch den Validator.
+# Mit `persistent` speichert der Server in AionDB (AionBackend), sonst im
+# Speicher (Tests).  Der Server speichert keine API-Schluessel.
 
-- import: "src/server/world_service.aiml"
-- import: "src/shared/net/join_rpc.aiml"
-- import: "src/shared/net/zone_rpc.aiml"
-- import: "src/shared/net/fragment_rpc.aiml"
+- import: "src/server/server_core.aiml"
+- import: "src/server/store/aion_backend.aiml"
 
 - class:
     name: GameServer
     members:
-      - [world,       ptr<WorldService>,   null, { access: public }]
-      - [session,    mirror_session,    null, { access: public }]
-      - [player,    map<i32:string>,   null, { access: public }]
-      - [next_id, i32, 1, { access: public }]
+      - [core,    ptr<ServerCore>,  null, { access: public }]
+      - [session, mirror_session,   null, { access: public }]
+      - [player,  map<i32:string>,  null, { access: public }]
     methods:
       - def:
           name: start
-          args: [[bind, string], [bible_path, string], [start_path, string]]
+          args: [[bind, string], [persistent, bool]]
           return: i32
           body:
-            - set: [<.world, { new: WorldService }]
-            - if: [{ neq: [{ call: [<.world.start, bible_path, start_path] }, 0] }, true]
+            - set: [<.core, { new: ServerCore }]
+            - if: [{ eq: [persistent, true] }, true]
               then:
-                - return: 1
+                - decl: [aion, ptr<AionBackend>, { new: AionBackend }]
+                - call: [aion.open]
+                - set: [<.core.data.backend, aion]
+            - call: [<.core.api.open]
             - set: [<.session, { call: [mirror.listen, bind] }]
             - if: [{ peq: [<.session, null] }, true]
               then:
                 - call: [log.error, "[server] ${bind} cannot be opened"]
                 - return: 1
-            - call: [log.info, "[server] listening on ${bind}, ${<.world.zones.len} zone(s) in the world"]
+            - call: [log.info, "[server] listening on ${bind}, ${<.core.world.zones.len} zone(s) in the world"]
             - return: 0
 
       - def:
@@ -50,25 +52,11 @@
                 - set: [resp.notice, "Request unreadable"]
                 - call: [<.session.reply_rpc, call, "set_result", 0, resp]
                 - return: 0
-            - if: [{ or: [{ lt: [req.name.len, 2] }, { gt: [req.name.len, 24] }] }, true]
+            - set: [resp, { call: [<.core.api.join, req] }]
+            - if: [{ eq: [resp.success, 1] }, true]
               then:
-                - set: [resp.notice, "Name must have 2 to 24 characters"]
-                - call: [<.session.reply_rpc, call, "set_result", 0, resp]
-                - return: 0
-            - if: [{ eq: [{ call: [<.world.races.contains, req.race] }, false] }, true]
-              then:
-                - set: [resp.notice, "Unknown race '${req.race}'"]
-                - call: [<.session.reply_rpc, call, "set_result", 0, resp]
-                - return: 0
-            - set: [resp.character.character_id, "c${<.next_id}"]
-            - set: [<.next_id, { +: [<.next_id, 1] }]
-            - set: [resp.character.name, req.name]
-            - set: [resp.character.race, req.race]
-            - set: [resp.character.zone_id, "start_town"]
-            - set: [resp.zone_json, { call: [<.world.zone_text, "start_town"] }]
-            - set: [resp.success, 1]
-            - call: [<.player.set, call.peer_id, resp.character.character_id]
-            - call: [log.info, "[server] peer ${call.peer_id} joins as '${req.name}' (${req.race})"]
+                - call: [<.player.set, call.peer_id, resp.character.character_id]
+                - call: [log.info, "[server] peer ${call.peer_id} joins as '${req.name}' (${req.race})"]
             - call: [<.session.reply_rpc, call, "set_result", 0, resp]
 
       - def:
@@ -79,12 +67,9 @@
             - decl: [resp, ZoneResp]
             - if: [{ eq: [{ call: [<.session.decode_rpc, call, req] }, 0] }, true]
               then:
-                - set: [resp.zone_json, { call: [<.world.zone_text, req.zone_id] }]
-            - if: [{ gt: [resp.zone_json.len, 0] }, true]
-              then:
-                - set: [resp.success, 1]
+                - set: [resp, { call: [<.core.api.zone_get, req] }]
               else:
-                - set: [resp.notice, "Zone '${req.zone_id}' is unknown"]
+                - set: [resp.notice, "Request unreadable"]
             - call: [<.session.reply_rpc, call, "set_result", 0, resp]
 
       - def:
@@ -103,18 +88,7 @@
                 - call: [resp.error.push, "Request unreadable"]
                 - call: [<.session.reply_rpc, call, "set_result", 0, resp]
                 - return: 0
-            # Schon belegt: die bestehende Zone gilt, kein Fehler am Fragment.
-            - decl: [present, string, { call: [<.world.exit_target, req.from_zone_id, req.direction] }]
-            - if: [{ gt: [present.len, 0] }, true]
-              then:
-                - set: [resp.zone_id, present]
-                - call: [<.session.reply_rpc, call, "set_result", 0, resp]
-                - return: 0
-            - set: [resp.error, { call: [<.world.fragment_attach, req.from_zone_id, req.direction, req.fragment] }]
-            - if: [{ eq: [resp.error.len, 0] }, true]
-              then:
-                - set: [resp.success, 1]
-                - set: [resp.zone_id, req.fragment.zone.zone_id]
+            - set: [resp, { call: [<.core.api.fragment_submit, req] }]
             - call: [<.session.reply_rpc, call, "set_result", 0, resp]
 
       - def:
@@ -136,9 +110,11 @@
                 - return: 0
             - call: [log.warn, "[server] unknown RPC '${call.method}' from peer ${call.peer_id}"]
 
-      # Ein Takt: Netz pumpen, alle anstehenden RPCs abarbeiten, Abgaenge aufraeumen.
+      # Ein Takt: Netz pumpen, alle anstehenden RPCs abarbeiten, Abgaenge
+      # aufraeumen, die Zeit der ServerCore weiterschieben.
       - def:
           name: tick
+          args: [[now_ms, i32]]
           body:
             - call: [<.session.update]
             - decl: [onward, i32, 1]
@@ -158,6 +134,7 @@
                   - if: [{ eq: [mev.type, "peer_disconnected"] }, true]
                     then:
                       - call: [<.player.delete, mev.peer_id]
+            - call: [<.core.api.tick, now_ms]
 
       # max_ticks = 0: endlos.
       - def:
@@ -168,7 +145,7 @@
             - while:
                 condition: { or: [{ eq: [max_ticks, 0] }, { lt: [tick, max_ticks] }] }
                 body:
-                  - call: [<.tick]
+                  - call: [<.tick, { "*": [tick, 16] }]
                   - call: [time.sleep_ms, 16]
                   - set: [tick, { +: [tick, 1] }]
             - call: [log.info, "[server] finished after ${tick} ticks"]
