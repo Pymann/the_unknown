@@ -6,19 +6,16 @@
 # aktuellen Schritt einer aktiven Quest, geht sie weiter.  Meldungen fuer das
 # HUD sammeln sich in `notices`, bis das Spiel sie abholt.
 #
-# Gespeichert wird im Geraetespeicher unter "tu_quests" (QuestBookProgress).
-# `facts` verdrahtet die GameStory (classgroup): angenommene Quests bringen
-# ihre neuen Behauptungen als Fakten in die Welt.
+# Gespeichert wird auf dem Server (GameApi quests_save / quests_load, unter
+# quest_books/<character_id>).  `facts` und `link` verdrahtet die GameStory
+# (classgroup): angenommene Quests bringen ihre neuen Behauptungen als Fakten
+# in die Welt.
 
 - import: "src/shared/story/fact_basis.aiml"
 - import: "src/shared/story/quest.aiml"
 - import: "src/shared/story/npc_profile.aiml"
-
-- model:
-    name: QuestBookProgress
-    fields:
-      - [quests,  list<Quest>]
-      - [states, list<QuestProgress>]
+- import: "src/shared/story/quest_book_state.aiml"
+- import: "src/client/net/server_link.aiml"
 
 - class:
     name: QuestBook
@@ -27,7 +24,8 @@
       - [states,   list<QuestProgress>, null, { access: public }]
       - [notices, list<string>,     null, { access: public }]
       - [facts,    ref<FactBasis>, null, { access: public }]
-      - [key, string, "tu_quests", { access: public }]
+      - [link,     ref<ServerLink>, null, { access: public }]
+      - [character_id, string, "tu_", { access: public }]
     methods:
       # Index der Quest, -1 wenn unbekannt.
       - def:
@@ -203,19 +201,20 @@
             - decl: [package, QuestBookProgress]
             - set: [package.quests, <.quests]
             - set: [package.states, <.states]
-            - call: [storage.set, <.key, { call: [sys.serialize, package] }]
+            - decl: [req, ProgressSaveReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - set: [req.book, package]
+            - decl: [resp, ProgressResp, { call: [<.link.quests_save, req] }]
 
       - def:
           name: read
           access: public
           body:
-            - decl: [raw, string, { call: [storage.get, <.key, ""] }]
-            - if: [{ eq: [raw.len, 0] }, true]
-              then:
-                - return: null
-            - decl: [package, QuestBookProgress, { call: [sys.deserialize, raw, "QuestBookProgress"] }]
-            - set: [<.quests, package.quests]
-            - set: [<.states, package.states]
+            - decl: [req, CharacterRef]
+            - set: [req.character_id, "${<.character_id}"]
+            - decl: [resp, ProgressResp, { call: [<.link.quests_load, req] }]
+            - set: [<.quests, resp.book.quests]
+            - set: [<.states, resp.book.states]
 
       - def:
           name: clear
@@ -225,4 +224,4 @@
             - decl: [none_states, list<QuestProgress>]
             - set: [<.quests, none]
             - set: [<.states, none_states]
-            - call: [storage.set, <.key, ""]
+            - call: [<.write]

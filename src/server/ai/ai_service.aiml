@@ -1,10 +1,17 @@
-# AiService: die einzige Stelle, an der das Spiel KI-Inhalte bekommt.  Ob ein
-# Ergebnis aus dem Geraete-Cache, von Claude oder (quelle "vorlage") aus der
-# Vorlage kommen muss, entscheidet der Dienst; das Spiel fragt nur.
+# AiService (Server): die einzige Stelle, an der das Spiel KI-Inhalte bekommt.
+# Ob ein Ergebnis aus dem Cache des Servers, von Claude oder (source
+# "template") aus der Vorlage kommen muss, entscheidet der Dienst; der Client
+# fragt nur ueber die GameApi (ai_submit / ai_poll, AiClient im Client).
 #
-#   - call: [kidienst.starten, auftrag, now_ms]     # false: es laeuft schon einer
-#   - call: [ki.takt, now_ms]                 # jeden Takt
-#   - if fertig(): erg = ki.abholen()           # AiResult
+#   - call: [ai.start, job, now_ms]          # false: es laeuft schon einer
+#   - call: [ai.tick, now_ms]                # jeden Takt des Servers
+#   - if done(): res = ai.collect()          # AiResult
+#
+# Der Claude-Schluessel kommt mit jedem Auftrag vom Client (GameApiServer
+# setzt ihn mit key_set) und wird nach dem Abholen wieder geloescht; er wird
+# nie gespeichert oder geloggt (CLAUDE.md).  Gueltige Antworten landen in der
+# Sammlung ai_cache (DataStore); `validator` und `data` verdrahtet die
+# ServerCore (classgroup).
 #
 # Ablauf: Cache (nur gueltige Eintraege) -> ohne Schluessel Vorlage -> Abruf
 # im Thread (AiLine) -> bei 429/529/5xx bis zu `repetitions` Mal nach
@@ -15,22 +22,23 @@
 # Arten, Modelle und Schemas stehen unter `ai:` in der Weltbibel, die Regeln
 # fuer den stabilen Prompt-Teil in data/world/ai_rules.txt.
 
-- import: "src/client/ai/ai_fetch.aiml"
-- import: "src/client/ai/ai_job.aiml"
+- import: "src/server/ai/ai_fetch.aiml"
+- import: "src/shared/api/ai_job.aiml"
 - import: "src/shared/story/story_validator.aiml"
 - import: "src/shared/world/zone_plan.aiml"
+- import: "src/server/store/data_store.aiml"
 
 - class:
     name: AiService
     members:
       - [validator, ref<StoryValidator>]
+      - [data, ref<DataStore>, null, { access: public }]
       - [cli, ptr<ClaudeClient>, null]
       - [line, ptr<AiLine>, null]
       - [kinds, list<AiKind>, null, { access: public }]
       - [stable, string, "", { access: public }]
       - [time_limit_ms, i32, 20000, { access: public }]
       - [repetitions, i32, 2, { access: public }]
-      - [prefix, string, "tu_ai_", { access: public }]
       - [enabled, bool, true, { access: public }]
       # true, wenn ein Abruf-Thread nicht anlief (WASM-Build ohne Threads):
       # dann gibt es bis zum Neustart nur Templates, ohne Wartezeit.
@@ -47,7 +55,7 @@
       - [wait_until_ms, i32, 0]
       - [last_json, string, ""]
       - [last_error, list<string>, null]
-      - [result, AiResult]
+      - [result, AiResult, null, { access: public }]
     methods:
       # Liest `ai:` aus der Weltbibel, die Schemas und die Regeln.
       - def:
@@ -193,7 +201,7 @@
           name: cache_name
           return: string
           body:
-            - return: "${<.prefix}${<.job.kind}_${<.job.cache_key}"
+            - return: "${<.job.kind}_${<.job.cache_key}"
 
       - def:
           name: complete
@@ -276,7 +284,7 @@
                 - return: true
             - if: [{ gt: [job.cache_key.len, 0] }, true]
               then:
-                - decl: [remembered, string, { call: [storage.get, { call: [<.cache_name] }, ""] }]
+                - decl: [remembered, string, { call: [<.data.read, "ai_cache", { call: [<.cache_name] }] }]
                 - if: [{ gt: [remembered.len, 0] }, true]
                   then:
                     - decl: [old_error, list<string>, { call: [<.check, remembered] }]
@@ -316,7 +324,7 @@
               then:
                 - if: [{ gt: [<.job.cache_key.len, 0] }, true]
                   then:
-                    - call: [storage.set, { call: [<.cache_name] }, res.json]
+                    - call: [<.data.write, "ai_cache", { call: [<.cache_name] }, res.json]
                 - call: [<.complete, "ai", res.json, ""]
                 - return: null
             - if: [{ eq: [<.repaired, 0] }, true]

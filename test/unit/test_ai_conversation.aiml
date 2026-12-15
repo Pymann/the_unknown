@@ -142,14 +142,14 @@
       - call: [time.sleep_ms, 100]
 
       - decl: [story, ptr<GameStory>, { new: GameStory }]
+      # Server im Speicher: kein Cache von frueheren Laeufen
+      - call: [story.link.open, "memory"]
       - call: [story.quest_book.clear]
-      - call: [storage.delete, "tu_ai_dialog_turn_start_town_innkeeper_"]
-      - call: [storage.delete, "tu_ai_quest_generate_ai_start_town_innkeeper_0"]
       - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
       - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
       - call: [story.facts.off_fragment, start]
       - decl: [maren, Npc, { at: [start.npcs, 0] }]
-      - call: [story.ai_service.target_set, "http://127.0.0.1:18934/v1/messages", 0]
+      - call: [story.link.server.claude.target_set, "http://127.0.0.1:18934/v1/messages", 0]
       - decl: [clock, Clock]
       - decl: [error, i32, 0]
 
@@ -161,7 +161,7 @@
       - set: [story.conversation.runs, false]
 
       # 2. Mit Schluessel: erst "...", dann der Zug von Claude mit drei Antworten.
-      - call: [story.ai_service.key_set, "sk-mock"]
+      - call: [story.ai_client.key_set, "sk-mock"]
       - call: [story.conversation.address, maren]
       - if: [{ or: [{ eq: [story.conversation.waits, false] }, { neq: [{ call: [story.conversation.text] }, "..."] }] }, true]
         then:
@@ -225,7 +225,7 @@
           - set: [error, { +: [error, { call: [missing, "AI quest: no gather step active"] }] }]
 
       # 5. KI aus: Vorlage.
-      - set: [story.ai_service.enabled, false]
+      - set: [story.ai_client.enabled, false]
       - call: [story.conversation.address, maren]
       - if: [{ eq: [story.conversation.ai_mode, true] }, true]
         then:
@@ -233,8 +233,7 @@
       - set: [story.conversation.runs, false]
 
       # 6. Keine Antwort (Server weg): nach dem Fehler spricht Maren nach Vorlage.
-      - set: [story.ai_service.enabled, true]
-      - call: [storage.delete, "tu_ai_dialog_turn_start_town_innkeeper_"]
+      - set: [story.ai_client.enabled, true]
       - call: [srv.stop]
       - call: [srv_thread.join]
       - call: [time.sleep_ms, 200]
@@ -246,10 +245,8 @@
         then:
           - set: [error, { +: [error, { call: [missing, "without server: '${story.conversation.node.turn.text}'"] }] }]
 
-      - call: [storage.delete, "tu_ai_dialog_turn_start_town_innkeeper_"]
-      - call: [storage.delete, "tu_ai_quest_generate_ai_start_town_innkeeper_0"]
       - call: [story.quest_book.clear]
-      - call: [story.ai_service.finish]
+      - call: [story.ai_client.finish]
       - if: [{ gt: [error, 0] }, true]
         then:
           - return: 1

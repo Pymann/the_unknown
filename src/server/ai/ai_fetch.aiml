@@ -7,7 +7,7 @@
 # Der Schluessel steht nur in den Kopfzeilen und geht nur an http.fetch_start;
 # er wird nie geloggt (CLAUDE.md).
 
-- import: "src/client/ai/claude_client.aiml"
+- import: "src/server/ai/claude_client.aiml"
 
 - class:
     name: AiLine

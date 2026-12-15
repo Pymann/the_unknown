@@ -98,11 +98,11 @@
     body:
       - decl: [rounds, i32, 0]
       - while:
-          condition: { and: [{ eq: [{ call: [story.ai_service.done] }, false] }, { lt: [rounds, 500] }] }
+          condition: { and: [{ eq: [{ call: [story.ai_client.done] }, false] }, { lt: [rounds, 500] }] }
           body:
             - call: [time.sleep_ms, 10]
             - set: [clock.now_ms, { +: [clock.now_ms, 10] }]
-            - call: [story.ai_service.tick, clock.now_ms]
+            - call: [story.ai_client.tick, clock.now_ms]
             - set: [rounds, { +: [rounds, 1] }]
 
 # Einen Fall durchspielen; 0 = Quelle wie erwartet, sonst 1.
@@ -111,14 +111,14 @@
     args: [[story, ref<GameStory>], [clock, ref<Clock>], [job, ref<AiJob>], [wanted, string]]
     return: i32
     body:
-      - if: [{ eq: [{ call: [story.ai_service.start, job, clock.now_ms] }, false] }, true]
+      - if: [{ eq: [{ call: [story.ai_client.start, job, clock.now_ms] }, false] }, true]
         then:
           - return: { call: [missing, "${job.task}: AiService accepts no job"] }
       - call: [walk, story, clock]
-      - if: [{ eq: [{ call: [story.ai_service.done] }, false] }, true]
+      - if: [{ eq: [{ call: [story.ai_client.done] }, false] }, true]
         then:
           - return: { call: [missing, "${job.task}: no result after 5 s"] }
-      - decl: [res, AiResult, { call: [story.ai_service.collect] }]
+      - decl: [res, AiResult, { call: [story.ai_client.collect] }]
       - decl: [actual, string, "${res.source}"]
       - if: [{ neq: [actual, wanted] }, true]
         then:
@@ -138,20 +138,21 @@
       - call: [time.sleep_ms, 100]
 
       - decl: [story, ptr<GameStory>, { new: GameStory }]
-      - if: [{ gt: [story.ai_service.error.len, 0] }, true]
+      # Server im Speicher: kein Cache von frueheren Laeufen
+      - call: [story.link.open, "memory"]
+      - if: [{ gt: [story.link.server.claude.error.len, 0] }, true]
         then:
-          - return: { call: [missing, story.ai_service.error] }
-      - if: [{ neq: [story.ai_service.kinds.len, 4] }, true]
+          - return: { call: [missing, story.link.server.claude.error] }
+      - if: [{ neq: [story.link.server.claude.kinds.len, 4] }, true]
         then:
-          - return: { call: [missing, "ai.kinds: ${story.ai_service.kinds.len} instead of 4"] }
-      - if: [{ eq: [{ call: [story.ai_service.stable.contains, "player_input"] }, 0] }, true]
+          - return: { call: [missing, "ai.kinds: ${story.link.server.claude.kinds.len} instead of 4"] }
+      - if: [{ eq: [{ call: [story.link.server.claude.stable.contains, "player_input"] }, 0] }, true]
         then:
           - return: { call: [missing, "rules not loaded"] }
       - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
       - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
       - call: [story.facts.off_fragment, start]
-      - call: [storage.delete, "tu_ai_dialog_turn_test_good"]
-      - call: [story.ai_service.target_set, "http://127.0.0.1:18933/v1/messages", 0]
+      - call: [story.link.server.claude.target_set, "http://127.0.0.1:18933/v1/messages", 0]
       - decl: [clock, Clock]
       - decl: [error, i32, 0]
 
@@ -166,7 +167,7 @@
       - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
 
       # 2. Gueltige Antwort: von Claude, dann aus dem Cache.
-      - call: [story.ai_service.key_set, "sk-mock"]
+      - call: [story.ai_client.key_set, "sk-mock"]
       - set: [job.cache_key, "test_good"]
       - set: [job.task, "fall_good"]
       - set: [error, { +: [error, { call: [fall, story, clock, job, "ai"] }] }]
@@ -187,23 +188,22 @@
 
       # 5. Zeitlimit: Vorlage; solange der alte Abruf laeuft, auch der naechste.
       #    Danach ist die Leitung wieder frei.
-      - set: [story.ai_service.time_limit_ms, 500]
+      - set: [story.link.server.claude.time_limit_ms, 500]
       - set: [job.task, "fall_slow"]
       - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
       - set: [job.task, "case_good during old fetch"]
       - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
       - call: [time.sleep_ms, 1500]
-      - set: [story.ai_service.time_limit_ms, 20000]
+      - set: [story.link.server.claude.time_limit_ms, 20000]
       - set: [job.task, "case_good afterwards"]
       - set: [error, { +: [error, { call: [fall, story, clock, job, "ai"] }] }]
 
       # 6. Ausgeschaltet: Vorlage trotz Schluessel.
-      - set: [story.ai_service.enabled, false]
+      - set: [story.ai_client.enabled, false]
       - set: [job.task, "case_good switched off"]
       - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
 
-      - call: [storage.delete, "tu_ai_dialog_turn_test_good"]
-      - call: [story.ai_service.finish]
+      - call: [story.ai_client.finish]
       - call: [srv.stop]
       - call: [srv_thread.join]
       - if: [{ gt: [error, 0] }, true]

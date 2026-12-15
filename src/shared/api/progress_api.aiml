@@ -1,0 +1,21 @@
+# GameApi, Fortschritt eines Charakters: Zonen und Quests
+# (doc/spec/rpc.md).  Lesen mit CharacterRef, schreiben mit ProgressSaveReq;
+# die Antwort ist immer ProgressResp.
+
+- import: "src/shared/player/save_state.aiml"
+- import: "src/shared/story/quest_book_state.aiml"
+
+- model:
+    name: ProgressSaveReq
+    fields:
+      - [character_id, string]
+      - [fragments,    list<WorldFragment>]
+      - [book,         QuestBookProgress]
+
+- model:
+    name: ProgressResp
+    fields:
+      - [success,   i32]
+      - [error,     list<string>]
+      - [fragments, list<WorldFragment>]
+      - [book,      QuestBookProgress]

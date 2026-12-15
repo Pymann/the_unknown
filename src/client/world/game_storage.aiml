@@ -1,85 +1,56 @@
-# GameStorage: liest und schreibt den SaveState im Geraetespeicher
-# (storage.*, im Browser localStorage).  Schluessel:
-#   tu_save_state        Character und Position (klein, oft geschrieben)
-#   tu_zones             alle bekannten Zonen (bei jedem Zonenwechsel)
-#   tu_sentence_<terrain>    Kachelsatz eines Bodentyps (einmal, nach PixelLab)
-# Der PixelLab-Schluessel liegt getrennt unter pixellab_key.
+# GameStorage: Spielstaende aus Sicht des Clients.  Gespeichert wird auf dem
+# Server (CharacterRepository, doc/spec/server_storage.md); hier stehen nur
+# die Aufrufe ueber die GameApi (ServerLink) und das Anmelden gemalter
+# Kachelsaetze als Texturen.
 #
-# Mehrere Charaktere: jeder hat einen eigenen Praefix ("tu_s2_" ...), die
-# Liste steht unter tu_slots (SlotListOf).  Ein Stand von vor der Liste
-# (tu_save_state) zaehlt als Character mit dem Praefix "tu_".  Kachelsaetze
-# gelten fuer alle Charaktere (tu_sentence_<terrain>), Quests stehen unter
-# <praefix>quests (QuestBook).
+#   SaveState     character_save / character_load   (klein, oft geschrieben)
+#   Zonen         zones_save / zones_load           (bei jedem Zonenwechsel)
+#   Kachelsaetze  tileset_get                        (der Server legt sie nach PixelLab ab)
+#   Charaktere    character_list / character_new
+#
+# `prefix` ist die character_id des aktiven Charakters (historisch der
+# Geraete-Praefix "tu_", "tu_s2_" ...).  Quests schreibt das QuestBook selbst.
+# Die Spieler-Schluessel bleiben im Client (storage.*), nie auf dem Server.
 
-- import: "src/client/world/save_state.aiml"
-
-- model:
-    name: SlotListOf
-    fields:
-      - [prefixes, list<string>]
+- import: "src/client/net/server_link.aiml"
+- import: "src/client/world/tile_textures.aiml"
 
 - class:
     name: GameStorage
     members:
       - [prefix, string, "tu_", { access: public }]
-      - [sentence_prefix, string, "tu_", { access: public }]
-      - [slots_name, string, "tu_slots", { access: public }]
+      - [link,   ref<ServerLink>, null, { access: public }]
+      # letzte Fehler des Servers beim Schreiben (leer = gespeichert)
+      - [error,  list<string>, null, { access: public }]
     methods:
-      # Praefixe aller Charaktere auf dem Geraet, aeltester zuerst.
+      - def:
+          name: own
+          return: CharacterRef
+          body:
+            - decl: [req, CharacterRef]
+            - set: [req.character_id, "${<.prefix}"]
+            - return: req
+
+      # character_ids aller Charaktere, aeltester zuerst.
       - def:
           name: slots_read
           access: public
           return: list<string>
           body:
-            - decl: [out, list<string>]
-            - decl: [raw, string, { call: [storage.get, <.slots_name, ""] }]
-            - if: [{ gt: [raw.len, 0] }, true]
-              then:
-                - decl: [list_of, SlotListOf, { call: [sys.deserialize, raw, "SlotListOf"] }]
-                - set: [out, list_of.prefixes]
-            - if: [{ eq: [out.len, 0] }, true]
-              then:
-                - decl: [old, string, { call: [storage.get, "tu_save_state", ""] }]
-                - if: [{ gt: [old.len, 0] }, true]
-                  then:
-                    - call: [out.push, "tu_"]
-            - return: out
+            - decl: [req, CharacterRef]
+            - decl: [resp, CharacterListResp, { call: [<.link.character_list, req] }]
+            - return: resp.character_ids
 
-      # Ein noch freier Praefix fuer einen neuen Character.
+      # Eine noch freie character_id fuer einen neuen Charakter.
       - def:
           name: slot_new
           access: public
           return: string
           body:
-            - decl: [slots, list<string>, { call: [<.slots_read] }]
-            - decl: [number, i32, { +: [slots.len, 1] }]
-            - decl: [candidate, string, "tu_s${number}_"]
-            - while:
-                condition: { call: [slots.contains, candidate] }
-                body:
-                  - set: [number, { +: [number, 1] }]
-                  - set: [candidate, "tu_s${number}_"]
-            - return: candidate
-
-      - def:
-          name: slot_remember
-          access: public
-          args: [[new, string]]
-          body:
-            - decl: [list_of, SlotListOf]
-            - set: [list_of.prefixes, { call: [<.slots_read] }]
-            - if: [{ call: [list_of.prefixes.contains, new] }, true]
-              then:
-                - return: null
-            - call: [list_of.prefixes.push, "${new}"]
-            - call: [storage.set, <.slots_name, { call: [sys.serialize, list_of] }]
-
-      # Nur fuer Tests: die Liste vergessen (die Staende bleiben).
-      - def:
-          name: slots_delete
-          access: public
-          body:
-            - call: [storage.set, <.slots_name, ""]
+            - decl: [req, CharacterRef]
+            - decl: [resp, CharacterListResp, { call: [<.link.character_new, req] }]
+            - decl: [fresh, string, { at: [resp.character_ids, 0] }]
+            - return: fresh
 
       # Stand eines anderen Charakters lesen (fuer die Auswahl).
       - def:
@@ -88,20 +59,24 @@
           args: [[foreign, string]]
           return: SaveState
           body:
-            - decl: [raw, string, { call: [storage.get, "${foreign}save_state", ""] }]
-            - decl: [progress, SaveState]
-            - if: [{ eq: [raw.len, 0] }, true]
-              then:
-                - return: progress
-            - set: [progress, { call: [sys.deserialize, raw, "SaveState"] }]
+            - decl: [req, CharacterRef]
+            - set: [req.character_id, "${foreign}"]
+            - decl: [resp, CharacterListResp, { call: [<.link.character_load, req] }]
+            - decl: [progress, SaveState, { at: [resp.states, 0] }]
             - return: progress
 
+      # Schreiben nimmt den Charakter in die Liste auf (ohne Doppel).
       - def:
           name: progress_write
           access: public
           args: [[progress, SaveState]]
           body:
-            - call: [storage.set, "${<.prefix}save_state", { call: [sys.serialize, progress] }]
+            - decl: [req, CharacterSaveReq]
+            - set: [req.character_id, "${<.prefix}"]
+            - set: [req.state, progress]
+            - set: [req.enlist, true]
+            - decl: [resp, CheckResp, { call: [<.link.character_save, req] }]
+            - set: [<.error, resp.error]
 
       # Leerer Name = kein SaveState.
       - def:
@@ -109,84 +84,56 @@
           access: public
           return: SaveState
           body:
-            - decl: [raw, string, { call: [storage.get, "${<.prefix}save_state", ""] }]
-            - decl: [progress, SaveState]
-            - if: [{ eq: [raw.len, 0] }, true]
-              then:
-                - return: progress
-            - set: [progress, { call: [sys.deserialize, raw, "SaveState"] }]
-            - return: progress
+            - return: { call: [<.progress_from, <.prefix] }
 
       - def:
           name: zone_write
           access: public
           args: [[fragments, list<WorldFragment>]]
           body:
-            - decl: [package, ZoneProgress]
-            - set: [package.fragments, fragments]
-            - call: [storage.set, "${<.prefix}zones", { call: [sys.serialize, package] }]
+            - decl: [req, ProgressSaveReq]
+            - set: [req.character_id, "${<.prefix}"]
+            - set: [req.fragments, fragments]
+            - decl: [resp, ProgressResp, { call: [<.link.zones_save, req] }]
+            - set: [<.error, resp.error]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [resp.error, 0] }]
+                - call: [log.warn, "[storage] server rejects zones: ${first}"]
 
       - def:
           name: zone_read
           access: public
           return: list<WorldFragment>
           body:
-            - decl: [raw, string, { call: [storage.get, "${<.prefix}zones", ""] }]
-            - decl: [empty, list<WorldFragment>]
-            - if: [{ eq: [raw.len, 0] }, true]
-              then:
-                - return: empty
-            - decl: [package, ZoneProgress, { call: [sys.deserialize, raw, "ZoneProgress"] }]
-            - return: package.fragments
+            - decl: [resp, ProgressResp, { call: [<.link.zones_load, { call: [<.own] }] }]
+            - return: resp.fragments
 
-      - def:
-          name: sentence_write
-          access: public
-          args: [[terrain, string], [sentence, TileSentence]]
-          body:
-            - call: [storage.set, "${<.sentence_prefix}sentence_${terrain}", { call: [sys.serialize, sentence] }]
-
+      # Gemalter Kachelsatz eines Terrains (leer = keiner).
       - def:
           name: sentence_read
           access: public
           args: [[terrain, string]]
           return: TileSentence
           body:
-            - decl: [raw, string, { call: [storage.get, "${<.sentence_prefix}sentence_${terrain}", ""] }]
-            - decl: [sentence, TileSentence]
-            - if: [{ eq: [raw.len, 0] }, true]
-              then:
-                - return: sentence
-            - set: [sentence, { call: [sys.deserialize, raw, "TileSentence"] }]
-            - return: sentence
+            - decl: [req, TilesetReq]
+            - set: [req.terrain, "${terrain}"]
+            - decl: [resp, TilesetResp, { call: [<.link.tileset_get, req] }]
+            - return: resp.sentence
 
-      # Gespeicherten Satz als Texturen "<stamm>_<maske>" anmelden (braucht
-      # ein GL-Fenster).  Rueckgabe: Zahl der angemeldeten Kacheln.
+      # Satz als Texturen "<stamm>_<maske>" anmelden (braucht GL).
       - def:
           name: sentence_login
           access: public
           args: [[sentence, TileSentence], [trunk, string]]
           return: i32
           body:
-            - decl: [number, i32, 0]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, sentence.images.len] }
-                body:
-                  - decl: [raw, buffer<u8>, { call: [base64.decode, { at: [sentence.images, idx] }] }]
-                  - decl: [tex, gl_texture, { call: [gl.decode_texture, raw] }]
-                  - if: [{ pneq: [tex, null] }, true]
-                    then:
-                      - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
-                      - decl: [mask, i32, { at: [sentence.masks, idx] }]
-                      - call: [gl.register_texture, "${trunk}_${mask}", tex]
-                      - set: [number, { +: [number, 1] }]
-                  - set: [idx, { +: [idx, 1] }]
-            - return: number
+            - decl: [textures, TileTextures]
+            - return: { call: [textures.login, sentence, trunk] }
 
+      # Stand, Zonen und Quests des aktiven Charakters loeschen.
       - def:
           name: delete
           access: public
           body:
-            - call: [storage.set, "${<.prefix}save_state", ""]
-            - call: [storage.set, "${<.prefix}zones", ""]
+            - decl: [resp, CheckResp, { call: [<.link.character_erase, { call: [<.own] }] }]

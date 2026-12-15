@@ -1,6 +1,6 @@
 # Teil 2 der Anfrage: Ausgabe-Einstellungen und der ganze Request.
 
-- import: "src/client/ai/claude_request.aiml"
+- import: "src/server/ai/claude_request.aiml"
 
 - model:
     name: ClaudeFormat

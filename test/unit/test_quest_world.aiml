@@ -34,7 +34,7 @@
       - set: [checker.catalog, cat]
       - decl: [world, ptr<QuestWorld>, { new: QuestWorld }]
       - decl: [story, ptr<GameStory>, { new: GameStory }]
-      - set: [story.quest_book.key, "tu_test_quest_world"]
+      - call: [story.link.open, "memory"]
       - call: [story.quest_book.clear]
       - decl: [object_prior, i32, scene.fragment.map.objects.len]
 

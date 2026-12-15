@@ -1,0 +1,266 @@
+# ServerLink: die Client-Seite der GameApi (src/shared/api/game_api.aiml).
+#
+# Heute laeuft der Server im selben Prozess (ServerCore).  Der Link tut
+# trotzdem so, als laege eine Leitung dazwischen: jede Anfrage wird zu JSON
+# serialisiert und auf der Server-Seite neu gelesen, jede Antwort ebenso.  So
+# kann kein Zeiger und kein gemeinsamer Zustand die Grenze kreuzen, und ein
+# Model, das nicht ueber die Leitung passt, faellt schon heute auf.  Spaeter
+# ersetzt ein RPC-Link (mirror send_and_await, Methodenname = RPC-Name) diese
+# Klasse; der Rest des Clients sieht nur die GameApi-Methoden, `pump` und
+# `close`.
+#
+# Der Client spricht den Server nur hierueber an; nur diese Datei importiert
+# Server-Code.  `calls` zaehlt die Aufrufe (Tests, spaeter Last).
+
+- import: "src/server/server_core.aiml"
+
+- class:
+    name: ServerLink
+    implements: [GameApi]
+    members:
+      - [server, ptr<ServerCore>, null, { access: public }]
+      - [calls,  i32, 0, { access: public }]
+    methods:
+      # "device": Spielstaende im Geraetespeicher (Client).  Sonst Speicher
+      # (Tests): nichts ueberlebt den Prozess.
+      - def:
+          name: open
+          access: public
+          args: [[backend, string]]
+          body:
+            - set: [<.server, { new: ServerCore }]
+            - if: [{ eq: [backend, "device"] }, true]
+              then:
+                - call: [<.server.data.use_device]
+            - call: [<.server.api.open]
+
+      # Je Bild: die Zeit des Servers weiterschieben (beim RPC-Link: Netz pumpen).
+      - def:
+          name: pump
+          access: public
+          args: [[now_ms, i32]]
+          body:
+            - call: [<.server.api.tick, now_ms]
+
+      # Beim Beenden: laufende Abrufe des Servers freigeben.
+      - def:
+          name: close
+          access: public
+          body:
+            - call: [<.server.claude.finish]
+
+      - def:
+          name: join
+          args: [[req, JoinReq]]
+          return: JoinResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, JoinReq, { call: [sys.deserialize, wire_in, "JoinReq"] }]
+            - decl: [server_resp, JoinResp, { call: [<.server.api.join, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "JoinResp"] }
+
+      - def:
+          name: zone_get
+          args: [[req, ZoneReq]]
+          return: ZoneResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, ZoneReq, { call: [sys.deserialize, wire_in, "ZoneReq"] }]
+            - decl: [server_resp, ZoneResp, { call: [<.server.api.zone_get, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "ZoneResp"] }
+
+      - def:
+          name: fragment_submit
+          args: [[req, FragmentReq]]
+          return: FragmentResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, FragmentReq, { call: [sys.deserialize, wire_in, "FragmentReq"] }]
+            - decl: [server_resp, FragmentResp, { call: [<.server.api.fragment_submit, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "FragmentResp"] }
+
+      - def:
+          name: character_list
+          args: [[req, CharacterRef]]
+          return: CharacterListResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, CharacterListResp, { call: [<.server.api.character_list, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CharacterListResp"] }
+
+      - def:
+          name: character_new
+          args: [[req, CharacterRef]]
+          return: CharacterListResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, CharacterListResp, { call: [<.server.api.character_new, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CharacterListResp"] }
+
+      - def:
+          name: character_load
+          args: [[req, CharacterRef]]
+          return: CharacterListResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, CharacterListResp, { call: [<.server.api.character_load, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CharacterListResp"] }
+
+      - def:
+          name: character_save
+          args: [[req, CharacterSaveReq]]
+          return: CheckResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterSaveReq, { call: [sys.deserialize, wire_in, "CharacterSaveReq"] }]
+            - decl: [server_resp, CheckResp, { call: [<.server.api.character_save, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CheckResp"] }
+
+      - def:
+          name: character_erase
+          args: [[req, CharacterRef]]
+          return: CheckResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, CheckResp, { call: [<.server.api.character_erase, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CheckResp"] }
+
+      - def:
+          name: zones_load
+          args: [[req, CharacterRef]]
+          return: ProgressResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, ProgressResp, { call: [<.server.api.zones_load, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "ProgressResp"] }
+
+      - def:
+          name: zones_save
+          args: [[req, ProgressSaveReq]]
+          return: ProgressResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, ProgressSaveReq, { call: [sys.deserialize, wire_in, "ProgressSaveReq"] }]
+            - decl: [server_resp, ProgressResp, { call: [<.server.api.zones_save, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "ProgressResp"] }
+
+      - def:
+          name: quests_load
+          args: [[req, CharacterRef]]
+          return: ProgressResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, ProgressResp, { call: [<.server.api.quests_load, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "ProgressResp"] }
+
+      - def:
+          name: quests_save
+          args: [[req, ProgressSaveReq]]
+          return: ProgressResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, ProgressSaveReq, { call: [sys.deserialize, wire_in, "ProgressSaveReq"] }]
+            - decl: [server_resp, ProgressResp, { call: [<.server.api.quests_save, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "ProgressResp"] }
+
+      - def:
+          name: quest_check
+          args: [[req, QuestCheckReq]]
+          return: CheckResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, QuestCheckReq, { call: [sys.deserialize, wire_in, "QuestCheckReq"] }]
+            - decl: [server_resp, CheckResp, { call: [<.server.api.quest_check, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CheckResp"] }
+
+      - def:
+          name: tileset_get
+          args: [[req, TilesetReq]]
+          return: TilesetResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, TilesetReq, { call: [sys.deserialize, wire_in, "TilesetReq"] }]
+            - decl: [server_resp, TilesetResp, { call: [<.server.api.tileset_get, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "TilesetResp"] }
+
+      - def:
+          name: tileset_order
+          args: [[req, TilesetReq]]
+          return: TilesetResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, TilesetReq, { call: [sys.deserialize, wire_in, "TilesetReq"] }]
+            - decl: [server_resp, TilesetResp, { call: [<.server.api.tileset_order, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "TilesetResp"] }
+
+      - def:
+          name: tileset_poll
+          args: [[req, TilesetReq]]
+          return: TilesetResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, TilesetReq, { call: [sys.deserialize, wire_in, "TilesetReq"] }]
+            - decl: [server_resp, TilesetResp, { call: [<.server.api.tileset_poll, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "TilesetResp"] }
+
+      - def:
+          name: ai_submit
+          args: [[req, AiSubmitReq]]
+          return: AiStatusResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, AiSubmitReq, { call: [sys.deserialize, wire_in, "AiSubmitReq"] }]
+            - decl: [server_resp, AiStatusResp, { call: [<.server.api.ai_submit, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "AiStatusResp"] }
+
+      - def:
+          name: ai_poll
+          args: [[req, AiPollReq]]
+          return: AiStatusResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, AiPollReq, { call: [sys.deserialize, wire_in, "AiPollReq"] }]
+            - decl: [server_resp, AiStatusResp, { call: [<.server.api.ai_poll, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "AiStatusResp"] }

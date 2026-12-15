@@ -1,7 +1,9 @@
 # the_unknown Spielserver: autoritativ, mirror ueber ws://0.0.0.0:8765.
 #
-# TU_TICKS=<n> beendet nach n Takten (Rauchtest in run_tests.sh).
-# Der Server speichert keine API-Schluessel (siehe CLAUDE.md).
+# TU_TICKS=<n> beendet nach n Takten (Rauchtest in run_tests.sh); dann
+# laeuft er im Speicher.  Sonst speichert er in AionDB (AIONDB_PATH, sonst
+# ./aiondb/; doc/spec/server_storage.md).  Der Server speichert keine
+# API-Schluessel (siehe CLAUDE.md).
 
 - import: "src/server/game_server.aiml"
 
@@ -9,17 +11,16 @@
     name: main
     return: i32
     body:
-      - decl: [server, ptr<GameServer>, { new: GameServer }]
-      - if: [{ neq: [{ call: [server.start, "ws://0.0.0.0:8765", "data/world/world_bible.yaml", "data/world/start_town.json"] }, 0] }, true]
-        then:
-          - return: 1
-
       - decl: [surroundings, map<string:string>, { call: [sys.env] }]
       - decl: [max_ticks, i32, 0]
       - if: [{ call: [surroundings.has, "TU_TICKS"] }, true]
         then:
           - decl: [raw, string, { call: [surroundings.get, "TU_TICKS"] }]
           - set: [max_ticks, { call: [raw.to_int] }]
+      - decl: [server, ptr<GameServer>, { new: GameServer }]
+      - if: [{ neq: [{ call: [server.start, "ws://0.0.0.0:8765", { eq: [max_ticks, 0] }] }, 0] }, true]
+        then:
+          - return: 1
       - call: [server.walk, max_ticks]
       - call: [server.session.close]
       - return: 0

@@ -1,0 +1,146 @@
+# AiClient: KI-Inhalte aus Sicht des Clients.  Die Arbeit (Cache, Claude,
+# Wiederholungen, Validator) macht der AiService auf dem Server; der Client
+# gibt Auftraege ueber die GameApi ab (ai_submit) und fragt je Takt nach
+# (ai_poll).  Die Methoden heissen wie beim AiService, damit Conversation und
+# ZoneTravel nicht wissen muessen, wo die Arbeit passiert:
+#
+#   - call: [ai_client.start, job, now_ms]   # false: es laeuft schon einer
+#   - call: [ai_client.tick, now_ms]         # jeden Takt
+#   - if done(): res = ai_client.collect()   # AiResult
+#
+# Der Claude-Schluessel liegt nur hier (aus dem Geraetespeicher) und geht mit
+# jedem Auftrag an den Server, der ihn nicht speichert.  Mit dem Auftrag geht
+# der Faktenstand des Charakters, gegen den der Server prueft.  `link` und
+# `facts` verdrahtet die GameStory (classgroup).
+
+- import: "src/client/net/server_link.aiml"
+
+- class:
+    name: AiClient
+    members:
+      - [link,  ref<ServerLink>, null, { access: public }]
+      - [facts, ref<FactBasis>,  null, { access: public }]
+      - [key, string, "", { access: public }]
+      - [enabled, bool, true, { access: public }]
+      # vom Server gemeldet: der Abruf-Thread lief nicht an (WASM ohne Threads)
+      - [without_threads, bool, false, { access: public }]
+      # Stand wie beim AiService: 0 frei, 1 Abruf, 2 wartet, 3 fertig
+      - [state, i32, 0, { access: public }]
+      - [last, AiStatusResp, null, { access: public }]
+    methods:
+      # Schluessel des Spielers ("" = keine KI).  Wird nie geloggt.
+      - def:
+          name: key_set
+          access: public
+          args: [[key, string]]
+          body:
+            - set: [<.key, "${key}"]
+
+      - def:
+          name: has_key
+          access: public
+          return: bool
+          body:
+            - return: { gt: [<.key.len, 0] }
+
+      # KI kann jetzt etwas liefern: an, Schluessel da, Threads laufen.
+      - def:
+          name: ready
+          access: public
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.enabled, false] }, { eq: [<.without_threads, true] }] }, true]
+              then:
+                - return: false
+            - return: { call: [<.has_key] }
+
+      - def:
+          name: adopt
+          args: [[resp, AiStatusResp]]
+          body:
+            - set: [<.last, resp]
+            - set: [<.state, resp.state]
+            - if: [{ eq: [resp.without_threads, true] }, true]
+              then:
+                - set: [<.without_threads, true]
+
+      # Auftrag abgeben.  false, wenn noch einer offen ist.  Ohne KI (kein
+      # Schluessel, abgeschaltet) geht der Auftrag ohne Schluessel: der Server
+      # antwortet aus dem Cache oder mit "template".
+      - def:
+          name: start
+          access: public
+          args: [[job, ref<AiJob>], [now_ms, i32]]
+          return: bool
+          body:
+            - if: [{ neq: [<.state, 0] }, true]
+              then:
+                - return: false
+            - call: [<.link.pump, now_ms]
+            - decl: [req, AiSubmitReq]
+            - decl: [copy, AiJob, job]
+            - set: [req.job, copy]
+            - set: [req.facts, <.facts.facts]
+            - if: [{ call: [<.ready] }, true]
+              then:
+                - set: [req.api_key, "${<.key}"]
+            - decl: [resp, AiStatusResp, { call: [<.link.ai_submit, req] }]
+            - if: [{ eq: [resp.accepted, false] }, true]
+              then:
+                - return: false
+            - call: [<.adopt, resp]
+            - return: true
+
+      # Jeden Takt: Server weiterschieben, Stand abfragen.
+      - def:
+          name: tick
+          access: public
+          args: [[now_ms, i32]]
+          body:
+            - if: [{ eq: [<.state, 0] }, true]
+              then:
+                - return: null
+            - if: [{ eq: [<.state, 3] }, true]
+              then:
+                - return: null
+            - call: [<.link.pump, now_ms]
+            - decl: [req, AiPollReq]
+            - call: [<.adopt, { call: [<.link.ai_poll, req] }]
+
+      - def:
+          name: done
+          access: public
+          return: bool
+          body:
+            - return: { eq: [<.state, 3] }
+
+      # Art des fertigen Ergebnisses ("" = nichts fertig), ohne es abzuholen.
+      - def:
+          name: finished_kind
+          access: public
+          return: string
+          body:
+            - if: [{ neq: [<.state, 3] }, true]
+              then:
+                - return: ""
+            - return: "${<.last.result.kind}"
+
+      # Ergebnis holen; danach ist die Leitung (auch auf dem Server) frei.
+      - def:
+          name: collect
+          access: public
+          return: AiResult
+          body:
+            - decl: [req, AiPollReq]
+            - set: [req.take, true]
+            - decl: [resp, AiStatusResp, { call: [<.link.ai_poll, req] }]
+            - decl: [out, AiResult, <.last.result]
+            - set: [<.state, 0]
+            - return: out
+
+      # Beim Beenden: laufende Abrufe auf dem Server freigeben.
+      - def:
+          name: finish
+          access: public
+          body:
+            - call: [<.link.close]

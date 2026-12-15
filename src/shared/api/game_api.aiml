@@ -1,0 +1,51 @@
+# GameApi: der Vertrag zwischen Client und Server (doc/spec/rpc.md).
+#
+# Jede Methode nimmt genau ein Anfrage-Model und gibt ein Antwort-Model
+# zurueck; beide sind reine Daten und gehen spaeter unveraendert als
+# mirror-RPC ueber die Leitung (Methodenname = RPC-Name).  Heute erfuellen
+# zwei Klassen den Vertrag:
+#
+#   GameApiServer (src/server/api/)  die Spiellogik des Servers
+#   ServerLink    (src/client/net/)  der Stub im Client: serialisiert jede
+#                                    Anfrage und Antwort und ruft den Server
+#                                    im selben Prozess auf
+#
+# Der Compiler prueft beide gegen dieses Interface; ein RPC-Link ersetzt
+# spaeter nur den ServerLink.
+
+- import: "src/shared/api/join_rpc.aiml"
+- import: "src/shared/api/zone_rpc.aiml"
+- import: "src/shared/api/fragment_rpc.aiml"
+- import: "src/shared/api/character_api.aiml"
+- import: "src/shared/api/progress_api.aiml"
+- import: "src/shared/api/tileset_api.aiml"
+- import: "src/shared/api/ai_api.aiml"
+- import: "src/shared/api/check_api.aiml"
+
+- interface:
+    name: GameApi
+    methods:
+      # Welt (geteilt)
+      - [join,            [[req, JoinReq]],          JoinResp]
+      - [zone_get,        [[req, ZoneReq]],          ZoneResp]
+      - [fragment_submit, [[req, FragmentReq]],      FragmentResp]
+      # Charaktere
+      - [character_list,  [[req, CharacterRef]],     CharacterListResp]
+      - [character_new,   [[req, CharacterRef]],     CharacterListResp]
+      - [character_load,  [[req, CharacterRef]],     CharacterListResp]
+      - [character_save,  [[req, CharacterSaveReq]], CheckResp]
+      - [character_erase, [[req, CharacterRef]],     CheckResp]
+      # Fortschritt eines Charakters
+      - [zones_load,      [[req, CharacterRef]],     ProgressResp]
+      - [zones_save,      [[req, ProgressSaveReq]],  ProgressResp]
+      - [quests_load,     [[req, CharacterRef]],     ProgressResp]
+      - [quests_save,     [[req, ProgressSaveReq]],  ProgressResp]
+      # Spielregeln
+      - [quest_check,     [[req, QuestCheckReq]],    CheckResp]
+      # Kachelsaetze (PixelLab)
+      - [tileset_get,     [[req, TilesetReq]],       TilesetResp]
+      - [tileset_order,   [[req, TilesetReq]],       TilesetResp]
+      - [tileset_poll,    [[req, TilesetReq]],       TilesetResp]
+      # KI-Inhalte (Claude)
+      - [ai_submit,       [[req, AiSubmitReq]],      AiStatusResp]
+      - [ai_poll,         [[req, AiPollReq]],        AiStatusResp]

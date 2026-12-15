@@ -1,0 +1,29 @@
+# GameApi, Charaktere: Liste, Anlegen, Lesen, Schreiben, Loeschen
+# (doc/spec/rpc.md).  Eine character_id vergibt der Server.
+
+- import: "src/shared/player/save_state.aiml"
+
+# Anfrage fuer alles, was nur einen Charakter nennt (leer bei character_list
+# und character_new).
+- model:
+    name: CharacterRef
+    fields:
+      - [character_id, string]
+
+# character_list: alle Charaktere, aeltester zuerst, mit ihrem Stand (fuer die
+# Auswahl).  character_load: `states` hat genau einen Eintrag, `found` sagt,
+# ob er gespeichert war.  character_new: `character_ids` hat die neue id.
+- model:
+    name: CharacterListResp
+    fields:
+      - [character_ids, list<string>]
+      - [states,        list<SaveState>]
+      - [found,         bool]
+
+- model:
+    name: CharacterSaveReq
+    fields:
+      - [character_id, string]
+      - [state,        SaveState]
+      # true: in die Liste der Charaktere aufnehmen (nach der Erstellung)
+      - [enlist,       bool]

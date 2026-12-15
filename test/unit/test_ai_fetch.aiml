@@ -2,7 +2,7 @@
 # Ein lokaler Mock-Server (127.0.0.1) spielt die Messages API und antwortet
 # erst nach 300 ms; kein Netz, kein echter Schluessel.
 
-- import: "src/client/ai/ai_fetch.aiml"
+- import: "src/server/ai/ai_fetch.aiml"
 
 - def:
     name: mock_messages

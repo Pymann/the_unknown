@@ -1,0 +1,379 @@
+# GameApiServer: die Server-Seite der GameApi (src/shared/api/game_api.aiml).
+#
+# Hier liegt die Spiellogik, die nicht dem Client gehoert: Beitritt, Welt und
+# neue Zonen (WorldService), Spielstaende (CharacterRepository), Pruefen von
+# Quests und KI-Antworten (StoryValidator), die Aufrufe an Claude (AiService)
+# und PixelLab (PixelLabGateway).  Alle Daten liegen im DataStore
+# (doc/spec/server_storage.md).
+#
+# Die Mitglieder verdrahtet die ServerCore (classgroup).  Die Zeit des
+# Servers schiebt der Gastgeber mit `tick(now_ms)` weiter: der mirror-Server
+# in seiner Schleife, im Client der ServerLink je Bild.
+#
+# Was ein Client an Generiertem schickt (Zonen, Quests), prueft der Server
+# erneut mit dem Validator (CLAUDE.md).  Schluessel kommen nur mit dem Auftrag
+# und werden nie gespeichert oder geloggt.
+
+- import: "src/shared/api/game_api.aiml"
+- import: "src/server/world_service.aiml"
+- import: "src/server/store/character_repository.aiml"
+- import: "src/server/ai/ai_service.aiml"
+- import: "src/server/pixellab/pixellab_gateway.aiml"
+
+- class:
+    name: GameApiServer
+    implements: [GameApi]
+    members:
+      - [world,      ref<WorldService>,        null, { access: public }]
+      - [characters, ref<CharacterRepository>, null, { access: public }]
+      - [claude,     ref<AiService>,           null, { access: public }]
+      - [tiles,      ref<PixelLabGateway>,     null, { access: public }]
+      - [facts,      ref<FactBasis>,           null, { access: public }]
+      - [validator,  ref<StoryValidator>,      null, { access: public }]
+      - [next_id,    i32, 1, { access: public }]
+      - [now_ms,     i32, 0, { access: public }]
+    methods:
+      # Nach der Wahl des Backends: gespeicherte Welt laden.
+      - def:
+          name: open
+          access: public
+          body:
+            - call: [<.world.restore]
+
+      # Ein Takt des Servers: laufende Abrufe an Claude und PixelLab weiter.
+      - def:
+          name: tick
+          access: public
+          args: [[now_ms, i32]]
+          body:
+            - if: [{ gt: [now_ms, <.now_ms] }, true]
+              then:
+                - set: [<.now_ms, now_ms]
+            - call: [<.claude.tick, <.now_ms]
+            - call: [<.tiles.tick, <.now_ms]
+
+      # ── Welt ────────────────────────────────────────────────────────────
+      - def:
+          name: join
+          args: [[req, JoinReq]]
+          return: JoinResp
+          body:
+            - decl: [resp, JoinResp]
+            - if: [{ or: [{ lt: [req.name.len, 2] }, { gt: [req.name.len, 24] }] }, true]
+              then:
+                - set: [resp.notice, "Name must have 2 to 24 characters"]
+                - return: resp
+            - if: [{ eq: [{ call: [<.world.races.contains, req.race] }, false] }, true]
+              then:
+                - set: [resp.notice, "Unknown race '${req.race}'"]
+                - return: resp
+            - set: [resp.character.character_id, "c${<.next_id}"]
+            - set: [<.next_id, { +: [<.next_id, 1] }]
+            - set: [resp.character.name, req.name]
+            - set: [resp.character.race, req.race]
+            - set: [resp.character.zone_id, "start_town"]
+            - set: [resp.zone_json, { call: [<.world.zone_text, "start_town"] }]
+            - set: [resp.success, 1]
+            - return: resp
+
+      - def:
+          name: zone_get
+          args: [[req, ZoneReq]]
+          return: ZoneResp
+          body:
+            - decl: [resp, ZoneResp]
+            - set: [resp.zone_json, { call: [<.world.zone_text, req.zone_id] }]
+            - if: [{ gt: [resp.zone_json.len, 0] }, true]
+              then:
+                - set: [resp.success, 1]
+              else:
+                - set: [resp.notice, "Zone '${req.zone_id}' is unknown"]
+            - return: resp
+
+      # Erstes gueltiges Fragment gewinnt; ist der Ausgang belegt, gilt die
+      # bestehende Zone (success 0, zone_id gesetzt, keine Fehler).
+      - def:
+          name: fragment_submit
+          args: [[req, FragmentReq]]
+          return: FragmentResp
+          body:
+            - decl: [resp, FragmentResp]
+            - decl: [present, string, { call: [<.world.exit_target, req.from_zone_id, req.direction] }]
+            - if: [{ gt: [present.len, 0] }, true]
+              then:
+                - set: [resp.zone_id, present]
+                - return: resp
+            - set: [resp.error, { call: [<.world.fragment_attach, req.from_zone_id, req.direction, req.fragment] }]
+            - if: [{ eq: [resp.error.len, 0] }, true]
+              then:
+                - set: [resp.success, 1]
+                - set: [resp.zone_id, req.fragment.zone.zone_id]
+            - return: resp
+
+      # ── Charaktere ──────────────────────────────────────────────────────
+      - def:
+          name: character_list
+          args: [[req, CharacterRef]]
+          return: CharacterListResp
+          body:
+            - decl: [resp, CharacterListResp]
+            - set: [resp.character_ids, { call: [<.characters.ids] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, resp.character_ids.len] }
+                body:
+                  - call: [resp.states.push, { call: [<.characters.state_read, { at: [resp.character_ids, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [resp.found, { gt: [resp.character_ids.len, 0] }]
+            - return: resp
+
+      - def:
+          name: character_new
+          args: [[req, CharacterRef]]
+          return: CharacterListResp
+          body:
+            - decl: [resp, CharacterListResp]
+            - call: [resp.character_ids.push, { call: [<.characters.fresh_id] }]
+            - set: [resp.found, false]
+            - return: resp
+
+      - def:
+          name: character_load
+          args: [[req, CharacterRef]]
+          return: CharacterListResp
+          body:
+            - decl: [resp, CharacterListResp]
+            - decl: [state, SaveState, { call: [<.characters.state_read, req.character_id] }]
+            - call: [resp.character_ids.push, "${req.character_id}"]
+            - call: [resp.states.push, state]
+            - set: [resp.found, { gt: [state.name.len, 0] }]
+            - return: resp
+
+      - def:
+          name: id_check
+          args: [[character_id, string]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - if: [{ or: [{ eq: [character_id.len, 0] }, { gt: [character_id.len, 40] }] }, true]
+              then:
+                - call: [error.push, "character_id must have 1 to 40 characters"]
+            - return: error
+
+      - def:
+          name: character_save
+          args: [[req, CharacterSaveReq]]
+          return: CheckResp
+          body:
+            - decl: [resp, CheckResp]
+            - set: [resp.error, { call: [<.id_check, req.character_id] }]
+            - if: [{ gt: [req.state.name.len, 24] }, true]
+              then:
+                - call: [resp.error.push, "Name must have at most 24 characters"]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - return: resp
+            - call: [<.characters.state_write, req.character_id, req.state]
+            - if: [{ eq: [req.enlist, true] }, true]
+              then:
+                - call: [<.characters.enlist, req.character_id]
+            - return: resp
+
+      - def:
+          name: character_erase
+          args: [[req, CharacterRef]]
+          return: CheckResp
+          body:
+            - decl: [resp, CheckResp]
+            - set: [resp.error, { call: [<.id_check, req.character_id] }]
+            - if: [{ eq: [resp.error.len, 0] }, true]
+              then:
+                - call: [<.characters.erase, req.character_id]
+            - return: resp
+
+      # ── Fortschritt ─────────────────────────────────────────────────────
+      - def:
+          name: zones_load
+          args: [[req, CharacterRef]]
+          return: ProgressResp
+          body:
+            - decl: [resp, ProgressResp]
+            - set: [resp.fragments, { call: [<.characters.zones_read, req.character_id] }]
+            - set: [resp.success, 1]
+            - return: resp
+
+      # Jede Zone laeuft durch den Welt-Validator; ist eine ungueltig, wird
+      # nichts geschrieben und die Fehler gehen zurueck.
+      - def:
+          name: zones_save
+          args: [[req, ProgressSaveReq]]
+          return: ProgressResp
+          body:
+            - decl: [resp, ProgressResp]
+            - set: [resp.error, { call: [<.id_check, req.character_id] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, req.fragments.len] }
+                body:
+                  - decl: [ask, WorldFragment, { at: [req.fragments, idx] }]
+                  - decl: [found, list<string>, { call: [<.world.validator.check, ask] }]
+                  - decl: [f_idx, i32, 0]
+                  - while:
+                      condition: { lt: [f_idx, found.len] }
+                      body:
+                        - decl: [line, string, { at: [found, f_idx] }]
+                        - call: [resp.error.push, "${ask.zone.zone_id}: ${line}"]
+                        - set: [f_idx, { +: [f_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - return: resp
+            - call: [<.characters.zones_write, req.character_id, req.fragments]
+            - set: [resp.success, 1]
+            - return: resp
+
+      - def:
+          name: quests_load
+          args: [[req, CharacterRef]]
+          return: ProgressResp
+          body:
+            - decl: [resp, ProgressResp]
+            - set: [resp.book, { call: [<.characters.quests_read, req.character_id] }]
+            - set: [resp.success, 1]
+            - return: resp
+
+      - def:
+          name: quests_save
+          args: [[req, ProgressSaveReq]]
+          return: ProgressResp
+          body:
+            - decl: [resp, ProgressResp]
+            - set: [resp.error, { call: [<.id_check, req.character_id] }]
+            - if: [{ neq: [req.book.quests.len, req.book.states.len] }, true]
+              then:
+                - call: [resp.error.push, "quests and states differ in length"]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - return: resp
+            - call: [<.characters.quests_write, req.character_id, req.book]
+            - set: [resp.success, 1]
+            - return: resp
+
+      # ── Spielregeln ─────────────────────────────────────────────────────
+      # Faktenstand des Charakters fuer die naechste Pruefung uebernehmen.
+      - def:
+          name: facts_adopt
+          args: [[facts, list<WorldFact>]]
+          body:
+            - set: [<.facts.facts, facts]
+
+      - def:
+          name: quest_check
+          args: [[req, QuestCheckReq]]
+          return: CheckResp
+          body:
+            - decl: [resp, CheckResp]
+            - call: [<.facts_adopt, req.facts]
+            - set: [resp.error, { call: [<.validator.quest_check, req.quest] }]
+            - return: resp
+
+      # ── Kachelsaetze ────────────────────────────────────────────────────
+      - def:
+          name: tile_answer
+          args: [[state, i32], [notice, string], [terrain, string]]
+          return: TilesetResp
+          body:
+            - decl: [resp, TilesetResp]
+            - set: [resp.state, state]
+            - set: [resp.notice, "${notice}"]
+            - set: [resp.terrain, "${terrain}"]
+            - return: resp
+
+      - def:
+          name: tileset_get
+          args: [[req, TilesetReq]]
+          return: TilesetResp
+          body:
+            - decl: [resp, TilesetResp, { call: [<.tile_answer, 0, "", req.terrain] }]
+            - set: [resp.sentence, { call: [<.tiles.stored, req.terrain] }]
+            - if: [{ gt: [resp.sentence.images.len, 0] }, true]
+              then:
+                - set: [resp.state, 2]
+            - return: resp
+
+      # Schon gemalt: sofort fertig.  Sonst malt PixelLab (ein Auftrag zur Zeit).
+      - def:
+          name: tileset_order
+          args: [[req, TilesetReq]]
+          return: TilesetResp
+          body:
+            - decl: [known, TilesetResp, { call: [<.tileset_get, req] }]
+            - if: [{ eq: [known.state, 2] }, true]
+              then:
+                - return: known
+            - if: [{ eq: [<.tiles.state, 1] }, true]
+              then:
+                - return: { call: [<.tile_answer, 3, "PixelLab is still painting", req.terrain] }
+            - call: [<.tiles.release]
+            - if: [{ eq: [{ call: [<.tiles.start, req.api_key, req.terrain, req.layer, req.reference, <.now_ms] }, 1] }, true]
+              then:
+                - return: { call: [<.tile_answer, 1, "", req.terrain] }
+            - decl: [resp, TilesetResp, { call: [<.tile_answer, 3, <.tiles.notice, req.terrain] }]
+            - call: [<.tiles.release]
+            - return: resp
+
+      # Stand des laufenden Auftrags; fertig oder Fehler gibt die Leitung frei.
+      - def:
+          name: tileset_poll
+          args: [[req, TilesetReq]]
+          return: TilesetResp
+          body:
+            - decl: [resp, TilesetResp, { call: [<.tile_answer, <.tiles.state, <.tiles.notice, <.tiles.terrain] }]
+            - if: [{ eq: [<.tiles.state, 2] }, true]
+              then:
+                - set: [resp.sentence, <.tiles.painted]
+            - if: [{ ge: [<.tiles.state, 2] }, true]
+              then:
+                - call: [<.tiles.release]
+            - return: resp
+
+      # ── KI-Inhalte ──────────────────────────────────────────────────────
+      - def:
+          name: ai_status
+          args: [[accepted, bool]]
+          return: AiStatusResp
+          body:
+            - decl: [resp, AiStatusResp]
+            - set: [resp.accepted, accepted]
+            - set: [resp.state, <.claude.state]
+            - set: [resp.without_threads, <.claude.without_threads]
+            - if: [{ eq: [<.claude.state, 3] }, true]
+              then:
+                - set: [resp.result, <.claude.result]
+            - return: resp
+
+      - def:
+          name: ai_submit
+          args: [[req, AiSubmitReq]]
+          return: AiStatusResp
+          body:
+            - if: [{ neq: [<.claude.state, 0] }, true]
+              then:
+                - return: { call: [<.ai_status, false] }
+            - call: [<.facts_adopt, req.facts]
+            - call: [<.claude.key_set, req.api_key]
+            - decl: [job, AiJob, req.job]
+            - decl: [started, bool, { call: [<.claude.start, job, <.now_ms] }]
+            - return: { call: [<.ai_status, started] }
+
+      - def:
+          name: ai_poll
+          args: [[req, AiPollReq]]
+          return: AiStatusResp
+          body:
+            - decl: [resp, AiStatusResp, { call: [<.ai_status, false] }]
+            - if: [{ and: [{ eq: [req.take, true] }, { eq: [<.claude.state, 3] }] }, true]
+              then:
+                - decl: [done, AiResult, { call: [<.claude.collect] }]
+                - call: [<.claude.key_set, ""]
+            - return: resp

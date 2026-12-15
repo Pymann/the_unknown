@@ -1,0 +1,76 @@
+# DeviceBackend: der Speicher des Geraets (storage.*, im Browser
+# localStorage), solange der Server im Client mitlaeuft.
+#
+# Die Schluessel folgen dem Layout, das der Client vor der Trennung selbst
+# geschrieben hat; so bleiben alte Spielstaende ohne Umzug lesbar:
+#
+#   characters/<id>       -> "<id>save_state"      (id ist der alte Praefix, z. B. "tu_s2_")
+#   character_zones/<id>  -> "<id>zones"
+#   quest_books/<id>      -> "<id>quests"
+#   character_index/slots -> "tu_slots"
+#   tilesets/<terrain>    -> "tu_sentence_<terrain>"
+#   ai_cache/<key>        -> "tu_ai_<key>"
+#   sonst                 -> "tu_<collection>_<key>"
+#
+# Die Spieler-Schluessel (claude_key, pixellab_key) liegen ebenfalls im
+# Geraetespeicher, gehoeren aber dem Client und gehen nie durch dieses Backend.
+
+- import: "src/server/store/kv_backend.aiml"
+
+- class:
+    name: DeviceBackend
+    implements: [KvBackend]
+    members:
+      - [root, string, "tu_", { access: public }]
+    methods:
+      - def:
+          name: device_key
+          access: public
+          args: [[collection, string], [key, string]]
+          return: string
+          static_off: ["str_cmp"]
+          body:
+            - if: [{ eq: [collection, "characters"] }, true]
+              then:
+                - return: "${key}save_state"
+            - if: [{ eq: [collection, "character_zones"] }, true]
+              then:
+                - return: "${key}zones"
+            - if: [{ eq: [collection, "quest_books"] }, true]
+              then:
+                - return: "${key}quests"
+            - if: [{ eq: [collection, "character_index"] }, true]
+              then:
+                - return: "${<.root}${key}"
+            - if: [{ eq: [collection, "tilesets"] }, true]
+              then:
+                - return: "${<.root}sentence_${key}"
+            - if: [{ eq: [collection, "ai_cache"] }, true]
+              then:
+                - return: "${<.root}ai_${key}"
+            - return: "${<.root}${collection}_${key}"
+
+      - def:
+          name: read
+          args: [[collection, string], [key, string]]
+          return: string
+          body:
+            - return: { call: [storage.get, { call: [<.device_key, collection, key] }, ""] }
+
+      - def:
+          name: write
+          args: [[collection, string], [key, string], [value, string]]
+          body:
+            - call: [storage.set, { call: [<.device_key, collection, key] }, value]
+
+      - def:
+          name: remove
+          args: [[collection, string], [key, string]]
+          body:
+            - call: [storage.delete, { call: [<.device_key, collection, key] }]
+
+      - def:
+          name: label
+          return: string
+          body:
+            - return: "device"

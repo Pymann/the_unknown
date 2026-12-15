@@ -1,0 +1,17 @@
+# GameApi, Spielregeln: quest_check prueft eine Quest (aus einer Vorlage oder
+# vom Modell), bevor der Charakter sie annimmt (doc/spec/rpc.md).
+
+- import: "src/shared/story/quest.aiml"
+- import: "src/shared/story/world_fact.aiml"
+
+- model:
+    name: QuestCheckReq
+    fields:
+      - [quest, Quest]
+      - [facts, list<WorldFact>]
+
+# Antwort mit Fehlerliste: leer = angenommen / gespeichert.
+- model:
+    name: CheckResp
+    fields:
+      - [error, list<string>]

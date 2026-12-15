@@ -9,8 +9,8 @@
 #    CreateTilesetBackgroundResponse; kurze Schluessel (id, NW ...) kommen
 #    ueber den alias an.
 
-- import: "src/client/ai/claude_client.aiml"
-- import: "src/client/world/pixellab_service.aiml"
+- import: "src/server/ai/claude_client.aiml"
+- import: "src/server/pixellab/pixellab_gateway.aiml"
 
 - def:
     name: missing
@@ -73,7 +73,7 @@
       - if: [{ or: [{ neq: [sentence.tileset.tiles.len, 16] }, { neq: [first.id_key, "13"] }, { neq: [first.corners.nw_key, "upper"] }, { neq: [first.corners.sw_key, "lower"] }, { neq: [{ call: [sentence.tileset.tile_size.get, "width", 0] }, 32] }] }, true]
         then:
           - return: { call: [missing, "CreateTilesetResponse: ${sentence.tileset.tiles.len} '${first.id_key}' ${first.corners.nw_key}"] }
-      - decl: [service, ptr<PixelLabService>, { new: PixelLabService }]
+      - decl: [service, ptr<PixelLabGateway>, { new: PixelLabGateway }]
       # NW upper, NE upper, SW lower, SE upper → 8 + 4 + 1
       - if: [{ neq: [{ call: [service.mask, first] }, 13] }, true]
         then:

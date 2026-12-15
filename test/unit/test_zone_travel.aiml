@@ -92,7 +92,7 @@
               - set: [red, { +: [red, 1] }]
 
       # 4. PixelLab-Antwort: 16 Kacheln, jede Maske 0..15 genau einmal.
-      - decl: [service, ptr<PixelLabService>, { new: PixelLabService }]
+      - decl: [service, ptr<PixelLabGateway>, { new: PixelLabGateway }]
       - decl: [answer, string, { call: [io.read_file, "test/fixtures/pixellab_tileset.json"] }]
       - decl: [masks, list<i32>, { call: [service.masks, answer] }]
       - if: [{ neq: [masks.len, 16] }, true]
@@ -113,6 +113,33 @@
         then:
           - print: ["FAIL first tile mask ${first} instead of 13 (NW, NE, SE upper)"]
           - set: [red, { +: [red, 1] }]
+      # 5. Der Server legt den fertigen Satz je Terrain ab; der Client holt ihn
+      #    ueber die GameApi (tileset_get, mit JSON-Rundreise im ServerLink).
+      - decl: [link, ptr<ServerLink>, { new: ServerLink }]
+      - call: [link.open, "memory"]
+      - set: [link.server.tiles.terrain, "hills"]
+      - call: [link.server.tiles.tile_load, answer]
+      - decl: [order, TilesetReq]
+      - set: [order.terrain, "hills"]
+      - decl: [got, TilesetResp, { call: [link.tileset_get, order] }]
+      - if: [{ or: [{ neq: [got.state, 2] }, { neq: [got.sentence.images.len, 16] }, { neq: [{ at: [got.sentence.masks, 0] }, 13] }] }, true]
+        then:
+          - print: ["FAIL stored tileset: state ${got.state}, ${got.sentence.images.len} images"]
+          - set: [red, { +: [red, 1] }]
+      - set: [order.terrain, "swamp"]
+      - set: [got, { call: [link.tileset_get, order] }]
+      - if: [{ neq: [got.state, 0] }, true]
+        then:
+          - print: ["FAIL swamp tileset should be missing"]
+          - set: [red, { +: [red, 1] }]
+      # Ohne Schluessel malt niemand: Fehler mit Meldung, nichts gespeichert.
+      - set: [order.layer, "water"]
+      - set: [got, { call: [link.tileset_order, order] }]
+      - if: [{ or: [{ neq: [got.state, 3] }, { eq: [got.notice.len, 0] }] }, true]
+        then:
+          - print: ["FAIL order without key: state ${got.state} '${got.notice}'"]
+          - set: [red, { +: [red, 1] }]
+
       # Anfrage enthaelt keinen Schluessel; Kopfzeile traegt ihn.
       - set: [service.key, "secret_123"]
       - decl: [body, string, { call: [service.request, "rock", "QUJD"] }]

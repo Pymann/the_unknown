@@ -1,0 +1,31 @@
+# TileTextures: meldet einen gemalten Kachelsatz (TileSentence vom Server,
+# GameApi tileset_get / tileset_poll) als Texturen "<stamm>_<maske>" an.
+# Braucht ein GL-Fenster; die Daten selbst kommen ohne GL vom Server.
+
+- import: "src/shared/player/save_state.aiml"
+
+- class:
+    name: TileTextures
+    methods:
+      # Rueckgabe: Zahl der angemeldeten Kacheln.
+      - def:
+          name: login
+          access: public
+          args: [[sentence, TileSentence], [trunk, string]]
+          return: i32
+          body:
+            - decl: [number, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, sentence.images.len] }
+                body:
+                  - decl: [raw, buffer<u8>, { call: [base64.decode, { at: [sentence.images, idx] }] }]
+                  - decl: [tex, gl_texture, { call: [gl.decode_texture, raw] }]
+                  - if: [{ pneq: [tex, null] }, true]
+                    then:
+                      - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+                      - decl: [mask, i32, { at: [sentence.masks, idx] }]
+                      - call: [gl.register_texture, "${trunk}_${mask}", tex]
+                      - set: [number, { +: [number, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: number

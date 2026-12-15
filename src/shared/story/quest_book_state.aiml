@@ -1,0 +1,13 @@
+# Gespeicherter Stand eines QuestBooks: die Quests und ihr Fortschritt.
+# Liegt auf dem Server unter quest_books/<character_id> (CharacterRepository).
+#
+# Neue Felder nur am Ende anhaengen, damit alte Staende lesbar bleiben.
+
+- import: "src/shared/story/quest.aiml"
+- import: "src/shared/story/npc_profile.aiml"
+
+- model:
+    name: QuestBookProgress
+    fields:
+      - [quests,  list<Quest>]
+      - [states, list<QuestProgress>]

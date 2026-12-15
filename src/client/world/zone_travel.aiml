@@ -3,30 +3,35 @@
 # Kennt alle bisher betretenen Zonen (WorldFragments).  Fuehrt ein Ausgang in
 # eine bekannte Zone, geht es sofort hinueber.  Fuehrt er ins Unbekannte, baut
 # der ZoneGenerator eine neue Zone (Daten, durch den MapValidator geprueft)
-# und - wenn der Spieler einen PixelLab-Schluessel hinterlegt hat - malt
-# PixelLab ihren Boden.  Solange PixelLab malt, wartet der Held am Rand; ohne
-# Schluessel oder bei Fehlern gibt es die mitgelieferten Kacheln.
+# und - wenn der Spieler einen PixelLab-Schluessel hinterlegt hat - laesst
+# der Server PixelLab ihren Boden malen (GameApi tileset_order, dann
+# tileset_poll; der Server legt den Satz je Terrain ab).  Solange PixelLab
+# malt, wartet der Held am Rand; ohne Schluessel oder bei Fehlern gibt es die
+# mitgelieferten Kacheln.
 #
-# Mit Claude (AiService bereit) fragt die Reise vor dem Bauen einen ZonePlan
+# Mit Claude (AiClient bereit) fragt die Reise vor dem Bauen einen ZonePlan
 # an (Name, Beschreibung, Boden, Haendler, Cave/Portal, Bewohner, Enemy);
 # der Held wartet so lange am Rand (`waits` 2).  Der Plan geht durch den
 # ZonePlanChecker; faellt er durch oder kommt nichts, baut der Zufall.
 #
-# Die Zonen leben heute nur im Client (bis zum Zonen-Sync mit dem Server);
-# der Server prueft sie spaeter erneut mit dem Validator (CLAUDE.md).
+# Die Zonen eines Charakters baut heute der Client; gespeichert werden sie
+# auf dem Server (GameApi zones_save), der jede erneut mit dem Validator
+# prueft (CLAUDE.md).  Der Zonen-Sync der geteilten Welt (fragment_submit)
+# folgt.
 
 - import: "src/shared/world/zone_generator.aiml"
 - import: "src/shared/world/layers.aiml"
 - import: "src/client/world/world_scene.aiml"
-- import: "src/client/world/pixellab_service.aiml"
-- import: "src/client/ai/ai_service.aiml"
+- import: "src/client/net/ai_client.aiml"
+- import: "src/client/world/tile_textures.aiml"
 
 - class:
     name: ZoneTravel
     members:
       - [fragments,  list<WorldFragment>, null, { access: public }]
       - [generator,   ptr<ZoneGenerator>, null, { access: public }]
-      - [service,     ptr<PixelLabService>, null, { access: public }]
+      # Verbindung zum Server (GameApi tileset_order / tileset_poll), vom Spiel gesetzt
+      - [link,        ref<ServerLink>, null, { access: public }]
       - [key, string, "", { access: public }]
       - [reference,   string, "", { access: public }]
       - [waits,     i32, 0, { access: public }]
@@ -37,7 +42,7 @@
       # Speichern durch GameUi), sonst "".
       - [new_sentence, string, "", { access: public }]
       # KI-Zonenplan: Dienst (vom Spiel gesetzt) und die wartende Reise
-      - [ai_service,   ref<AiService>, null, { access: public }]
+      - [ai_client,   ref<AiClient>, null, { access: public }]
       - [layers,     ptr<Layers>, null, { access: public }]
       - [ai_enabled,      bool, false, { access: public }]
       - [now_ms,   i32, 0, { access: public }]
@@ -58,7 +63,6 @@
                 # Neue Zonen bekommen Enemy aus dem Katalog der Weltbibel.
                 - set: [<.generator.enemy_catalog, { new: EnemyCatalog }]
                 - call: [<.generator.enemy_catalog.load_default]
-                - set: [<.service, { new: PixelLabService }]
 
       - def:
           name: find
@@ -164,7 +168,7 @@
             - if: [{ eq: [<.ai_enabled, false] }, true]
               then:
                 - return: false
-            - if: [{ or: [{ eq: [{ call: [<.ai_service.ready] }, false] }, { neq: [<.ai_service.state, 0] }] }, true]
+            - if: [{ or: [{ eq: [{ call: [<.ai_client.ready] }, false] }, { neq: [<.ai_client.state, 0] }] }, true]
               then:
                 - return: false
             - decl: [job, AiJob]
@@ -174,7 +178,7 @@
             - set: [job.context, "The player character leaves ${here.zone.name} (ground ${here.zone.terrain}; ${here.zone.description}; traits: ${tags}) to the ${direction}. Zones known so far: ${<.fragments.len}."]
             - set: [job.task, "Plan the zone that now steps out of the mist beyond the exit to the ${direction}, as a ZonePlan. name: a place name, 3 to 28 characters, only letters, spaces and hyphens, none of the known ones. description: one to two sentences, at most 240 characters, what one sees and senses there. terrain: forest, hills or swamp, matching the name; not always the same ground as the origin. merchant: true if a merchant stands there (not in every zone, about every third). special_place: cave (a cave with a chest and enemies), portal (a gate into a far zone) or none; mostly none. npcs: 0 to 2 residents with a short first name (2 to 20 characters, only letters), role and nature (at most 80 characters). enemy_kinds: 1 to 3 kinds that fit the region. The world is mysterious and friendly at once; new things arise where someone goes."]
             - set: [job.input, ""]
-            - if: [{ eq: [{ call: [<.ai_service.start, job, <.now_ms] }, false] }, true]
+            - if: [{ eq: [{ call: [<.ai_client.start, job, <.now_ms] }, false] }, true]
               then:
                 - return: false
             - set: [<.plan_direction, "${direction}"]
@@ -189,13 +193,13 @@
           args: [[world, ref<WorldScene>]]
           return: string
           body:
-            - if: [{ eq: [{ call: [<.ai_service.done] }, false] }, true]
+            - if: [{ eq: [{ call: [<.ai_client.done] }, false] }, true]
               then:
                 - return: ""
-            - if: [{ neq: [{ call: [<.ai_service.finished_kind] }, "zone_plan"] }, true]
+            - if: [{ neq: [{ call: [<.ai_client.finished_kind] }, "zone_plan"] }, true]
               then:
                 - return: ""
-            - decl: [res, AiResult, { call: [<.ai_service.collect] }]
+            - decl: [res, AiResult, { call: [<.ai_client.collect] }]
             - set: [<.waits, 0]
             - set: [<.plan_source, "${res.source}"]
             - decl: [sources, list<string>, ["ai", "cache"]]
@@ -252,11 +256,16 @@
             - if: [{ or: [{ eq: [<.key.len, 0] }, { eq: [already_there, 1] }] }, true]
               then:
                 - return: { call: [<.enter, world, new, direction] }
-            - if: [{ eq: [{ call: [<.service.start, <.key, new.map.sentence_layer, <.reference, new.map.sentence_trunk] }, 0] }, true]
+            - decl: [order, TilesetReq]
+            - set: [order.terrain, "${new.zone.terrain}"]
+            - set: [order.layer, "${new.map.sentence_layer}"]
+            - set: [order.reference, "${<.reference}"]
+            - set: [order.api_key, "${<.key}"]
+            - decl: [answer, TilesetResp, { call: [<.link.tileset_order, order] }]
+            - if: [{ neq: [answer.state, 1] }, true]
               then:
-                - decl: [base, string, <.service.notice]
-                - decl: [onward, string, { call: [<.enter, world, new, direction] }]
-                - return: "${base}. ${onward}"
+                - decl: [onward, string, { call: [<.paint_done, world, answer, new, direction] }]
+                - return: onward
             - set: [<.wait_ask, new]
             - set: [<.wait_direction, "${direction}"]
             - set: [<.waits, 1]
@@ -275,20 +284,31 @@
             - if: [{ eq: [<.waits, 2] }, true]
               then:
                 - return: { call: [<.plan_collect, world] }
-            - decl: [progress, i32, { call: [<.service.tick, delta] }]
-            - if: [{ eq: [progress, 1] }, true]
+            - decl: [poll, TilesetReq]
+            - decl: [answer, TilesetResp, { call: [<.link.tileset_poll, poll] }]
+            - if: [{ eq: [answer.state, 1] }, true]
               then:
                 - return: ""
             - set: [<.waits, 0]
-            - set: [<.service.state, 0]
+            - return: { call: [<.paint_done, world, answer, <.wait_ask, <.wait_direction] }
+
+      # PixelLab ist fertig (2), gescheitert (3) oder der Satz lag schon auf
+      # dem Server (2): Texturen anmelden, Zone betreten.  Rueckgabe: Meldung.
+      - def:
+          name: paint_done
+          args: [[world, ref<WorldScene>], [answer, TilesetResp], [new, WorldFragment], [direction, string]]
+          return: string
+          body:
             - set: [<.new_zone, 1]
-            - if: [{ eq: [progress, 2] }, true]
+            - if: [{ eq: [answer.state, 2] }, true]
               then:
-                - set: [<.new_sentence, "${<.wait_ask.zone.terrain}"]
-            - decl: [onward, string, { call: [<.enter, world, <.wait_ask, <.wait_direction] }]
-            - if: [{ eq: [progress, 3] }, true]
+                - decl: [textures, TileTextures]
+                - decl: [loaded, i32, { call: [textures.login, answer.sentence, new.map.sentence_trunk] }]
+                - set: [<.new_sentence, "${new.zone.terrain}"]
+            - decl: [onward, string, { call: [<.enter, world, new, direction] }]
+            - if: [{ eq: [answer.state, 3] }, true]
               then:
-                - return: "${<.service.notice}. ${onward}"
+                - return: "${answer.notice}. ${onward}"
             - return: onward
 
       # Index des Portals einer Karte, -1 = keins.

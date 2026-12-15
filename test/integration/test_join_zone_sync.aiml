@@ -14,7 +14,7 @@
     name: server_thread
     body:
       - decl: [srv, ptr<GameServer>, { new: GameServer }]
-      - if: [{ neq: [{ call: [srv.start, "ws://127.0.0.1:19931", "data/world/world_bible.yaml", "data/world/start_town.json"] }, 0] }, true]
+      - if: [{ neq: [{ call: [srv.start, "ws://127.0.0.1:19931", false] }, 0] }, true]
         then:
           - return: 0
       - call: [srv.walk, 600]
