@@ -290,6 +290,18 @@
             - return: { call: [sys.deserialize, wire_out, "ChronicleResp"] }
 
       - def:
+          name: facts_load
+          args: [[req, CharacterRef]]
+          return: FactList
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, FactList, { call: [<.server.api.facts_load, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "FactList"] }
+
+      - def:
           name: ai_poll
           args: [[req, AiPollReq]]
           return: AiStatusResp

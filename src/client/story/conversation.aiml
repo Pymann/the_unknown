@@ -563,6 +563,7 @@
             - decl: [req, QuestCheckReq]
             - set: [req.quest, quest]
             - set: [req.facts, <.facts.facts]
+            - set: [req.character_id, "${<.quest_book.character_id}"]
             - decl: [resp, CheckResp, { call: [<.link.quest_check, req] }]
             - return: resp.error
 

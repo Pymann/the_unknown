@@ -25,6 +25,15 @@
       - set: [turn.npc_id, "start_town_innkeeper"]
       - set: [turn.text, "${text}"]
       - set: [turn.action.kind, "none"]
+      - if: [{ eq: [{ call: [text.contains, "claim"] }, 1] }, true]
+        then:
+          - decl: [claim, Claim]
+          - set: [claim.kind, "possession"]
+          - set: [claim.subject_id, "start_town_innkeeper"]
+          - set: [claim.value, "old_key"]
+          - set: [claim.zone_id, "start_town"]
+          - set: [claim.new, true]
+          - call: [turn.claims.push, claim]
       - decl: [reply, DialogAnswer]
       - set: [reply.text, "Thanks."]
       - set: [reply.follow_up, "end"]
@@ -67,6 +76,9 @@
       - if: [{ gt: [found.len, 0] }, true]
         then:
           - set: [text, "Welcome, but ${found}"]
+      - if: [{ eq: [{ call: [content.contains, "wf_claim"] }, 1] }, true]
+        then:
+          - set: [text, "Welcome, here is my claim"]
       - decl: [reply, BetaMessage]
       - set: [reply.model, "claude-haiku-5-5"]
       - set: [reply.stop_reason, "end_turn"]
@@ -249,6 +261,36 @@
       - decl: [take, AiPollReq]
       - set: [take.take, true]
       - decl: [taken, AiStatusResp, { call: [story.link.server.api.ai_poll, take] }]
+      # 6b. Claims eines Dialogzugs werden Fakten auf dem Server; quest_check
+      #     ohne Fakten nutzt den Stand des Servers.
+      - set: [job.task, "Write the next turn. wf_claim"]
+      - set: [job.cache_key, "wf_claim"]
+      - set: [res, { call: [run_job, story, clock, job] }]
+      - if: [{ eq: [{ call: [res.json.contains, "old_key"] }, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "claim turn: ${res.source} ${res.notice} ${res.json}"] }] }]
+      - decl: [facts_back, FactList, { call: [story.link.facts_load, ref] }]
+      - decl: [has_key, bool, false]
+      - decl: [fidx, i32, 0]
+      - while:
+          condition: { lt: [fidx, facts_back.facts.len] }
+          body:
+            - decl: [one_fact, WorldFact, { at: [facts_back.facts, fidx] }]
+            - if: [{ and: [{ eq: [one_fact.kind, "possession"] }, { eq: [one_fact.value, "old_key"] }] }, true]
+              then:
+                - set: [has_key, true]
+            - set: [fidx, { +: [fidx, 1] }]
+      - if: [{ eq: [has_key, false] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "dialog claim not kept on the server (${facts_back.facts.len} facts)"] }] }]
+      - decl: [quest_req, QuestCheckReq]
+      - set: [quest_req.character_id, "tu_wf_"]
+      - set: [quest_req.quest.quest_id, "wf_q"]
+      - decl: [qc_resp, CheckResp, { call: [story.link.quest_check, quest_req] }]
+      - set: [role, { call: [story.link.server.facts.value, "possession", "start_town_innkeeper"] }]
+      - if: [{ neq: [role, "old_key"] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "quest_check without facts did not use the server's ('${role}')"] }] }]
       - decl: [bad_facts, list<WorldFact>]
       - decl: [bogus, WorldFact]
       - set: [bogus.kind, "dragon_count"]
