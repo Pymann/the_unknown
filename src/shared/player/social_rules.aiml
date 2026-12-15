@@ -22,7 +22,7 @@
 - class:
     name: SocialRules
     members:
-      - [npc,           i32, 6, { access: public }]
+      - [npc,           i32, 2, { access: public }]
       - [price_spread,  f32, 0.5, { access: public }]
       - [reward_spread, f32, 0.5, { access: public }]
       - [error,         string, "", { access: public }]

@@ -4,6 +4,8 @@
 # Fakt-Arten liegen als drei gleich lange Listen vor (Name, Bestaendigkeit,
 # ob ein Dialog sie neu einfuehren darf).
 
+- import: "src/shared/player/attribute_table.aiml"
+
 - class:
     name: StoryCatalogs
     members:
@@ -35,6 +37,9 @@
       - [object_kinds,    list<string>, null, { access: public }]
       - [thing_max,       i32, 2,   { access: public }]
       - [gather_kinds,    list<string>, null, { access: public }]
+      # attributes a quest may raise (AttributeTable), at most attribute_max
+      - [attributes,      list<string>, null, { access: public }]
+      - [attribute_max,   i32, 1,   { access: public }]
     methods:
       - def:
           name: list_of_read
@@ -111,6 +116,9 @@
             - set: [<.reputation_max, { call: [<.number_read, lim, "reputation_max", <.reputation_max] }]
             - set: [<.deadline_max_min, { call: [<.number_read, lim, "deadline_max_min", <.deadline_max_min] }]
             - set: [<.thing_max, { call: [<.number_read, lim, "thing_max", <.thing_max] }]
+            - set: [<.attribute_max, { call: [<.number_read, lim, "attribute_max", <.attribute_max] }]
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - set: [<.attributes, { call: [table.fields] }]
 
       - def:
           name: yes_value

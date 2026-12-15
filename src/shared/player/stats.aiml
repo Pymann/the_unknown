@@ -6,7 +6,8 @@
 # strength, dexterity and stamina are DataCreatures' strength, agility and
 # endurance; they drive the combat formula (HitRoll).  The other 14 count
 # against the people the hero meets: prices, how NPCs take them, quest
-# rewards (SocialRules).  Names, order and race bonuses: AttributeTable.
+# rewards (SocialRules).  Names and order: AttributeTable; growth through
+# deeds and quests (`practice`, one counter per attribute): AttributeRules.
 #
 # Kept apart from `Character` so its stored form stays unchanged.
 # Append new fields only at the END.
@@ -40,3 +41,4 @@
       - [instinct,          i32]
       - [clairvoyance,      i32]
       - [will,              i32]
+      - [practice,          list<i32>]

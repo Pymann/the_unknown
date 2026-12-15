@@ -181,6 +181,16 @@
             - if: [{ or: [{ lt: [any.reputation_value, { -: [0, <.catalogs.reputation_max] }] }, { gt: [any.reputation_value, <.catalogs.reputation_max] }] }, true]
               then:
                 - call: [error.push, "Reward: reputation ${any.reputation_value} is not between -${<.catalogs.reputation_max} and ${<.catalogs.reputation_max}"]
+            # attributes: known names only, at most attribute_max (+1 each)
+            - if: [{ gt: [any.attribute_ids.len, <.catalogs.attribute_max] }, true]
+              then:
+                - call: [error.push, "Reward: at most ${<.catalogs.attribute_max} attributes"]
+            - decl: [a_idx, i32, 0]
+            - while:
+                condition: { lt: [a_idx, any.attribute_ids.len] }
+                body:
+                  - call: [<.in_catalog, error, "Reward: attribute", { at: [any.attribute_ids, a_idx] }, <.catalogs.attributes]
+                  - set: [a_idx, { +: [a_idx, 1] }]
 
       - def:
           name: quest_check

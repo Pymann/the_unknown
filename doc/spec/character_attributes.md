@@ -11,7 +11,7 @@ attributes come over: no tags, items or other DataCreatures data.
 |---|---|---|---|
 | Body | strength | raw physical force | combat: hit chance and force (HitRoll) |
 | | dexterity | fine motor skill, sure handling (DC: agility) | combat: miss rate |
-| | stamina | endurance, resistance to exhaustion (DC: endurance) | level-up with the other two |
+| | stamina | endurance, resistance to exhaustion (DC: endurance) | none yet (trained by taking hits) |
 | | power | intensity of the acting potential, magical weight | none yet |
 | Mind | intelligence | general cognitive ability | none yet |
 | | focus | concentration, mental stability | none yet |
@@ -32,21 +32,50 @@ Order, names and access by name: `AttributeTable`
 `CharacterStats` (`src/shared/player/stats.aiml`); the 14 new fields are
 appended at the end, so older saves stay readable.
 
-## Start values and races
+## Start values
 
-`attributes:` in `data/world/world_bible.yaml`:
+Every character starts the same, whatever their race: all 17 attributes at
+1 (`base`), plus 5 points (`free_points`) the player spends freely in the
+second step of character creation (`AttributePoints`,
+`src/client/ui/attribute_points.aiml`).  There are no race bonuses.
 
-- `base` (5): every attribute beyond the body three at creation.  The body
-  three keep their start values from the game setup.
-- `races`: bonuses per race, added at creation, never below 1.
-  human: charisma +2, will +1, heart +1, stamina +1;
-  elf: intuition +2, clairvoyance +2, semantics +1, attraction +1, strength -1;
-  dwarf: stamina +2, control +2, will +1, strength +1, attraction -1;
-  mistborn: instinct +2, feeling +2, clairvoyance +1, dexterity +1, charisma -1.
-- `npc` (6): what ordinary folk bring along.  NPCs have no attributes of
-  their own yet; until they do, the hero is measured against this value.
-- Saves from before the attributes carry 0 in the 14 new fields; on loading
-  they get base plus race bonus (`AttributeRules.fill_missing`).
+Saves from before the attributes carry 0 in the 14 new fields; on loading
+they get `base` (`AttributeRules.fill_missing`).
+
+## Growth: deeds and quests, not levels
+
+A level-up raises only the three supplies.  Attributes grow almost only
+through what the character does:
+
+- **Deeds** (`deeds:` in the world bible): each deed gives one practice
+  point to every attribute it trains.  An attribute rises by 1 once its
+  practice reaches `practice_per_point` (4) times its current value, so the
+  first points come quickly and later ones take longer.  Nothing grows past
+  `max` (20).  The counters live in `CharacterStats.practice`.
+
+  | Deed | Trains |
+  |---|---|
+  | hit (landing a blow) | strength, dexterity |
+  | critical | power |
+  | full_charge (striking fully charged) | control |
+  | struck (taking a hit) | stamina |
+  | victory | will |
+  | trade (buying or selling) | charisma, logic |
+  | talk (starting a conversation) | heart, feeling |
+  | quest_accept | semantics, attraction |
+  | quest_done | will, intelligence |
+  | examine (quest thing) | intuition, focus |
+  | gather | instinct |
+  | discover (chest or portal) | clairvoyance |
+
+- **Quest rewards**: `Reward.attribute_ids` (+1 per entry, at most
+  `attribute_max` = 1 per quest, names checked by the StoryValidator).  The
+  AI may pick one that fits the quest (a fight: strength, a riddle: logic);
+  the template quests give intuition, will and instinct.
+
+`npc` (2) is what ordinary folk bring along: NPCs have no attributes of
+their own yet, so the hero is measured against this value.  Enemy
+attributes in `combat:` are on the same scale (1 to 3).
 
 ## Effects among people
 
@@ -69,8 +98,7 @@ written.
 
 ## Open
 
-- Growth: level-up still raises only the body three.  The other attributes
-  could grow through quests, dialog choices or class.
+- Dialog choices as deeds (a kind answer trains heart, a sharp one logic).
 - NPC attributes: merchants and quest givers with their own values (a shrewd
   merchant, a suspicious guard) instead of the common `npc` value.
 - The attributes without an effect yet (power, intelligence, focus, control,

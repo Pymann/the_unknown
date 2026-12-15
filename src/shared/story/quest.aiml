@@ -23,6 +23,8 @@
       - [item_ids, list<string>]
       - [reputation_faction,   string]
       - [reputation_value,       i32]
+      # attributes the quest raises by 1 each (AttributeTable names)
+      - [attribute_ids, list<string>]
 
 - model:
     name: Quest

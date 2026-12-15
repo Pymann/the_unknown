@@ -172,9 +172,9 @@
           - return: 1
       - set: [stats.experience, 85]
       - decl: [level, i32, { call: [heroes.grant_reward, stats, 2] }]
-      - if: [{ or: [{ neq: [level, 2] }, { neq: [stats.experience, 5] }, { neq: [stats.experience_next, 150] }, { neq: [stats.hit, 4] }] }, true]
+      - if: [{ or: [{ neq: [level, 2] }, { neq: [stats.experience, 5] }, { neq: [stats.experience_next, 150] }, { neq: [stats.hit, 4] }, { neq: [stats.strength, 6] }, { neq: [stats.stamina, 7] }] }, true]
         then:
-          - print: ["FAIL level: ${level}, experience ${stats.experience}/${stats.experience_next}, hit ${stats.hit}"]
+          - print: ["FAIL level: ${level}, experience ${stats.experience}/${stats.experience_next}, hit ${stats.hit}, strength ${stats.strength} (levels give no attributes)"]
           - return: 1
       - print: ["PASS combat_field"]
       - return: 0
