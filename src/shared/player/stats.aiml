@@ -1,9 +1,15 @@
-# Charakterwerte nach doc/spec/character_system.md (Entwurf, PR 3): drei
-# Attribute plus Stufe, dazu die drei Vorraete, die Treffer aufbrauchen.
-# Es gibt keine Schadenszahlen: ein Treffer verbraucht einen Vorrat seiner Art.
+# Character values after doc/spec/character_system.md: level, experience,
+# the three supplies that hits use up (there are no damage numbers: a hit
+# uses up one supply of its kind) and 17 attributes taken over from
+# DataCreatures (doc/spec/character_attributes.md).
 #
-# Getrennt von `Character`, damit dessen gespeicherte Form unveraendert bleibt.
-# Neue Felder nur am ENDE anhaengen.
+# strength, dexterity and stamina are DataCreatures' strength, agility and
+# endurance; they drive the combat formula (HitRoll).  The other 14 count
+# against the people the hero meets: prices, how NPCs take them, quest
+# rewards (SocialRules).  Names, order and race bonuses: AttributeTable.
+#
+# Kept apart from `Character` so its stored form stays unchanged.
+# Append new fields only at the END.
 
 - model:
     name: CharacterStats
@@ -20,3 +26,17 @@
       - [hit_max,        i32]
       - [critical,           i32]
       - [critical_max,       i32]
+      - [power,             i32]
+      - [intelligence,      i32]
+      - [focus,             i32]
+      - [logic,             i32]
+      - [semantics,         i32]
+      - [control,           i32]
+      - [charisma,          i32]
+      - [attraction,        i32]
+      - [heart,             i32]
+      - [feeling,           i32]
+      - [intuition,         i32]
+      - [instinct,          i32]
+      - [clairvoyance,      i32]
+      - [will,              i32]

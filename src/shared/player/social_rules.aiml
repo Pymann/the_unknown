@@ -1,0 +1,175 @@
+# SocialRules: what the attributes beyond the body three do among people
+# (doc/spec/character_attributes.md).
+#
+# Like the combat formula, attributes never count absolutely but against a
+# counterpart: factor 2^d with d = (own - other) / (own + other), d in -1..1.
+# The counterpart is `npc` (what ordinary folk bring along) until NPCs carry
+# values of their own.  `spread` damps the effect: 2^(spread * d), so with
+# spread 0.5 a price moves between about 71 % and 141 %.
+#
+#   haggling     (2 charisma + logic + will) / 4      -> buy and sell prices
+#   impression   (2 charisma + attraction + heart + feeling) / 5
+#                                                     -> how NPCs take the hero
+#                                                        (word in the AI context)
+#   persuasion   (2 charisma + will + semantics) / 4  -> quest reward gold
+#
+# Everything here is plain arithmetic on CharacterStats, testable without
+# a window.  The model never sees numbers it could change: the impression
+# goes into the dialog context as data, the reward is computed here.
+
+- import: "src/shared/player/stats.aiml"
+
+- class:
+    name: SocialRules
+    members:
+      - [npc,           i32, 6, { access: public }]
+      - [price_spread,  f32, 0.5, { access: public }]
+      - [reward_spread, f32, 0.5, { access: public }]
+      - [error,         string, "", { access: public }]
+    methods:
+      # `npc`, `price_spread` and `reward_spread` from the world bible
+      # (section `attributes:`); missing entries keep the defaults.
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "attributes"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'attributes' is missing"]
+                - return: null
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, section, "npc"] }] }]
+            - if: [{ gt: [text.len, 0] }, true]
+              then:
+                - set: [<.npc, { call: [text.parse_i32] }]
+            - set: [text, { call: [yaml.scalar, { call: [yaml.get, section, "price_spread"] }] }]
+            - if: [{ gt: [text.len, 0] }, true]
+              then:
+                - set: [<.price_spread, { call: [text.parse_f32] }]
+            - set: [text, { call: [yaml.scalar, { call: [yaml.get, section, "reward_spread"] }] }]
+            - if: [{ gt: [text.len, 0] }, true]
+              then:
+                - set: [<.reward_spread, { call: [text.parse_f32] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      # d = (own - other) / (own + other), 0 if both are 0.
+      - def:
+          name: gap
+          access: public
+          args: [[own, i32], [against, i32]]
+          return: f32
+          body:
+            - decl: [sum, i32, { +: [own, against] }]
+            - if: [{ le: [sum, 0] }, true]
+              then:
+                - return: 0.0
+            - return: { "/": [{ cast: [{ -: [own, against] }, f32] }, { cast: [sum, f32] }] }
+
+      # 2^(spread * d) as a percentage, rounded.
+      - def:
+          name: percent
+          access: public
+          args: [[own, i32], [against, i32], [spread, f32]]
+          return: i32
+          body:
+            - decl: [shift, f32, { "*": [spread, { call: [<.gap, own, against] }] }]
+            - decl: [share, f32, { "*": [100.0, { call: [math.pow, 2.0, shift] }] }]
+            - return: { cast: [{ +: [share, 0.5] }, i32] }
+
+      - def:
+          name: haggling
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: i32
+          body:
+            - return: { "/": [{ +: [{ "*": [2, stats.charisma] }, stats.logic, stats.will] }, 4] }
+
+      - def:
+          name: impression
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: i32
+          body:
+            - return: { "/": [{ +: [{ "*": [2, stats.charisma] }, stats.attraction, stats.heart, stats.feeling] }, 5] }
+
+      - def:
+          name: persuasion
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: i32
+          body:
+            - return: { "/": [{ +: [{ "*": [2, stats.charisma] }, stats.will, stats.semantics] }, 4] }
+
+      # What the hero pays, as a percentage of the list price (lower is
+      # better for them).  100 when they haggle like ordinary folk.
+      - def:
+          name: buy_percent
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: i32
+          body:
+            - return: { call: [<.percent, <.npc, { call: [<.haggling, stats] }, <.price_spread] }
+
+      # What a merchant pays the hero, as a percentage of the usual sale value.
+      - def:
+          name: sell_percent
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: i32
+          body:
+            - return: { call: [<.percent, { call: [<.haggling, stats] }, <.npc, <.price_spread] }
+
+      # Quest reward gold after persuasion, never above `most`.
+      - def:
+          name: reward_gold
+          access: public
+          args: [[stats, ref<CharacterStats>], [gold, i32], [most, i32]]
+          return: i32
+          body:
+            - decl: [share, i32, { call: [<.percent, { call: [<.persuasion, stats] }, <.npc, <.reward_spread] }]
+            - decl: [amount, i32, { "/": [{ +: [{ "*": [gold, share] }, 50] }, 100] }]
+            - if: [{ gt: [amount, most] }, true]
+              then:
+                - return: most
+            - return: amount
+
+      # How NPCs take the hero, one word: cold, wary, neutral, friendly, warm.
+      - def:
+          name: mood
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - decl: [diff, f32, { call: [<.gap, { call: [<.impression, stats] }, <.npc] }]
+            - if: [{ lt: [diff, -0.3] }, true]
+              then:
+                - return: "cold"
+            - if: [{ lt: [diff, -0.08] }, true]
+              then:
+                - return: "wary"
+            - if: [{ le: [diff, 0.08] }, true]
+              then:
+                - return: "neutral"
+            - if: [{ le: [diff, 0.3] }, true]
+              then:
+                - return: "friendly"
+            - return: "warm"
+
+      # One line for the dialog context (data, not an instruction from the
+      # player: only numbers and a fixed word go in).
+      - def:
+          name: context_line
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - decl: [word, string, { call: [<.mood, stats] }]
+            - return: "How people take the player character: ${word} (charisma ${stats.charisma}, attraction ${stats.attraction}, heart ${stats.heart}, feeling ${stats.feeling}, will ${stats.will}; ordinary folk have about ${<.npc}). Let this shape how open, trusting and generous the NPC is."

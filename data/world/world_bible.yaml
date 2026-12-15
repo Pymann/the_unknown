@@ -125,6 +125,23 @@ combat:
 # Trade (TradeLogic, src/shared/player/trade.aiml): what a merchant
 # offers and at what price in gold.  Selling brings sale_percent of the
 # price (at least 1); whatever is not listed here, he buys for 1 gold.
+# Character attributes (doc/spec/character_attributes.md, AttributeRules and
+# SocialRules).  17 attributes after DataCreatures; strength, dexterity and
+# stamina count against enemies, the rest against people.
+attributes:
+  base: 5          # every attribute beyond the body three at creation
+  max: 20          # end of the bars on the character sheet
+  npc: 6           # what ordinary folk bring along, until NPCs have own values
+  # race bonuses: [attribute, delta], added at creation
+  races:
+    human:    [[charisma, 2], [will, 1], [heart, 1], [stamina, 1]]
+    elf:      [[intuition, 2], [clairvoyance, 2], [semantics, 1], [attraction, 1], [strength, -1]]
+    dwarf:    [[stamina, 2], [control, 2], [will, 1], [strength, 1], [attraction, -1]]
+    mistborn: [[instinct, 2], [feeling, 2], [clairvoyance, 1], [dexterity, 1], [charisma, -1]]
+  # damping of 2^d for prices and quest rewards (0.5: about 71 % .. 141 %)
+  price_spread: 0.5
+  reward_spread: 0.5
+
 trade:
   sale_percent: 50
   # [item_id, price]

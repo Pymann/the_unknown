@@ -1,0 +1,113 @@
+# Unit test SocialRules: attributes among people count against ordinary
+# folk with 2^(spread * d); haggling moves prices both ways, impression
+# picks the mood word for the AI context, persuasion raises quest gold up
+# to the catalog maximum.  Plus TradeLogic with haggling percentages.
+
+- import: "src/shared/player/social_rules.aiml"
+- import: "src/shared/player/attribute_table.aiml"
+- import: "src/shared/player/trade.aiml"
+
+- def:
+    name: folk
+    args: [[amount, i32]]
+    return: CharacterStats
+    body:
+      - decl: [stats, CharacterStats]
+      - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+      - decl: [names, list<string>, { call: [table.fields] }]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, names.len] }
+          body:
+            - call: [table.put, stats, { at: [names, idx] }, amount]
+            - set: [idx, { +: [idx, 1] }]
+      - return: stats
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [red, i32, 0]
+      - decl: [social, ptr<SocialRules>, { new: SocialRules }]
+      - call: [social.load_default]
+      - if: [{ or: [{ gt: [social.error.len, 0] }, { neq: [social.npc, 6] }, { neq: [social.price_spread, 0.5] }] }, true]
+        then:
+          - print: ["FAIL load: ${social.error} npc ${social.npc} spread ${social.price_spread}"]
+          - set: [red, { +: [red, 1] }]
+      # the curve: equal -> 100 %, far ahead -> towards 141 %, far behind -> 71 %
+      - if: [{ or: [{ neq: [{ call: [social.percent, 6, 6, 0.5] }, 100] }, { neq: [{ call: [social.percent, 0, 0, 0.5] }, 100] }, { neq: [{ call: [social.percent, 20, 0, 0.5] }, 141] }, { neq: [{ call: [social.percent, 0, 20, 0.5] }, 71] }] }, true]
+        then:
+          - print: ["FAIL percent curve"]
+          - set: [red, { +: [red, 1] }]
+
+      # ordinary folk: plain prices, neutral, rewards as written
+      - decl: [plain, CharacterStats, { call: [folk, 6] }]
+      - if: [{ or: [{ neq: [{ call: [social.buy_percent, plain] }, 100] }, { neq: [{ call: [social.sell_percent, plain] }, 100] }, { neq: [{ call: [social.mood, plain] }, "neutral"] }, { neq: [{ call: [social.reward_gold, plain, 40, 200] }, 40] }] }, true]
+        then:
+          - print: ["FAIL ordinary folk"]
+          - set: [red, { +: [red, 1] }]
+
+      # charismatic hero: cheaper, better sales, warm, more gold (capped)
+      - decl: [bright, CharacterStats, { call: [folk, 6] }]
+      - set: [bright.charisma, 14]
+      - set: [bright.heart, 10]
+      - set: [bright.will, 10]
+      - decl: [buy, i32, { call: [social.buy_percent, bright] }]
+      - decl: [sell, i32, { call: [social.sell_percent, bright] }]
+      - if: [{ or: [{ ge: [buy, 95] }, { lt: [buy, 71] }, { le: [sell, 105] }, { gt: [sell, 141] }] }, true]
+        then:
+          - print: ["FAIL charismatic prices: buy ${buy} %, sell ${sell} %"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [word, string, { call: [social.mood, bright] }]
+      - if: [{ and: [{ neq: [word, "friendly"] }, { neq: [word, "warm"] }] }, true]
+        then:
+          - print: ["FAIL charismatic mood: ${word}"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [more, i32, { call: [social.reward_gold, bright, 40, 200] }]
+      - if: [{ or: [{ le: [more, 40] }, { gt: [more, 57] }, { neq: [{ call: [social.reward_gold, bright, 190, 200] }, 200] }] }, true]
+        then:
+          - print: ["FAIL persuasion gold: ${more}"]
+          - set: [red, { +: [red, 1] }]
+
+      # off-putting hero: dearer, cold or wary, less gold
+      - decl: [grim, CharacterStats, { call: [folk, 2] }]
+      - set: [word, { call: [social.mood, grim] }]
+      - if: [{ or: [{ le: [{ call: [social.buy_percent, grim] }, 105] }, { ge: [{ call: [social.sell_percent, grim] }, 95] }, { ge: [{ call: [social.reward_gold, grim, 40, 200] }, 40] }, { and: [{ neq: [word, "cold"] }, { neq: [word, "wary"] }] }] }, true]
+        then:
+          - print: ["FAIL off-putting hero: mood ${word}"]
+          - set: [red, { +: [red, 1] }]
+
+      # the context line carries numbers and the fixed word only
+      - decl: [line, string, { call: [social.context_line, bright] }]
+      - if: [{ or: [{ eq: [{ call: [line.contains, "charisma 14"] }, false] }, { eq: [{ call: [line.contains, { call: [social.mood, bright] }] }, false] }] }, true]
+        then:
+          - print: ["FAIL context line: ${line}"]
+          - set: [red, { +: [red, 1] }]
+
+      # TradeLogic with haggling: buy at 80 %, sell at 120 %
+      - decl: [trade, ptr<TradeLogic>, { new: TradeLogic }]
+      - call: [trade.load_default]
+      - decl: [idx, i32, { call: [trade.goods.index_of, "healing_potion"] }]
+      - if: [{ neq: [{ call: [trade.cost, idx] }, 12] }, true]
+        then:
+          - print: ["FAIL plain cost"]
+          - set: [red, { +: [red, 1] }]
+      - set: [trade.buy_percent, 80]
+      - set: [trade.sell_percent, 120]
+      - if: [{ or: [{ neq: [{ call: [trade.cost, idx] }, 10] }, { neq: [{ call: [trade.purchase, "healing_potion"] }, 7] }, { neq: [{ call: [trade.cost, -1] }, -1] }] }, true]
+        then:
+          - print: ["FAIL haggled cost ${idx}"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [inv, ptr<Inventory>, { new: Inventory }]
+      - call: [inv.setup]
+      - set: [inv.gold, 10]
+      - decl: [potion, Item]
+      - set: [potion.item_id, "healing_potion"]
+      - set: [potion.name, "Healing Potion"]
+      - decl: [base, string, { call: [trade.buy, inv, idx, potion] }]
+      - if: [{ or: [{ gt: [base.len, 0] }, { neq: [inv.gold, 0] }] }, true]
+        then:
+          - print: ["FAIL buy at haggled price: '${base}', gold ${inv.gold}"]
+          - set: [red, { +: [red, 1] }]
+      - return: red

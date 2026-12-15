@@ -200,7 +200,22 @@
         then:
           - return: { call: [missing, "no turn from the cache"] }
       - set: [error, { +: [error, { call: [text_begins, story, "AI: Welcome", "Cache"] }] }]
+      # How people take the hero goes into the context; persuasion (150 %)
+      # raises the reward gold of the accepted quest (written: 20).
+      - set: [story.conversation.social_line, "How people take the player character: warm (charisma 14)."]
+      - decl: [context, string, { call: [story.conversation.ai_context] }]
+      - if: [{ eq: [{ call: [context.contains, "warm (charisma 14)"] }, false] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "impression not in the AI context"] }] }]
+      - set: [story.conversation.reward_share, 150]
       - call: [story.conversation.choose, 1]
+      - decl: [book_idx, i32, { call: [story.quest_book.find, "ai_start_town_innkeeper_0"] }]
+      - if: [{ ge: [book_idx, 0] }, true]
+        then:
+          - decl: [taken, Quest, { at: [story.quest_book.quests, book_idx] }]
+          - if: [{ neq: [taken.reward.gold, 30] }, true]
+            then:
+              - set: [error, { +: [error, { call: [missing, "reward gold ${taken.reward.gold} instead of 30 after persuasion"] }] }]
       - if: [{ eq: [{ call: [story.quest_book.knows, "ai_start_town_innkeeper_0"] }, false] }, true]
         then:
           - set: [error, { +: [error, { call: [missing, "AI quest not accepted"] }] }]

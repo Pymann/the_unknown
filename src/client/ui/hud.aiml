@@ -32,11 +32,11 @@
       - { name: bar_streaks, type: bar, pos_x: 20, pos_y: 24, width: 148, height: 6, value: 1.0, max: 1.0,
           bg_color: 0x0B0B1AFF, fill_color: 0xE0B030FF, border_color: 0x3A4068FF, border_width: 1.0 }
       - { name: abbrev_hit, type: label, pos_x: 8, pos_y: 32, width: 10, height: 8,
-          label: "T", color: 0xD04030FF, font: "press_start", font_size: 8 }
+          label: "H", color: 0xD04030FF, font: "press_start", font_size: 8 }
       - { name: bar_hit, type: bar, pos_x: 20, pos_y: 33, width: 148, height: 6, value: 1.0, max: 1.0,
           bg_color: 0x0B0B1AFF, fill_color: 0xD04030FF, border_color: 0x3A4068FF, border_width: 1.0 }
       - { name: abbrev_critical, type: label, pos_x: 8, pos_y: 41, width: 10, height: 8,
-          label: "K", color: 0xB050D0FF, font: "press_start", font_size: 8 }
+          label: "C", color: 0xB050D0FF, font: "press_start", font_size: 8 }
       - { name: bar_critical, type: bar, pos_x: 20, pos_y: 42, width: 148, height: 6, value: 1.0, max: 1.0,
           bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x3A4068FF, border_width: 1.0 }
       - { name: bar_attack, type: bar, pos_x: 20, pos_y: 52, width: 148, height: 4, value: 100.0, max: 100.0,
@@ -213,7 +213,7 @@
           args: [[hero, Character], [stats, CharacterStats], [zone_title, string]]
           body:
             - call: [<.status.set_text, "status_name", hero.name]
-            - call: [<.status.set_text, "status_level", "ST ${stats.level}"]
+            - call: [<.status.set_text, "status_level", "LV ${stats.level}"]
             - call: [<.supply, "bar_streaks", stats.streaks, stats.streaks_max]
             - call: [<.supply, "bar_hit", stats.hit, stats.hit_max]
             - call: [<.supply, "bar_critical", stats.critical, stats.critical_max]
