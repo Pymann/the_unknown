@@ -1,0 +1,182 @@
+# Item vocabulary: names for things, sorted by what they are.
+#
+# Taken from the item name lists of DC Train Corp (prophecy/data/names/items),
+# filtered for dark fantasy: everything technical, digital or science fiction
+# (data_*, neural_*, holo_*, qbit, circuits, plasma, teleporting) was left out.
+# See doc/spec/item_vocabulary.md.
+#
+# This is a NAME POOL, not a catalog with game rules: a name here is not yet
+# an item the game knows (that is `story.items` and `trade.goods` in the
+# world bible).  Generators and the skill system (books, essences, runes)
+# pick names from here; ItemVocabulary (src/shared/player/item_vocabulary.aiml)
+# checks a name against it.  Ids are lowercase with underscores.
+#
+#   gear       what is worn or wielded, by slot
+#   trinkets   runes, stones for sockets, keys
+#   goods      food, remedies, containers, tools, writings, named items
+#   materials  what things are made of and what is gathered
+
+item_vocabulary:
+  gear:
+    weapon: [sword, shortsword, longsword, broadsword, greatsword, claymore, falchion,
+      sabre, scimitar, rapier, dagger, stiletto, dirk, knife, machete, axe, hatchet,
+      battleaxe, hammer, warhammer, maul, mace, club, cudgel, flail, morningstar, spear,
+      javelin, lance, pike, halberd, glaive, bow, longbow, shortbow, crossbow, sling,
+      staff, quarterstaff, wand, rod, whip]
+    armor: [chestplate, breastplate, cuirass, hauberk, brigandine, gambeson, jack, jerkin,
+      tabard, robe, tunic, vest, harness, mantle, doublet, corset, girdle]
+    helmet: [helmet, helm, cap, hood, coif, kettle_hat, sallet, barbute, bascinet, armet,
+      great_helm, burgonet, morion, plate_helm, half_helm, war_mask, diadem, crown, circlet]
+    gloves: [gloves, gauntlets, mittens, mitts, handwraps, finger_guards, brassards]
+    bracer: [bracer, vambrace, armguard, wrist_guard, wristband, forearm_plate,
+      archer_band, gauntlet_extension]
+    cape: [cape, cloak, mantle, shroud, cowl, gown, surcoat, tabard, longcloak, capelet,
+      mantua, shawl, sash, half_cape]
+    trouser: [trousers, breeches, hose, leggings, kilt, loincloth, chausses, tassets,
+      faulds, cuisses, brais]
+    boots: [boots, shoes, sandals, slippers, greaves, sabatons, sollerets, clogs, gaiters,
+      moccasins]
+    amulet: [amulet, pendant, locket, talisman, charm, medallion, necklace, torc,
+      beadstring, pectoral, choker, neck_band, key_amulet]
+    ring: [ring, band, signet, loop, circlet, seal_ring, spirit_ring, elder_ring,
+      wedding_band, gem_ring, glyph_ring, focus_ring, binder_ring, oath_ring, twin_loop,
+      braided_ring, hollow_ring, shard_ring, crystal_loop, rune_band, copper_ring,
+      silver_loop, gold_band, iron_signet]
+  trinkets:
+    rune: [rune, glyph, sigil, mark, wardstone, runestone, namerune, elder_rune, hex_mark]
+    socketable: [jewel, gem, gemstone, brooch, rune, crystal, shard, focus, soulstone,
+      runestone, sigil_bead, emblem, inlay, cabochon]
+    key: [key, master_key, skeleton_key, sigil_key, ward_key, chest_key]
+  goods:
+    consumable: [flatbread, hearth_loaf, rye_loaf, grain_cake, seed_cracker, honey_bun,
+      root_stew, grain_pottage, field_soup, bone_broth, fish_chowder, bean_pottage,
+      mushroom_soup, roast_root, seared_fish, grilled_meat, glazed_poultry, smoked_fillet,
+      baked_squash, charred_corn, oat_porridge, millet_mash, rice_bowl, barley_gruel,
+      spelt_pudding, quinoa_pilaf, berry_preserve, fruit_compote, dried_apple_ring,
+      candied_nut, honey_curd, syrup_cake, herb_infusion, mint_tea, bramble_cordial,
+      birch_sap_drink, spiced_milk, root_brew, trail_ration, pressed_cake, salted_strip,
+      hard_tack, nut_bar, travel_curd]
+    remedy: [antitoxin_vial, universal_antidote, plague_salve, fever_root_tea,
+      bone_setting_clay, binding_bandage, soothing_balm, restorative_tincture,
+      curse_breaker_oil, mind_clearing_incense, hex_purge_water, warming_ember_paste,
+      cooling_jelly, spore_purge_extract, deep_sleep_draught, focus_restorative,
+      nerve_calming_tonic, blood_clotting_powder, parasite_purge_brew,
+      shaman_blessing_charm]
+    utility: [container, vessel, pouch, sack, bag, backpack, basket, crate, box, chest,
+      bottle, vial, flask, mug, cup, bowl, plate, kettle, pot, jar, bucket, gourd,
+      horn_flask, amphora]
+    tool: [hammer, chisel, file, saw, knife, axe, pick, shovel, scoop, brush, tongs,
+      pliers, scissors, needle, awl, drill, plane, mallet, mortar, pestle, ladle, sieve,
+      funnel, anvil, trowel, woodworker_bench, enchanter_table, weaver_bench, rune_stylus,
+      forge_bench, alchemy_station, runesmith_table, bone_bench, cooking_pot,
+      jeweller_bench, loom, smithy, tanning_rack]
+    device: [mechanism, contraption, instrument, lens, mirror, compass, lantern, lamp,
+      beacon, clock, spring_trap, puzzle_box]
+    writing: [scroll, tome, codex, tablet, etching, diagram, formula, pattern, manuscript,
+      parchment, sketch, ledger, treatise]
+    skill_book: [faded_skill_scroll, inscribed_skill_tome, masters_treatise,
+      apprentice_manual, hidden_skill_codex, fragmented_skill_diagram,
+      illuminated_skill_parchment, elder_skill_runebook, forbidden_skill_grimoire,
+      field_journal_excerpt, guild_master_notes, sealed_skill_letter, sketched_skill_chart,
+      bone_etched_tablet, crystal_imprinted_memory, dream_recorded_scroll,
+      combat_drill_manual, ritual_observance_guide, ancestral_skill_codex,
+      mentor_imprint_stone]
+    named_item: [air_rune_sigil, amber_hammer, archers_bracer, ash_cap, banishment_locket,
+      beast_blade, blood_rune, bog_club, bone_dagger, chain_hood, cloud_sash, coral_knife,
+      crystal_spear, dagger, duelist_bracer, ember_cloak, field_satchel, frost_boots,
+      frost_needle, glass_armor, grave_slab, healing_vial, honed_dagger, hooked_ring,
+      iron_armor, iron_fist, iron_lance, lamellar_hide, leather_gloves, leather_vest,
+      lightning_sickle, mirror_robe, mist_chain, mist_ring, moon_bow, moon_dagger,
+      moss_cloak, obsidian_axe, pattern_key, pendant_ward, pitch_cloak, plated_mail,
+      prism_crown, rope_net, ruin_cloak, rune_blade, rune_codex, rune_shield,
+      scaled_tassets, serrated_halberd, shadow_cap, signet_mitten, signet_ring, silk_robe,
+      slate_knife, smith_hammer, snow_boots, soul_gem, spark_staff, stonebreaker,
+      stone_plate_skirt, storm_boots, storm_robe, sun_amulet, sun_robe, tattered_cape,
+      thorn_bracer, thorn_shield, thorn_whip, torch_staff, visored_helm, volatile_essence,
+      vortex_staff, ward_key, wind_shoes]
+  materials:
+    metal: [iron, copper, bronze, brass, silver, gold, steel, tin, lead, mercury, mithril,
+      adamant, electrum, moon_metal, starsteel, riftsteel, ember_iron, frost_iron,
+      black_iron, redsteel, whitesteel, storm_steel, sky_iron, sun_forged_gold,
+      dawn_bronze, dusk_brass, shadow_silver, grave_iron, deep_copper, ashen_tin,
+      spellsteel, echo_metal, glimmer_ore, magnetite, hematite, pyrite, malachite, azurite,
+      galena, orichalcum, cold_iron, green_gold, blue_steel, smoke_bronze, thunder_copper,
+      living_mercury, moon_silver, bright_brass, forge_iron, ancient_iron, bog_iron,
+      copper_ore, deep_iron, iron_ore, mountain_iron, old_bronze, silver_ore, wind_steel]
+    wood: [oak, birch, pine, ashwood, maple, ebony, ironwood, willow, cedar, mahogany,
+      runewood, stormwood, driftwood, beech, yew, elm, alder, hazel, juniper, rowan,
+      sycamore, poplar, spruce, larch, sequoia, redwood, blackwood, heartwood, ghostwood,
+      sunwood, moonwood, thornwood, briarwood, bog_oak, wyrmwood, mistwood, glasswood,
+      ashen_bark, silver_birch, wild_vine, reed_cane, bamboo, petrified_wood, hollow_root,
+      spirit_bark, ember_bark, frost_cedar]
+    stone: [granite, marble, obsidian, basalt, slate, quartz, sandstone, limestone, flint,
+      soapstone, gneiss, schist, travertine, chalkstone, shale, pumice, tuff, mica,
+      feldspar, jade, serpentine, porphyry, moonstone_rock, riftstone, grave_slate,
+      sun_marble, storm_basalt, lava_rock, ice_stone, thunderstone, echo_stone, wyrmstone,
+      blood_marble, cragstone, deep_slate, crystal_rock, void_obsidian, star_chalk,
+      glow_quartz, black_sandstone, permafrost_stone, runestone, stone, stone_chunk]
+    mineral: [cinders, charcoal, salt, sulfur, saltpeter, ash, soot, clay, sand, gravel,
+      peat, loam, chalk, coal, soda_ash, potash, borax, gypsum, talc, ochre, red_ochre,
+      yellow_ochre, umber, bone_ash, volcanic_ash, star_chalk_dust, mire_mud, silt,
+      bog_iron_ore, sea_salt, rock_salt, black_salt, moon_salt, ward_salt, char,
+      desert_glass, ember_coal, embercoal, marsh_clay, mineral_dust, firesand]
+    gem: [ruby, sapphire, emerald, diamond, topaz, opal, amber, moonstone, sunstone,
+      bloodstone, soulstone, lapis_lazuli, pearl, amethyst, onyx, turquoise, garnet,
+      peridot, aquamarine, citrine, zircon, jadeite, agate, carnelian, alexandrite,
+      tourmaline, beryl, spinel, catseye, fire_opal, smoky_quartz, rose_quartz,
+      clear_crystal, mist_crystal, storm_crystal, ember_crystal, frost_crystal,
+      void_crystal, echo_crystal, dream_crystal, memory_crystal, mana_shard, sun_shard,
+      moon_shard, rift_shard, glow_pearl, black_pearl, river_pearl, star_gem, veilstone,
+      wishstone, hex_crystal, bright_amber, cave_pearl, moonglass, raw_gem, rune_glass,
+      storm_glass, water_pearl, snow_glass]
+    animal: [leather, hide, fur, scale, feather, claw, fang, horn, bone, sinew, gut, ivory,
+      chitin, shell, tooth, tusk, antler, hoof, beak, quill, down, carapace, hide_strip,
+      leather_scrap, scale_flake, venom_sac, ink_sac, spine, rib_bone, skull_fragment,
+      dragon_scale, wyrm_hide, serpent_skin, phoenix_feather, griffin_claw, basilisk_eye,
+      kraken_hide, coral_shell, mother_of_pearl, beetle_wing, moth_wing, spider_fang,
+      dire_wool, shadow_fur, spirit_bone, ambergris, coral, coral_shard, fish_bone,
+      frostbone, plume, runebone, scorpion_shell, sun_bleached_bone, winter_fur]
+    fiber: [cotton, linen, silk, hemp, flax, wool, twine, spider_silk, jute, ramie, felt,
+      cloth, canvas, thread, cord, rope, vine_fiber, reed_fiber, bark_fiber, nettle_fiber,
+      thistle_down, seed_floss, moon_silk, sun_thread, ghost_thread, glow_thread,
+      storm_cord, root_fiber, webbing, braid, tassel, raw_yarn, silk_cord, hemp_rope,
+      linen_wrap, wool_felt, fairy_silk, rune_paper, swamp_reed]
+    herb: [aloe, sage, mint, thyme, rosemary, lavender, wormwood, nightshade,
+      mandrake_root, ginseng, lotus_petal, cactus_flesh, sun_herb, moon_herb, ember_root,
+      seed, seedpod, nut, cone, bark, twig, reed, thistle, nettle, root, herb, dry_leaf,
+      pollen, blossom, petal, stamen, sap_leaf, fresh_leaf, bitter_grass, sweet_grass,
+      shadowleaf, sunleaf, dewroot, windreed, storm_thorn, ash_leaf, silverleaf,
+      honeyflower, nightbloom, dawnbloom, tearbloom, glowfern, frost_herb]
+    fungus: [mushroom, moss, fern, lichen, fungus, peat_moss, mycelium_weave,
+      fungal_thread, amber_moss, ghost_fern, frost_moss, grave_lichen, spore_dust,
+      spore_paste, kelp, seaweed, sun_moss, shadow_moss, black_mushroom, red_mushroom,
+      glow_mushroom, poison_cap, mana_spore, ember_fungus, ice_lichen, star_lichen,
+      ring_fungus, shelf_fungus, truffle, morel]
+    food: [oat, spelt, rye, wheat, millet, quinoa, rice, barley, buckwheat, amaranth,
+      emmer, einkorn, sorghum, teff, wild_rice, corn, strawberry, raspberry, blackberry,
+      blueberry, elderberry, gooseberry, redcurrant, blackcurrant, cranberry, lingonberry,
+      cloudberry, seaberry, juniper_berry, glow_berry, frost_berry, shadow_berry, apple,
+      pear, plum, cherry, peach, apricot, fig, quince, grape, melon, date_fruit, sloe,
+      rowan_fruit, crabapple, sun_apple, moon_pear, potato, carrot, beetroot, turnip,
+      parsnip, radish, yam, sunroot, onion, garlic, leek, ginger_root, chicory_root,
+      cabbage, kale, pumpkin, squash, cucumber, bean, broad_bean, pea, lentil, chickpea,
+      asparagus, nettle_shoot, seaweed_leaf, hazelnut, walnut, chestnut, acorn, pine_nut,
+      almond, sunflower_seed, pumpkin_seed, flax_seed, poppy_seed, sesame, egg, goose_egg,
+      river_fish, sea_fish, smoked_fish, roe, game_meat, poultry, mutton, bacon, lard,
+      cheese, curd, cream, butter, goat_milk, flour, dough, bread_grain, dried_fruit,
+      preserved_plum, maple_syrup, molasses, vinegar, broth, stock_bone, yeast, honey,
+      royal_jelly, nectar]
+    liquid: [oil, wax, resin, pitch, tar, glue, paste, ink, sap, grease, tallow, varnish,
+      lacquer, dye, pigment, acid, alkali, brine, gel, gelatin, putty, flux, tree_sap,
+      amber_resin, pine_resin, black_ink, silver_ink, rune_ink, mana_oil, void_oil,
+      ember_wax, frost_gel, healing_salve, binding_glue, smoke_oil, lamp_oil,
+      milk_of_thistle, dew_drop, fey_resin, ice]
+    essence: [aether_dust, mana_crystal, soul_fragment, fire_essence, water_essence,
+      earth_essence, air_essence, runedust, ghoststone, voidstone, light_essence,
+      shadow_essence, storm_essence, life_essence, death_essence, dream_essence,
+      time_essence, echo_essence, blood_essence, spirit_essence, astral_ink, spell_ash,
+      rune_ash, mana_powder, ley_crystal, focus_dust, ether_gel, void_splinter, sun_ember,
+      moon_ash, star_fragment, comet_dust, rift_fragment, hex_bone, oath_thread,
+      whisper_dust, memory_ash, dream_silk, soul_sand, mirage_glass, blessing_resin,
+      curse_thorn, sigil_scrap, portal_dust, stormglass, shimmer_dust, night_crystal,
+      aether_shard, ember, lightning_fragment, sky_dust]

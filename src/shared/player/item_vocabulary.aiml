@@ -1,0 +1,146 @@
+# ItemVocabulary: the name pool for items (data/world/item_vocabulary.yaml).
+#
+# Four groups (gear, trinkets, goods, materials), each with categories such as
+# weapon, ring, remedy or metal; every category is a list of item names.  The
+# names come from DC Train Corp, filtered for dark fantasy
+# (doc/spec/item_vocabulary.md).  A name in the pool is not yet an item with
+# game rules: this class only answers whether a name belongs to the pool and
+# to which category, so generated items can be checked against it.
+#
+# Flat, parallel lists: `names[i]` lies in category `name_category[i]`, which
+# lies in group `category_group[c]`.
+
+- class:
+    name: ItemVocabulary
+    members:
+      - [groups,         list<string>, null, { access: public }]
+      - [categories,     list<string>, null, { access: public }]
+      - [category_group, list<i32>,    null, { access: public }]
+      - [names,          list<string>, null, { access: public }]
+      - [name_category,  list<i32>,    null, { access: public }]
+      # "" = loaded, otherwise the reason
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "item_vocabulary"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'item_vocabulary' is missing"]
+                - return: null
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, { call: [yaml.len, section] }] }
+                body:
+                  - decl: [group, string, { call: [yaml.key, section, g_idx] }]
+                  - call: [<.groups.push, "${group}"]
+                  - decl: [cats, ref<yaml_node>, { call: [yaml.value, section, g_idx] }]
+                  - decl: [c_idx, i32, 0]
+                  - while:
+                      condition: { lt: [c_idx, { call: [yaml.len, cats] }] }
+                      body:
+                        - decl: [cat, string, { call: [yaml.key, cats, c_idx] }]
+                        - decl: [cat_no, i32, <.categories.len]
+                        - call: [<.categories.push, "${cat}"]
+                        - call: [<.category_group.push, g_idx]
+                        - decl: [list, ref<yaml_node>, { call: [yaml.value, cats, c_idx] }]
+                        - decl: [n_idx, i32, 0]
+                        - while:
+                            condition: { lt: [n_idx, { call: [yaml.len, list] }] }
+                            body:
+                              - decl: [name, string, { call: [yaml.scalar, { call: [yaml.item, list, n_idx] }] }]
+                              - call: [<.names.push, "${name}"]
+                              - call: [<.name_category.push, cat_no]
+                              - set: [n_idx, { +: [n_idx, 1] }]
+                        - set: [c_idx, { +: [c_idx, 1] }]
+                  - set: [g_idx, { +: [g_idx, 1] }]
+            - if: [{ eq: [<.names.len, 0] }, true]
+              then:
+                - set: [<.error, "${path}: no item names"]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/item_vocabulary.yaml"]
+
+      # Is `name` in the pool (in any category)?
+      - def:
+          name: has
+          access: public
+          args: [[name, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.names.index_of, name] }, 0] }
+
+      # Is `name` in the pool under `category`?  A name may stand in several
+      # categories (hammer is a weapon and a tool).
+      - def:
+          name: has_in
+          access: public
+          args: [[name, string], [category, string]]
+          return: bool
+          body:
+            - decl: [cat_no, i32, { call: [<.categories.index_of, category] }]
+            - if: [{ lt: [cat_no, 0] }, true]
+              then:
+                - return: false
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.names.len] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [<.name_category, idx] }, cat_no] }, { eq: [{ at: [<.names, idx] }, name] }] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # First category of `name`, "" = not in the pool.
+      - def:
+          name: category_of
+          access: public
+          args: [[name, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.names.index_of, name] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.categories, { at: [<.name_category, idx] }] }
+
+      # Group of a category (gear, trinkets, goods, materials), "" = unknown.
+      - def:
+          name: group_of
+          access: public
+          args: [[category, string]]
+          return: string
+          body:
+            - decl: [cat_no, i32, { call: [<.categories.index_of, category] }]
+            - if: [{ lt: [cat_no, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.groups, { at: [<.category_group, cat_no] }] }
+
+      # How many names a category holds (0 = unknown category).
+      - def:
+          name: count
+          access: public
+          args: [[category, string]]
+          return: i32
+          body:
+            - decl: [cat_no, i32, { call: [<.categories.index_of, category] }]
+            - decl: [total, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.name_category.len] }
+                body:
+                  - if: [{ eq: [{ at: [<.name_category, idx] }, cat_no] }, true]
+                    then:
+                      - set: [total, { +: [total, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: total

@@ -1,0 +1,75 @@
+# Unit-Test ItemVocabulary: the item name pool from DC Train Corp loads with
+# its four groups, answers category and group of a name, and holds nothing
+# technical or science fiction (the dark fantasy filter).
+
+- import: "src/shared/player/item_vocabulary.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [vocab, ptr<ItemVocabulary>, { new: ItemVocabulary }]
+      - call: [vocab.load_default]
+      - if: [{ or: [{ gt: [vocab.error.len, 0] }, { lt: [vocab.names.len, 1000] }] }, true]
+        then:
+          - print: ["FAIL vocabulary not loaded: ${vocab.error} (${vocab.names.len} names)"]
+          - return: 1
+      # four groups, all categories
+      - if: [{ or: [{ neq: [vocab.groups.len, 4] }, { neq: [vocab.categories.len, 33] }] }, true]
+        then:
+          - print: ["FAIL groups ${vocab.groups.len}, categories ${vocab.categories.len}"]
+          - set: [red, { +: [red, 1] }]
+      # lookups
+      - if: [{ or: [{ eq: [{ call: [vocab.has, "longsword"] }, false] }, { call: [vocab.has, "pebble_of_doom"] }] }, true]
+        then:
+          - print: ["FAIL has"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [gem, string, { call: [vocab.category_of, "ruby"] }]
+      - decl: [none, string, { call: [vocab.category_of, "pebble_of_doom"] }]
+      - if: [{ or: [{ neq: [gem, "gem"] }, { gt: [none.len, 0] }] }, true]
+        then:
+          - print: ["FAIL category_of: '${gem}' '${none}'"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [mats, string, { call: [vocab.group_of, "metal"] }]
+      - decl: [gear, string, { call: [vocab.group_of, "weapon"] }]
+      - if: [{ or: [{ neq: [mats, "materials"] }, { neq: [gear, "gear"] }] }, true]
+        then:
+          - print: ["FAIL group_of: '${mats}' '${gear}'"]
+          - set: [red, { +: [red, 1] }]
+      # a name may stand in two categories
+      - if: [{ or: [{ eq: [{ call: [vocab.has_in, "hammer", "tool"] }, false] }, { eq: [{ call: [vocab.has_in, "hammer", "weapon"] }, false] }, { call: [vocab.has_in, "hammer", "gem"] }] }, true]
+        then:
+          - print: ["FAIL has_in"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ lt: [{ call: [vocab.count, "weapon"] }, 40] }, { neq: [{ call: [vocab.count, "quantum"] }, 0] }, { neq: [{ call: [vocab.count, "tech"] }, 0] }] }, true]
+        then:
+          - print: ["FAIL count"]
+          - set: [red, { +: [red, 1] }]
+      # the books, essences and runes the skill system draws on
+      - if: [{ or: [{ lt: [{ call: [vocab.count, "skill_book"] }, 10] }, { lt: [{ call: [vocab.count, "essence"] }, 10] }, { lt: [{ call: [vocab.count, "rune"] }, 5] }] }, true]
+        then:
+          - print: ["FAIL skill books, essences or runes missing"]
+          - set: [red, { +: [red, 1] }]
+      # dark fantasy: no tech, no data, no science fiction
+      - decl: [banned, list<string>, ["qbit", "quantum", "data_", "_data", "neural", "holo", "plasma", "nano", "circuit", "signal", "cyber", "laser", "beam", "tech", "chip", "drone", "code_", "bit_", "byte", "hud_", "keycard", "mag_", "grav_", "exo_", "polymer", "silicon", "protein", "nutrient", "radiation", "gene_", "blueprint", "schematic", "scanner", "sensor"]]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, vocab.names.len] }
+          body:
+            - decl: [name, string, { at: [vocab.names, idx] }]
+            - decl: [b_idx, i32, 0]
+            - while:
+                condition: { lt: [b_idx, banned.len] }
+                body:
+                  - decl: [word, string, { at: [banned, b_idx] }]
+                  - if: [{ eq: [{ call: [name.contains, word] }, 1] }, true]
+                    then:
+                      - print: ["FAIL not dark fantasy: ${name} (${word})"]
+                      - set: [red, { +: [red, 1] }]
+                  - set: [b_idx, { +: [b_idx, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok ItemVocabulary: ${vocab.names.len} names in ${vocab.categories.len} categories"]
+      - return: red
