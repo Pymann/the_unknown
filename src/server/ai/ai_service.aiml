@@ -25,6 +25,7 @@
 - import: "src/server/ai/ai_fetch.aiml"
 - import: "src/shared/api/ai_job.aiml"
 - import: "src/shared/story/story_validator.aiml"
+- import: "src/shared/skill/skill_validator.aiml"
 - import: "src/shared/world/zone_plan.aiml"
 - import: "src/server/store/data_store.aiml"
 
@@ -32,6 +33,8 @@
     name: AiService
     members:
       - [validator, ref<StoryValidator>]
+      # SkillValidator for `skill_generate` (wired by the ServerCore)
+      - [skills, ref<SkillValidator>, null, { access: public }]
       - [data, ref<DataStore>, null, { access: public }]
       - [cli, ptr<ClaudeClient>, null]
       - [line, ptr<AiLine>, null]
@@ -172,9 +175,9 @@
               then:
                 - call: [error.push, "The answer is not a JSON object"]
                 - return: error
-            # Reihenfolge: npc_profile, quest_generate, dialog_turn, zone_plan
+            # Reihenfolge: npc_profile, quest_generate, dialog_turn, zone_plan, skill_generate
             - decl: [entry, AiKind, { at: [<.kinds, <.kind_no] }]
-            - decl: [known, list<string>, ["npc_profile", "quest_generate", "dialog_turn", "zone_plan"]]
+            - decl: [known, list<string>, ["npc_profile", "quest_generate", "dialog_turn", "zone_plan", "skill_generate"]]
             - decl: [which, i32, { call: [known.index_of, entry.kind] }]
             - if: [{ eq: [which, 0] }, true]
               then:
@@ -194,6 +197,17 @@
                 - decl: [checker, ptr<ZonePlanChecker>, { new: ZonePlanChecker }]
                 - call: [checker.setup, <.validator.catalogs.enemy_kinds]
                 - return: { call: [checker.check, plan] }
+            # skill_generate: job.context is the SkillContext as JSON; the
+            # skill must fit it (tier, school, use, source, not known yet)
+            - if: [{ eq: [which, 4] }, true]
+              then:
+                - decl: [skill, Skill, { call: [sys.deserialize, json, "Skill"] }]
+                - decl: [ctx_text, string, { call: [<.job.context.trim] }]
+                - if: [{ eq: [{ call: [ctx_text.starts_with, "{"] }, 0] }, true]
+                  then:
+                    - return: { call: [<.skills.skill_check, skill] }
+                - decl: [ctx, SkillContext, { call: [sys.deserialize, ctx_text, "SkillContext"] }]
+                - return: { call: [<.skills.skill_fits, skill, ctx] }
             - call: [error.push, "No check for kind '${entry.kind}'"]
             - return: error
 

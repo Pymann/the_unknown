@@ -206,6 +206,18 @@
             - return: { call: [sys.deserialize, wire_out, "CheckResp"] }
 
       - def:
+          name: skill_check
+          args: [[req, SkillCheckReq]]
+          return: CheckResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, SkillCheckReq, { call: [sys.deserialize, wire_in, "SkillCheckReq"] }]
+            - decl: [server_resp, CheckResp, { call: [<.server.api.skill_check, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CheckResp"] }
+
+      - def:
           name: tileset_get
           args: [[req, TilesetReq]]
           return: TilesetResp

@@ -3,6 +3,7 @@
 # Gastgeber und Tests die Dienste darunter.
 #
 #   catalogs, facts, validator   Weltbibel-Kataloge, Faktenstand, Story-Validator
+#   skill_catalog, skills        Skill-Kataloge und SkillValidator (doc/spec/skills.md)
 #   data                         DataStore mit dem Backend (Memory/Geraet/AionDB)
 #   characters                   Spielstaende, Zonen, Quests je Charakter
 #   world                        geteilte Welt: Startort, neue Zonen, Rassen
@@ -35,6 +36,14 @@
         instance: validator
         sees: [catalogs, facts]
 
+      - class: SkillCatalog
+        instance: skill_catalog
+        constructor: [load_default]
+
+      - class: SkillValidator
+        instance: skills
+        sees: [skill_catalog]
+
       - class: DataStore
         instance: data
         constructor: [use_memory]
@@ -51,7 +60,7 @@
       - class: AiService
         instance: claude
         constructor: [load_default]
-        sees: [validator, data]
+        sees: [validator, data, skills]
 
       - class: PixelLabGateway
         instance: tiles
@@ -59,6 +68,6 @@
 
       - class: GameApiServer
         instance: api
-        sees: [world, characters, claude, tiles, facts, validator]
+        sees: [world, characters, claude, tiles, facts, validator, skills]
 
-    export: [catalogs, facts, validator, data, characters, world, claude, tiles, api]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, world, claude, tiles, api]

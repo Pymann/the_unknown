@@ -60,6 +60,7 @@ Login (bewusst noch nicht) und welche Charaktere ein Client sehen darf.
 | `quests_load` | `CharacterRef` | `ProgressResp {book}` | `QuestBookProgress` |
 | `quests_save` | `ProgressSaveReq {character_id, book}` | `ProgressResp` | `quests` und `states` gleich lang |
 | `quest_check` | `QuestCheckReq {quest, facts}` | `CheckResp {error}` | StoryValidator gegen den Faktenstand; vor jeder Annahme einer Quest |
+| `skill_check` | `SkillCheckReq {skill, context}` | `CheckResp {error}` | SkillValidator; mit `context.tier > 0` auch die Passung zur Anfrage (doc/spec/skills.md); bevor ein Charakter einen Skill behaelt |
 | `tileset_get` | `TilesetReq {terrain}` | `TilesetResp {state, sentence}` | state 2 = gespeichert, 0 = keiner |
 | `tileset_order` | `TilesetReq {terrain, layer, reference, api_key}` | `TilesetResp` | schon da: 2; sonst malt PixelLab (1) oder Fehler (3, `notice`) |
 | `tileset_poll` | `TilesetReq {}` | `TilesetResp` | 1 malt noch; 2 fertig (Satz liegt schon im Speicher); 3 Fehler |

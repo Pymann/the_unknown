@@ -1,0 +1,56 @@
+# Skill: one skill as data (doc/spec/skills.md).
+#
+# No classes: every character can learn every skill.  A skill belongs to one
+# of six schools and is used actively (combat, cooldown), passively (combat,
+# always on) or mechanically (outside combat).  What it does is a short list
+# of effects; each effect is a channel from `skills.channels` in the world
+# bible with an amount inside the channel's range.  The AI writes skills
+# (AI kind `skill_generate`, schema data/schemas/skill.json); the
+# SkillValidator checks every one before it is kept.
+# Append new fields only at the END.
+
+- model:
+    name: SkillEffect
+    fields:
+      # channel from the catalog, e.g. strike.force, attr.strength, climb
+      - [channel, string]
+      # in the channel's unit (percent, points, count, seconds, switch = 1)
+      - [amount,  i32]
+      # how long it lasts; 0 = instant or always on
+      - [seconds, i32]
+      # self, enemy, ally, group, area
+      - [target,  string]
+
+- model:
+    name: Skill
+    fields:
+      - [skill_id,    string]
+      - [name,        string]
+      # what it does, in the tone of the world (player-facing)
+      - [description, string]
+      # faith, summoning, martial, elemental, transformation, occult
+      - [school,      string]
+      # active, passive, mechanic
+      - [use,         string]
+      # damage, heal, buff, debuff, summon, transform; none for passive/mechanic
+      - [role,        string]
+      - [element,     string]
+      # 1..5, sets the power budget
+      - [tier,        i32]
+      # seconds; 0 for passive (and always-on mechanic) skills
+      - [cooldown_s,  i32]
+      # attributes (AttributeTable names) the skill grows with
+      - [scales_with, list<string>]
+      - [effects,     list<SkillEffect>]
+      # summon only: what is called (skills.creatures)
+      - [creature,    string]
+      # transform only: what the character turns into (skills.forms)
+      - [form,        string]
+      # how it was learned: start, essence, book, teacher, deed, quest
+      - [source,      string]
+      # what it came from: enemy kind, item, NPC id, deed
+      - [source_ref,  string]
+      # one sentence how it fits this character's story
+      - [story,       string]
+      # "template" or "ai"
+      - [origin,      string]

@@ -21,6 +21,7 @@
 - import: "src/shared/api/tileset_api.aiml"
 - import: "src/shared/api/ai_api.aiml"
 - import: "src/shared/api/check_api.aiml"
+- import: "src/shared/api/skill_api.aiml"
 
 - interface:
     name: GameApi
@@ -42,6 +43,7 @@
       - [quests_save,     [[req, ProgressSaveReq]],  ProgressResp]
       # Spielregeln
       - [quest_check,     [[req, QuestCheckReq]],    CheckResp]
+      - [skill_check,     [[req, SkillCheckReq]],    CheckResp]
       # Kachelsaetze (PixelLab)
       - [tileset_get,     [[req, TilesetReq]],       TilesetResp]
       - [tileset_order,   [[req, TilesetReq]],       TilesetResp]

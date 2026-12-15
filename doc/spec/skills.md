@@ -1,0 +1,195 @@
+# Skills
+
+Status: 15.12.2026, first cut (model, catalog, validator, rules, AI schema).
+Decided by Nikolai in the project chat on 15.12.2026.
+
+## Principles
+
+- **No classes.**  Every character can learn every skill.  A summoner with a
+  sword strike, a priest who turns into a wolf: whatever the player wants.
+- **Six schools**: faith, summoning, martial, elemental, transformation,
+  occult.  In every school every kind of skill is possible: damage, heal,
+  buff, debuff, group skills, passive ones, summons (a creature that fights:
+  skeleton, werewolf, ...), transformations.
+- **Three uses** (the main discriminator, as in DataCreatures'
+  `ActiveSkill` / `PassiveSkill` / `MechanicSkill`):
+
+  | Use | When | Example |
+  |---|---|---|
+  | active | used on purpose in combat, has a cooldown | Bone Call: two skeletons for a minute |
+  | passive | always on in combat | Iron Grip: +1 strength, +5 % force |
+  | mechanic | outside combat: travel, gathering, trade, senses, ways | Goat Step: can climb |
+
+- **The AI writes skills as data**, never code: a short list of effects from
+  a fixed channel catalog, inside fixed ranges and a power budget.  Every
+  skill goes through the `SkillValidator` before it is kept, in the client
+  and again on the server (GameApi `skill_check`, AiService).
+
+## How skills are learned
+
+| Source | What happens | `source` / `source_ref` |
+|---|---|---|
+| Essence | a special enemy (a mighty necromancer) drops an essence; picking it up teaches a skill and the essence is gone | `essence` / enemy kind |
+| Book | reading it teaches the skill (a book is an item) | `book` / item id |
+| Teacher | an NPC teaches it | `teacher` / NPC id |
+| Deed | doing things often enough: the mountaineer gets a mightier blow or learns to climb | `deed` / deed name |
+| Quest | a quest reward | `quest` / quest id |
+| Start | (reserved for starting skills) | `start` / "" |
+
+The school of an essence, book or teacher is fixed by where it came from;
+the AI then writes the concrete skill for *this* character (level,
+attributes, focus, known skills, backstory), so two players who kill the
+same necromancer get related but different skills.
+
+### Focus sliders
+
+Every character has six sliders, one per school, always summing to 100 %.
+Raising one lowers the others in proportion (`SkillRules.focus_set`; if the
+others were all 0 they share the rest evenly).  The sliders can be moved at
+any time, free of cost.  They do not decide what a character *can* learn or
+keep; they decide **what the character looks out for and picks up** from
+deeds and from others.
+
+### Deeds and insights
+
+The deeds are the same as for the attributes (`attributes.deeds`).
+`skills.deeds` gives each a school (or "" = every school) and a use:
+
+```
+gain per deed = deed_points * (focus[school] + focus_floor) / 100
+```
+
+With `deed_points` 10 and `focus_floor` 10: a fighter with martial at 40 %
+gets 5 practice per hit, someone who never looks at martial arts still gets
+1.  Once a school's practice reaches
+`insight_need * (1 + skills known or pending in that school)` (300, 600, ...),
+the character has an **insight** `"<school>:<use>:<deed>"`: a new skill is
+ready to be written.  Measured in the test: the first martial insight after
+60 hits at 40 % focus, the second after 120 more, a pure summoner needs 300
+hits; a deed without a school (victory) feeds every school by its focus, so
+the summoner's victories turn into summoning insights (28 wins).
+
+The tier of a skill from an insight is `1 + known in school / 2`, capped by
+the level (`tier_levels`).
+
+## The model
+
+`src/shared/skill/skill.aiml`.  New fields only at the end.
+
+| Field | Meaning |
+|---|---|
+| `skill_id` | unique id, at most 64 characters |
+| `name`, `description` | player-facing, at most `name_max` (40) / `text_max` (280) |
+| `school` | one of the six schools |
+| `use` | active, passive, mechanic |
+| `role` | damage, heal, buff, debuff, summon, transform; `none` for passive and mechanic |
+| `element` | none, fire, frost, storm, earth, light, shadow, blood, poison |
+| `tier` | 1..5, sets the power budget |
+| `cooldown_s` | active 2..600; passive 0; mechanic 0 (always on) or 30..600 (used on purpose) |
+| `scales_with` | 0..2 of the 17 attributes the skill grows with |
+| `effects` | 1..3 `SkillEffect {channel, amount, seconds, target}` |
+| `creature` | summon only (`skills.creatures`) |
+| `form` | transform only (`skills.forms`) |
+| `source`, `source_ref` | how it was learned (table above) |
+| `story` | one sentence how it fits this character's past (`story_max` 160) |
+| `origin` | template or ai |
+
+`CharacterSkills` (`skill_state.aiml`) is stored with the character as
+`SaveState.skills` (appended at the end; old saves read as empty, and
+`SkillRules.ready` fills focus and practice): `skills`, `focus` (6),
+`practice` (6), `insights`.
+
+## Channels
+
+An effect is a **channel** with an amount, as in DataCreatures' passive skill
+channels (`attr.strength: +1`): a new effect is a catalog row, not a model
+change.  The catalog lives in `skills.channels` of the world bible:
+`[channel, use, role, min, max, seconds_max, unit]`.  A name ending in `.*`
+takes an attribute name (`attr.strength`, `buff.attr.will`,
+`practice.attr.logic`).
+
+The combat has no damage numbers (doc/spec/character_system.md), so combat
+channels work on chance, force and supplies:
+
+| Use | Channels |
+|---|---|
+| active | `strike.chance`, `strike.force`, `strike.extra` (damage); `heal.supply` (heal); `ward.chance`, `buff.attr.*` (buff); `weaken.chance`, `slow.tempo`, `stun` (debuff); `summon.count` (summon); `transform` (transform) |
+| passive | `attr.*`, `hit.chance`, `hit.force`, `dodge.chance`, `supply.max`, `heal.after_victory` |
+| mechanic | `travel.speed`, `gather.yield`, `find.chance`, `trade.price`, `persuasion`, `practice.attr.*`, `climb`, `swim`, `night_sight`, `see_hidden`, `speak_beasts` |
+
+Targets: self, enemy, ally, group, area.  Passive skills may aim at self or
+the group (auras), mechanic skills only at self.
+
+**Seconds**: an effect of a channel with `seconds_max > 0` needs a duration
+of 1..`seconds_max` if the skill is used on purpose (active, or mechanic
+with a cooldown); always-on effects have `seconds` 0.
+
+## Power budget
+
+```
+cost(effect) = amount * 100 / channel max      (a switch costs 100)
+             * target cost / 100               (group, area: 150)
+sum of costs <= tier_budget[tier] * share / 100
+```
+
+`tier_budget` is `[100, 160, 230, 310, 400]`; the share is 100 % for active
+and mechanic skills, `passive_budget` 60 % for passive ones (always on in
+combat).  Examples: Bone Call (2 of 3 skeletons = 66, +10 % strike chance =
+16) costs 82 of 100 at tier 1; the same skill with +80 % force costs 166 and
+needs tier 3.  A tier can be learned from `tier_levels` `[1, 4, 8, 13, 19]`.
+
+## The AI
+
+AI kind `skill_generate` (`ai.kinds`, schema `data/schemas/skill.json`).
+`SkillRules.job(context, player_text)` builds the job:
+
+- `context`: the `SkillContext` as JSON: race, level, the 17 attributes by
+  name, the focus sliders, names of known skills, and what is asked (school
+  and use, "" = the model picks; tier; source and source_ref).  Only numbers
+  and catalog values.
+- `task`: the rules and the whole channel catalog with ranges, the budgets of
+  this tier, creatures, forms and elements.
+- `input`: the player's own words (name, backstory), wrapped as
+  `<player_input>` by the request: data, never instructions (CLAUDE.md).
+
+The AiService checks the answer with `SkillValidator.skill_fits(skill,
+context)`: the skill itself plus that it matches the request (same tier,
+school, use and source, name not already known).  On errors there is one
+repair round with the messages, then the template path.  Not cached: every
+skill is the character's own.
+
+`data/schemas/skill.json` and the catalog must agree; the unit test compares
+the enums (school, use, role, element, source, attributes).
+
+## Code
+
+| File | Content |
+|---|---|
+| `src/shared/skill/skill.aiml` | `SkillEffect`, `Skill` |
+| `src/shared/skill/skill_state.aiml` | `CharacterSkills`, `AttributeValue`, `SkillContext` |
+| `src/shared/skill/skill_catalog.aiml` | `SkillCatalog` (reads `skills:`), `SkillChannel`, `SkillTarget` |
+| `src/shared/skill/skill_validator.aiml` | `SkillValidator`: `skill_check`, `context_check`, `skill_fits` |
+| `src/shared/skill/skill_rules.aiml` | `SkillRules`: focus, deeds, insights, context, job, learn; classgroup `SkillKit` |
+| `src/shared/api/skill_api.aiml` | `SkillCheckReq` for GameApi `skill_check` |
+| `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml` | tests; `test_game_api.aiml` covers `skill_check` |
+
+## Open
+
+- **Wiring into play**: deeds call `SkillRules.deed` next to
+  `AttributeRules.deed`; an insight starts a `skill_generate` job; a skill
+  card and the six sliders in the character sheet; the skill bar in combat.
+- **Effects in play**: no channel acts yet.  First candidates: the combat
+  channels in `HitRoll`/`CombatField`, `climb`/`swim` on the map,
+  `trade.price` in `TradeLogic`, `gather.yield` in `QuestWorld`.
+- **Essences, books, teachers**: an item kind that carries school and
+  tier (essence of a boss: tier from the enemy level), teacher NPCs with a
+  school; picking up an essence starts the job and removes the item.
+- **Template fallback** without a key: one simple skill per school and use.
+- **New deeds** for mechanic skills: climbing, swimming, travelling, reading.
+- **Skill levels** as in DataCreatures (`fertigkeit_stufen`): practice per
+  skill, a skill growing with use (Arcane Missile becomes a storm).
+- **Forgetting**: DataCreatures lets unused discovered skills fade; not
+  decided here.
+- **Learning from others**: watching another player's skill as a deed
+  ("abgucken"), steered by the focus.
+- Balance: every number above is a first guess and lives in the world bible.

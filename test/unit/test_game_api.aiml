@@ -7,6 +7,7 @@
 #   2. Charaktere: neu, speichern (in die Liste), lesen, loeschen
 #   3. Zonen: gueltige werden gespeichert, eine regelwidrige weist der Server ab
 #   4. Quests: Buch speichern und lesen; quest_check mit und ohne Faktenstand
+#   4b. Skills: skill_check ohne und mit Kontext, Skill ohne Wirkung abgewiesen
 #   5. KI ohne Schluessel: der Server antwortet sofort mit "template"
 #   6. Kachelsatz ohne Schluessel: Fehler, nichts gemalt
 
@@ -41,6 +42,30 @@
       - call: [quest.steps.push, step]
       - set: [quest.reward.gold, 10]
       - return: quest
+
+- def:
+    name: small_skill
+    return: Skill
+    body:
+      - decl: [skill, Skill]
+      - set: [skill.skill_id, "sk_api_test"]
+      - set: [skill.name, "Ember Palm"]
+      - set: [skill.description, "Your open hand leaves a small burn."]
+      - set: [skill.school, "faith"]
+      - set: [skill.use, "active"]
+      - set: [skill.role, "damage"]
+      - set: [skill.element, "fire"]
+      - set: [skill.tier, 1]
+      - set: [skill.cooldown_s, 6]
+      - decl: [burn, SkillEffect]
+      - set: [burn.channel, "strike.force"]
+      - set: [burn.amount, 20]
+      - set: [burn.target, "enemy"]
+      - call: [skill.effects.push, burn]
+      - set: [skill.source, "book"]
+      - set: [skill.story, "Read by candlelight in the temple."]
+      - set: [skill.origin, "ai"]
+      - return: skill
 
 - def:
     name: contract
@@ -137,6 +162,32 @@
       - if: [{ or: [{ neq: [book_resp.success, 1] }, { neq: [book_back.book.quests.len, 1] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "${label}: quest book ${book_back.book.quests.len}"] }] }]
+
+      # 4b. Skills: der Server prueft einen Skill erneut, mit Kontext auch die Passung
+      - decl: [skill_req, SkillCheckReq]
+      - set: [skill_req.skill, { call: [small_skill] }]
+      - decl: [skill_verdict, CheckResp, { call: [api.skill_check, skill_req] }]
+      - if: [{ gt: [skill_verdict.error.len, 0] }, true]
+        then:
+          - decl: [skill_why, string, { at: [skill_verdict.error, 0] }]
+          - set: [red, { +: [red, { call: [missing, "${label}: good skill rejected: ${skill_why}"] }] }]
+      - set: [skill_req.context.level, 1]
+      - set: [skill_req.context.tier, 1]
+      - set: [skill_req.context.school, "elemental"]
+      - set: [skill_req.context.source, "book"]
+      - set: [skill_verdict, { call: [api.skill_check, skill_req] }]
+      - if: [{ neq: [skill_verdict.error.len, 1] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: skill for another school: ${skill_verdict.error.len} errors"] }] }]
+      - decl: [empty_req, SkillCheckReq]
+      - decl: [hollow, Skill, { call: [small_skill] }]
+      - decl: [no_effects, list<SkillEffect>]
+      - set: [hollow.effects, no_effects]
+      - set: [empty_req.skill, hollow]
+      - set: [skill_verdict, { call: [api.skill_check, empty_req] }]
+      - if: [{ eq: [skill_verdict.error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "${label}: skill without effects accepted"] }] }]
 
       # 5. KI ohne Schluessel
       - decl: [ask, AiSubmitReq]
