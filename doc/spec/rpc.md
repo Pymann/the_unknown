@@ -59,7 +59,7 @@ Login (bewusst noch nicht) und welche Charaktere ein Client sehen darf.
 | `zones_save` | `ProgressSaveReq {character_id, fragments}` | `ProgressResp {success, error}` | jede Zone durch den Welt-Validator; eine ungueltige: nichts geschrieben |
 | `quests_load` | `CharacterRef` | `ProgressResp {book}` | `QuestBookProgress` |
 | `quests_save` | `ProgressSaveReq {character_id, book}` | `ProgressResp` | `quests` und `states` gleich lang |
-| `quest_check` | `QuestCheckReq {quest, facts}` | `CheckResp {error}` | StoryValidator gegen den Faktenstand; vor jeder Annahme einer Quest |
+| `quest_check` | `QuestCheckReq {quest, facts, character_id}` | `CheckResp {error}` | StoryValidator gegen den Faktenstand; vor jeder Annahme einer Quest; bei Erfolg werden neue Claims Fakten des Charakters |
 | `skill_check` | `SkillCheckReq {skill, context}` | `CheckResp {error}` | SkillValidator; mit `context.tier > 0` auch die Passung zur Anfrage (doc/spec/skills.md); bevor ein Charakter einen Skill behaelt |
 | `tileset_get` | `TilesetReq {terrain}` | `TilesetResp {state, sentence}` | state 2 = gespeichert, 0 = keiner |
 | `tileset_order` | `TilesetReq {terrain, layer, reference, api_key}` | `TilesetResp` | schon da: 2; sonst malt PixelLab (1) oder Fehler (3, `notice`) |
@@ -68,6 +68,7 @@ Login (bewusst noch nicht) und welche Charaktere ein Client sehen darf.
 | `ai_poll` | `AiPollReq {take}` | `AiStatusResp` | state 3 = fertig; `take` holt ab und gibt die Leitung frei |
 | `chronicle_note` | `ChronicleNoteReq {character_id, entry}` | `CheckResp {error}` | ein Erlebnis fuer die Chronik; Art aus `ChronicleRules`, Text 1 bis 160 Zeichen, hoechstens 8 Subjekte (doc/spec/ai_workflow.md §4) |
 | `chronicle_load` | `CharacterRef` | `ChronicleResp {book}` | die Chronik des Charakters (leer, wenn keine) |
+| `facts_load` | `CharacterRef` | `FactList {facts}` | Faktenstand des Charakters auf dem Server |
 
 ## Schluessel der Spieler
 

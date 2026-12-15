@@ -9,6 +9,9 @@
     fields:
       - [quest, Quest]
       - [facts, list<WorldFact>]
+      # wessen Faktenstand gilt ("" = nur `facts`); leere `facts` mit
+      # character_id = der Stand des Servers (doc/spec/ai_workflow.md §7)
+      - [character_id, string]
 
 # Antwort mit Fehlerliste: leer = angenommen / gespeichert.
 - model:

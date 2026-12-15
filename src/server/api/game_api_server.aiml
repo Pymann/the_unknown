@@ -339,9 +339,53 @@
           return: CheckResp
           body:
             - decl: [resp, CheckResp]
-            - call: [<.facts_adopt, req.facts]
+            - call: [<.facts_for, req.character_id, req.facts]
             - set: [resp.error, { call: [<.validator.quest_check, req.quest] }]
+            # angenommen: neue Claims der Quest werden Fakten des Charakters
+            - if: [{ eq: [resp.error.len, 0] }, true]
+              then:
+                - call: [<.claims_keep, req.character_id, req.quest.claims, req.quest.origin]
             - return: resp
+
+      # Neue Claims (ohne Geruechte) in den Faktenstand und speichern
+      # (doc/spec/ai_workflow.md, Stufe 2b).  Ohne Charakter nur im Speicher.
+      - def:
+          name: claims_keep
+          args: [[character_id, string], [claims, list<Claim>], [source, string]]
+          body:
+            - decl: [before, i32, <.facts.facts.len]
+            - call: [<.facts.adopt, claims, source]
+            - if: [{ or: [{ eq: [character_id.len, 0] }, { gt: [character_id.len, 40] }] }, true]
+              then:
+                - return: null
+            - if: [{ eq: [<.facts.facts.len, before] }, true]
+              then:
+                - return: null
+            - decl: [error, list<string>, { call: [<.fact_list_check, <.facts.facts] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - call: [<.characters.facts_write, character_id, <.facts.facts]
+
+      # Ein abgeholtes KI-Ergebnis: Claims von Dialogzug und NPC-Profil
+      # werden Fakten (die Quest erst bei quest_check).
+      - def:
+          name: result_claims_keep
+          args: [[character_id, string], [done, AiResult]]
+          body:
+            - decl: [sources, list<string>, ["ai", "cache"]]
+            - if: [{ eq: [{ call: [sources.contains, done.source] }, 0] }, true]
+              then:
+                - return: null
+            - decl: [kinds, list<string>, ["dialog_turn", "npc_profile"]]
+            - decl: [which, i32, { call: [kinds.index_of, done.kind] }]
+            - if: [{ eq: [which, 0] }, true]
+              then:
+                - decl: [turn, DialogTurn, { call: [sys.deserialize, done.json, "DialogTurn"] }]
+                - call: [<.claims_keep, character_id, turn.claims, "ai"]
+            - if: [{ eq: [which, 1] }, true]
+              then:
+                - decl: [prof, NpcProfile, { call: [sys.deserialize, done.json, "NpcProfile"] }]
+                - call: [<.claims_keep, character_id, prof.claims, "ai"]
 
       # A skill as the client got it: checked again here (CLAUDE.md).  With a
       # context (tier > 0) it must also fit the request.
@@ -459,6 +503,7 @@
             - if: [{ and: [{ eq: [req.take, true] }, { eq: [<.claude.state, 3] }] }, true]
               then:
                 - decl: [done, AiResult, { call: [<.claude.collect] }]
+                - call: [<.result_claims_keep, "${<.claude.character_id}", done]
                 - call: [<.claude.key_set, ""]
                 - set: [<.claude.character_id, ""]
             - return: resp
@@ -475,6 +520,18 @@
             - if: [{ eq: [resp.error.len, 0] }, true]
               then:
                 - set: [resp.error, { call: [<.chronicle.note, req.character_id, req.entry] }]
+            - return: resp
+
+      - def:
+          name: facts_load
+          args: [[req, CharacterRef]]
+          return: FactList
+          body:
+            - decl: [resp, FactList]
+            - decl: [error, list<string>, { call: [<.id_check, req.character_id] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - set: [resp.facts, { call: [<.characters.facts_read, req.character_id] }]
             - return: resp
 
       - def:

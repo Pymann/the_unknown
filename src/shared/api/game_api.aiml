@@ -55,3 +55,5 @@
       # Chronik eines Charakters (Gedaechtnis der KI, doc/spec/ai_workflow.md)
       - [chronicle_note,  [[req, ChronicleNoteReq]], CheckResp]
       - [chronicle_load,  [[req, CharacterRef]],     ChronicleResp]
+      # Faktenstand des Charakters, wie ihn der Server haelt
+      - [facts_load,      [[req, CharacterRef]],     FactList]

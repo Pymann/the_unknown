@@ -236,6 +236,8 @@ Grossteil solcher Faelle billiger ab.  Sie findet "Muehle" nicht ueber
 | --- | --- |
 | `AiSubmitReq.character_id` (neu, am Ende) | wessen Chronik erinnert wird; leer = ohne Gedaechtnis |
 | `AiSubmitReq.facts` | Faktenstand; leer bei bekannter `character_id` = der Server nimmt den gespeicherten (`character_facts`) |
+| `QuestCheckReq.character_id` (neu, am Ende) | wie bei `ai_submit`: leere `facts` = Stand des Servers |
+| GameApi `facts_load` | `CharacterRef` -> `FactList` |
 | `AiStatusResp.facts_stored` (neu, am Ende) | der Server hat den geschickten Stand gespeichert; der Client schickt ihn erst wieder, wenn sich seine Pruefsumme aendert |
 | `AiJob.focus` (neu, am Ende) | Fokus-Ids (npc_id, quest_id ...) fuer `MemoryRecall` |
 | `AiJob.history` (neu, am Ende) | Gespraechsverlauf, landet hinter der Szene |
@@ -250,7 +252,8 @@ Grossteil solcher Faelle billiger ab.  Sie findet "Muehle" nicht ueber
 | --- | --- | --- |
 | 1 | Kanon ueber 512 Tokens, Szenen-Cache fuer Dialoge, Verlauf nach hinten, Chronik + Zaehler, `MemoryRecall` mit Budget, Cache-Schluessel mit Pruefsumme, Token-Buch, Client meldet Quest-Abschluss, Gespraechsende, neue Zonen | **diese Umsetzung** |
 | 2 | Stichwort-Ueberlappung von Eingabe und Verlauf mit Chronik und Fakten (`KeywordSieve`); Fakten des Charakters auf dem Server (`character_facts`, geprueft mit `fact_list_check`), der Client schickt sie nur noch bei Aenderung | **umgesetzt** |
-| 2b | Fakten ganz auf dem Server: `quest_check` und die Uebernahme von Claims (`FactBasis.adopt`) laufen dort, der Client liest den Stand nur noch | offen |
+| 2b | Fakten auf dem Server fortschreiben: `quest_check` mit `character_id` nutzt den Server-Stand und uebernimmt bei Erfolg die neuen Claims der Quest; abgeholte Dialogzuege und NPC-Profile (`ai_poll` take) bringen ihre neuen Claims in `character_facts`; `facts_load` liefert den Stand. Der Client uebernimmt Claims weiter selbst (Vorlagen, offline) und gleicht sich ueber die Pruefsumme an | **umgesetzt** |
+| 2c | Client liest Fakten nur noch vom Server (`facts_load` beim Laden des Slots), `SaveState.facts` faellt weg | offen, braucht einen Umzug alter Spielstaende |
 | 3 | Nachschlage-Werkzeug `recall_more(subject_id)` fuer Opus-Arten: Claude darf einmal je Auftrag mehr Gedaechtnis anfordern (tool_choice auto, hoechstens 1 Runde) | wenn das Token-Buch zeigt, dass Budgets zu knapp sind |
 | 4 | Weltchronik und Legenden (Ideen-Dokument W07/W08) als Batch-Auftrag mit halbem Preis, sobald der Server einen eigenen Schluessel hat | spaeter |
 
