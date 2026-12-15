@@ -273,14 +273,14 @@
           args: [[screen_x, f32], [screen_y, f32]]
           return: i32
           body:
-            - decl: [groesse, f32, { "*": [{ cast: [<.cell_px, f32] }, <.zoom] }]
+            - decl: [extent, f32, { "*": [{ cast: [<.cell_px, f32] }, <.zoom] }]
             - decl: [rel_x, f32, { -: [screen_x, <.pos_x] }]
             - decl: [rel_y, f32, { -: [screen_y, <.pos_y] }]
             - if: [{ or: [{ lt: [rel_x, 0.0] }, { lt: [rel_y, 0.0] }] }, true]
               then:
                 - return: -1
-            - decl: [column, i32, { cast: [{ "/": [rel_x, groesse] }, i32] }]
-            - decl: [row, i32, { cast: [{ "/": [rel_y, groesse] }, i32] }]
+            - decl: [column, i32, { cast: [{ "/": [rel_x, extent] }, i32] }]
+            - decl: [row, i32, { cast: [{ "/": [rel_y, extent] }, i32] }]
             - if: [{ or: [{ ge: [column, <.grid.edge] }, { ge: [row, <.grid.edge] }] }, true]
               then:
                 - return: -1

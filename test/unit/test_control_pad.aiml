@@ -8,10 +8,10 @@
 
 - def:
     name: near
-    args: [[value, f32], [soll, f32]]
+    args: [[value, f32], [wanted, f32]]
     return: bool
     body:
-      - return: { lt: [{ call: [math.abs, { -: [value, soll] }] }, 0.01] }
+      - return: { lt: [{ call: [math.abs, { -: [value, wanted] }] }, 0.01] }
 
 - def:
     name: main
@@ -108,7 +108,7 @@
       - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
       - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
       - decl: [world, ptr<WorldScene>, { new: WorldScene }]
-      - call: [world.laden, ask, 0]
+      - call: [world.load, ask, 0]
       - call: [world.target_set, 10.0, 10.0]
       - call: [world.control, 1, 1.0, 0.0]
       - if: [{ neq: [world.target_active, 0] }, true]

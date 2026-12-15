@@ -51,7 +51,7 @@
 
       # Seed in den Zustand (1 .. 2147483646) bringen.
       - def:
-          name: saeen
+          name: sow
           access: public
           args: [[seed, i32]]
           body:
@@ -297,10 +297,10 @@
                 body:
                   - call: [lines.push, grass]
                   - set: [row, { +: [row, 1] }]
-            - decl: [flecken, i32, { +: [4, { call: [<.chance, 3] }] }]
+            - decl: [patches, i32, { +: [4, { call: [<.chance, 3] }] }]
             - decl: [f_idx, i32, 0]
             - while:
-                condition: { lt: [f_idx, flecken] }
+                condition: { lt: [f_idx, patches] }
                 body:
                   - decl: [middle_x, i32, { call: [<.chance, <.width] }]
                   - decl: [middle_y, i32, { call: [<.chance, <.height] }]
@@ -437,7 +437,7 @@
             - while:
                 condition: { lt: [attempt, 10] }
                 body:
-                  - call: [<.saeen, { +: [seed, attempt] }]
+                  - call: [<.sow, { +: [seed, attempt] }]
                   - set: [ask, { call: [<.build, { +: [seed, attempt] }, back_zone, arrival] }]
                   - set: [<.furnisher.plan, <.plan]
                   - set: [<.furnisher.plan_ready, <.plan_ready]

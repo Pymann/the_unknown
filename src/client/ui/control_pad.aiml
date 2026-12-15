@@ -35,7 +35,7 @@
     members:
       - [base,     prefab_instance, null, { access: public }]
       - [knob,     prefab_instance, null, { access: public }]
-      - [groesse,   i32, 96, { access: public }]
+      - [extent,   i32, 96, { access: public }]
       - [knob_gr,  i32, 36, { access: public }]
       - [middle_x,   f32, 54.0, { access: public }]
       - [middle_y,   f32, 300.0, { access: public }]
@@ -56,7 +56,7 @@
           access: public
           args: [[layout, ref<UiLayout>]]
           body:
-            - decl: [half, f32, { "/": [{ cast: [<.groesse, f32] }, 2.0] }]
+            - decl: [half, f32, { "/": [{ cast: [<.extent, f32] }, 2.0] }]
             - decl: [rim, f32, { cast: [layout.rim, f32] }]
             - set: [<.middle_x, { +: [{ +: [rim, 6.0] }, half] }]
             - if: [{ eq: [layout.portrait, 1] }, true]
@@ -129,7 +129,7 @@
             - set: [<.with_graphics, 1]
             - set: [<.base, { call: [engine.instantiate, "ControlBase"] }]
             - set: [<.knob, { call: [engine.instantiate, "ControlKnob"] }]
-            - call: [<.base.set_texture, "base_image", { call: [<.texture, <.groesse, 0] }]
+            - call: [<.base.set_texture, "base_image", { call: [<.texture, <.extent, 0] }]
             - call: [<.knob.set_texture, "knob_image", { call: [<.texture, <.knob_gr, 1] }]
             - call: [<.base.set_z, 20]
             - call: [<.knob.set_z, 21]
@@ -142,7 +142,7 @@
           args: [[layout, ref<UiLayout>]]
           body:
             - call: [<.slot_compute, layout]
-            - decl: [half, f32, { "/": [{ cast: [<.groesse, f32] }, 2.0] }]
+            - decl: [half, f32, { "/": [{ cast: [<.extent, f32] }, 2.0] }]
             - call: [<.base.set_pos, { -: [<.middle_x, half] }, { -: [<.middle_y, half] }]
             - call: [<.knob_spots, 0.0, 0.0]
 

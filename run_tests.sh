@@ -1,81 +1,81 @@
 #!/usr/bin/env bash
-# run_tests.sh — alle Unit-Tests per JIT und ein Rauchtest des Servers.
+# run_tests.sh — all unit tests via JIT plus a server smoke test.
 #
-#   ./run_tests.sh            # erwartet `aiml` auf PATH (aiml venv: . <venv>/env)
-#   AIML=/pfad/aiml ./run_tests.sh
+#   ./run_tests.sh            # expects `aiml` on PATH (aiml venv: . <venv>/env)
+#   AIML=/path/aiml ./run_tests.sh
 #
-# UI-Tests (test/ui/) brauchen ein Display: ohne $DISPLAY laufen sie unter
-# xvfb-run (Paket xvfb); fehlt beides, werden sie uebersprungen und gemeldet.
-# Bildschirmfotos landen in logs/ui/.
+# UI tests (test/ui/) need a display: without $DISPLAY they run under
+# xvfb-run (package xvfb); if both are missing they are skipped and reported.
+# Screenshots end up in logs/ui/.
 #
-# Kein Netz, kein KI-Schluessel noetig.  Live-Aufrufe an Claude/OpenAI
-# laufen nur von Hand (siehe doc/spec/plan_vertical_slice.md, Schritt 3).
+# No network and no AI key needed.  Live calls to Claude/OpenAI are only
+# run by hand (see doc/spec/plan_vertical_slice.md, step 3).
 set -uo pipefail
 cd "$(dirname "$0")"
 AIML="${AIML:-aiml}"
-fehler=0
+failures=0
 
 ASSETS="--asset-roots=assets"
 
-# Generierte API-Models (src/generated/, doc/spec/api_schemas.md) aktuell?  Neu
-# erzeugen in ein Temp-Verzeichnis und vergleichen.  Braucht einen Generator,
-# der `pointer` kennt (aiml ab v2.0.0.22); mit einem aelteren: skip.
+# Are the generated API models (src/generated/, doc/spec/api_schemas.md) up to
+# date?  Regenerate into a temp directory and compare.  Needs a generator that
+# knows `pointer` (aiml v2.0.0.22 or later); with an older one: skip.
 gen="${AIML_SCHEMAGEN:-}"
 if [ -z "$gen" ] && [ -n "${AIML_VENV:-}" ]; then gen="$AIML_VENV/lib/aiml-builtin/hooks/schemagen.aiml"; fi
 if [ -z "$gen" ] || [ ! -f "$gen" ] || ! grep -q '"pointer"' "$gen"; then
-  echo "skip  src/generated (Generator ohne pointer, aiml ab v2.0.0.22 noetig)"
+  echo "skip  src/generated (generator without pointer, needs aiml v2.0.0.22+)"
 else
-  neu=$(mktemp -d)
-  mkdir -p "$neu/data" "$neu/src"
-  cp -r data/api_schemas "$neu/data/"; cp exodus-schemas.json "$neu/"
-  echo '- call: [sys.exit, 0]' > "$neu/src/main.aiml"
-  if out=$(cd "$neu" && AIML_LINT_GLOBALS=0 "$AIML" build gen-hooks -c exodus-schemas.json 2>&1) \
-     && out=$(diff -r src/generated "$neu/src/generated" 2>&1); then
-    echo "ok    src/generated (aktuell)"
+  fresh=$(mktemp -d)
+  mkdir -p "$fresh/data" "$fresh/src"
+  cp -r data/api_schemas "$fresh/data/"; cp exodus-schemas.json "$fresh/"
+  echo '- call: [sys.exit, 0]' > "$fresh/src/main.aiml"
+  if out=$(cd "$fresh" && AIML_LINT_GLOBALS=0 "$AIML" build gen-hooks -c exodus-schemas.json 2>&1) \
+     && out=$(diff -r src/generated "$fresh/src/generated" 2>&1); then
+    echo "ok    src/generated (up to date)"
   else
-    echo "FAIL  src/generated: neu erzeugen mit aiml build gen-hooks -c exodus-schemas.json"
-    echo "$out" | grep -v WARNING | tail -10 | sed 's/^/      /'; fehler=$((fehler + 1))
+    echo "FAIL  src/generated: regenerate with aiml build gen-hooks -c exodus-schemas.json"
+    echo "$out" | grep -v WARNING | tail -10 | sed 's/^/      /'; failures=$((failures + 1))
   fi
-  rm -rf "$neu"
+  rm -rf "$fresh"
 fi
 
 for t in test/unit/test_*.aiml test/integration/test_*.aiml; do
   if out=$("$AIML" "$ASSETS" "$t" 2>&1); then
     echo "ok    $t"
   else
-    echo "FAIL  $t"; echo "$out" | sed 's/^/      /'; fehler=$((fehler + 1))
+    echo "FAIL  $t"; echo "$out" | sed 's/^/      /'; failures=$((failures + 1))
   fi
 done
 
-# UI-Tests: echte Fenster, Klicks per input.post_* (aiml lib/ui_test, spec/44_9).
-if [ -n "${DISPLAY:-}" ]; then ANZEIGE=(); elif command -v xvfb-run >/dev/null; then
-  ANZEIGE=(xvfb-run -a -s "-screen 0 1920x1920x24"); else ANZEIGE=(keins); fi
-if [ "${ANZEIGE[0]:-}" = "keins" ]; then
-  echo "skip  test/ui (kein Display, kein xvfb-run)"
+# UI tests: real windows, clicks via input.post_* (aiml lib/ui_test, spec/44_9).
+if [ -n "${DISPLAY:-}" ]; then DISPLAY_CMD=(); elif command -v xvfb-run >/dev/null; then
+  DISPLAY_CMD=(xvfb-run -a -s "-screen 0 1920x1920x24"); else DISPLAY_CMD=(none); fi
+if [ "${DISPLAY_CMD[0]:-}" = "none" ]; then
+  echo "skip  test/ui (no display, no xvfb-run)"
 else
-  ui_lauf() {  # $1 = Anzeigename, $2 = Umgebung (VAR=wert oder -), $3 = Datei
-    local name="$1" umg="$2" datei="$3"
-    [ "$umg" = "-" ] && umg="TU_UI=1"
-    if out=$(env "$umg" "${ANZEIGE[@]}" "$AIML" "$ASSETS" "$datei" 2>&1); then
+  ui_run() {  # $1 = display name, $2 = environment (VAR=value or -), $3 = file
+    local name="$1" envvar="$2" file="$3"
+    [ "$envvar" = "-" ] && envvar="TU_UI=1"
+    if out=$(env "$envvar" "${DISPLAY_CMD[@]}" "$AIML" "$ASSETS" "$file" 2>&1); then
       echo "ok    $name"
     else
-      echo "FAIL  $name"; echo "$out" | grep -v WARNING | tail -20 | sed 's/^/      /'; fehler=$((fehler + 1))
+      echo "FAIL  $name"; echo "$out" | grep -v WARNING | tail -20 | sed 's/^/      /'; failures=$((failures + 1))
     fi
   }
-  for t in test/ui/test_*.aiml; do ui_lauf "$t" - "$t"; done
-  ui_lauf "test/ui/test_game_ui.aiml (portrait)" TU_PORTRAIT=1 test/ui/test_game_ui.aiml
-  ui_lauf "test/ui/test_world_walk.aiml (image files)" TU_GRAPHICS=images test/ui/test_world_walk.aiml
-  ui_lauf "client (Rauchtest, 30 Bilder)" TU_FRAMES=30 src/client/client_main.aiml
+  for t in test/ui/test_*.aiml; do ui_run "$t" - "$t"; done
+  ui_run "test/ui/test_game_ui.aiml (portrait)" TU_PORTRAIT=1 test/ui/test_game_ui.aiml
+  ui_run "test/ui/test_world_walk.aiml (image files)" TU_GRAPHICS=images test/ui/test_world_walk.aiml
+  ui_run "client (smoke test, 30 frames)" TU_FRAMES=30 src/client/client_main.aiml
 fi
 
-# Rauchtest: Server laedt Weltbibel + Startort, oeffnet den Port, endet nach 10 Takten.
-if ! out=$("$AIML" src/main.aiml 2>&1); then echo "FAIL  src/main.aiml"; echo "$out"; fehler=$((fehler + 1)); else echo "ok    src/main.aiml"; fi
+# Smoke test: the server loads the world bible + start town, opens the port, ends after 10 ticks.
+if ! out=$("$AIML" src/main.aiml 2>&1); then echo "FAIL  src/main.aiml"; echo "$out"; failures=$((failures + 1)); else echo "ok    src/main.aiml"; fi
 
 if out=$(TU_TICKS=10 "$AIML" src/server/server_main.aiml 2>&1); then
-  echo "ok    server (Rauchtest)"
+  echo "ok    server (smoke test)"
 else
-  echo "FAIL  server (Rauchtest)"; echo "$out" | sed 's/^/      /'; fehler=$((fehler + 1))
+  echo "FAIL  server (smoke test)"; echo "$out" | sed 's/^/      /'; failures=$((failures + 1))
 fi
 
-[ "$fehler" -eq 0 ] && echo "alle Tests gruen" || echo "$fehler Test(s) rot"
-exit "$fehler"
+[ "$failures" -eq 0 ] && echo "all tests green" || echo "$failures test(s) red"
+exit "$failures"

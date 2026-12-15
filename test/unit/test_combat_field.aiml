@@ -12,7 +12,7 @@
       - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
       - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
       - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
-      - call: [cat.standard_laden]
+      - call: [cat.load_default]
       - call: [ask.enemy.push, { call: [cat.generate, "wolf", "wolf_a", 10, 3] }]
       - decl: [spirit, Enemy, { call: [cat.generate, "mist_spirit", "spirit_a", 6, 11] }]
       - call: [ask.enemy.push, spirit]
@@ -20,7 +20,7 @@
       - set: [inside.place_id, "start_town_inn"]
       - call: [ask.enemy.push, inside]
       - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
-      - call: [scene.laden, ask, 0]
+      - call: [scene.load, ask, 0]
       - decl: [field, ptr<CombatField>, { new: CombatField }]
       - decl: [heroes, ptr<HeroCombat>, { new: HeroCombat }]
       - decl: [stats, CharacterStats]
@@ -47,13 +47,13 @@
       - decl: [wolf, ref<EnemyFigure>, { at: [field.figures, 0] }]
       - decl: [prior, f32, { call: [wolf.gap, scene.hero.pos_x, scene.hero.pos_y] }]
       - decl: [blows, i32, 0]
-      - decl: [tick_nr, i32, 0]
+      - decl: [tick_no, i32, 0]
       - while:
-          condition: { lt: [tick_nr, 120] }
+          condition: { lt: [tick_no, 120] }
           body:
             - call: [field.tick, scene, side, 0.05]
             - set: [blows, { +: [blows, field.hit_hero.len] }]
-            - set: [tick_nr, { +: [tick_nr, 1] }]
+            - set: [tick_no, { +: [tick_no, 1] }]
       - decl: [after, f32, { call: [wolf.gap, scene.hero.pos_x, scene.hero.pos_y] }]
       - if: [{ or: [{ ge: [after, prior] }, { gt: [after, 40.0] }] }, true]
         then:
@@ -100,12 +100,12 @@
         then:
           - print: ["FAIL mist spirit does not flee (end ${field.end})"]
           - return: 1
-      - set: [tick_nr, 0]
+      - set: [tick_no, 0]
       - while:
-          condition: { lt: [tick_nr, 70] }
+          condition: { lt: [tick_no, 70] }
           body:
             - call: [field.tick, scene, side, 0.05]
-            - set: [tick_nr, { +: [tick_nr, 1] }]
+            - set: [tick_no, { +: [tick_no, 1] }]
       - if: [{ or: [{ neq: [field.figures.len, 0] }, { neq: [scene.fragment.enemy.len, 1] }] }, true]
         then:
           - print: ["FAIL fled enemy stays: ${field.figures.len} / ${scene.fragment.enemy.len}"]

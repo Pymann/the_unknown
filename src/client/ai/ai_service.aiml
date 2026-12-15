@@ -40,7 +40,7 @@
       # 0 frei, 1 Abruf laeuft, 2 wartet auf Wiederholung, 3 fertig
       - [state, i32, 0, { access: public }]
       - [job, AiJob]
-      - [kind_nr, i32, -1]
+      - [kind_no, i32, -1]
       - [attempt, i32, 1]
       - [repaired, i32, 0]
       - [started_ms, i32, 0]
@@ -51,7 +51,7 @@
     methods:
       # Liest `ai:` aus der Weltbibel, die Schemas und die Regeln.
       - def:
-          name: laden
+          name: load
           access: public
           args: [[path, string]]
           body:
@@ -94,12 +94,12 @@
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
-          name: standard_laden
+          name: load_default
           access: public
           body:
             - set: [<.cli, { new: ClaudeClient }]
             - set: [<.line, { new: AiLine }]
-            - call: [<.laden, "data/world/world_bible.yaml"]
+            - call: [<.load, "data/world/world_bible.yaml"]
 
       # Schluessel des Spielers ("" = keine KI).  Wird nie gespeichert oder geloggt.
       - def:
@@ -165,7 +165,7 @@
                 - call: [error.push, "The answer is not a JSON object"]
                 - return: error
             # Reihenfolge: npc_profile, quest_generate, dialog_turn, zone_plan
-            - decl: [entry, AiKind, { at: [<.kinds, <.kind_nr] }]
+            - decl: [entry, AiKind, { at: [<.kinds, <.kind_no] }]
             - decl: [known, list<string>, ["npc_profile", "quest_generate", "dialog_turn", "zone_plan"]]
             - decl: [which, i32, { call: [known.index_of, entry.kind] }]
             - if: [{ eq: [which, 0] }, true]
@@ -235,7 +235,7 @@
                     - call: [<.complete, "template", "", "An earlier fetch is still running."]
                     - return: null
                 - decl: [old, ClaudeResult, { call: [<.line.collect, <.cli, 1] }]
-            - decl: [entry, AiKind, { at: [<.kinds, <.kind_nr] }]
+            - decl: [entry, AiKind, { at: [<.kinds, <.kind_no] }]
             - decl: [req, ClaudeJob]
             - set: [req.model, "${entry.model}"]
             - set: [req.effort, "${entry.effort}"]
@@ -269,8 +269,8 @@
             - set: [<.job.input, "${job.input}"]
             - set: [<.attempt, 1]
             - set: [<.repaired, 0]
-            - set: [<.kind_nr, { call: [<.kind_index, job.kind] }]
-            - if: [{ lt: [<.kind_nr, 0] }, true]
+            - set: [<.kind_no, { call: [<.kind_index, job.kind] }]
+            - if: [{ lt: [<.kind_no, 0] }, true]
               then:
                 - call: [<.complete, "template", "", "Unknown job kind '${job.kind}'."]
                 - return: true

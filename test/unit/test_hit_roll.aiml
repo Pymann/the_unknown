@@ -58,7 +58,7 @@
 
       # Katalog aus der Weltbibel
       - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
-      - call: [cat.standard_laden]
+      - call: [cat.load_default]
       - if: [{ or: [{ neq: [cat.error.len, 0] }, { lt: [cat.kinds.len, 4] }, { neq: [cat.behavior.len, 3] }] }, true]
         then:
           - print: ["FAIL catalog: ${cat.error} kinds ${cat.kinds.len} behavior ${cat.behavior.len}"]

@@ -31,7 +31,7 @@
       - [wander_x,  f32, 0.0, { access: public }]
       - [wander_y,  f32, 0.0, { access: public }]
       - [wander_time, f32, 0.0, { access: public }]
-      - [blitz,     f32, 0.0, { access: public }]
+      - [flash,     f32, 0.0, { access: public }]
       # 0 kaempft, 1 flieht
       - [flight,    i32, 0, { access: public }]
       - [flight_time, f32, 0.0, { access: public }]
@@ -208,9 +208,9 @@
             - decl: [hero_x, f32, scene.hero.pos_x]
             - decl: [hero_y, f32, scene.hero.pos_y]
             - decl: [far, f32, { call: [fig.gap, hero_x, hero_y] }]
-            - if: [{ gt: [fig.blitz, 0.0] }, true]
+            - if: [{ gt: [fig.flash, 0.0] }, true]
               then:
-                - set: [fig.blitz, { -: [fig.blitz, delta] }]
+                - set: [fig.flash, { -: [fig.flash, delta] }]
             # Flucht: weg vom Helden, nach drei Sekunden verschwunden
             - if: [{ eq: [fig.flight, 1] }, true]
               then:
@@ -314,7 +314,7 @@
                           - call: [fig.image.set_z, 5]
                         else:
                           - call: [fig.image.set_z, 3]
-                      - if: [{ gt: [fig.blitz, 0.0] }, true]
+                      - if: [{ gt: [fig.flash, 0.0] }, true]
                         then:
                           - call: [fig.image.set_color, "tile_image", 0xFF5040FF]
                         else:
@@ -420,7 +420,7 @@
             - set: [<.end, { call: [fig.supplies.apply, kind] }]
             - if: [{ gt: [kind, 0] }, true]
               then:
-                - set: [fig.blitz, 0.25]
+                - set: [fig.flash, 0.25]
                 # wer getroffen wird, schlaegt nicht sofort zurueck
                 - set: [fig.decay, { call: [math.max, fig.decay, 0.6] }]
             - if: [{ eq: [<.end, 1] }, true]
@@ -509,12 +509,12 @@
                               then:
                                 - set: [present, { +: [present, 1] }]
                             - set: [g_idx, { +: [g_idx, 1] }]
-                      - decl: [soll, i32, step.count]
-                      - if: [{ gt: [soll, 3] }, true]
+                      - decl: [wanted, i32, step.count]
+                      - if: [{ gt: [wanted, 3] }, true]
                         then:
-                          - set: [soll, 3]
+                          - set: [wanted, 3]
                       - while:
-                          condition: { lt: [present, soll] }
+                          condition: { lt: [present, wanted] }
                           body:
                             - decl: [slot, list<i32>, { call: [<.slot_outside, scene] }]
                             - set: [present, { +: [present, 1] }]
@@ -524,7 +524,7 @@
                                 - decl: [foe, Enemy, { call: [checker.catalog.generate, step.target_id, ident, { at: [slot, 0] }, { at: [slot, 1] }] }]
                                 - set: [foe.quest_id, "${quest.quest_id}"]
                                 - decl: [error, list<string>]
-                                - call: [checker.einer, error, foe]
+                                - call: [checker.single, error, foe]
                                 - if: [{ eq: [error.len, 0] }, true]
                                   then:
                                     - call: [scene.fragment.enemy.push, foe]

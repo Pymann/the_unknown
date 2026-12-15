@@ -37,7 +37,7 @@
       - { name: title_text, type: label, pos_x: 10, pos_y: 14, width: 60, height: 10, label: "MAP", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
       - { name: button_out, type: button, pos_x: 80, pos_y: 6, width: 30, height: 24, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: button_inward, type: button, pos_x: 116, pos_y: 6, width: 30, height: 24, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: button_middle, type: button, pos_x: 152, pos_y: 6, width: 64, height: 24, label: "MIDDLE", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: button_middle, type: button, pos_x: 152, pos_y: 6, width: 64, height: 24, label: "CENTER", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
 
 - prefab:
     name: MapClosed

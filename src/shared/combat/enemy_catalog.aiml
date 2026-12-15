@@ -40,7 +40,7 @@
             - return: { call: [text.parse_i32] }
 
       - def:
-          name: laden
+          name: load
           access: public
           args: [[path, string]]
           body:
@@ -94,10 +94,10 @@
             - set: [<.description_max, { call: [<.limit, lim, "description_max", <.description_max] }]
 
       - def:
-          name: standard_laden
+          name: load_default
           access: public
           body:
-            - call: [<.laden, "data/world/world_bible.yaml"]
+            - call: [<.load, "data/world/world_bible.yaml"]
 
       # Enemy einer Art aus der Vorlage, an Kachel (spalte, reihe).
       # Unbekannte Art: enemy_id "" (nichts erzeugt).
@@ -134,7 +134,7 @@
                 - call: [error.push, "${who}: ${field} ${value} not in ${bottom}..${top}"]
 
       - def:
-          name: einer
+          name: single
           access: public
           args: [[error, list<string>], [foe, Enemy]]
           body:
@@ -179,7 +179,7 @@
                 condition: { lt: [idx, enemy.len] }
                 body:
                   - decl: [foe, Enemy, { at: [enemy, idx] }]
-                  - call: [<.einer, error, foe]
+                  - call: [<.single, error, foe]
                   - if: [{ call: [ids.contains, foe.enemy_id] }, true]
                     then:
                       - call: [error.push, "Enemy id duplicated: ${foe.enemy_id}"]

@@ -15,9 +15,9 @@
       - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 300, height: 270 }
       - { name: sheet_name, type: label, pos_x: 12, pos_y: 10, width: 240, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: button_close, type: button, pos_x: 266, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: title_people, type: label, pos_x: 12, pos_y: 32, width: 80, height: 12, label: "PEOPLE", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: title_people, type: label, pos_x: 12, pos_y: 32, width: 80, height: 12, label: "RACE", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
       - { name: value_people, type: label, pos_x: 92, pos_y: 29, width: 196, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: title_class_name, type: label, pos_x: 12, pos_y: 48, width: 80, height: 12, label: "CLASS_NAME", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: title_class_name, type: label, pos_x: 12, pos_y: 48, width: 80, height: 12, label: "CLASS", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
       - { name: value_class_name, type: label, pos_x: 92, pos_y: 45, width: 196, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
       - { name: title_level, type: label, pos_x: 12, pos_y: 64, width: 80, height: 12, label: "LEVEL", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
       - { name: value_level, type: label, pos_x: 92, pos_y: 61, width: 196, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
@@ -25,7 +25,7 @@
       - { name: bar_experience, type: bar, pos_x: 92, pos_y: 83, width: 150, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: value_experience, type: label, pos_x: 246, pos_y: 79, width: 46, height: 16, anchor: right, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
       - { name: sep_one, type: rect, pos_x: 12, pos_y: 100, width: 276, height: 1, bg_color: 0xE8D9A844 }
-      - { name: title_attribute, type: label, pos_x: 12, pos_y: 106, width: 200, height: 10, label: "ATTRIBUTE", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: title_attribute, type: label, pos_x: 12, pos_y: 106, width: 200, height: 10, label: "ATTRIBUTES", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
       - { name: name_strength, type: label, pos_x: 12, pos_y: 120, width: 84, height: 16, label: "Strength", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
       - { name: number_strength, type: label, pos_x: 96, pos_y: 123, width: 28, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
       - { name: bar_strength, type: bar, pos_x: 132, pos_y: 124, width: 156, height: 8, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xD05A3AFF, border_color: 0x5C6699FF, border_width: 1.0 }

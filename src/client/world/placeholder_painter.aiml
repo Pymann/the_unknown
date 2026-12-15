@@ -30,7 +30,7 @@
       - [height,  i32, 32, { access: public }]
     methods:
       - def:
-          name: groesse
+          name: extent
           access: public
           args: [[new_width, i32], [new_height, i32]]
           body:
@@ -39,19 +39,19 @@
 
       # Gesetztes Viertel?  viertel_x/viertel_y: 0 = left/top, 1 = right/bottom.
       - def:
-          name: viertel_set
+          name: quarter_set
           access: public
-          args: [[mask, i32], [viertel_x, i32], [viertel_y, i32]]
+          args: [[mask, i32], [quarter_x, i32], [quarter_y, i32]]
           return: bool
           body:
             - decl: [bit, i32, 1]
-            - if: [{ and: [{ eq: [viertel_x, 0] }, { eq: [viertel_y, 0] }] }, true]
+            - if: [{ and: [{ eq: [quarter_x, 0] }, { eq: [quarter_y, 0] }] }, true]
               then:
                 - set: [bit, 8]
-            - if: [{ and: [{ eq: [viertel_x, 1] }, { eq: [viertel_y, 0] }] }, true]
+            - if: [{ and: [{ eq: [quarter_x, 1] }, { eq: [quarter_y, 0] }] }, true]
               then:
                 - set: [bit, 4]
-            - if: [{ and: [{ eq: [viertel_x, 0] }, { eq: [viertel_y, 1] }] }, true]
+            - if: [{ and: [{ eq: [quarter_x, 0] }, { eq: [quarter_y, 1] }] }, true]
               then:
                 - set: [bit, 2]
             - return: { neq: [{ band: [mask, bit] }, 0] }
@@ -104,18 +104,18 @@
           body:
             - decl: [v_x, i32, { "/": [p_x, 16] }]
             - decl: [v_y, i32, { "/": [p_y, 16] }]
-            - if: [{ eq: [{ call: [<.viertel_set, mask, v_x, v_y] }, false] }, true]
+            - if: [{ eq: [{ call: [<.quarter_set, mask, v_x, v_y] }, false] }, true]
               then:
                 - return: 0
             # Kante zum ungesetzten Nachbarviertel (waagrecht, dann senkrecht).
             - if: [{ or: [{ eq: [p_x, 15] }, { eq: [p_x, 16] }] }, true]
               then:
-                - if: [{ eq: [{ call: [<.viertel_set, mask, { -: [1, v_x] }, v_y] }, false] }, true]
+                - if: [{ eq: [{ call: [<.quarter_set, mask, { -: [1, v_x] }, v_y] }, false] }, true]
                   then:
                     - return: 2
             - if: [{ or: [{ eq: [p_y, 15] }, { eq: [p_y, 16] }] }, true]
               then:
-                - if: [{ eq: [{ call: [<.viertel_set, mask, v_x, { -: [1, v_y] }] }, false] }, true]
+                - if: [{ eq: [{ call: [<.quarter_set, mask, v_x, { -: [1, v_y] }] }, false] }, true]
                   then:
                     - return: 2
             - return: { call: [<.pattern, layer, p_x, p_y] }
@@ -211,10 +211,10 @@
                 - return: { call: [<.rect, p_x, p_y, [0, 0, width, height, 3]] }
             - if: [{ eq: [kind, "tree"] }, true]
               then:
-                - decl: [krone, i32, { call: [<.ellipse, p_x, p_y, [middle_b, 20, 20, 20]] }]
-                - if: [{ gt: [krone, 0] }, true]
+                - decl: [crown, i32, { call: [<.ellipse, p_x, p_y, [middle_b, 20, 20, 20]] }]
+                - if: [{ gt: [crown, 0] }, true]
                   then:
-                    - return: krone
+                    - return: crown
                 - decl: [trunk_x, i32, { -: [middle_b, 3] }]
                 - decl: [trunk_h, i32, { -: [height, 38] }]
                 - return: { call: [<.rect, p_x, p_y, [trunk_x, 38, 6, trunk_h, 2]] }
@@ -572,7 +572,7 @@
       - def:
           name: ready
           access: public
-          args: [[trunk, string], [group, string], [name, string], [mask, i32], [groesse, list<i32>]]
+          args: [[trunk, string], [group, string], [name, string], [mask, i32], [extent, list<i32>]]
           return: string
           body:
             - if: [{ eq: [<.with_gl, 0] }, true]
@@ -584,9 +584,9 @@
             - if: [{ eq: [<.painter, null] }, true]
               then:
                 - set: [<.painter, { new: PlaceholderPainter }]
-            - decl: [width, i32, { at: [groesse, 0] }]
-            - decl: [height, i32, { at: [groesse, 1] }]
-            - call: [<.painter.groesse, width, height]
+            - decl: [width, i32, { at: [extent, 0] }]
+            - decl: [height, i32, { at: [extent, 1] }]
+            - call: [<.painter.extent, width, height]
             - decl: [pixel, buffer]
             - call: [<.painter.paint, group, name, mask, pixel]
             - decl: [tex, gl_texture, { call: [gl.create_texture, width, height, pixel] }]

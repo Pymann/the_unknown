@@ -30,7 +30,7 @@
           bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0,
           color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
       - { name: people_title, type: label, pos_x: 24, pos_y: 124, width: 120, height: 10,
-          label: "PEOPLE", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+          label: "RACE", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
       - { name: button_left, type: button, pos_x: 24, pos_y: 138, width: 36, height: 32,
           label: "<", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
           border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 16 }
@@ -58,7 +58,7 @@
       - { name: error_text, type: label, pos_x: 24, pos_y: 296, width: 272, height: 14, anchor: center,
           label: "", color: 0xFF6B5BFF, font: "pixelify", font_size: 16 }
       - { name: button_start, type: button, pos_x: 70, pos_y: 318, width: 180, height: 32,
-          label: "BREAK_OPEN", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          label: "CANCEL", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
           border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
 
 - class:

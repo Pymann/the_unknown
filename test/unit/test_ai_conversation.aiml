@@ -126,10 +126,10 @@
     args: [[story, ref<GameStory>], [start, string], [what, string]]
     return: i32
     body:
-      - decl: [ist, string, { call: [story.conversation.text] }]
-      - if: [{ eq: [{ call: [ist.starts_with, start] }, 0] }, true]
+      - decl: [actual, string, { call: [story.conversation.text] }]
+      - if: [{ eq: [{ call: [actual.starts_with, start] }, 0] }, true]
         then:
-          - return: { call: [missing, "${what}: text '${ist}' does not start with '${start}'"] }
+          - return: { call: [missing, "${what}: text '${actual}' does not start with '${start}'"] }
       - return: 0
 
 - def:
@@ -138,7 +138,7 @@
     body:
       - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18934] }]
       - call: [srv.route, "POST", "/v1/messages", mock_messages]
-      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - decl: [srv_thread, thread_handle, { call: [srv.start_async] }]
       - call: [time.sleep_ms, 100]
 
       - decl: [story, ptr<GameStory>, { new: GameStory }]
@@ -221,7 +221,7 @@
       - set: [story.ai_service.enabled, true]
       - call: [storage.delete, "tu_ai_dialog_turn_start_town_innkeeper_"]
       - call: [srv.stop]
-      - call: [srv_faden.join]
+      - call: [srv_thread.join]
       - call: [time.sleep_ms, 200]
       - call: [story.conversation.address, maren]
       - if: [{ eq: [{ call: [wait, story, clock] }, false] }, true]

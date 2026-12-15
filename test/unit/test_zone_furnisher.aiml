@@ -7,7 +7,7 @@
 - import: "src/shared/world/zone_generator.aiml"
 
 - def:
-    name: tag_da
+    name: has_tag
     args: [[ask, WorldFragment], [tag, string]]
     return: bool
     body:
@@ -20,7 +20,7 @@
       - decl: [red, i32, 0]
       - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
       - set: [generator.enemy_catalog, { new: EnemyCatalog }]
-      - call: [generator.enemy_catalog.standard_laden]
+      - call: [generator.enemy_catalog.load_default]
       - decl: [merchant, i32, 0]
       - decl: [caves, i32, 0]
       - decl: [portals, i32, 0]
@@ -38,7 +38,7 @@
               then:
                 - print: ["FAIL seed ${seed}: ${ask.npcs.len} NPCs (at most 2)"]
                 - set: [red, { +: [red, 1] }]
-            - if: [{ call: [tag_da, ask, "merchant"] }, true]
+            - if: [{ call: [has_tag, ask, "merchant"] }, true]
               then:
                 - set: [merchant, { +: [merchant, 1] }]
                 - decl: [h_idx, i32, 0]
@@ -55,7 +55,7 @@
                   then:
                     - print: ["FAIL seed ${seed}: merchant tag without merchant"]
                     - set: [red, { +: [red, 1] }]
-            - if: [{ call: [tag_da, ask, "cave"] }, true]
+            - if: [{ call: [has_tag, ask, "cave"] }, true]
               then:
                 - set: [caves, { +: [caves, 1] }]
                 - decl: [o_idx, i32, 0]
@@ -71,7 +71,7 @@
                               - print: ["FAIL seed ${seed}: cave without chest or exit"]
                               - set: [red, { +: [red, 1] }]
                       - set: [o_idx, { +: [o_idx, 1] }]
-            - if: [{ call: [tag_da, ask, "portal"] }, true]
+            - if: [{ call: [has_tag, ask, "portal"] }, true]
               then:
                 - set: [portals, { +: [portals, 1] }]
             - set: [seed, { +: [seed, 1] }]
@@ -112,7 +112,7 @@
       # ... und baut danach die Zone
       - call: [generator.plan_set, plan]
       - decl: [planned, WorldFragment, { call: [generator.generate, 4242, "start_town", "west"] }]
-      - if: [{ or: [{ neq: [planned.zone.name, "MoorGround"] }, { neq: [planned.zone.terrain, "swamp"] }, { eq: [{ call: [tag_da, planned, "merchant"] }, false] }, { eq: [{ call: [tag_da, planned, "cave"] }, false] }, { neq: [planned.npcs.len, 2] }] }, true]
+      - if: [{ or: [{ neq: [planned.zone.name, "MoorGround"] }, { neq: [planned.zone.terrain, "swamp"] }, { eq: [{ call: [has_tag, planned, "merchant"] }, false] }, { eq: [{ call: [has_tag, planned, "cave"] }, false] }, { neq: [planned.npcs.len, 2] }] }, true]
         then:
           - print: ["FAIL plan not applied: ${planned.zone.name} ${planned.zone.terrain} ${planned.npcs.len} NPCs"]
           - set: [red, { +: [red, 1] }]

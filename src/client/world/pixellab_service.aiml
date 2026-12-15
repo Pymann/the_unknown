@@ -140,7 +140,7 @@
             - decl: [status, i32, { call: [http.fetch_status] }]
             - if: [{ eq: [status, 200] }, true]
               then:
-                - call: [<.tile_laden, answer]
+                - call: [<.tile_load, answer]
                 - return:
             # 423: malt noch.  Nach ~5 Minuten aufgeben.
             - if: [{ and: [{ eq: [status, 423] }, { lt: [<.query_number, 60] }] }, true]
@@ -193,7 +193,7 @@
 
       # Bilder dekodieren und als "<stamm>_<maske>" in den Textur-Speicher.
       - def:
-          name: tile_laden
+          name: tile_load
           access: public
           args: [[answer, string]]
           body:

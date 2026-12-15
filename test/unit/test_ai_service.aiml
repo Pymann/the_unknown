@@ -108,7 +108,7 @@
 # Einen Fall durchspielen; 0 = Quelle wie erwartet, sonst 1.
 - def:
     name: fall
-    args: [[story, ref<GameStory>], [clock, ref<Clock>], [job, ref<AiJob>], [soll, string]]
+    args: [[story, ref<GameStory>], [clock, ref<Clock>], [job, ref<AiJob>], [wanted, string]]
     return: i32
     body:
       - if: [{ eq: [{ call: [story.ai_service.start, job, clock.now_ms] }, false] }, true]
@@ -119,11 +119,11 @@
         then:
           - return: { call: [missing, "${job.task}: no result after 5 s"] }
       - decl: [res, AiResult, { call: [story.ai_service.collect] }]
-      - decl: [ist, string, "${res.source}"]
-      - if: [{ neq: [ist, soll] }, true]
+      - decl: [actual, string, "${res.source}"]
+      - if: [{ neq: [actual, wanted] }, true]
         then:
-          - return: { call: [missing, "${job.task}: source '${ist}' instead of '${soll}' (${res.notice})"] }
-      - if: [{ and: [{ neq: [soll, "template"] }, { eq: [{ call: [res.json.contains, "Welcome"] }, 0] }] }, true]
+          - return: { call: [missing, "${job.task}: source '${actual}' instead of '${wanted}' (${res.notice})"] }
+      - if: [{ and: [{ neq: [wanted, "template"] }, { eq: [{ call: [res.json.contains, "Welcome"] }, 0] }] }, true]
         then:
           - return: { call: [missing, "${job.task}: JSON missing: ${res.json}"] }
       - return: 0
@@ -134,7 +134,7 @@
     body:
       - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18933] }]
       - call: [srv.route, "POST", "/v1/messages", mock_messages]
-      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - decl: [srv_thread, thread_handle, { call: [srv.start_async] }]
       - call: [time.sleep_ms, 100]
 
       - decl: [story, ptr<GameStory>, { new: GameStory }]
@@ -205,7 +205,7 @@
       - call: [storage.delete, "tu_ai_dialog_turn_test_good"]
       - call: [story.ai_service.finish]
       - call: [srv.stop]
-      - call: [srv_faden.join]
+      - call: [srv_thread.join]
       - if: [{ gt: [error, 0] }, true]
         then:
           - return: 1

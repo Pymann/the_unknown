@@ -355,7 +355,7 @@
       #    feste Ausgaenge fuer das Foto; zweiter kritischer Treffer besiegt.
       #    Aktionsfeld: Angriff unten rechts (Taste 9, Leertaste), Trank links daneben (8).
       - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
-      - call: [cat.standard_laden]
+      - call: [cat.load_default]
       - decl: [slot, list<i32>, { call: [game.world.free_near, { -: [{ call: [game.world.hero.column] }, 1] }, { call: [game.world.hero.row] }] }]
       - decl: [wolf, Enemy, { call: [cat.generate, "wolf", "ui_wolf", { at: [slot, 0] }, { at: [slot, 1] }] }]
       - set: [wolf.critical, 3]

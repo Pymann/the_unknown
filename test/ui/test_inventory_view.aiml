@@ -57,7 +57,7 @@
         then:
           - return: 1
       - set: [g_test.symbols, { new: PixelSymbols }]
-      - call: [g_test.symbols.laden, { call: [io.read_asset, "symbols"] }]
+      - call: [g_test.symbols.load, { call: [io.read_asset, "symbols"] }]
       - decl: [inv, ptr<Inventory>, { new: Inventory }]
       - call: [inv.setup]
       - call: [inv.pick_up, { call: [thing, "short_sword", "Short Sword", "weapon", "sword", "Notched, but loyal."] }]

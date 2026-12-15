@@ -151,11 +151,11 @@
                   - if: [{ eq: [step.kind, "gather"] }, true]
                     then:
                       - decl: [prefix, string, "q_${quest.quest_id}_${kind}_"]
-                      - decl: [soll, i32, { call: [math.min, step.count, 8] }]
+                      - decl: [wanted, i32, { call: [math.min, step.count, 8] }]
                       - decl: [number, i32, { call: [<.tally, scene, prefix] }]
                       - decl: [prior, i32, number]
                       - while:
-                          condition: { lt: [number, soll] }
+                          condition: { lt: [number, wanted] }
                           body:
                             - call: [<.outside_spots, scene, field, "${prefix}${number}", kind]
                             - set: [number, { +: [number, 1] }]

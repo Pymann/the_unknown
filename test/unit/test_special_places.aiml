@@ -13,7 +13,7 @@
       - decl: [red, i32, 0]
       - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
       - set: [generator.enemy_catalog, { new: EnemyCatalog }]
-      - call: [generator.enemy_catalog.standard_laden]
+      - call: [generator.enemy_catalog.load_default]
       # Seed mit Portal und Haendler suchen
       # Der Ausstatter entsteht beim ersten Erzeugen.
       - decl: [ask, WorldFragment, { call: [generator.generate, 5, "start_town", "east"] }]
@@ -33,7 +33,7 @@
           - print: ["FAIL no zone with portal and merchant"]
           - return: 1
       - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
-      - call: [scene.laden, ask, 0]
+      - call: [scene.load, ask, 0]
       - decl: [special, ptr<SpecialPlaces>, { new: SpecialPlaces }]
       - decl: [portal, MapObject]
       - decl: [progress, MapObject]

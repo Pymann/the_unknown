@@ -77,25 +77,25 @@
           - decl: [first, string, { at: [ok_error, 0] }]
           - print: ["FAIL start town rejected: ${ok_error.len} errors, first: ${first}"]
           - return: 1
-      - decl: [kol, ptr<MapCollision>, { new: MapCollision }]
-      - decl: [race, list<i32>, { call: [kol.grid, start.map] }]
-      - if: [{ eq: [{ call: [kol.enterable, start.map, race, 9, 0] }, false] }, true]
+      - decl: [collision, ptr<MapCollision>, { new: MapCollision }]
+      - decl: [race, list<i32>, { call: [collision.grid, start.map] }]
+      - if: [{ eq: [{ call: [collision.enterable, start.map, race, 9, 0] }, false] }, true]
         then:
           - print: ["FAIL path at the north exit (9,0) must be walkable"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ call: [kol.enterable, start.map, race, 15, 3] }, true]
+      - if: [{ call: [collision.enterable, start.map, race, 15, 3] }, true]
         then:
           - print: ["FAIL water (15,3) must not be walkable"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ call: [kol.enterable, start.map, race, 3, 3] }, true]
+      - if: [{ call: [collision.enterable, start.map, race, 3, 3] }, true]
         then:
           - print: ["FAIL house wall (3,3) must not be walkable"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ eq: [{ call: [kol.enterable, start.map, race, 4, 5] }, false] }, true]
+      - if: [{ eq: [{ call: [collision.enterable, start.map, race, 4, 5] }, false] }, true]
         then:
           - print: ["FAIL door of the inn (4,5) must be enterable"]
           - set: [red, { +: [red, 1] }]
-      - decl: [door_idx, i32, { call: [kol.door_at, start.map, 4, 5] }]
+      - decl: [door_idx, i32, { call: [collision.door_at, start.map, 4, 5] }]
       - if: [{ lt: [door_idx, 0] }, true]
         then:
           - print: ["FAIL door_at(4,5) does not find the inn"]
@@ -106,7 +106,7 @@
             then:
               - print: ["FAIL door leads to '${house.door_target_place_id}'"]
               - set: [red, { +: [red, 1] }]
-      - if: [{ neq: [{ call: [kol.door_at, start.map, 5, 5] }, -1] }, true]
+      - if: [{ neq: [{ call: [collision.door_at, start.map, 5, 5] }, -1] }, true]
         then:
           - print: ["FAIL (5,5) is wall, not a door"]
           - set: [red, { +: [red, 1] }]

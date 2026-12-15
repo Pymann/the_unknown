@@ -22,10 +22,10 @@
 
 - def:
     name: differs
-    args: [[ist, string], [soll, string]]
+    args: [[actual, string], [wanted, string]]
     return: bool
     body:
-      - return: { neq: [ist, soll] }
+      - return: { neq: [actual, wanted] }
 
 - def:
     name: main

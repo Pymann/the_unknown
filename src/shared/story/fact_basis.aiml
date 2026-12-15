@@ -98,7 +98,7 @@
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
-          name: ist_npc
+          name: is_npc
           access: public
           args: [[ident, string]]
           return: bool
@@ -107,7 +107,7 @@
 
       # Zone oder Place.
       - def:
-          name: ist_place
+          name: is_place
           access: public
           args: [[ident, string]]
           return: bool

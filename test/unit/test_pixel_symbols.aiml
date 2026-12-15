@@ -8,20 +8,20 @@
     return: i32
     body:
       - decl: [sym, ptr<PixelSymbols>, { new: PixelSymbols }]
-      - decl: [count, i32, { call: [sym.laden, { call: [io.read_asset, "symbols"] }] }]
+      - decl: [count, i32, { call: [sym.load, { call: [io.read_asset, "symbols"] }] }]
       - if: [{ lt: [count, 10] }, true]
         then:
           - print: ["FAIL only ${count} symbols loaded"]
           - return: 1
       # Literale ueber 0x7FFFFFFF waeren als i32 negativ: Sollwert rechnen
-      - decl: [soll, i64, 0xA0703C]
-      - set: [soll, { +: [{ "*": [soll, 256] }, 255] }]
+      - decl: [wanted, i64, 0xA0703C]
+      - set: [wanted, { +: [{ "*": [wanted, 256] }, 255] }]
       - decl: [brown, i64, { call: [sym.hex_color, "A0703C"] }]
-      - if: [{ neq: [brown, soll] }, true]
+      - if: [{ neq: [brown, wanted] }, true]
         then:
           - print: ["FAIL hex_color: ${brown}"]
           - return: 1
-      - if: [{ neq: [{ call: [sym.color, "bag", "a"] }, soll] }, true]
+      - if: [{ neq: [{ call: [sym.color, "bag", "a"] }, wanted] }, true]
         then:
           - print: ["FAIL base color bag"]
           - return: 1

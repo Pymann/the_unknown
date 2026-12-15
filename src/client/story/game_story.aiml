@@ -20,7 +20,7 @@
     instances:
       - class: StoryCatalogs
         instance: catalogs
-        constructor: [standard_laden]
+        constructor: [load_default]
 
       - class: FactBasis
         instance: facts
@@ -32,7 +32,7 @@
 
       - class: Templates
         instance: templates
-        constructor: [standard_laden]
+        constructor: [load_default]
 
       - class: QuestBook
         instance: quest_book
@@ -40,7 +40,7 @@
 
       - class: AiService
         instance: ai_service
-        constructor: [standard_laden]
+        constructor: [load_default]
         sees: [validator]
 
       - class: Conversation

@@ -19,19 +19,19 @@
       - decl: [box, ptr<DialogBox>, { new: DialogBox }]
       # 80 px = 10 Zeichen
       - decl: [lines, list<string>, { call: [box.wrap, "A barrel smells poisonous behind the counter.\nNew", 80.0] }]
-      - decl: [soll, list<string>, ["A barrel", "smells", "poisonous", "behind the", "counter.", "New"]]
-      - if: [{ neq: [lines.len, soll.len] }, true]
+      - decl: [wanted, list<string>, ["A barrel", "smells", "poisonous", "behind the", "counter.", "New"]]
+      - if: [{ neq: [lines.len, wanted.len] }, true]
         then:
-          - return: { call: [missing, "wrap: ${lines.len} lines instead of ${soll.len}"] }
+          - return: { call: [missing, "wrap: ${lines.len} lines instead of ${wanted.len}"] }
       - decl: [idx, i32, 0]
       - while:
-          condition: { lt: [idx, soll.len] }
+          condition: { lt: [idx, wanted.len] }
           body:
-            - decl: [ist, string, { at: [lines, idx] }]
-            - decl: [expected, string, { at: [soll, idx] }]
-            - if: [{ neq: [ist, expected] }, true]
+            - decl: [actual, string, { at: [lines, idx] }]
+            - decl: [expected, string, { at: [wanted, idx] }]
+            - if: [{ neq: [actual, expected] }, true]
               then:
-                - return: { call: [missing, "wrap line ${idx}: '${ist}' instead of '${expected}'"] }
+                - return: { call: [missing, "wrap line ${idx}: '${actual}' instead of '${expected}'"] }
             - set: [idx, { +: [idx, 1] }]
       # Ein Wort laenger als die Breite bleibt ganz in seiner Zeile.
       - decl: [long, list<string>, { call: [box.wrap, "Supercalifragilistic yes", 80.0] }]

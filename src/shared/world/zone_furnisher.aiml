@@ -53,7 +53,7 @@
             - return: { "%": [{ "/": [new, 256] }, limit] }
 
       - def:
-          name: saeen
+          name: sow
           access: public
           args: [[seed, i32]]
           body:
@@ -327,7 +327,7 @@
           access: public
           args: [[ask, ref<WorldFragment>], [with_enemies, bool], [seed, i32]]
           body:
-            - call: [<.saeen, { +: [{ "*": [seed, 7] }, 3] }]
+            - call: [<.sow, { +: [{ "*": [seed, 7] }, 3] }]
             - decl: [merchant, bool, { lt: [{ call: [<.chance, 100] }, <.merchant_percent] }]
             - decl: [residents, list<NpcPlan>]
             - if: [{ lt: [{ call: [<.chance, 100] }, <.resident_percent] }, true]

@@ -43,14 +43,14 @@
     body:
       - decl: [kind, string, { call: [yaml.scalar, { call: [yaml.get, schema, "type"] }] }]
       - decl: [kinds, list<string>, ["array", "object"]]
-      - decl: [kind_nr, i32, { call: [kinds.index_of, kind] }]
-      - if: [{ eq: [kind_nr, 0] }, true]
+      - decl: [kind_no, i32, { call: [kinds.index_of, kind] }]
+      - if: [{ eq: [kind_no, 0] }, true]
         then:
           - if: [{ gt: [{ call: [yaml.len, example] }, 0] }, true]
             then:
               - call: [match, { call: [yaml.get, schema, "items"] }, { call: [yaml.item, example, 0] }, "${path}[]", error, server_fields]
           - return: null
-      - if: [{ neq: [kind_nr, 1] }, true]
+      - if: [{ neq: [kind_no, 1] }, true]
         then:
           - return: null
       - decl: [props, ref<yaml_node>, { call: [yaml.get, schema, "properties"] }]
@@ -83,11 +83,11 @@
     args: [[file, string], [example_json, string]]
     return: i32
     body:
-      - decl: [sch, ptr<yaml_doc>, { call: [yaml.parse_file, file] }]
+      - decl: [schema_doc, ptr<yaml_doc>, { call: [yaml.parse_file, file] }]
       - decl: [sample, ptr<yaml_doc>, { call: [yaml.parse, example_json] }]
       - decl: [error, list<string>]
       - decl: [server_fields, list<string>, ["equipped", "due", "placed_as"]]
-      - call: [match, { call: [yaml.root, sch] }, { call: [yaml.root, sample] }, file, error, server_fields]
+      - call: [match, { call: [yaml.root, schema_doc] }, { call: [yaml.root, sample] }, file, error, server_fields]
       - if: [{ gt: [error.len, 0] }, true]
         then:
           - decl: [first, string, { at: [error, 0] }]
@@ -97,10 +97,10 @@
 # Vergleich ueber einen Helfer, damit der str_cmp-Check nicht anschlaegt.
 - def:
     name: differs
-    args: [[ist, string], [soll, string]]
+    args: [[actual, string], [wanted, string]]
     return: bool
     body:
-      - return: { neq: [ist, soll] }
+      - return: { neq: [actual, wanted] }
 
 - def:
     name: blank

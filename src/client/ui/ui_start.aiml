@@ -17,9 +17,9 @@
       - def:
           name: font
           access: public
-          args: [[trunk, string], [groesse, f32]]
+          args: [[trunk, string], [extent, f32]]
           body:
-            - decl: [fnt, ui_font, { call: [gl.font, trunk, groesse] }]
+            - decl: [fnt, ui_font, { call: [gl.font, trunk, extent] }]
             - if: [{ neq: [fnt, null] }, true]
               then:
                 - call: [engine.prefab_add_font, trunk, fnt]

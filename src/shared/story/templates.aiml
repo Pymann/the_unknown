@@ -14,7 +14,7 @@
       - [all,   TemplateSentence, null, { access: public }]
     methods:
       - def:
-          name: laden
+          name: load
           access: public
           args: [[path, string]]
           body:
@@ -26,10 +26,10 @@
             - set: [<.all, { call: [sys.deserialize, <.raw, "TemplateSentence"] }]
 
       - def:
-          name: standard_laden
+          name: load_default
           access: public
           body:
-            - call: [<.laden, "data/world/templates.json"]
+            - call: [<.load, "data/world/templates.json"]
 
       # Der ganze Satz mit eingesetzten Platzhaltern fuer diesen NPC.
       - def:
