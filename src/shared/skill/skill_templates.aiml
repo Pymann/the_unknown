@@ -1,0 +1,139 @@
+# SkillTemplates: a plain skill per school and use, when no AI is at hand
+# (no key, AI switched off, refusal, invalid answer).  The rows live in
+# `skills.templates` of the world bible (doc/spec/skills.md).  A template
+# above tier 1 gets a stronger amount (budget of its tier, capped by the
+# channel) and the tier as a numeral: "Heavy Blow II".
+
+- import: "src/shared/skill/skill_catalog.aiml"
+- import: "src/shared/skill/skill_state.aiml"
+
+- class:
+    name: SkillTemplates
+    members:
+      - [skill_catalog, ref<SkillCatalog>, null, { access: public }]
+      - [rows, list<Skill>, null, { access: public }]
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: cell
+          args: [[line, ref<yaml_node>], [idx, i32]]
+          return: string
+          body:
+            - return: { call: [yaml.scalar, { call: [yaml.item, line, idx] }] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [lines, ref<yaml_node>, { call: [yaml.get, { call: [yaml.get, root, "skills"] }, "templates"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, lines] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
+                  - decl: [skill, Skill]
+                  - set: [skill.school, { call: [<.cell, line, 0] }]
+                  - set: [skill.use, { call: [<.cell, line, 1] }]
+                  - set: [skill.name, { call: [<.cell, line, 2] }]
+                  - set: [skill.role, { call: [<.cell, line, 3] }]
+                  - decl: [effect, SkillEffect]
+                  - set: [effect.channel, { call: [<.cell, line, 4] }]
+                  - decl: [amount, string, { call: [<.cell, line, 5] }]
+                  - decl: [secs, string, { call: [<.cell, line, 6] }]
+                  - set: [effect.amount, { call: [amount.parse_i32] }]
+                  - set: [effect.seconds, { call: [secs.parse_i32] }]
+                  - set: [effect.target, { call: [<.cell, line, 7] }]
+                  - call: [skill.effects.push, effect]
+                  - decl: [cool, string, { call: [<.cell, line, 8] }]
+                  - set: [skill.cooldown_s, { call: [cool.parse_i32] }]
+                  - set: [skill.element, { call: [<.cell, line, 9] }]
+                  - decl: [extra, string, { call: [<.cell, line, 10] }]
+                  - decl: [shapes, list<string>, ["summon", "transform"]]
+                  - decl: [shape, i32, { call: [shapes.index_of, skill.role] }]
+                  - if: [{ eq: [shape, 0] }, true]
+                    then:
+                      - set: [skill.creature, "${extra}"]
+                  - if: [{ eq: [shape, 1] }, true]
+                    then:
+                      - set: [skill.form, "${extra}"]
+                  - set: [skill.description, { call: [<.cell, line, 11] }]
+                  - set: [skill.origin, "template"]
+                  - call: [<.rows.push, skill]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [<.rows.len, 0] }, true]
+              then:
+                - set: [<.error, "${path}: skills.templates is missing"]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: numeral
+          args: [[tier, i32]]
+          return: string
+          body:
+            - decl: [marks, list<string>, ["", "", " II", " III", " IV", " V"]]
+            - if: [{ or: [{ lt: [tier, 0] }, { ge: [tier, marks.len] }] }, true]
+              then:
+                - return: " ${tier}"
+            - return: { at: [marks, tier] }
+
+      # The template skill for `ctx` (school "" = faith, use "" = active).
+      - def:
+          name: make
+          access: public
+          args: [[ctx, SkillContext]]
+          return: Skill
+          body:
+            - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
+            - decl: [school, string, "${ctx.school}"]
+            - if: [{ eq: [school.len, 0] }, true]
+              then:
+                - set: [school, { at: [cat.schools, 0] }]
+            - decl: [use, string, "${ctx.use}"]
+            - if: [{ eq: [use.len, 0] }, true]
+              then:
+                - set: [use, { at: [cat.uses, 0] }]
+            - decl: [skill, Skill]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.rows.len] }
+                body:
+                  - decl: [row, Skill, { at: [<.rows, idx] }]
+                  - if: [{ and: [{ eq: [row.school, school] }, { eq: [row.use, use] }] }, true]
+                    then:
+                      - set: [skill, row]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [tier, i32, { cast: [{ call: [math.max, 1, ctx.tier] }, i32] }]
+            - set: [skill.tier, tier]
+            # stronger with the tier, never past the channel's range
+            - if: [{ gt: [skill.effects.len, 0] }, true]
+              then:
+                - decl: [effect, SkillEffect, { at: [skill.effects, 0] }]
+                - decl: [chan, SkillChannel, { call: [cat.channel, effect.channel] }]
+                - decl: [base, i32, { call: [cat.budget, 1, use] }]
+                - decl: [now, i32, { call: [cat.budget, tier, use] }]
+                - if: [{ gt: [base, 0] }, true]
+                  then:
+                    - decl: [grown, i32, { "/": [{ "*": [effect.amount, now] }, base] }]
+                    - if: [{ gt: [grown, chan.max] }, true]
+                      then:
+                        - set: [grown, chan.max]
+                    - set: [effect.amount, grown]
+                    - idx: [skill.effects, 0, effect]
+            - set: [skill.name, "${skill.name}${{ call: [<.numeral, tier] }}"]
+            - set: [skill.skill_id, "tpl_${school}_${use}_${tier}"]
+            - set: [skill.source, "${ctx.source}"]
+            - set: [skill.source_ref, "${ctx.source_ref}"]
+            - decl: [how, string, "${ctx.source}"]
+            - if: [{ gt: [ctx.source_ref.len, 0] }, true]
+              then:
+                - set: [how, "${ctx.source} (${ctx.source_ref})"]
+            - set: [skill.story, "Learned through ${how}."]
+            - return: skill

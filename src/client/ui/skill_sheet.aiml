@@ -1,0 +1,156 @@
+# SkillSheet: the six focus sliders and the known skills
+# (doc/spec/skills.md).  "-" and "+" move a slider by `step`; the others
+# follow (coupled, sum 100).  Opened from the character sheet (SKILLS).
+
+- import: "src/client/story/skill_play.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+
+- prefab:
+    name: SkillPanel
+    width: 344
+    height: 330
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 330 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 280, height: 10, label: "FOCUS - WHAT YOU LOOK OUT FOR", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: school_0, type: label, pos_x: 12, pos_y: 34, width: 112, height: 16, label: "Faith", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_0, type: button, pos_x: 148, pos_y: 33, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_0, type: bar, pos_x: 178, pos_y: 39, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_0, type: button, pos_x: 280, pos_y: 33, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_0, type: label, pos_x: 306, pos_y: 37, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_1, type: label, pos_x: 12, pos_y: 56, width: 112, height: 16, label: "Summoning", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_1, type: button, pos_x: 148, pos_y: 55, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_1, type: bar, pos_x: 178, pos_y: 61, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_1, type: button, pos_x: 280, pos_y: 55, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_1, type: label, pos_x: 306, pos_y: 59, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_2, type: label, pos_x: 12, pos_y: 78, width: 112, height: 16, label: "Martial", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_2, type: button, pos_x: 148, pos_y: 77, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_2, type: bar, pos_x: 178, pos_y: 83, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_2, type: button, pos_x: 280, pos_y: 77, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_2, type: label, pos_x: 306, pos_y: 81, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_3, type: label, pos_x: 12, pos_y: 100, width: 112, height: 16, label: "Elemental", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_3, type: button, pos_x: 148, pos_y: 99, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_3, type: bar, pos_x: 178, pos_y: 105, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_3, type: button, pos_x: 280, pos_y: 99, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_3, type: label, pos_x: 306, pos_y: 103, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_4, type: label, pos_x: 12, pos_y: 122, width: 112, height: 16, label: "Transformation", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_4, type: button, pos_x: 148, pos_y: 121, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_4, type: bar, pos_x: 178, pos_y: 127, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_4, type: button, pos_x: 280, pos_y: 121, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_4, type: label, pos_x: 306, pos_y: 125, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_5, type: label, pos_x: 12, pos_y: 144, width: 112, height: 16, label: "Occult", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_5, type: button, pos_x: 148, pos_y: 143, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_5, type: bar, pos_x: 178, pos_y: 149, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_5, type: button, pos_x: 280, pos_y: 143, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_5, type: label, pos_x: 306, pos_y: 147, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: sep_one, type: rect, pos_x: 12, pos_y: 168, width: 320, height: 1, bg_color: 0xE8D9A844 }
+      - { name: title_known, type: label, pos_x: 12, pos_y: 175, width: 320, height: 10, label: "SKILLS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: known_text, type: label, pos_x: 12, pos_y: 189, width: 320, height: 118, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: hint_text, type: label, pos_x: 12, pos_y: 312, width: 320, height: 10, anchor: center, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: SkillSheet
+    members:
+      - [panel, prefab_instance, null, { access: public }]
+      - [play,  ref<SkillPlay>, null, { access: public }]
+      # how far one press moves a slider
+      - [step,  i32, 10, { access: public }]
+      # lines of the skill list
+      - [lines, i32, 7, { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>], [play, ref<SkillPlay>]]
+          body:
+            - set: [<.play, play]
+            - set: [<.panel, { call: [engine.instantiate, "SkillPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 330] }]
+            - call: [<.panel.set_z, 40]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.panel.set_visible, 0]
+
+      # Sliders, the skill list and what waits to be written.
+      - def:
+          name: fill
+          access: public
+          body:
+            - decl: [state, CharacterSkills, <.play.state]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, state.focus.len] }
+                body:
+                  - decl: [value, i32, { at: [state.focus, idx] }]
+                  - call: [<.panel.set_bar_value, "bar_${idx}", { cast: [value, f32] }]
+                  - call: [<.panel.set_text, "value_${idx}", "${value}%"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [text, string, ""]
+            - if: [{ eq: [state.skills.len, 0] }, true]
+              then:
+                - set: [text, "None yet. Deeds, essences, tomes and runes teach them."]
+            - set: [idx, 0]
+            - while:
+                condition: { and: [{ lt: [idx, state.skills.len] }, { lt: [idx, <.lines] }] }
+                body:
+                  - decl: [skill, Skill, { at: [state.skills, idx] }]
+                  - set: [text, "${text}${skill.name} - ${{ call: [<.play.school_title, skill.school] }}, ${skill.use}, tier ${skill.tier}\n"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [state.skills.len, <.lines] }, true]
+              then:
+                - set: [text, "${text}... and ${{ -: [state.skills.len, <.lines] }} more"]
+            - call: [<.panel.set_text, "known_text", text]
+            - decl: [waiting, i32, { +: [<.play.asks.len, <.play.busy] }]
+            - decl: [hint, string, "The sliders steer what you pick up."]
+            - if: [{ gt: [waiting, 0] }, true]
+              then:
+                - set: [hint, "${waiting} skill(s) taking shape ..."]
+            - call: [<.panel.set_text, "hint_text", hint]
+
+      - def:
+          name: show
+          access: public
+          args: [[pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.fill]
+            - call: [<.panel.set_pos, pos_x, pos_y]
+            - call: [<.panel.set_visible, 1]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      # 1 = close, 2 = a slider moved (save), 0 = nothing.
+      - def:
+          name: tick
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+              then:
+                - return: 1
+            - decl: [schools, list<string>, <.play.kit.skill_catalog.schools]
+            - decl: [moved, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, schools.len] }
+                body:
+                  - decl: [now, i32, { at: [<.play.state.focus, idx] }]
+                  - if: [{ call: [<.panel.child_clicked, "minus_${idx}"] }, true]
+                    then:
+                      - call: [<.play.focus_set, { at: [schools, idx] }, { -: [now, <.step] }]
+                      - set: [moved, 2]
+                  - if: [{ call: [<.panel.child_clicked, "plus_${idx}"] }, true]
+                    then:
+                      - call: [<.play.focus_set, { at: [schools, idx] }, { +: [now, <.step] }]
+                      - set: [moved, 2]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [moved, 2] }, true]
+              then:
+                - call: [<.fill]
+            - return: moved

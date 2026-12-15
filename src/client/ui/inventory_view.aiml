@@ -78,6 +78,8 @@
       - [selection_idx, i32, -1, { access: public }]
       - [slot_symbols, list<string>, null, { access: public }]
       - [stat_line, string, "", { access: public }]
+      # bag slot of a lore item to read (tick returns 2), -1 = none
+      - [read_slot, i32, -1, { access: public }]
     methods:
       - def:
           name: build
@@ -177,6 +179,11 @@
                   then:
                     - call: [<.panel.set_text, "button_action", "EQUIP"]
                     - call: [<.panel.set_child_visible, "button_action", 1]
+                # essences, tomes, runes ...: READ (SkillPlay.read)
+                - if: [{ gt: [thing.lore.kind.len, 0] }, true]
+                  then:
+                    - call: [<.panel.set_text, "button_action", "READ"]
+                    - call: [<.panel.set_child_visible, "button_action", 1]
             - if: [{ eq: [<.selection_kind, 2] }, true]
               then:
                 - set: [thing, { at: [<.inventory.equipment, <.selection_idx] }]
@@ -193,7 +200,8 @@
                 - decl: [list_of, string, { call: [thing.tags.join, ", "] }]
                 - call: [<.panel.set_text, "info_tags", "Tags: ${list_of}"]
 
-      # Ein Takt.  Rueckgabe 1, wenn das Fenster geschlossen werden soll.
+      # Ein Takt.  Rueckgabe 1, wenn das Fenster geschlossen werden soll, 2 =
+      # READ auf einem Lehr-Item in `read_slot`.
       - def:
           name: tick
           access: public
@@ -236,6 +244,13 @@
                 - decl: [notice, string, ""]
                 - if: [{ eq: [<.selection_kind, 1] }, true]
                   then:
+                    - decl: [chosen, Item, { at: [<.inventory.bag, <.selection_idx] }]
+                    - if: [{ gt: [chosen.lore.kind.len, 0] }, true]
+                      then:
+                        - set: [<.read_slot, <.selection_idx]
+                        - set: [<.selection_kind, 0]
+                        - set: [<.selection_idx, -1]
+                        - return: 2
                     - set: [notice, { call: [<.inventory.equip, <.selection_idx] }]
                 - if: [{ eq: [<.selection_kind, 2] }, true]
                   then:

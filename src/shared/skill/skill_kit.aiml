@@ -1,7 +1,8 @@
-# SkillKit: catalog, validator, rules and lore wired together (client,
+# SkillKit: catalog, validator, rules, lore and templates wired together (client,
 # tests).  The server wires the same classes in its ServerCore.
 
 - import: "src/shared/skill/lore_rules.aiml"
+- import: "src/shared/skill/skill_templates.aiml"
 
 - classgroup:
     name: SkillKit
@@ -23,4 +24,9 @@
         constructor: [load_default]
         sees: [skill_catalog, rules]
 
-    export: [skill_catalog, skills, rules, lore]
+      - class: SkillTemplates
+        instance: templates
+        constructor: [load_default]
+        sees: [skill_catalog]
+
+    export: [skill_catalog, skills, rules, lore, templates]
