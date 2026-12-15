@@ -1,0 +1,426 @@
+# ZoneMap: die bekannte Welt als Vollbild-Karte (Nikolai, 13.12.2026).
+#
+# Ein deckender Grund fuellt den ganzen Bildschirm; darauf liegt das Kartenbild
+# (OverviewMap malt es: 21x21 Zellen, Terrainfarben, Wege, Nebel "?",
+# Marken fuer Haendler, Hoehle und Portal).  Oben die Leiste mit "-", "+" und
+# "MITTE", rechts oben X, unten die Infozeile zum gewaehlten Feld.
+# Bedienung: Ziehen verschiebt, Mausrad und -/+ zoomen, Tippen waehlt ein Feld.
+# Hat das Feld ein Portal oder Tor, springt "ZUM ANDEREN ENDE" (oder ein
+# zweites Tippen) zur Zone am anderen Ende; die Karte zeigt immer nur eine
+# Ebene (Titel "EBENE n"), MITTE fuehrt zurueck zu dir.
+# Die Spielwelt bekommt waehrenddessen keine Eingaben (GameUi).
+
+- import: "src/client/ui/overview_map.aiml"
+- import: "src/client/ui/ui_layout.aiml"
+- import: "src/shared/world/layers.aiml"
+
+- prefab:
+    name: MapBase
+    width: 720
+    height: 720
+    children:
+      - { name: backdrop, type: rect, pos_x: 0, pos_y: 0, width: 720, height: 720, bg_color: 0x080A14FF }
+
+- prefab:
+    name: MapImage
+    width: 336
+    height: 336
+    children:
+      - { name: map_image, type: sprite, pos_x: 0, pos_y: 0, width: 336, height: 336 }
+
+- prefab:
+    name: MapStrip
+    width: 720
+    height: 36
+    children:
+      - { name: strip_base, type: rect, pos_x: 0, pos_y: 0, width: 720, height: 36, bg_color: 0x1A1426F2 }
+      - { name: title_text, type: label, pos_x: 10, pos_y: 14, width: 60, height: 10, label: "MAP", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_out, type: button, pos_x: 80, pos_y: 6, width: 30, height: 24, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: button_inward, type: button, pos_x: 116, pos_y: 6, width: 30, height: 24, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: button_middle, type: button, pos_x: 152, pos_y: 6, width: 64, height: 24, label: "MIDDLE", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- prefab:
+    name: MapClosed
+    width: 30
+    height: 24
+    children:
+      - { name: button_close, type: button, pos_x: 0, pos_y: 0, width: 30, height: 24, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- prefab:
+    name: MapJump
+    width: 180
+    height: 30
+    children:
+      - { name: button_jump_to, type: button, pos_x: 0, pos_y: 0, width: 180, height: 30, label: "TO THE OTHER END", bg_color: 0x3A2060FF, hover_color: 0x5A3090FF, active_color: 0x7A40B0FF, border_color: 0xB060FFFF, border_width: 1.0, color: 0xF4E0FFFF, font: "press_start", font_size: 8 }
+
+- prefab:
+    name: MapInfo
+    width: 720
+    height: 44
+    children:
+      - { name: info_base, type: rect, pos_x: 0, pos_y: 0, width: 720, height: 44, bg_color: 0x1A1426F2 }
+      - { name: info_name, type: label, pos_x: 10, pos_y: 4, width: 340, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_text, type: label, pos_x: 10, pos_y: 23, width: 340, height: 16, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: ZoneMap
+    members:
+      - [base,   prefab_instance, null, { access: public }]
+      - [image,    prefab_instance, null, { access: public }]
+      - [strip,  prefab_instance, null, { access: public }]
+      - [info,    prefab_instance, null, { access: public }]
+      - [closed_button, prefab_instance, null, { access: public }]
+      # Kartenbild: als Member, damit es lebt, solange der Sprite es zeigt
+      - [texture,  gl_texture, null, { access: public }]
+      # Portals/Tore: Zone left_from[i] fuehrt nach left_to[i] (GameUi)
+      - [jump,  prefab_instance, null, { access: public }]
+      - [all,    list<Zone>, null, { access: public }]
+      - [left_from, list<string>, null, { access: public }]
+      - [left_to, list<string>, null, { access: public }]
+      - [jump_target, string, "", { access: public }]
+      - [layer,   i32, 0, { access: public }]
+      - [layers,  ptr<Layers>, null, { access: public }]
+      - [view, ptr<OverviewMap>, null, { access: public }]
+      - [zones,   list<Zone>, null, { access: public }]
+      - [current_id, string, "", { access: public }]
+      - [chosen, i32, -1, { access: public }]
+      - [screen_b, f32, 640.0, { access: public }]
+      - [screen_h, f32, 360.0, { access: public }]
+      # Ziehen: 1 = Finger liegt auf der Karte; Weg seit dem Druck
+      - [moves,   i32, 0, { access: public }]
+      - [path,     f32, 0.0, { access: public }]
+      - [latest_x, f32, 0.0, { access: public }]
+      - [latest_y, f32, 0.0, { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          body:
+            - set: [<.view, { new: OverviewMap }]
+            - call: [<.view.setup, 21]
+            - set: [<.base, { call: [engine.instantiate, "MapBase"] }]
+            - set: [<.image, { call: [engine.instantiate, "MapImage"] }]
+            - set: [<.strip, { call: [engine.instantiate, "MapStrip"] }]
+            - set: [<.info, { call: [engine.instantiate, "MapInfo"] }]
+            - set: [<.closed_button, { call: [engine.instantiate, "MapClosed"] }]
+            - set: [<.jump, { call: [engine.instantiate, "MapJump"] }]
+            - call: [<.jump.set_z, 63]
+            - call: [<.jump.set_input_blocking, 1]
+            - set: [<.layers, { new: Layers }]
+            - call: [<.closed_button.set_z, 63]
+            - call: [<.closed_button.set_input_blocking, 1]
+            - call: [<.base.set_z, 60]
+            - call: [<.image.set_z, 61]
+            - call: [<.strip.set_z, 62]
+            - call: [<.info.set_z, 62]
+            - call: [<.base.set_input_blocking, 1]
+            - call: [<.strip.set_input_blocking, 1]
+            - call: [<.info.set_input_blocking, 1]
+            - call: [<.hide]
+
+      - def:
+          name: open
+          access: public
+          return: bool
+          body:
+            - return: { eq: [{ call: [<.base.get_visible] }, 1] }
+
+      - def:
+          name: image_set
+          access: public
+          body:
+            - call: [<.image.set_pos, <.view.pos_x, <.view.pos_y]
+            - call: [<.image.set_scale, <.view.zoom]
+
+      - def:
+          name: show
+          access: public
+          args: [[zones, list<Zone>], [current_id, string], [lay, ref<UiLayout>]]
+          body:
+            - set: [<.all, zones]
+            - set: [<.current_id, "${current_id}"]
+            - set: [<.screen_b, { cast: [lay.design_b, f32] }]
+            - set: [<.screen_h, { cast: [lay.design_h, f32] }]
+            - call: [<.base.set_pos, 0.0, 0.0]
+            - call: [<.strip.set_pos, 0.0, 0.0]
+            - call: [<.info.set_pos, 0.0, { -: [<.screen_h, 44.0] }]
+            - call: [<.closed_button.set_pos, { -: [<.screen_b, 36.0] }, 6.0]
+            - call: [<.jump.set_pos, { -: [<.screen_b, 186.0] }, { -: [<.screen_h, 80.0] }]
+            - call: [<.view_up, current_id]
+            - call: [<.base.set_visible, 1]
+            - call: [<.image.set_visible, 1]
+            - call: [<.strip.set_visible, 1]
+            - call: [<.info.set_visible, 1]
+            - call: [<.closed_button.set_visible, 1]
+
+      # Karte um `middle_id` neu legen: nur Zonen derselben Ebene.
+      - def:
+          name: view_up
+          access: public
+          args: [[middle_id, string]]
+          body:
+            - decl: [spot, i32, { call: [<.view.grid.zone_search, <.all, middle_id] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return:
+            - set: [<.layer, { call: [<.layers.from, { at: [<.all, spot] }] }]
+            - decl: [same, list<Zone>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.all.len] }
+                body:
+                  - decl: [zone, Zone, { at: [<.all, idx] }]
+                  - if: [{ eq: [{ call: [<.layers.from, zone] }, <.layer] }, true]
+                    then:
+                      - call: [same.push, zone]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.zones, same]
+            - call: [<.view.fill, same, middle_id, <.current_id]
+            - decl: [edge, i32, { call: [<.view.image_edge] }]
+            - decl: [pixel, buffer]
+            - call: [<.view.paint, pixel]
+            - set: [<.texture, { call: [gl.create_texture, edge, edge, pixel] }]
+            - call: [<.texture.set_filter, gl.NEAREST, gl.NEAREST]
+            - call: [<.image.set_texture, "map_image", <.texture]
+            - decl: [number, i32, { +: [<.layer, 1] }]
+            - call: [<.strip.set_text, "title_text", "LAYER ${number}"]
+            - call: [<.middle]
+            - call: [<.field_choose, { call: [<.middle_cell] }]
+
+      # Ziel des Portals/Tors einer Zone, "" = keins (Links aus GameUi).
+      - def:
+          name: portal_target
+          access: public
+          args: [[zone_id, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.left_from.index_of, zone_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [target, string, { at: [<.left_to, idx] }]
+            - if: [{ lt: [{ call: [<.view.grid.zone_search, <.all, target] }, 0] }, true]
+              then:
+                - return: ""
+            - return: target
+
+      # Zum anderen Ende des Portals der gewaehlten Zone springen.
+      - def:
+          name: jump_to
+          access: public
+          body:
+            - if: [{ eq: [<.jump_target.len, 0] }, true]
+              then:
+                - return:
+            - decl: [target, string, "${<.jump_target}"]
+            - call: [<.view_up, target]
+
+      - def:
+          name: middle_cell
+          access: public
+          return: i32
+          body:
+            - decl: [edge, i32, <.view.grid.edge]
+            - decl: [half, i32, { "/": [edge, 2] }]
+            - return: { +: [{ "*": [half, edge] }, half] }
+
+      # Kartenflaeche zwischen Leiste und Infozeile.
+      - def:
+          name: area_middle_y
+          access: public
+          return: f32
+          body:
+            - return: { +: [36.0, { "/": [{ -: [<.screen_h, 80.0] }, 2.0] }] }
+
+      - def:
+          name: middle
+          access: public
+          body:
+            - call: [<.view.center, { "/": [<.screen_b, 2.0] }, { call: [<.area_middle_y] }]
+            - call: [<.image_set]
+
+      - def:
+          name: zoom_level
+          access: public
+          args: [[factor, f32], [at_x, f32], [at_y, f32]]
+          body:
+            - call: [<.view.zoom, { "*": [<.view.zoom, factor] }, at_x, at_y]
+            - call: [<.image_set]
+
+      - def:
+          name: field_choose
+          access: public
+          args: [[field, i32]]
+          body:
+            - if: [{ or: [{ lt: [field, 0] }, { ge: [field, <.view.grid.cells.len] }] }, true]
+              then:
+                - return:
+            - decl: [cell, string, { at: [<.view.grid.cells, field] }]
+            - if: [{ eq: [cell.len, 0] }, true]
+              then:
+                - return:
+            - set: [<.chosen, field]
+            - set: [<.jump_target, ""]
+            - call: [<.jump.set_visible, 0]
+            - if: [{ eq: [cell, "?"] }, true]
+              then:
+                - call: [<.info.set_text, "info_name", "Unknown"]
+                - call: [<.info.set_text, "info_text", "Nobody has been there yet. The world forms as you go."]
+                - return:
+            - decl: [spot, i32, { call: [<.view.grid.zone_search, <.zones, cell] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return:
+            - decl: [zone, Zone, { at: [<.zones, spot] }]
+            - decl: [addition, string, ""]
+            - if: [{ eq: [cell, <.current_id] }, true]
+              then:
+                - set: [addition, " (you are here)"]
+            - call: [<.info.set_text, "info_name", "${zone.name}${addition}"]
+            - decl: [text, string, { call: [<.description, zone] }]
+            - set: [<.jump_target, { call: [<.portal_target, cell] }]
+            - if: [{ gt: [<.jump_target.len, 0] }, true]
+              then:
+                - decl: [end, Zone, { at: [<.all, { call: [<.view.grid.zone_search, <.all, <.jump_target] }] }]
+                - decl: [target_layer, i32, { call: [<.layers.from, end] }]
+                - if: [{ eq: [target_layer, <.layer] }, true]
+                  then:
+                    - set: [text, "${text}. Portal to ${end.name}"]
+                  else:
+                    - decl: [target_number, i32, { +: [target_layer, 1] }]
+                    - set: [text, "${text}. Gate to layer ${target_number}: ${end.name}"]
+            - call: [<.info.set_text, "info_text", text]
+            - call: [<.jump.set_visible, { call: [<.yes_no, { gt: [<.jump_target.len, 0] }] }]
+
+      # Terrain und Besonderheiten einer Zone, eine Zeile.
+      - def:
+          name: description
+          access: public
+          args: [[zone, Zone]]
+          return: string
+          body:
+            - decl: [text, string, { call: [zone.terrain.title] }]
+            - if: [{ call: [zone.zone_tags.contains, "merchant"] }, true]
+              then:
+                - set: [text, "${text}, merchant"]
+            - if: [{ call: [zone.zone_tags.contains, "cave"] }, true]
+              then:
+                - set: [text, "${text}, cave"]
+            - if: [{ call: [zone.zone_tags.contains, "portal"] }, true]
+              then:
+                - set: [text, "${text}, Portal"]
+            - if: [{ call: [zone.zone_tags.contains, "gate"] }, true]
+              then:
+                - set: [text, "${text}, Tor"]
+            - return: text
+
+      - def:
+          name: yes_no
+          args: [[value, bool]]
+          return: i32
+          body:
+            - if: [{ eq: [value, true] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.jump.set_visible, 0]
+            - set: [<.moves, 0]
+            - call: [<.base.set_visible, 0]
+            - call: [<.image.set_visible, 0]
+            - call: [<.strip.set_visible, 0]
+            - call: [<.info.set_visible, 0]
+            - call: [<.closed_button.set_visible, 0]
+
+      # Finger auf der Kartenflaeche (nicht auf Leiste oder Infozeile)?
+      - def:
+          name: up_area
+          access: public
+          args: [[mouse_x, f32], [mouse_y, f32]]
+          return: bool
+          body:
+            - return: { and: [{ gt: [mouse_y, 36.0] }, { lt: [mouse_y, { -: [<.screen_h, 44.0] }] }, { ge: [mouse_x, 0.0] }] }
+
+      # Ziehen und Tippen auswerten (Design-Koordinaten).
+      - def:
+          name: finger
+          access: public
+          args: [[mouse_x, f32], [mouse_y, f32]]
+          body:
+            - if: [{ and: [{ call: [input.mouse_pressed, 0] }, { call: [<.up_area, mouse_x, mouse_y] }] }, true]
+              then:
+                - set: [<.moves, 1]
+                - set: [<.path, 0.0]
+                - set: [<.latest_x, mouse_x]
+                - set: [<.latest_y, mouse_y]
+            - if: [{ eq: [<.moves, 0] }, true]
+              then:
+                - return:
+            - if: [{ call: [input.mouse_cancelled, 0] }, true]
+              then:
+                - set: [<.moves, 0]
+                - return:
+            - decl: [d_x, f32, { -: [mouse_x, <.latest_x] }]
+            - decl: [d_y, f32, { -: [mouse_y, <.latest_y] }]
+            - if: [{ or: [{ neq: [d_x, 0.0] }, { neq: [d_y, 0.0] }] }, true]
+              then:
+                - set: [<.path, { +: [<.path, { +: [{ call: [math.abs, d_x] }, { call: [math.abs, d_y] }] }] }]
+                - call: [<.view.push, d_x, d_y]
+                - call: [<.image_set]
+                - set: [<.latest_x, mouse_x]
+                - set: [<.latest_y, mouse_y]
+            - if: [{ call: [input.mouse_released, 0] }, true]
+              then:
+                - set: [<.moves, 0]
+                - if: [{ lt: [<.path, 6.0] }, true]
+                  then:
+                    # Nochmal auf das gewaehlte Portal-Feld tippen: hinueberspringen
+                    - decl: [field, i32, { call: [<.view.cell_at, mouse_x, mouse_y] }]
+                    - if: [{ and: [{ eq: [field, <.chosen] }, { gt: [<.jump_target.len, 0] }] }, true]
+                      then:
+                        - call: [<.jump_to]
+                      else:
+                        - call: [<.field_choose, field]
+
+      # Rueckgabe 1 = schliessen.
+      - def:
+          name: tick
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.open] }, false] }, true]
+              then:
+                - return: 0
+            - if: [{ call: [<.closed_button.child_clicked, "button_close"] }, true]
+              then:
+                - return: 1
+            - decl: [middle_x, f32, { "/": [<.screen_b, 2.0] }]
+            - decl: [middle_y, f32, { call: [<.area_middle_y] }]
+            - if: [{ or: [{ call: [<.strip.child_clicked, "button_inward"] }, { call: [input.key_pressed, "NumAdd"] }] }, true]
+              then:
+                - call: [<.zoom_level, 1.5, middle_x, middle_y]
+            - if: [{ or: [{ call: [<.strip.child_clicked, "button_out"] }, { call: [input.key_pressed, "NumSub"] }] }, true]
+              then:
+                - call: [<.zoom_level, 0.6667, middle_x, middle_y]
+            - if: [{ call: [<.strip.child_clicked, "button_middle"] }, true]
+              then:
+                # MITTE: zurueck zu dir (auch aus einer anderen Ebene)
+                - call: [<.view_up, <.current_id]
+            - if: [{ call: [<.jump.child_clicked, "button_jump_to"] }, true]
+              then:
+                - call: [<.jump_to]
+            - decl: [mouse_x, f32, { call: [engine.mouse_design_x] }]
+            - decl: [mouse_y, f32, { call: [engine.mouse_design_y] }]
+            - decl: [rad, f32, { call: [input.mouse_scroll_y] }]
+            - if: [{ gt: [rad, 0.0] }, true]
+              then:
+                - call: [<.zoom_level, 1.25, mouse_x, mouse_y]
+            - if: [{ lt: [rad, 0.0] }, true]
+              then:
+                - call: [<.zoom_level, 0.8, mouse_x, mouse_y]
+            - call: [<.finger, mouse_x, mouse_y]
+            - return: 0

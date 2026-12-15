@@ -1,0 +1,218 @@
+# Unit-Test fuer Kachelkarte, Kollision und Karten-Validator: der Startort
+# mit Karte muss durchgehen, jede kaputte Variante genau den erwarteten Fehler
+# liefern.  Kein Netz, keine Datenbank.
+
+- import: "src/server/world_validator.aiml"
+
+- def:
+    name: new_validator
+    return: ptr<WorldValidator>
+    body:
+      - decl: [val, ptr<WorldValidator>, { new: WorldValidator }]
+      - call: [val.terrains.push, "riverbank"]
+      - call: [val.place_types.push, "square"]
+      - call: [val.place_types.push, "inn"]
+      - call: [val.roles.push, "host"]
+      - call: [val.directions.push, "north"]
+      - call: [val.directions.push, "east"]
+      - call: [val.directions.push, "south"]
+      - call: [val.directions.push, "west"]
+      - call: [val.object_kinds.push, "house"]
+      - call: [val.object_kinds.push, "tree"]
+      - call: [val.object_kinds.push, "fence"]
+      - call: [val.object_kinds.push, "well"]
+      - call: [val.object_kinds.push, "bar_counter"]
+      - call: [val.object_kinds.push, "table"]
+      - call: [val.object_kinds.push, "barrel"]
+      - return: val
+
+- def:
+    name: start_town
+    return: WorldFragment
+    body:
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - return: { call: [sys.deserialize, text, "WorldFragment"] }
+
+# Prueft, dass genau ein Fehler kommt und er `expected` enthaelt.  0 = ok.
+- def:
+    name: one_error
+    args: [[val, ref<WorldValidator>], [ask, WorldFragment], [fall, string], [expected, string]]
+    return: i32
+    body:
+      - decl: [error, list<string>, { call: [val.check, ask] }]
+      - decl: [fits, bool, false]
+      - if: [{ eq: [error.len, 1] }, true]
+        then:
+          - decl: [first, string, { at: [error, 0] }]
+          - set: [fits, { eq: [{ call: [first.contains, expected] }, 1] }]
+      - if: [{ eq: [fits, false] }, true]
+        then:
+          - print: ["FAIL ${fall}: ${error.len} errors, expected exactly one with '${expected}'"]
+          - decl: [idx, i32, 0]
+          - while:
+              condition: { lt: [idx, error.len] }
+              body:
+                - decl: [line, string, { at: [error, idx] }]
+                - print: ["  - ${line}"]
+                - set: [idx, { +: [idx, 1] }]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [val, ptr<WorldValidator>, { call: [new_validator] }]
+      - decl: [red, i32, 0]
+
+      # 1. Startort mit Karte: angenommen; Kollision stimmt an Stichproben.
+      - decl: [start, WorldFragment, { call: [start_town] }]
+      - if: [{ neq: [start.map.width, 20] }, true]
+        then:
+          - print: ["FAIL start_town.json: map not read (width ${start.map.width})"]
+          - return: 1
+      - decl: [ok_error, list<string>, { call: [val.check, start] }]
+      - if: [{ neq: [ok_error.len, 0] }, true]
+        then:
+          - decl: [first, string, { at: [ok_error, 0] }]
+          - print: ["FAIL start town rejected: ${ok_error.len} errors, first: ${first}"]
+          - return: 1
+      - decl: [kol, ptr<MapCollision>, { new: MapCollision }]
+      - decl: [race, list<i32>, { call: [kol.grid, start.map] }]
+      - if: [{ eq: [{ call: [kol.enterable, start.map, race, 9, 0] }, false] }, true]
+        then:
+          - print: ["FAIL path at the north exit (9,0) must be walkable"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ call: [kol.enterable, start.map, race, 15, 3] }, true]
+        then:
+          - print: ["FAIL water (15,3) must not be walkable"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ call: [kol.enterable, start.map, race, 3, 3] }, true]
+        then:
+          - print: ["FAIL house wall (3,3) must not be walkable"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [{ call: [kol.enterable, start.map, race, 4, 5] }, false] }, true]
+        then:
+          - print: ["FAIL door of the inn (4,5) must be enterable"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [door_idx, i32, { call: [kol.door_at, start.map, 4, 5] }]
+      - if: [{ lt: [door_idx, 0] }, true]
+        then:
+          - print: ["FAIL door_at(4,5) does not find the inn"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          - decl: [house, MapObject, { at: [start.map.objects, door_idx] }]
+          - if: [{ neq: [house.door_target_place_id, "start_town_inn"] }, true]
+            then:
+              - print: ["FAIL door leads to '${house.door_target_place_id}'"]
+              - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [kol.door_at, start.map, 5, 5] }, -1] }, true]
+        then:
+          - print: ["FAIL (5,5) is wall, not a door"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Fluss ohne Furt: Ostausgang abgeschnitten.  Der Weg endet vor dem
+      # Fluss (mit Gras dazwischen), oben rechts ist alles Wasser.
+      - decl: [without_ford, WorldFragment, { call: [start_town] }]
+      - decl: [line_new, list<string>, ["^^^^^^^..=..^^.~~~~~", "^^^^^^^..=..^^.~~~~~", ".........=.....~~...", "....==========.~~...", "...............~~..."]]
+      - decl: [row_new, list<i32>, [0, 1, 6, 7, 8]]
+      - decl: [z_idx, i32, 0]
+      - while:
+          condition: { lt: [z_idx, 5] }
+          body:
+            - decl: [new_line, string, { at: [line_new, z_idx] }]
+            - idx: [without_ford.map.ground, { at: [row_new, z_idx] }, new_line]
+            - set: [z_idx, { +: [z_idx, 1] }]
+      - set: [red, { +: [red, { call: [one_error, val, without_ford, "without ford", "Exit 'east' cannot be reached from the other"] }] }]
+
+      # 3. Tuer zugemauert: vor der Tuer steht ein Baum.
+      - decl: [walled_up, WorldFragment, { call: [start_town] }]
+      - decl: [tree, MapObject, { at: [walled_up.map.objects, 2] }]
+      - set: [tree.pos_x, 4]
+      - set: [tree.pos_y, 6]
+      - idx: [walled_up.map.objects, 2, tree]
+      - set: [red, { +: [red, { call: [one_error, val, walled_up, "door walled up", "Door of 'inn' is not reachable"] }] }]
+
+      # 4. Tuer mitten im Haus.
+      - decl: [middle, WorldFragment, { call: [start_town] }]
+      - decl: [herb, MapObject, { at: [middle.map.objects, 0] }]
+      - set: [herb.door_dx, 1]
+      - set: [herb.door_dy, 1]
+      - idx: [middle.map.objects, 0, herb]
+      - set: [red, { +: [red, { call: [one_error, val, middle, "door in the middle", "not on the edge"] }] }]
+
+      # 5. Tuer zu einem Place, den es nicht gibt.
+      - decl: [foreign, WorldFragment, { call: [start_town] }]
+      - decl: [herb2, MapObject, { at: [foreign.map.objects, 0] }]
+      - set: [herb2.door_target_place_id, "lock"]
+      - idx: [foreign.map.objects, 0, herb2]
+      - set: [red, { +: [red, { call: [one_error, val, foreign, "door into nothing", "unknown place 'lock'"] }] }]
+
+      # 6. Zwei Objekte ueberlappen.
+      - decl: [tight, WorldFragment, { call: [start_town] }]
+      - decl: [tree2, MapObject, { at: [tight.map.objects, 2] }]
+      - set: [tree2.pos_x, 5]
+      - set: [tree2.pos_y, 4]
+      - idx: [tight.map.objects, 2, tree2]
+      - set: [red, { +: [red, { call: [one_error, val, tight, "Overlap", "overlaps 'inn'"] }] }]
+
+      # 7. Zeile zu kurz und unbekannter Boden.
+      - decl: [short, WorldFragment, { call: [start_town] }]
+      - decl: [line_short, string, "........."]
+      - idx: [short.map.ground, 3, line_short]
+      - set: [red, { +: [red, { call: [one_error, val, short, "line too short", "Ground row 3 has 9 chars"] }] }]
+      - decl: [lava, WorldFragment, { call: [start_town] }]
+      - decl: [line_lava, string, "..........L....~~..."]
+      - idx: [lava.map.ground, 12, line_lava]
+      - set: [red, { +: [red, { call: [one_error, val, lava, "Lava", "char 'L'"] }] }]
+
+      # 8. Unbekannte Objektart und Objekt ueber den Rand.
+      - decl: [kind, WorldFragment, { call: [start_town] }]
+      - decl: [fence, MapObject, { at: [kind.map.objects, 5] }]
+      - set: [fence.kind, "spaceship"]
+      - idx: [kind.map.objects, 5, fence]
+      - set: [red, { +: [red, { call: [one_error, val, kind, "ObjectKind", "kind 'spaceship'"] }] }]
+      - decl: [rim, WorldFragment, { call: [start_town] }]
+      - decl: [fence2, MapObject, { at: [rim.map.objects, 5] }]
+      - set: [fence2.pos_x, 18]
+      - idx: [rim.map.objects, 5, fence2]
+      - set: [red, { +: [red, { call: [one_error, val, rim, "over the edge", "not entirely on the map"] }] }]
+
+      # 10. Wald direkt am Wasser: nicht darstellbar.
+      - decl: [shore, WorldFragment, { call: [start_town] }]
+      - decl: [line_shore, string, "^^^^^^^..=..^^^~~..#"]
+      - idx: [shore.map.ground, 0, line_shore]
+      - set: [red, { +: [red, { call: [one_error, val, shore, "forest by the water", "Transition forest/water at column 14, row 0"] }] }]
+
+      # 9. Nordausgang zugewachsen: keine freie Randkachel (Gras zwischen
+      # Wald und Weg, sonst meldet schon die Uebergangspruefung).
+      - decl: [forest, WorldFragment, { call: [start_town] }]
+      - decl: [line_forest, string, "^^^^^^^^^^^^^^^^^^^^"]
+      - idx: [forest.map.ground, 0, line_forest]
+      - decl: [line_grass, string, "...................."]
+      - idx: [forest.map.ground, 1, line_grass]
+      - set: [red, { +: [red, { call: [one_error, val, forest, "north edge closed", "Exit 'north' has no free tile"] }] }]
+
+      # 10. Innenraum ohne Ausgang unten: Fehler mit Place-Praefix.
+      - decl: [closed_inside, WorldFragment, { call: [start_town] }]
+      - decl: [inn_place, Place, { at: [closed_inside.places, 1] }]
+      - decl: [line_wall, string, "||||||||||"]
+      - idx: [inn_place.inside.ground, 7, line_wall]
+      - idx: [closed_inside.places, 1, inn_place]
+      - set: [red, { +: [red, { call: [one_error, val, closed_inside, "interior closed", "Interior of 'start_town_inn': Exit 'south' has no free tile"] }] }]
+
+      # 11. Fragment ohne Karte (breite 0) bleibt erlaubt.
+      - decl: [without, WorldFragment, { call: [start_town] }]
+      - set: [without.map.width, 0]
+      - decl: [without_error, list<string>, { call: [val.check, without] }]
+      - if: [{ neq: [without_error.len, 0] }, true]
+        then:
+          - print: ["FAIL fragment without map rejected"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - print: ["FAIL test_map_validator: ${red} case(s) red"]
+          - return: 1
+      - print: ["PASS test_map_validator"]
+      - return: 0

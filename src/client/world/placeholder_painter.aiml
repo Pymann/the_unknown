@@ -1,0 +1,596 @@
+# PlaceholderPainter: Schwarz-Weiss-Platzhalter fuer die Karte, Pixel fuer Pixel
+# gerechnet (keine Bilddateien, kein PixelLab).
+#
+# Jede Grafik ist eine Funktion (x, y) -> Wert; x nach rechts, y nach unten,
+# beide ab 0.  Werte:
+#   0  durchsichtig     1  weiss     2  schwarz
+#
+# Boden (32 x 32, Wang-Maske wie MapView: NW 8, NE 4, SW 2, SE 1): jedes
+# gesetzte Viertel traegt das Muster seiner Ebene, ungesetzte Viertel bleiben
+# durchsichtig; der Grundboden liegt darunter.  Wo ein gesetztes an ein
+# ungesetztes Viertel stoesst, zieht eine schwarze Linie die Kante.  Alle
+# Muster haben Perioden, die 32 teilen, damit Nachbarkacheln nahtlos passen.
+#
+#   weg     Punktraster          wasser  Wellenstriche
+#   wald    schwarz, weisse Tupfen   fels  Kreuzschraffur
+#   innen   (Wand) schwarz
+#
+# Objekte sind Umrisse: ein Haus ist ein Rechteck mit Tuer und zwei Fenstern,
+# ein Baum ein Kreis auf einem Stamm usw.  Gegenstaende (Fass, Kiste, Truhe)
+# sind Quadrate mit Punkt.  Unbekannte Arten: Rechteck mit Kreuz.  Der Held
+# ist ein Strichmaennchen, ein NPC ein Smiley (68 x 68, Fuesse bei (34, 56)).
+#
+# PlaceholderCache malt eine Grafik einmal und legt sie in den Asset-Cache.
+
+- class:
+    name: PlaceholderPainter
+    members:
+      # Bildgroesse fuer object_point, punkt und malen (siehe `groesse`).
+      - [width, i32, 32, { access: public }]
+      - [height,  i32, 32, { access: public }]
+    methods:
+      - def:
+          name: groesse
+          access: public
+          args: [[new_width, i32], [new_height, i32]]
+          body:
+            - set: [<.width, new_width]
+            - set: [<.height, new_height]
+
+      # Gesetztes Viertel?  viertel_x/viertel_y: 0 = left/top, 1 = right/bottom.
+      - def:
+          name: viertel_set
+          access: public
+          args: [[mask, i32], [viertel_x, i32], [viertel_y, i32]]
+          return: bool
+          body:
+            - decl: [bit, i32, 1]
+            - if: [{ and: [{ eq: [viertel_x, 0] }, { eq: [viertel_y, 0] }] }, true]
+              then:
+                - set: [bit, 8]
+            - if: [{ and: [{ eq: [viertel_x, 1] }, { eq: [viertel_y, 0] }] }, true]
+              then:
+                - set: [bit, 4]
+            - if: [{ and: [{ eq: [viertel_x, 0] }, { eq: [viertel_y, 1] }] }, true]
+              then:
+                - set: [bit, 2]
+            - return: { neq: [{ band: [mask, bit] }, 0] }
+
+      # Muster einer Boden-Ebene ohne Kanten (1 weiss, 2 schwarz).
+      - def:
+          name: pattern
+          access: public
+          static_off: ["str_cmp"]
+          args: [[layer, string], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [layer, "path"] }, true]
+              then:
+                - if: [{ and: [{ eq: [{ "%": [p_x, 4] }, 1] }, { eq: [{ "%": [p_y, 4] }, 1] }] }, true]
+                  then:
+                    - return: 2
+                - return: 1
+            - if: [{ eq: [layer, "water"] }, true]
+              then:
+                - decl: [offset, i32, { "*": [{ "%": [{ "/": [p_y, 4] }, 2] }, 4] }]
+                - if: [{ and: [{ eq: [{ "%": [p_y, 4] }, 1] }, { lt: [{ "%": [{ +: [p_x, offset] }, 8] }, 5] }] }, true]
+                  then:
+                    - return: 2
+                - return: 1
+            - if: [{ eq: [layer, "forest"] }, true]
+              then:
+                - if: [{ and: [{ eq: [{ "%": [p_x, 8] }, 2] }, { eq: [{ "%": [p_y, 8] }, 2] }] }, true]
+                  then:
+                    - return: 1
+                - if: [{ and: [{ eq: [{ "%": [p_x, 8] }, 6] }, { eq: [{ "%": [p_y, 8] }, 6] }] }, true]
+                  then:
+                    - return: 1
+                - return: 2
+            - if: [{ eq: [layer, "rock"] }, true]
+              then:
+                - if: [{ or: [{ eq: [{ "%": [{ +: [p_x, p_y] }, 8] }, 0] }, { eq: [{ "%": [{ -: [{ +: [p_x, 32] }, p_y] }, 8] }, 0] }] }, true]
+                  then:
+                    - return: 2
+                - return: 1
+            # innen (Wand) und Unbekanntes: schwarz.
+            - return: 2
+
+      # Bodenkachel 32 x 32 der Ebene `layer` mit Wang-Maske `mask`.
+      - def:
+          name: ground_point
+          access: public
+          args: [[layer, string], [mask, i32], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [v_x, i32, { "/": [p_x, 16] }]
+            - decl: [v_y, i32, { "/": [p_y, 16] }]
+            - if: [{ eq: [{ call: [<.viertel_set, mask, v_x, v_y] }, false] }, true]
+              then:
+                - return: 0
+            # Kante zum ungesetzten Nachbarviertel (waagrecht, dann senkrecht).
+            - if: [{ or: [{ eq: [p_x, 15] }, { eq: [p_x, 16] }] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.viertel_set, mask, { -: [1, v_x] }, v_y] }, false] }, true]
+                  then:
+                    - return: 2
+            - if: [{ or: [{ eq: [p_y, 15] }, { eq: [p_y, 16] }] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.viertel_set, mask, v_x, { -: [1, v_y] }] }, false] }, true]
+                  then:
+                    - return: 2
+            - return: { call: [<.pattern, layer, p_x, p_y] }
+
+      # Grundboden 32 x 32: draussen weiss (Gras), innen Dielenfugen.
+      - def:
+          name: base_point
+          access: public
+          args: [[inside, bool], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - if: [{ and: [{ eq: [inside, true] }, { eq: [{ "%": [p_y, 8] }, 7] }] }, true]
+              then:
+                - return: 2
+            - return: 1
+
+      # Rahmen um ein Rechteck, kasten = [links, oben, breite, hoehe, dicke]:
+      # 2 auf dem Rand, 1 innen, 0 ausserhalb.
+      - def:
+          name: rect
+          access: public
+          args: [[p_x, i32], [p_y, i32], [box, list<i32>]]
+          return: i32
+          body:
+            - decl: [width, i32, { at: [box, 2] }]
+            - decl: [height, i32, { at: [box, 3] }]
+            - decl: [thickness, i32, { at: [box, 4] }]
+            - decl: [r_x, i32, { -: [p_x, { at: [box, 0] }] }]
+            - decl: [r_y, i32, { -: [p_y, { at: [box, 1] }] }]
+            - if: [{ or: [{ lt: [r_x, 0] }, { lt: [r_y, 0] }, { ge: [r_x, width] }, { ge: [r_y, height] }] }, true]
+              then:
+                - return: 0
+            - if: [{ or: [{ lt: [r_x, thickness] }, { lt: [r_y, thickness] }, { ge: [r_x, { -: [width, thickness] }] }, { ge: [r_y, { -: [height, thickness] }] }] }, true]
+              then:
+                - return: 2
+            - return: 1
+
+      # Ellipse, form = [middle_x, middle_y, half_x, half_y], Ring der Dicke ~2:
+      # 2 auf dem Ring, 1 innen, 0 ausserhalb.
+      - def:
+          name: ellipse
+          access: public
+          args: [[p_x, i32], [p_y, i32], [form, list<i32>]]
+          return: i32
+          body:
+            - decl: [middle_x, i32, { at: [form, 0] }]
+            - decl: [middle_y, i32, { at: [form, 1] }]
+            - decl: [half_x, i32, { at: [form, 2] }]
+            - decl: [half_y, i32, { at: [form, 3] }]
+            - decl: [d_x, f32, { "/": [{ cast: [{ -: [p_x, middle_x] }, f32] }, { cast: [half_x, f32] }] }]
+            - decl: [d_y, f32, { "/": [{ cast: [{ -: [p_y, middle_y] }, f32] }, { cast: [half_y, f32] }] }]
+            - decl: [gap, f32, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }]
+            - if: [{ gt: [gap, 1.0] }, true]
+              then:
+                - return: 0
+            - decl: [inside_x, f32, { "/": [{ cast: [{ -: [p_x, middle_x] }, f32] }, { cast: [{ -: [half_x, 2] }, f32] }] }]
+            - decl: [inside_y, f32, { "/": [{ cast: [{ -: [p_y, middle_y] }, f32] }, { cast: [{ -: [half_y, 2] }, f32] }] }]
+            - if: [{ gt: [{ +: [{ "*": [inside_x, inside_x] }, { "*": [inside_y, inside_y] }] }, 1.0] }, true]
+              then:
+                - return: 2
+            - return: 1
+
+      # Objekt `kind` in einem Bild von breite x hoehe.
+      - def:
+          name: object_point
+          access: public
+          static_off: ["str_cmp"]
+          args: [[kind, string], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [width, i32, <.width]
+            - decl: [height, i32, <.height]
+            - decl: [middle_b, i32, { "/": [width, 2] }]
+            - decl: [middle_h, i32, { "/": [height, 2] }]
+            - if: [{ eq: [kind, "house"] }, true]
+              then:
+                # Ein Quadrat mit Tuer unten mittig und zwei Fenstern.
+                - decl: [door_x, i32, { -: [middle_b, 8] }]
+                - decl: [door_y, i32, { -: [height, 30] }]
+                - decl: [door, i32, { call: [<.rect, p_x, p_y, [door_x, door_y, 16, 30, 2]] }]
+                - if: [{ gt: [door, 0] }, true]
+                  then:
+                    - return: door
+                - decl: [window_l, i32, { call: [<.rect, p_x, p_y, [16, 28, 16, 16, 2]] }]
+                - if: [{ gt: [window_l, 0] }, true]
+                  then:
+                    - return: window_l
+                - decl: [window_x, i32, { -: [width, 32] }]
+                - decl: [window_r, i32, { call: [<.rect, p_x, p_y, [window_x, 28, 16, 16, 2]] }]
+                - if: [{ gt: [window_r, 0] }, true]
+                  then:
+                    - return: window_r
+                - return: { call: [<.rect, p_x, p_y, [0, 0, width, height, 3]] }
+            - if: [{ eq: [kind, "tree"] }, true]
+              then:
+                - decl: [krone, i32, { call: [<.ellipse, p_x, p_y, [middle_b, 20, 20, 20]] }]
+                - if: [{ gt: [krone, 0] }, true]
+                  then:
+                    - return: krone
+                - decl: [trunk_x, i32, { -: [middle_b, 3] }]
+                - decl: [trunk_h, i32, { -: [height, 38] }]
+                - return: { call: [<.rect, p_x, p_y, [trunk_x, 38, 6, trunk_h, 2]] }
+            - if: [{ eq: [kind, "fence"] }, true]
+              then:
+                - if: [{ and: [{ lt: [{ "%": [p_x, 32] }, 4] }, { ge: [p_y, 6] }] }, true]
+                  then:
+                    - return: 2
+                - if: [{ or: [{ and: [{ ge: [p_y, 11] }, { lt: [p_y, 14] }] }, { and: [{ ge: [p_y, 21] }, { lt: [p_y, 24] }] }] }, true]
+                  then:
+                    - return: 2
+                - return: 0
+            - if: [{ eq: [kind, "bar_counter"] }, true]
+              then:
+                - if: [{ and: [{ ge: [p_y, 10] }, { lt: [p_y, 12] }, { gt: [p_x, 0] }, { lt: [p_x, { -: [width, 1] }] }] }, true]
+                  then:
+                    - return: 2
+                - decl: [bar_counter_h, i32, { -: [height, 2] }]
+                - return: { call: [<.rect, p_x, p_y, [0, 2, width, bar_counter_h, 2]] }
+            - if: [{ eq: [kind, "table"] }, true]
+              then:
+                - decl: [slab_b, i32, { -: [width, 4] }]
+                - decl: [slab, i32, { call: [<.rect, p_x, p_y, [2, 6, slab_b, 14, 2]] }]
+                - if: [{ gt: [slab, 0] }, true]
+                  then:
+                    - return: slab
+                - if: [{ and: [{ ge: [p_y, 20] }, { lt: [p_y, 30] }, { or: [{ and: [{ ge: [p_x, 6] }, { lt: [p_x, 9] }] }, { and: [{ ge: [p_x, { -: [width, 9] }] }, { lt: [p_x, { -: [width, 6] }] }] }] }] }, true]
+                  then:
+                    - return: 2
+                - return: 0
+            # Gegenstaende (Dinge, die Dialoge in den Raum stellen): Quadrat mit Punkt.
+            - if: [{ or: [{ eq: [kind, "barrel"] }, { eq: [kind, "crate"] }, { eq: [kind, "chest"] }] }, true]
+              then:
+                - decl: [point_x, i32, { -: [p_x, middle_b] }]
+                - decl: [point_y, i32, { -: [p_y, middle_h] }]
+                - if: [{ and: [{ ge: [point_x, -2] }, { lt: [point_x, 2] }, { ge: [point_y, -2] }, { lt: [point_y, 2] }] }, true]
+                  then:
+                    - return: 2
+                - return: { call: [<.rect, p_x, p_y, [4, 4, 24, 24, 2]] }
+            # Sammeldinge: Pilz, Kraut, Beeren (klein, auf 32 x 32)
+            - if: [{ eq: [kind, "mushroom"] }, true]
+              then:
+                - if: [{ le: [p_y, 16] }, true]
+                  then:
+                    - decl: [hut, i32, { call: [<.ellipse, p_x, p_y, [middle_b, 16, 11, 9]] }]
+                    - if: [{ eq: [p_y, 16] }, true]
+                      then:
+                        - if: [{ gt: [hut, 0] }, true]
+                          then:
+                            - return: 2
+                    - return: hut
+                - decl: [stem_x, i32, { -: [middle_b, 3] }]
+                - return: { call: [<.rect, p_x, p_y, [stem_x, 16, 6, 12, 2]] }
+            - if: [{ eq: [kind, "herb"] }, true]
+              then:
+                - if: [{ and: [{ ge: [p_y, 8] }, { le: [p_y, 28] }] }, true]
+                  then:
+                    - decl: [rest, i32, { -: [28, p_y] }]
+                    - decl: [diagonal, i32, { "/": [{ "*": [rest, 8] }, 20] }]
+                    - decl: [stem_m, i32, { -: [p_x, middle_b] }]
+                    - decl: [stem_l, i32, { -: [p_x, { -: [middle_b, diagonal] }] }]
+                    - decl: [stem_r, i32, { -: [p_x, { +: [middle_b, diagonal] }] }]
+                    - if: [{ or: [{ le: [{ "*": [stem_m, stem_m] }, 1] }, { le: [{ "*": [stem_l, stem_l] }, 1] }, { le: [{ "*": [stem_r, stem_r] }, 1] }] }, true]
+                      then:
+                        - return: 2
+                - return: 0
+            - if: [{ eq: [kind, "berry"] }, true]
+              then:
+                - decl: [left_x, i32, { -: [middle_b, 5] }]
+                - decl: [right_x, i32, { +: [middle_b, 5] }]
+                - decl: [berry_a, i32, { call: [<.ellipse, p_x, p_y, [left_x, 17, 5, 5]] }]
+                - if: [{ gt: [berry_a, 0] }, true]
+                  then:
+                    - return: 2
+                - decl: [berry_b, i32, { call: [<.ellipse, p_x, p_y, [right_x, 17, 5, 5]] }]
+                - if: [{ gt: [berry_b, 0] }, true]
+                  then:
+                    - return: 2
+                - return: { call: [<.ellipse, p_x, p_y, [middle_b, 25, 5, 5]] }
+            # Marktstand: gestreiftes Vordach auf zwei Pfosten, darunter die Theke.
+            - if: [{ eq: [kind, "stall"] }, true]
+              then:
+                - if: [{ lt: [p_y, 14] }, true]
+                  then:
+                    - if: [{ or: [{ eq: [p_y, 0] }, { eq: [p_y, 13] }, { eq: [p_x, 0] }, { eq: [p_x, { -: [width, 1] }] }] }, true]
+                      then:
+                        - return: 2
+                    - if: [{ lt: [{ "%": [p_x, 12] }, 6] }, true]
+                      then:
+                        - return: 2
+                    - return: 1
+                - if: [{ lt: [p_y, 26] }, true]
+                  then:
+                    - if: [{ or: [{ lt: [p_x, 4] }, { ge: [p_x, { -: [width, 4] }] }] }, true]
+                      then:
+                        - return: 2
+                    - return: 0
+                - decl: [table_h, i32, { -: [height, 26] }]
+                - return: { call: [<.rect, p_x, p_y, [0, 26, width, table_h, 2]] }
+            # Fels: liegende Ellipse mit Schraffur.
+            - if: [{ eq: [kind, "rock"] }, true]
+              then:
+                - decl: [stone, i32, { call: [<.ellipse, p_x, p_y, [middle_b, 20, 14, 10]] }]
+                - if: [{ eq: [stone, 1] }, true]
+                  then:
+                    - return: { call: [<.pattern, "rock", p_x, p_y] }
+                - return: stone
+            # Hoehle: Erdhuegel, unten links ein schwarzer Bogen (die Tuer).
+            - if: [{ eq: [kind, "cave"] }, true]
+              then:
+                - decl: [sheet, i32, { call: [<.ellipse, p_x, p_y, [16, 50, 13, 18]] }]
+                - if: [{ and: [{ gt: [sheet, 0] }, { ge: [p_y, 34] }] }, true]
+                  then:
+                    - return: 2
+                - if: [{ ge: [p_y, 44] }, true]
+                  then:
+                    - if: [{ ge: [p_x, 29] }, true]
+                      then:
+                        - return: { call: [<.rect, p_x, p_y, [28, 40, 36, 24, 2]] }
+                - decl: [hills, i32, { call: [<.ellipse, p_x, p_y, [middle_b, 46, 31, 44]] }]
+                - if: [{ eq: [hills, 1] }, true]
+                  then:
+                    - return: { call: [<.pattern, "rock", p_x, p_y] }
+                - return: hills
+            # Portal: aufrechter Ring mit Wirbel aus Ringen.
+            - if: [{ eq: [kind, "portal"] }, true]
+              then:
+                - decl: [ring, i32, { call: [<.ellipse, p_x, p_y, [middle_b, 24, 14, 22]] }]
+                - if: [{ eq: [ring, 1] }, true]
+                  then:
+                    - decl: [d_x, i32, { -: [p_x, middle_b] }]
+                    - decl: [d_y, i32, { "/": [{ -: [p_y, 24] }, 2] }]
+                    - decl: [square, i32, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }]
+                    - if: [{ lt: [{ "%": [{ "/": [square, 12] }, 3] }, 1] }, true]
+                      then:
+                        - return: 2
+                    - return: 1
+                - return: ring
+            # Tor in eine neue Ebene: steinerner Rahmen, innen dunkler Schleier
+            # mit hellen Punkten (anders als das runde Portal).
+            - if: [{ eq: [kind, "gate"] }, true]
+              then:
+                - decl: [frame, i32, { call: [<.rect, p_x, p_y, [3, 4, 26, 44, 5]] }]
+                - if: [{ eq: [frame, 2] }, true]
+                  then:
+                    - if: [{ or: [{ eq: [p_x, 3] }, { eq: [p_x, 28] }, { eq: [p_y, 4] }, { eq: [{ "%": [p_y, 6] }, 0] }] }, true]
+                      then:
+                        - return: 2
+                    - return: 1
+                - if: [{ eq: [frame, 1] }, true]
+                  then:
+                    - if: [{ and: [{ eq: [{ "%": [p_x, 4] }, 1] }, { eq: [{ "%": [p_y, 4] }, 2] }] }, true]
+                      then:
+                        - return: 1
+                    - return: 2
+                - return: 0
+            # Brunnen: Ring mit Wellen (kein Punkt in der Mitte, das waere ein Item).
+            - if: [{ eq: [kind, "well"] }, true]
+              then:
+                - decl: [ring, i32, { call: [<.ellipse, p_x, p_y, [middle_b, middle_h, 14, 14]] }]
+                - if: [{ eq: [ring, 1] }, true]
+                  then:
+                    - return: { call: [<.pattern, "water", p_x, p_y] }
+                - return: ring
+            # Unbekannt: Rechteck mit Kreuz.
+            - decl: [box, i32, { call: [<.rect, p_x, p_y, [0, 0, width, height, 2]] }]
+            - if: [{ eq: [box, 1] }, true]
+              then:
+                - decl: [diag_a, i32, { -: [{ "*": [p_x, height] }, { "*": [p_y, width] }] }]
+                - decl: [diag_b, i32, { -: [{ "*": [{ -: [width, p_x] }, height] }, { "*": [p_y, width] }] }]
+                - decl: [limit, i32, { call: [math.max, width, height] }]
+                - decl: [border_q, i32, { "*": [limit, limit] }]
+                - if: [{ or: [{ le: [{ "*": [diag_a, diag_a] }, border_q] }, { le: [{ "*": [diag_b, diag_b] }, border_q] }] }, true]
+                  then:
+                    - return: 2
+            - return: box
+
+      # Strichmaennchen 68 x 68, Fuesse bei (34, 56).  Augen zeigen den Blick.
+      - def:
+          name: hero_point
+          access: public
+          static_off: ["str_cmp"]
+          args: [[facing, string], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [head, i32, { call: [<.ellipse, p_x, p_y, [34, 20, 7, 7]] }]
+            - if: [{ eq: [head, 1] }, true]
+              then:
+                - if: [{ eq: [p_y, 19] }, true]
+                  then:
+                    - if: [{ and: [{ eq: [facing, "south"] }, { or: [{ eq: [p_x, 32] }, { eq: [p_x, 36] }] }] }, true]
+                      then:
+                        - return: 2
+                    - if: [{ and: [{ eq: [facing, "east"] }, { eq: [p_x, 37] }] }, true]
+                      then:
+                        - return: 2
+                    - if: [{ and: [{ eq: [facing, "west"] }, { eq: [p_x, 31] }] }, true]
+                      then:
+                        - return: 2
+            - if: [{ gt: [head, 0] }, true]
+              then:
+                - return: head
+            # Rumpf
+            - if: [{ and: [{ ge: [p_x, 33] }, { le: [p_x, 35] }, { ge: [p_y, 27] }, { le: [p_y, 42] }] }, true]
+              then:
+                - return: 2
+            # Arme
+            - if: [{ and: [{ ge: [p_x, 24] }, { le: [p_x, 44] }, { ge: [p_y, 31] }, { le: [p_y, 32] }] }, true]
+              then:
+                - return: 2
+            # Beine: zwei Schraegen von (34, 42) nach (27, 56) und (41, 56).
+            - if: [{ and: [{ ge: [p_y, 42] }, { le: [p_y, 56] }] }, true]
+              then:
+                - decl: [spread, i32, { "/": [{ -: [p_y, 42] }, 2] }]
+                - decl: [left, i32, { -: [p_x, { -: [34, spread] }] }]
+                - decl: [right, i32, { -: [p_x, { +: [34, spread] }] }]
+                - if: [{ le: [{ "*": [left, left] }, 1] }, true]
+                  then:
+                    - return: 2
+                - if: [{ le: [{ "*": [right, right] }, 1] }, true]
+                  then:
+                    - return: 2
+            - return: 0
+
+      # NPC als Smiley 68 x 68, Fuesse (Kinn) bei (34, 56) wie beim Helden.
+      - def:
+          name: npc_point
+          access: public
+          args: [[p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [face, i32, { call: [<.ellipse, p_x, p_y, [34, 42, 14, 14]] }]
+            - if: [{ eq: [face, 1] }, true]
+              then:
+                # Augen
+                - if: [{ and: [{ ge: [p_y, 36] }, { lt: [p_y, 40] }, { or: [{ and: [{ ge: [p_x, 28] }, { lt: [p_x, 31] }] }, { and: [{ ge: [p_x, 37] }, { lt: [p_x, 40] }] }] }] }, true]
+                  then:
+                    - return: 2
+                # Laecheln: unterer Teil eines Rings um (34, 41)
+                - if: [{ ge: [p_y, 45] }, true]
+                  then:
+                    - if: [{ eq: [{ call: [<.ellipse, p_x, p_y, [34, 41, 8, 8]] }, 2] }, true]
+                      then:
+                        - return: 2
+            - return: face
+
+      # Enemy 68 x 68, Fuesse bei (34, 56): dunkler Leib mit Hoernern, schraege
+      # helle Augen (boese Miene) und Zahnreihe.  Klar anders als der Smiley.
+      - def:
+          name: enemy_point
+          access: public
+          args: [[p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            # Hoerner: zwei schmale Keile ueber dem Leib
+            - if: [{ and: [{ ge: [p_y, 22] }, { le: [p_y, 33] }] }, true]
+              then:
+                - decl: [high, i32, { -: [p_y, 22] }]
+                - decl: [half, i32, { "/": [high, 4] }]
+                - decl: [left, i32, { -: [p_x, { +: [22, { "/": [high, 2] }] }] }]
+                - decl: [right, i32, { -: [p_x, { -: [46, { "/": [high, 2] }] }] }]
+                - if: [{ or: [{ le: [{ "*": [left, left] }, { "*": [half, half] }] }, { le: [{ "*": [right, right] }, { "*": [half, half] }] }] }, true]
+                  then:
+                    - return: 2
+            - decl: [body, i32, { call: [<.ellipse, p_x, p_y, [34, 43, 15, 13]] }]
+            - if: [{ eq: [body, 0] }, true]
+              then:
+                - return: 0
+            # Augen, innen tiefer: boese
+            - if: [{ and: [{ ge: [p_x, 26] }, { le: [p_x, 31] }, { le: [p_y, 41] }, { ge: [p_y, { +: [36, { "/": [{ -: [p_x, 26] }, 2] }] }] }] }, true]
+              then:
+                - return: 1
+            - if: [{ and: [{ ge: [p_x, 37] }, { le: [p_x, 42] }, { le: [p_y, 41] }, { ge: [p_y, { +: [36, { "/": [{ -: [42, p_x] }, 2] }] }] }] }, true]
+              then:
+                - return: 1
+            # Zahnreihe
+            - if: [{ and: [{ ge: [p_x, 28] }, { le: [p_x, 40] }, { ge: [p_y, 46] }, { le: [p_y, 48] }] }, true]
+              then:
+                - if: [{ eq: [{ "%": [{ +: [p_x, p_y] }, 2] }, 0] }, true]
+                  then:
+                    - return: 1
+            - return: 2
+
+      # Ein Punkt einer Grafik.  gruppe: "boden", "grund", "objekt", "held", "npc", "gegner".
+      # boden: name = Ebene, maske = Wang-Maske.  grund: maske 1 = innen.
+      # Objekte: Bildgroesse aus `groesse`.
+      - def:
+          name: point
+          access: public
+          static_off: ["str_cmp"]
+          args: [[group, string], [name, string], [mask, i32], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [group, "ground"] }, true]
+              then:
+                - return: { call: [<.ground_point, name, mask, p_x, p_y] }
+            - if: [{ eq: [group, "base"] }, true]
+              then:
+                - return: { call: [<.base_point, { eq: [mask, 1] }, p_x, p_y] }
+            - if: [{ eq: [group, "hero"] }, true]
+              then:
+                - return: { call: [<.hero_point, name, p_x, p_y] }
+            - if: [{ eq: [group, "npc"] }, true]
+              then:
+                - return: { call: [<.npc_point, p_x, p_y] }
+            - if: [{ eq: [group, "enemy"] }, true]
+              then:
+                - return: { call: [<.enemy_point, p_x, p_y] }
+            - return: { call: [<.object_point, name, p_x, p_y] }
+
+      # RGBA-Bytes in der Groesse aus `groesse`, Zeilen von unten nach oben
+      # (spec/43_2 §5.1, wie FramePainter).
+      - def:
+          name: paint
+          access: public
+          args: [[group, string], [name, string], [mask, i32], [target, buffer]]
+          body:
+            - decl: [width, i32, <.width]
+            - decl: [height, i32, <.height]
+            - call: [target.alloc, { "*": [{ "*": [width, height] }, 4] }]
+            - decl: [line, i32, { -: [height, 1] }]
+            - while:
+                condition: { ge: [line, 0] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, width] }
+                      body:
+                        - decl: [value, i32, { call: [<.point, group, name, mask, column, line] }]
+                        - decl: [bright, u8, 0]
+                        - decl: [opaque, u8, 255]
+                        - if: [{ eq: [value, 1] }, true]
+                          then:
+                            - set: [bright, 255]
+                        - if: [{ eq: [value, 0] }, true]
+                          then:
+                            - set: [opaque, 0]
+                        - call: [target.write, bright, u8]
+                        - call: [target.write, bright, u8]
+                        - call: [target.write, bright, u8]
+                        - call: [target.write, opaque, u8]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [line, { -: [line, 1] }]
+
+# Malt Grafiken einmal und legt sie unter ihrem Stamm in den Asset-Cache
+# (gl.register_texture, spec/44_7); danach findet gl.tex sie dort.
+- class:
+    name: PlaceholderCache
+    members:
+      - [painter,  ptr<PlaceholderPainter>, null, { access: public }]
+      # 0: nur Namen liefern, nichts malen (Unit-Tests ohne GL-Kontext).
+      - [with_gl, i32, 1, { access: public }]
+      - [painted, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: ready
+          access: public
+          args: [[trunk, string], [group, string], [name, string], [mask, i32], [groesse, list<i32>]]
+          return: string
+          body:
+            - if: [{ eq: [<.with_gl, 0] }, true]
+              then:
+                - return: trunk
+            - if: [{ eq: [{ call: [gl.has_texture, trunk] }, 1] }, true]
+              then:
+                - return: trunk
+            - if: [{ eq: [<.painter, null] }, true]
+              then:
+                - set: [<.painter, { new: PlaceholderPainter }]
+            - decl: [width, i32, { at: [groesse, 0] }]
+            - decl: [height, i32, { at: [groesse, 1] }]
+            - call: [<.painter.groesse, width, height]
+            - decl: [pixel, buffer]
+            - call: [<.painter.paint, group, name, mask, pixel]
+            - decl: [tex, gl_texture, { call: [gl.create_texture, width, height, pixel] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - call: [gl.register_texture, trunk, tex]
+            - set: [<.painted, { +: [<.painted, 1] }]
+            - return: trunk

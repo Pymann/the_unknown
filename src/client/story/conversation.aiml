@@ -1,0 +1,581 @@
+# Conversation: fuehrt ein Conversation mit einem NPC durch einen Dialogbaum.
+#
+# Mit Claude-Schluessel und eingeschalteter KI schreibt der AiService jeden
+# Zug (dialog_turn), sonst und bei jedem Fehler kommen die Zuege aus den
+# Templates.  Das Profil des NPC und die Quests, die er anbieten darf, kommen
+# aus der Vorlage seiner Rolle.  Jeder Zug geht vor dem Anzeigen durch den
+# StoryValidator (gegen Katalog und Faktenbasis); faellt er durch, endet das
+# Conversation mit einem neutralen Satz statt mit falschem Inhalt.
+#
+# Waehrend Claude schreibt, steht "..." da (`waits`); `tick(now_ms)`
+# meldet true, sobald es etwas Neues zu zeigen gibt.  Geschenke verteilt nur
+# die Vorlage, nie ein KI-Zug (ein Cache-Treffer duerfte sonst beliebig oft
+# schenken).
+#
+# `action` fuehrt das Spiel aus, nicht der Text: quest_accept nimmt die
+# angebotene Quest ins QuestBook, item_give legt die id in `gifts`.
+# Dinge eines Zuges (`things`, "ein Fass hinter der Theke") sammeln sich in
+# `new_things`; das Spiel stellt sie sichtbar auf die Karte.  `room` (was dort
+# schon steht) setzt das Spiel vor dem Ansprechen; es geht in den Kontext.
+# `templates`, `quest_book`, `validator`, `facts`, `ai_service` verdrahtet die GameStory.
+
+- import: "src/client/ai/ai_service.aiml"
+- import: "src/shared/story/templates.aiml"
+- import: "src/shared/story/story_validator.aiml"
+- import: "src/client/story/quest_book.aiml"
+
+- class:
+    name: Conversation
+    members:
+      - [templates,   ref<Templates>,        null, { access: public }]
+      - [quest_book,  ref<QuestBook>,       null, { access: public }]
+      - [validator,  ref<StoryValidator>,  null, { access: public }]
+      - [facts,     ref<FactBasis>,     null, { access: public }]
+      - [npc,        Npc,          null, { access: public }]
+      - [sentence,       TemplateSentence, null, { access: public }]
+      - [template,    DialogTemplate, null, { access: public }]
+      - [node,     DialogNode, null, { access: public }]
+      # false = kein Conversation (mehr)
+      - [runs,     bool, false, { access: public }]
+      - [gifts,  list<string>, null, { access: public }]
+      - [last_error, list<string>, null, { access: public }]
+      - [ai_service,   ref<AiService>,        null, { access: public }]
+      # true = dieses Conversation schreibt Claude
+      - [ai_mode,   bool, false, { access: public }]
+      # true = ein Zug von Claude steht aus
+      - [waits,     bool, false, { access: public }]
+      - [now_ms,   i32, 0, { access: public }]
+      # gewaehlte Antworten ("0_2"), Teil des Cache-Schluessels
+      - [path,       string, "", { access: public }]
+      - [history,    string, "", { access: public }]
+      - [ai_profile,  NpcProfile, null, { access: public }]
+      # Dinge, die der letzte Zug in den Raum stellt (das Spiel holt sie ab)
+      - [new_things, list<DialogThing>, null, { access: public }]
+      # was im Raum des NPC steht ("theke, fass, tisch"), setzt das Spiel
+      - [room,       string, "", { access: public }]
+      # Frisch angenommene Quests: das Spiel stellt ihre Enemy in die Welt.
+      - [new_quests, list<Quest>, null, { access: public }]
+      # true = Claude schreibt gerade eine Quest fuer diesen NPC (vor dem Dialog)
+      - [quest_phase, bool, false, { access: public }]
+    methods:
+      - def:
+          name: node_index
+          args: [[node_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.template.node.len] }
+                body:
+                  - decl: [node, DialogNode, { at: [<.template.node, idx] }]
+                  - if: [{ eq: [node.node_id, node_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: quest_index
+          access: public
+          args: [[quest_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.sentence.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.sentence.quests, idx] }]
+                  - if: [{ eq: [quest.quest_id, quest_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Ein Conversation ohne Inhalt: neutraler Satz, keine Antworten.
+      - def:
+          name: neutral
+          args: [[text, string]]
+          body:
+            - decl: [node, DialogNode]
+            - set: [node.node_id, ""]
+            - set: [node.turn.npc_id, "${<.npc.npc_id}"]
+            - set: [node.turn.text, "${text}"]
+            - set: [node.turn.action.kind, "none"]
+            - set: [<.node, node]
+            - set: [<.runs, true]
+
+      # Zum Knoten gehen.  Bietet er eine schon bekannte Quest an, weiter zu
+      # `otherwise`.  Danach pruefen; neue Behauptungen werden Fakten.
+      - def:
+          name: go_to
+          args: [[node_id, string]]
+          body:
+            - decl: [target, string, "${node_id}"]
+            - decl: [steps, i32, 0]
+            - while:
+                condition: { lt: [steps, 8] }
+                body:
+                  - set: [steps, { +: [steps, 1] }]
+                  - decl: [idx, i32, { call: [<.node_index, target] }]
+                  - if: [{ lt: [idx, 0] }, true]
+                    then:
+                      - set: [<.runs, false]
+                      - return: null
+                  - decl: [node, DialogNode, { at: [<.template.node, idx] }]
+                  # Reihenfolge wie story.dialog_actions
+                  - decl: [actions, list<string>, ["none", "quest_offer", "item_give", "step_fulfilled"]]
+                  - decl: [action, i32, { call: [actions.index_of, node.turn.action.kind] }]
+                  - decl: [offers_known, bool, false]
+                  - if: [{ eq: [action, 1] }, true]
+                    then:
+                      - set: [offers_known, { call: [<.quest_book.knows, node.turn.action.ref_id] }]
+                  - if: [{ eq: [offers_known, false] }, true]
+                    then:
+                      - set: [<.last_error, { call: [<.validator.dialog_check, node.turn, <.template.profile] }]
+                      - if: [{ gt: [<.last_error.len, 0] }, true]
+                        then:
+                          - decl: [first, string, { at: [<.last_error, 0] }]
+                          - call: [log.warn, "[story] dialog '${target}' from ${<.npc.npc_id} rejected: ${first}"]
+                          - call: [<.neutral, "Oh, never mind."]
+                          - return: null
+                      - call: [<.facts.adopt, node.turn.claims, "template"]
+                      - call: [<.thing_remember, node.turn.things]
+                      - set: [<.node, node]
+                      - set: [<.runs, true]
+                      - if: [{ eq: [action, 2] }, true]
+                        then:
+                          - call: [<.gifts.push, node.turn.action.ref_id]
+                      - return: null
+                  - set: [target, "${node.otherwise}"]
+            - set: [<.runs, false]
+
+      # Conversation beginnen.  `thanks` = der Spieler hat gerade eine Quest dieses
+      # NPC abgeschlossen.
+      - def:
+          name: start
+          access: public
+          args: [[npc, Npc], [thanks, bool]]
+          body:
+            - set: [<.npc, npc]
+            - set: [<.sentence, { call: [<.templates.for_npc, npc] }]
+            - decl: [idx, i32, { call: [<.templates.dialog_index, <.sentence, npc.role] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - call: [<.neutral, "..."]
+                - return: null
+            - set: [<.template, { at: [<.sentence.dialogs, idx] }]
+            - set: [<.ai_mode, false]
+            - set: [<.waits, false]
+            - if: [{ and: [thanks, { ge: [{ call: [<.node_index, "thanks"] }, 0] }] }, true]
+              then:
+                - call: [<.go_to, "thanks"]
+                - return: null
+            - if: [{ call: [<.ai_ready] }, true]
+              then:
+                - set: [<.ai_mode, true]
+                - set: [<.path, ""]
+                - set: [<.history, ""]
+                - call: [<.ai_profile_build]
+                - if: [{ call: [<.ai_quest_needed] }, true]
+                  then:
+                    - call: [<.ai_quest_requests]
+                    - return: null
+                - call: [<.ai_requests, ""]
+                - return: null
+            - call: [<.go_to, "start"]
+
+      # NPC ansprechen: zaehlt als Ereignis "talk_with" fuer das QuestBook;
+      # schliesst das eine Quest dieses NPC ab, beginnt das Conversation mit Dank.
+      # Rueckgabe: die abgeschlossenen Quests (fuer die Reward).
+      - def:
+          name: address
+          access: public
+          args: [[npc, Npc]]
+          return: list<Quest>
+          body:
+            - decl: [done, list<Quest>, { call: [<.quest_book.event, "talk_with", npc.npc_id] }]
+            - decl: [thanks, bool, false]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, done.len] }
+                body:
+                  - decl: [quest, Quest, { at: [done, idx] }]
+                  - if: [{ eq: [quest.quest_giver_npc, npc.npc_id] }, true]
+                    then:
+                      - set: [thanks, true]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.start, npc, thanks]
+            - return: done
+
+      # Antwort waehlen.  Fuehrt die Folge aus und geht zum naechsten Knoten.
+      - def:
+          name: choose
+          access: public
+          args: [[choice, i32]]
+          body:
+            - if: [{ or: [{ eq: [<.runs, false] }, { lt: [choice, 0] }, { ge: [choice, <.node.turn.answers.len] }] }, true]
+              then:
+                - set: [<.runs, false]
+                - return: null
+            - decl: [reply, DialogAnswer, { at: [<.node.turn.answers, choice] }]
+            - if: [{ and: [{ eq: [reply.follow_up, "quest_accept"] }, { eq: [<.node.turn.action.kind, "quest_offer"] }] }, true]
+              then:
+                - call: [<.quest_accept, <.node.turn.action.ref_id]
+            - if: [{ eq: [<.ai_mode, true] }, true]
+              then:
+                - call: [<.ai_choose, choice, reply]
+                - return: null
+            - decl: [target, string, ""]
+            - if: [{ lt: [choice, <.node.targets.len] }, true]
+              then:
+                - set: [target, { at: [<.node.targets, choice] }]
+            - if: [{ eq: [target.len, 0] }, true]
+              then:
+                - set: [<.runs, false]
+                - return: null
+            - call: [<.go_to, target]
+
+      # ── KI-Zuege ──────────────────────────────────────────────────────
+      - def:
+          name: ai_ready
+          return: bool
+          body:
+            - return: { call: [<.ai_service.ready] }
+
+      # Profil aus der Vorlage; anbieten darf der NPC nur Quests, die der
+      # Spieler noch nicht kennt.
+      - def:
+          name: ai_profile_build
+          body:
+            - decl: [prof, NpcProfile, <.template.profile]
+            - decl: [open, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, prof.quest_ids.len] }
+                body:
+                  - decl: [qid, string, { at: [prof.quest_ids, idx] }]
+                  - if: [{ eq: [{ call: [<.quest_book.knows, qid] }, false] }, true]
+                    then:
+                      - call: [open.push, "${qid}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [prof.quest_ids, open]
+            - set: [<.ai_profile, prof]
+
+      # Kontext fuer Claude: wer spricht, wo, was wahr ist, was er anbieten darf.
+      - def:
+          name: ai_context
+          return: string
+          body:
+            - decl: [text, string, "NPC: ${<.npc.name} (npc_id ${<.npc.npc_id}), role ${<.npc.role}, nature: ${<.npc.nature}\nZone: ${<.npc.zone_id}, place: ${<.npc.place_id}\nSpeech style: ${<.ai_profile.speech_style}\nGoal: ${<.ai_profile.target}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.ai_profile.knowledge.len] }
+                body:
+                  - decl: [knowledge, string, { at: [<.ai_profile.knowledge, idx] }]
+                  - set: [text, "${text}\nKnows: ${knowledge}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [text, "${text}\nFacts of the world (kind | subject | value):"]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.facts.facts.len] }
+                body:
+                  - decl: [fact, WorldFact, { at: [<.facts.facts, idx] }]
+                  - if: [{ or: [{ eq: [fact.zone_id, <.npc.zone_id] }, { eq: [fact.subject_id, <.npc.npc_id] }, { eq: [fact.zone_id.len, 0] }] }, true]
+                    then:
+                      - set: [text, "${text}\n- ${fact.kind} | ${fact.subject_id} | ${fact.value}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [text, "${text}\nQuests that ${<.npc.name} may offer:"]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.sentence.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.sentence.quests, idx] }]
+                  - if: [{ call: [<.ai_profile.quest_ids.contains, quest.quest_id] }, true]
+                    then:
+                      - set: [text, "${text}\n- ${quest.quest_id}: ${quest.title}. ${quest.occasion}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [<.room.len, 0] }, true]
+              then:
+                - set: [text, "${text}\nIn the room: ${<.room}"]
+            - if: [{ gt: [<.history.len, 0] }, true]
+              then:
+                - set: [text, "${text}\nConversation so far:${<.history}"]
+            - return: text
+
+      # ── KI-Quests ─────────────────────────────────────────────────────
+      # Wie viele Quests dieses NPC sind erledigt?  Teil von id und Cache-
+      # Schluessel: bis eine erledigt ist, bietet er dieselbe Quest an.
+      - def:
+          name: done_from_npc
+          access: public
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quest_book.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.quest_book.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [<.quest_book.states, idx] }]
+                  - if: [{ and: [{ eq: [quest.quest_giver_npc, <.npc.npc_id] }, { eq: [progress.status, "done"] }] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      - def:
+          name: ai_quest_id
+          access: public
+          return: string
+          body:
+            - decl: [number, i32, { call: [<.done_from_npc] }]
+            - return: "ai_${<.npc.npc_id}_${number}"
+
+      # Eine neue Quest von Claude, wenn der NPC gerade keine laufende hat.
+      - def:
+          name: ai_quest_needed
+          access: public
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quest_book.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.quest_book.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [<.quest_book.states, idx] }]
+                  - if: [{ and: [{ eq: [quest.quest_giver_npc, <.npc.npc_id] }, { eq: [progress.status, "active"] }] }, true]
+                    then:
+                      - return: false
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: ai_quest_requests
+          access: public
+          body:
+            - decl: [cat, ref<StoryCatalogs>, <.validator.catalogs]
+            - decl: [job, AiJob]
+            - set: [job.kind, "quest_generate"]
+            - decl: [qid, string, { call: [<.ai_quest_id] }]
+            - set: [job.cache_key, "${qid}"]
+            - set: [job.context, { call: [<.ai_context] }]
+            - decl: [enemy, string, { call: [cat.enemy_kinds.join, ", "] }]
+            - decl: [gather, string, { call: [cat.gather_kinds.join, ", "] }]
+            - decl: [things, string, { call: [cat.thing_kinds.join, ", "] }]
+            - decl: [stuff, string, { call: [cat.items.join, ", "] }]
+            - set: [job.task, "Invent a new, small quest that ${<.npc.name} gives the player character, fitting role, knowledge, place and facts. quest_id is ${qid}, quest_giver_npc is ${<.npc.npc_id}, origin ai, mode personal, deadline_min 0, needs empty. Two to three steps. Allowed steps: defeat (target_id an enemy kind: ${enemy}; count 1 to 3; the enemy appears outside in the zone), gather (target_id a gather kind: ${gather}; count 2 to 5; they grow outside), examine (target_id a thing kind: ${things}; count 1; if none stands in the zone, it appears outside), talk_with (target_id an npc_id from the facts), go_to (target_id a place_id from the facts), bring (target_id an item: ${stuff}). The last step is talk_with ${<.npc.npc_id}. The hints tell the player briefly what to do. Reward: gold 5 to 60, item_ids at most one of: ${stuff}; reputation_faction empty, reputation_value 0. Choose kinds that fit the story, and not always the same. Title at most 40 characters, occasion one sentence. claims only if the occasion says something new about the world."]
+            - set: [job.input, ""]
+            - decl: [prof, NpcProfile, <.ai_profile]
+            - set: [job.profile, prof]
+            - if: [{ eq: [{ call: [<.ai_service.start, job, <.now_ms] }, false] }, true]
+              then:
+                - call: [<.ai_requests, ""]
+                - return: null
+            - call: [<.neutral, "..."]
+            - set: [<.waits, true]
+            - set: [<.quest_phase, true]
+
+      # Antwort auf die Quest-Anfrage: die Quest bekommt id und Auftraggeber
+      # vom Spiel, geht noch einmal durch den Validator und ist dann die
+      # einzige, die der NPC anbietet.  Danach beginnt der Dialog.
+      - def:
+          name: ai_quest_adopt
+          access: public
+          args: [[res, AiResult]]
+          body:
+            - set: [<.quest_phase, false]
+            - decl: [sources, list<string>, ["ai", "cache"]]
+            - if: [{ call: [sources.contains, res.source] }, true]
+              then:
+                - decl: [quest, Quest, { call: [sys.deserialize, res.json, "Quest"] }]
+                - set: [quest.quest_id, { call: [<.ai_quest_id] }]
+                - set: [quest.quest_giver_npc, "${<.npc.npc_id}"]
+                - set: [quest.origin, "ai"]
+                - decl: [error, list<string>, { call: [<.validator.quest_check, quest] }]
+                - if: [{ eq: [error.len, 0] }, true]
+                  then:
+                    - if: [{ lt: [{ call: [<.quest_index, quest.quest_id] }, 0] }, true]
+                      then:
+                        - call: [<.sentence.quests.push, quest]
+                    - decl: [only, list<string>]
+                    - if: [{ eq: [{ call: [<.quest_book.knows, quest.quest_id] }, false] }, true]
+                      then:
+                        - call: [only.push, "${quest.quest_id}"]
+                    - set: [<.ai_profile.quest_ids, only]
+                  else:
+                    - decl: [first, string, { at: [error, 0] }]
+                    - call: [log.warn, "[story] AI quest from ${<.npc.npc_id} rejected: ${first}"]
+              else:
+                - call: [log.warn, "[story] AI quest from ${<.npc.npc_id}: ${res.notice}"]
+            - call: [<.ai_requests, ""]
+
+      - def:
+          name: ai_requests
+          args: [[input, string]]
+          body:
+            - decl: [job, AiJob]
+            - set: [job.kind, "dialog_turn"]
+            - set: [job.cache_key, "${<.npc.npc_id}_${<.path}"]
+            - set: [job.context, { call: [<.ai_context] }]
+            - set: [job.task, "Write the next turn of ${<.npc.name} as a DialogTurn with npc_id ${<.npc.npc_id}. At most 3 answers for the player, one of them ends the conversation (follow_up end). If one of the quests fits, offer it with action quest_offer and its quest_id as ref_id, and give an answer with follow_up quest_accept. Do not use item_give. Answers are short (at most six words), the text at most three sentences. If you mention a thing that should newly stand in the room (e.g. a barrel behind the counter), add it to things (kind from the schema, near = kind of the object it stands next to, or empty; description short); otherwise things stays empty, and you invent no other visible things in the room. What the player character said last is in player_input (empty = they are just addressing ${<.npc.name})."]
+            - set: [job.input, "${input}"]
+            - decl: [prof, NpcProfile, <.ai_profile]
+            - set: [job.profile, prof]
+            - if: [{ eq: [{ call: [<.ai_service.start, job, <.now_ms] }, false] }, true]
+              then:
+                - call: [<.ai_give_up]
+                - return: null
+            - call: [<.neutral, "..."]
+            - set: [<.waits, true]
+
+      # Claude faellt aus: am Anfang die Vorlage, mitten im Conversation ein
+      # neutraler Abschluss.
+      - def:
+          name: ai_give_up
+          body:
+            - set: [<.ai_mode, false]
+            - set: [<.waits, false]
+            - if: [{ eq: [<.path.len, 0] }, true]
+              then:
+                - call: [<.go_to, "start"]
+                - return: null
+            - call: [<.neutral, "Oh, never mind."]
+
+      - def:
+          name: ai_choose
+          args: [[choice, i32], [reply, DialogAnswer]]
+          body:
+            - decl: [follow, list<string>, ["onward"]]
+            - if: [{ eq: [{ call: [follow.contains, reply.follow_up] }, false] }, true]
+              then:
+                - set: [<.runs, false]
+                - return: null
+            - set: [<.history, "${<.history}\n${<.npc.name}: ${<.node.turn.text}\nPlayer character: ${reply.text}"]
+            - set: [<.path, "${<.path}${choice}"]
+            - call: [<.ai_requests, reply.text]
+
+      # Jeden Takt.  true = es gibt einen neuen Zug zu zeigen.
+      - def:
+          name: tick
+          access: public
+          args: [[now, i32]]
+          return: bool
+          body:
+            - set: [<.now_ms, now]
+            - call: [<.ai_service.tick, now]
+            - if: [{ eq: [{ call: [<.ai_service.done] }, false] }, true]
+              then:
+                - return: false
+            # Ein Zonenplan gehoert der ZoneTravel.
+            - if: [{ eq: [{ call: [<.ai_service.finished_kind] }, "zone_plan"] }, true]
+              then:
+                - return: false
+            - decl: [res, AiResult, { call: [<.ai_service.collect] }]
+            # Conversation schon zu (oder ein alter Auftrag): Ergebnis verwerfen.
+            - if: [{ or: [{ eq: [<.waits, false] }, { eq: [<.runs, false] }] }, true]
+              then:
+                - return: false
+            - if: [{ eq: [<.quest_phase, true] }, true]
+              then:
+                - call: [<.ai_quest_adopt, res]
+                - return: false
+            - set: [<.waits, false]
+            - decl: [sources, list<string>, ["ai", "cache"]]
+            - if: [{ eq: [{ call: [sources.contains, res.source] }, false] }, true]
+              then:
+                - call: [log.warn, "[story] AI dialog from ${<.npc.npc_id}: ${res.notice}"]
+                - call: [<.ai_give_up]
+                - return: true
+            - decl: [turn, DialogTurn, { call: [sys.deserialize, res.json, "DialogTurn"] }]
+            - call: [<.facts.adopt, turn.claims, "ai"]
+            - call: [<.thing_remember, turn.things]
+            - decl: [node, DialogNode]
+            - set: [node.node_id, "ai"]
+            - set: [node.turn, turn]
+            - set: [<.node, node]
+            - return: true
+
+      - def:
+          name: quest_accept
+          args: [[quest_id, string]]
+          body:
+            - decl: [idx, i32, { call: [<.quest_index, quest_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: null
+            - decl: [quest, Quest, { at: [<.sentence.quests, idx] }]
+            - set: [<.last_error, { call: [<.validator.quest_check, quest] }]
+            - if: [{ gt: [<.last_error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [<.last_error, 0] }]
+                - call: [log.warn, "[story] quest '${quest_id}' rejected: ${first}"]
+                - return: null
+            - if: [{ call: [<.quest_book.accept, quest] }, true]
+              then:
+                - call: [<.new_quests.push, quest]
+
+      - def:
+          name: new_quests_collect
+          access: public
+          return: list<Quest>
+          body:
+            - decl: [out, list<Quest>, <.new_quests]
+            - decl: [empty, list<Quest>]
+            - set: [<.new_quests, empty]
+            - return: out
+
+      - def:
+          name: text
+          access: public
+          return: string
+          body:
+            - return: "${<.node.turn.text}"
+
+      - def:
+          name: answers
+          access: public
+          return: list<string>
+          body:
+            - decl: [texts, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.node.turn.answers.len] }
+                body:
+                  - decl: [reply, DialogAnswer, { at: [<.node.turn.answers, idx] }]
+                  - call: [texts.push, "${reply.text}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: texts
+
+      - def:
+          name: thing_remember
+          args: [[things, list<DialogThing>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, things.len] }
+                body:
+                  - decl: [thing, DialogThing, { at: [things, idx] }]
+                  - call: [<.new_things.push, thing]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Dinge, die das Conversation in den Raum gestellt hat (danach leer).
+      - def:
+          name: thing_collect
+          access: public
+          return: list<DialogThing>
+          body:
+            - decl: [out, list<DialogThing>, <.new_things]
+            - decl: [empty, list<DialogThing>]
+            - set: [<.new_things, empty]
+            - return: out
+
+      # Item-ids, die das Conversation verschenkt hat (danach leer).
+      - def:
+          name: gift_collect
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>, <.gifts]
+            - decl: [empty, list<string>]
+            - set: [<.gifts, empty]
+            - return: out

@@ -1,0 +1,248 @@
+# PixelSymbols: 12x12-Symbole aus assets/ui/symbols.yaml, zur Laufzeit gemalt.
+#
+# Ein Symbol ist Daten: 12 Zeilen aus je 12 Zeichen und vier Farben.  Damit
+# koennen spaeter erzeugte Symbole (KI) als Daten dazukommen, ohne Code; der
+# Validator muss dann nur Groesse, Zeichensatz und Farben pruefen
+# (`check` hier ist dieselbe Regel).
+#
+#   .  durchsichtig   #  Kontur   a  Grundfarbe   b  Licht   c  Schatten   r  Akzent
+
+- class:
+    name: PixelSymbols
+    members:
+      - [images, map<string:string>, null, { access: public }]
+      - [colors, map<string:string>, null, { access: public }]
+      - [names,  list<string>, null, { access: public }]
+      - [cache_names, list<string>, null, { access: public }]
+      - [cache_tex,   list<gl_texture>, null, { access: public }]
+      - [pale,       i32, 0, { access: public }]
+    methods:
+      # "A0703C" -> 0xA0703CFF.  Ungueltige Ziffern zaehlen als 0.
+      - def:
+          name: hex_color
+          access: public
+          args: [[hex, string]]
+          return: i64
+          body:
+            - decl: [digits, string, "0123456789ABCDEF"]
+            - decl: [big, string, { call: [hex.upper] }]
+            - decl: [value, i64, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 6] }
+                body:
+                  - decl: [spot, i32, 0]
+                  - if: [{ lt: [idx, big.len] }, true]
+                    then:
+                      - set: [spot, { call: [digits.index_of, { call: [big.substr, idx, 1] }] }]
+                  - if: [{ lt: [spot, 0] }, true]
+                    then:
+                      - set: [spot, 0]
+                  - set: [value, { +: [{ "*": [value, 16] }, spot] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { +: [{ "*": [value, 256] }, 255] }
+
+      # Leer = gueltig.  12 Zeilen zu 12 Zeichen aus ".#abcr".
+      - def:
+          name: check
+          access: public
+          args: [[lines, list<string>]]
+          return: string
+          body:
+            - if: [{ neq: [lines.len, 12] }, true]
+              then:
+                - return: "${lines.len} lines instead of 12"
+            - decl: [allowed, string, ".#abcr"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 12] }
+                body:
+                  - decl: [line, string, { at: [lines, idx] }]
+                  - if: [{ neq: [line.len, 12] }, true]
+                    then:
+                      - return: "Line '${line}' has ${line.len} chars instead of 12"
+                  # Von Hand statt regex.match: die WASM-Runtime hat (noch) kein Regex.
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, line.len] }
+                      body:
+                        - if: [{ eq: [{ call: [allowed.contains, { call: [line.substr, column, 1] }] }, 0] }, true]
+                          then:
+                            - return: "Line '${line}' contains foreign chars"
+                        - set: [column, { +: [column, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      # Liest alle Symbole aus YAML-Text.  Rueckgabe: Anzahl angenommener Symbole.
+      - def:
+          name: laden
+          access: public
+          args: [[text, string]]
+          return: i32
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse, text] }]
+            - decl: [error, string, { call: [yaml.error, doc] }]
+            - if: [{ gt: [error.len, 0] }, true]
+              then:
+                - call: [log.error, "[ui] symbols: ${error}"]
+                - return: 0
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - decl: [total, i32, { call: [yaml.len, root] }]
+            - while:
+                condition: { lt: [idx, total] }
+                body:
+                  - decl: [name, string, { call: [yaml.key, root, idx] }]
+                  - decl: [entry, ref<yaml_node>, { call: [yaml.value, root, idx] }]
+                  - decl: [image, ref<yaml_node>, { call: [yaml.get, entry, "image"] }]
+                  - decl: [lines, list<string>]
+                  - decl: [line_idx, i32, 0]
+                  - while:
+                      condition: { lt: [line_idx, { call: [yaml.len, image] }] }
+                      body:
+                        - decl: [line, string, { call: [yaml.scalar, { call: [yaml.item, image, line_idx] }] }]
+                        - call: [lines.push, "${line}"]
+                        - set: [line_idx, { +: [line_idx, 1] }]
+                  - decl: [base, string, { call: [<.check, lines] }]
+                  - if: [{ gt: [base.len, 0] }, true]
+                    then:
+                      - call: [log.warn, "[ui] symbol '${name}' rejected: ${base}"]
+                    else:
+                      - decl: [flat, string, ""]
+                      - decl: [flat_idx, i32, 0]
+                      - while:
+                          condition: { lt: [flat_idx, 12] }
+                          body:
+                            - decl: [part, string, { at: [lines, flat_idx] }]
+                            - set: [flat, "${flat}${part}"]
+                            - set: [flat_idx, { +: [flat_idx, 1] }]
+                      - decl: [color_node, ref<yaml_node>, { call: [yaml.get, entry, "colors"] }]
+                      - decl: [color_a, string, { call: [yaml.scalar, { call: [yaml.get, color_node, "a"] }] }]
+                      - decl: [color_b, string, { call: [yaml.scalar, { call: [yaml.get, color_node, "b"] }] }]
+                      - decl: [color_c, string, { call: [yaml.scalar, { call: [yaml.get, color_node, "c"] }] }]
+                      - decl: [color_r, string, { call: [yaml.scalar, { call: [yaml.get, color_node, "r"] }] }]
+                      - call: [<.images.set, "${name}", flat]
+                      - call: [<.colors.set, "${name}", "${color_a}|${color_b}|${color_c}|${color_r}"]
+                      - call: [<.names.push, "${name}"]
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      # Farbe eines Bildzeichens im Symbol `name`.
+      - def:
+          name: color
+          access: public
+          args: [[name, string], [char, string]]
+          return: i64
+          body:
+            - decl: [ident, string, ".#abcr"]
+            - decl: [spot, i32, { call: [ident.index_of, char] }]
+            - if: [{ le: [spot, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ eq: [spot, 1] }, true]
+              then:
+                - return: 0x0B0B1AFF
+            - decl: [raw, string, { call: [<.colors.get, name] }]
+            - decl: [parts, list<string>, { call: [raw.split, "|"] }]
+            - set: [spot, { -: [spot, 2] }]
+            - if: [{ ge: [spot, parts.len] }, true]
+              then:
+                - return: 0
+            - return: { call: [<.hex_color, { at: [parts, spot] }] }
+
+      # RGBA-Bytes des Symbols, jedes Bildzeichen als `zoom` x `zoom` Texel,
+      # Zeilen von unten nach oben (wie FramePainter.malen).
+      - def:
+          name: paint
+          access: public
+          args: [[name, string], [zoom, i32], [target, buffer]]
+          body:
+            - decl: [edge, i32, { "*": [12, zoom] }]
+            - call: [target.alloc, { "*": [{ "*": [edge, edge] }, 4] }]
+            - decl: [image, string, { call: [<.images.get, name] }]
+            - decl: [line, i32, { -: [edge, 1] }]
+            - while:
+                condition: { ge: [line, 0] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, edge] }
+                      body:
+                        - decl: [spot, i32, { +: [{ "*": [{ "/": [line, zoom] }, 12] }, { "/": [column, zoom] }] }]
+                        - decl: [rgba, i64, { call: [<.color, name, { call: [image.substr, spot, 1] }] }]
+                        # blass: Schattenriss fuer leere Plaetze, Kontur bleibt
+                        - if: [{ and: [{ eq: [<.pale, 1] }, { neq: [rgba, 0] }, { neq: [rgba, 0x0B0B1AFF] }] }, true]
+                          then:
+                            - set: [rgba, 0x262D58FF]
+                        - decl: [red, u8, { cast: [{ band: [{ shr: [rgba, 24] }, 255] }, i32] }]
+                        - decl: [green, u8, { cast: [{ band: [{ shr: [rgba, 16] }, 255] }, i32] }]
+                        - decl: [blue, u8, { cast: [{ band: [{ shr: [rgba, 8] }, 255] }, i32] }]
+                        - decl: [alpha, u8, { cast: [{ band: [rgba, 255] }, i32] }]
+                        - call: [target.write, red, u8]
+                        - call: [target.write, green, u8]
+                        - call: [target.write, blue, u8]
+                        - call: [target.write, alpha, u8]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [line, { -: [line, 1] }]
+
+      # Textur (NEAREST), Kante 12 * zoom Texel.  Unbekannter Name -> leeres Symbol.
+      - def:
+          name: texture
+          access: public
+          args: [[name, string], [zoom, i32]]
+          return: gl_texture
+          body:
+            - decl: [pixel, buffer]
+            - decl: [edge, i32, { "*": [12, zoom] }]
+            - if: [{ call: [<.images.has, name] }, true]
+              then:
+                - call: [<.paint, name, zoom, pixel]
+              else:
+                - call: [pixel.alloc, { "*": [{ "*": [edge, edge] }, 4] }]
+                - decl: [empty_idx, i32, 0]
+                - decl: [null_byte, u8, 0]
+                - while:
+                    condition: { lt: [empty_idx, { "*": [{ "*": [edge, edge] }, 4] }] }
+                    body:
+                      - call: [pixel.write, null_byte, u8]
+                      - set: [empty_idx, { +: [empty_idx, 1] }]
+            - decl: [tex, gl_texture, { call: [gl.create_texture, edge, edge, pixel] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - return: tex
+
+      # Textur mit zoom 2 (24x24 Texel), einmal gemalt und dann wiederverwendet.
+      - def:
+          name: get
+          access: public
+          args: [[name, string]]
+          return: gl_texture
+          body:
+            - decl: [spot, i32, { call: [<.cache_names.index_of, name] }]
+            - if: [{ ge: [spot, 0] }, true]
+              then:
+                - return: { at: [<.cache_tex, spot] }
+            - decl: [tex, gl_texture, { call: [<.texture, name, 2] }]
+            - call: [<.cache_names.push, "${name}"]
+            - call: [<.cache_tex.push, tex]
+            - return: tex
+
+      # Wie `get`, aber als blasser Schattenriss (leere Ausruestungsplaetze).
+      - def:
+          name: get_pale
+          access: public
+          args: [[name, string]]
+          return: gl_texture
+          body:
+            - decl: [key, string, "pale:${name}"]
+            - decl: [spot, i32, { call: [<.cache_names.index_of, key] }]
+            - if: [{ ge: [spot, 0] }, true]
+              then:
+                - return: { at: [<.cache_tex, spot] }
+            - set: [<.pale, 1]
+            - decl: [tex, gl_texture, { call: [<.texture, name, 2] }]
+            - set: [<.pale, 0]
+            - call: [<.cache_names.push, key]
+            - call: [<.cache_tex.push, tex]
+            - return: tex

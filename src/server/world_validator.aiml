@@ -1,0 +1,171 @@
+# Welt-Validator: prueft ein WorldFragment, bevor es Teil der Welt wird.
+#
+# Alles, was das Sprachmodell liefert, laeuft hier durch.  Die Funktion gibt
+# eine Liste von Fehlermeldungen zurueck; leer heisst angenommen.  Die
+# Meldungen gehen in Schritt 4 unveraendert als Tool-Ergebnis an das Modell
+# zurueck, damit es einmal reparieren kann.  Deshalb sind sie kurz und
+# beschreiben, was zu aendern ist.
+
+- import: "src/shared/world/map_validator.aiml"
+
+- class:
+    name: WorldValidator
+    members:
+      - [terrains,   list<string>, null, { access: public }]
+      - [place_types,  list<string>, null, { access: public }]
+      - [roles,     list<string>, null, { access: public }]
+      - [directions, list<string>, null, { access: public }]
+      - [object_kinds, list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: text_check
+          args: [[error, list<string>], [what, string], [text, string], [max_len, i32]]
+          body:
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - call: [error.push, "${what} is empty"]
+            - if: [{ gt: [text.len, max_len] }, true]
+              then:
+                - call: [error.push, "${what} is longer than ${max_len} characters"]
+
+      - def:
+          name: exit_check
+          args: [[error, list<string>], [zone, Zone]]
+          body:
+            - decl: [seen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, zone.exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [zone.exits, idx] }]
+                  - if: [{ eq: [{ call: [<.directions.contains, off.direction] }, false] }, true]
+                    then:
+                      - call: [error.push, "Exit '${off.direction}': direction not allowed"]
+                  - if: [{ call: [seen.contains, off.direction] }, true]
+                    then:
+                      - call: [error.push, "Exit '${off.direction}' is duplicated"]
+                  - call: [seen.push, off.direction]
+                  - call: [<.text_check, error, "Label of exit '${off.direction}'", off.label, 80]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [zone.exits.len, 0] }, true]
+              then:
+                - call: [error.push, "Zone has no exit"]
+
+      - def:
+          name: check_places
+          args: [[error, list<string>], [ask, WorldFragment], [place_ids, list<string>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, ask.places.len] }
+                body:
+                  - decl: [place, Place, { at: [ask.places, idx] }]
+                  - call: [<.text_check, error, "place_id", place.place_id, 64]
+                  - if: [{ call: [place_ids.contains, place.place_id] }, true]
+                    then:
+                      - call: [error.push, "Place '${place.place_id}' is duplicated"]
+                  - call: [place_ids.push, place.place_id]
+                  - if: [{ neq: [place.zone_id, ask.zone.zone_id] }, true]
+                    then:
+                      - call: [error.push, "Place '${place.place_id}' belongs to zone '${place.zone_id}' instead of '${ask.zone.zone_id}'"]
+                  - if: [{ eq: [{ call: [<.place_types.contains, place.place_type] }, false] }, true]
+                    then:
+                      - call: [error.push, "Place '${place.place_id}': type '${place.place_type}' is not in the catalog"]
+                  - call: [<.text_check, error, "Name of place '${place.place_id}'", place.name, 80]
+                  - call: [<.text_check, error, "Description of place '${place.place_id}'", place.description, 600]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: npcs_check
+          args: [[error, list<string>], [ask, WorldFragment], [place_ids, list<string>]]
+          body:
+            - decl: [npc_ids, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, ask.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [ask.npcs, idx] }]
+                  - call: [<.text_check, error, "npc_id", npc.npc_id, 64]
+                  - if: [{ call: [npc_ids.contains, npc.npc_id] }, true]
+                    then:
+                      - call: [error.push, "NPC '${npc.npc_id}' is duplicated"]
+                  - call: [npc_ids.push, npc.npc_id]
+                  - if: [{ neq: [npc.zone_id, ask.zone.zone_id] }, true]
+                    then:
+                      - call: [error.push, "NPC '${npc.npc_id}' belongs to zone '${npc.zone_id}' instead of '${ask.zone.zone_id}'"]
+                  - if: [{ eq: [{ call: [place_ids.contains, npc.place_id] }, false] }, true]
+                    then:
+                      - call: [error.push, "NPC '${npc.npc_id}' stands at unknown place '${npc.place_id}'"]
+                  - if: [{ eq: [{ call: [<.roles.contains, npc.role] }, false] }, true]
+                    then:
+                      - call: [error.push, "NPC '${npc.npc_id}': role '${npc.role}' is not in the catalog"]
+                  - call: [<.text_check, error, "Name of NPC '${npc.npc_id}'", npc.name, 60]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Innenraeume: eigene Kachelkarte je Place, Ausgang am unteren Rand,
+      # Tueren darin fuehren (noch) nirgends hin.
+      - def:
+          name: interior_check
+          args: [[error, list<string>], [ask, WorldFragment]]
+          body:
+            - decl: [bottom, list<ZoneExit>]
+            - decl: [off, ZoneExit]
+            - set: [off.direction, "south"]
+            - call: [bottom.push, off]
+            - decl: [none_places, list<string>]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, ask.places.len] }
+                body:
+                  - decl: [place, Place, { at: [ask.places, o_idx] }]
+                  - if: [{ gt: [place.inside.width, 0] }, true]
+                    then:
+                      - decl: [inside_error, list<string>]
+                      - decl: [maps, ptr<MapValidator>, { new: MapValidator }]
+                      - decl: [k_idx, i32, 0]
+                      - while:
+                          condition: { lt: [k_idx, <.object_kinds.len] }
+                          body:
+                            - call: [maps.object_kinds.push, { at: [<.object_kinds, k_idx] }]
+                            - set: [k_idx, { +: [k_idx, 1] }]
+                      - call: [maps.check, inside_error, place.inside, bottom, none_places]
+                      - decl: [f_idx, i32, 0]
+                      - while:
+                          condition: { lt: [f_idx, inside_error.len] }
+                          body:
+                            - decl: [line, string, { at: [inside_error, f_idx] }]
+                            - call: [error.push, "Interior of '${place.place_id}': ${line}"]
+                            - set: [f_idx, { +: [f_idx, 1] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+
+      # Einstieg.  Die Kataloge kommen aus der Weltbibel und werden vorher in
+      # die Member geschrieben; so bleibt der Validator ohne Dateizugriff testbar.
+      - def:
+          name: check
+          args: [[ask, WorldFragment]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - call: [<.text_check, error, "zone_id", ask.zone.zone_id, 64]
+            - call: [<.text_check, error, "Zone name", ask.zone.name, 80]
+            - call: [<.text_check, error, "Zone description", ask.zone.description, 1200]
+            - if: [{ eq: [{ call: [<.terrains.contains, ask.zone.terrain] }, false] }, true]
+              then:
+                - call: [error.push, "Terrain '${ask.zone.terrain}' is not in the catalog"]
+            - call: [<.exit_check, error, ask.zone]
+            - decl: [place_ids, list<string>]
+            - call: [<.check_places, error, ask, place_ids]
+            - call: [<.npcs_check, error, ask, place_ids]
+            # Kachelkarte nur, wenn das Fragment eine hat (breite > 0).
+            - if: [{ gt: [ask.map.width, 0] }, true]
+              then:
+                - decl: [maps, ptr<MapValidator>, { new: MapValidator }]
+                - decl: [k_idx, i32, 0]
+                - while:
+                    condition: { lt: [k_idx, <.object_kinds.len] }
+                    body:
+                      - call: [maps.object_kinds.push, { at: [<.object_kinds, k_idx] }]
+                      - set: [k_idx, { +: [k_idx, 1] }]
+                - call: [maps.check, error, ask.map, ask.zone.exits, place_ids]
+            - call: [<.interior_check, error, ask]
+            - return: error

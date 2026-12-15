@@ -1,0 +1,28 @@
+# Test-Hilfe: minimale gueltige Zonen fuer Unit- und Integrationstests.
+
+- import: "src/shared/world/world_fragment.aiml"
+
+# Eine minimale gueltige Zone mit Ausgang `back` (noch ohne Ziel).
+- def:
+    name: new_zone
+    args: [[zone_id, string], [back, string]]
+    return: WorldFragment
+    body:
+      - decl: [ask, WorldFragment]
+      - set: [ask.zone.zone_id, zone_id]
+      - set: [ask.zone.name, "Mist Path"]
+      - set: [ask.zone.realm_id, "first_land"]
+      - set: [ask.zone.terrain, "forest"]
+      - set: [ask.zone.description, "A narrow path between ferns."]
+      - decl: [off, ZoneExit]
+      - set: [off.direction, back]
+      - set: [off.label, "Back to the ford"]
+      - call: [ask.zone.exits.push, off]
+      - decl: [place, Place]
+      - set: [place.place_id, "${zone_id}_clearing"]
+      - set: [place.zone_id, zone_id]
+      - set: [place.name, "Clearing"]
+      - set: [place.place_type, "square"]
+      - set: [place.description, "Moss and a fallen tree."]
+      - call: [ask.places.push, place]
+      - return: ask

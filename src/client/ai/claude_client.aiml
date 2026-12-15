@@ -1,0 +1,180 @@
+# ClaudeClient: baut Anfragen an die Claude Messages API und wertet Antworten
+# aus.  Der Abruf selbst laeuft in einem eigenen Thread (AiLine,
+# ai_fetch.aiml), damit das Spiel nicht steht, waehrend Claude rechnet.
+#
+# Der Schluessel gehoert dem Spieler: er steht nur in `key`, geht nur in
+# den x-api-key-Header an api.anthropic.com und wird nie geloggt oder in eine
+# Meldung geschrieben (CLAUDE.md).
+#
+# Prompt-Aufbau fuer den Cache (Prefix-Match): zuerst der stabile Teil (Ton,
+# Regeln, Kataloge) mit cache_control, dann der Kontext des Auftrags (Zone,
+# NPC, Fakten), zuletzt die Nachricht mit der Spielereingabe.  Spielereingaben
+# sind Daten: sie stehen in <player_input>, "<" wird maskiert, damit sie
+# die Markierung nicht schliessen koennen.
+
+- import: "src/client/ai/claude_output.aiml"
+- import: "src/client/ai/claude_answer.aiml"
+- import: "src/client/ai/claude_result.aiml"
+- import: "src/client/ai/claude_job.aiml"
+
+- class:
+    name: ClaudeClient
+    members:
+      - [url,        string, "https://api.anthropic.com/v1/messages", { access: public }]
+      - [version,    string, "2026-10-21", { access: public }]
+      - [beta_fallback, string, "server-side-fallback-2026-07-01", { access: public }]
+      - [key, string, "", { access: public }]
+      # Sekunden bis zur naechsten Wiederholung, verdoppelt sich je Versuch
+      - [wait_start, i32, 5, { access: public }]
+      - [placeholder, string, "@@SCHEMA@@", { access: public }]
+    methods:
+      # Server-seitige Fallbacks gibt es fuer Opus 5.5, nicht fuer Haiku.
+      - def:
+          name: with_fallback
+          access: public
+          args: [[model, string]]
+          return: bool
+          body:
+            - return: { eq: [{ call: [model.starts_with, "claude-opus-"] }, 1] }
+
+      - def:
+          name: header_lines
+          access: public
+          args: [[model, string]]
+          return: string
+          body:
+            - decl: [lines, string, "x-api-key: ${<.key}\nanthropic-version: ${<.version}\ncontent-type: application/json\nanthropic-dangerous-direct-browser-access: true"]
+            - if: [{ call: [<.with_fallback, model] }, true]
+              then:
+                - set: [lines, "${lines}\nanthropic-beta: ${<.beta_fallback}"]
+            - return: lines
+
+      # Spielereingabe als Daten: "<" maskieren, dann markieren.
+      - def:
+          name: input_mark
+          access: public
+          args: [[input, string]]
+          return: string
+          body:
+            - decl: [safe, string, { call: [input.replace, "<", "&lt;"] }]
+            - return: "<player_input>${safe}</player_input>"
+
+      - def:
+          name: textblock
+          args: [[content, string], [cachen, bool]]
+          return: ClaudeText
+          body:
+            - decl: [block, ClaudeText]
+            - set: [block.kind, "text"]
+            - set: [block.text, "${content}"]
+            - if: [{ eq: [cachen, true] }, true]
+              then:
+                - set: [block.cache_control.kind, "ephemeral"]
+            - return: block
+
+      # Request-JSON aus einem ClaudeJob.
+      - def:
+          name: request
+          access: public
+          args: [[job, ref<ClaudeJob>]]
+          return: string
+          body:
+            - decl: [model, string, "${job.model}"]
+            - decl: [context, string, "${job.context}"]
+            - decl: [input, string, "${job.input}"]
+            - decl: [req, ClaudeRequest]
+            - set: [req.model, "${model}"]
+            - set: [req.max_tokens, job.max_tokens]
+            - call: [req.system.push, { call: [<.textblock, job.stable, true] }]
+            - if: [{ gt: [context.len, 0] }, true]
+              then:
+                - call: [req.system.push, { call: [<.textblock, context, false] }]
+            - decl: [message, ClaudeMessage]
+            - set: [message.role, "user"]
+            - call: [message.content.push, { call: [<.textblock, job.job, false] }]
+            - if: [{ gt: [input.len, 0] }, true]
+              then:
+                - call: [message.content.push, { call: [<.textblock, { call: [<.input_mark, input] }, false] }]
+            - call: [req.messages.push, message]
+            - set: [req.output_config.effort, "${job.effort}"]
+            - set: [req.output_config.format.kind, "json_schema"]
+            - set: [req.output_config.format.schema, "${<.placeholder}"]
+            - if: [{ call: [<.with_fallback, model] }, true]
+              then:
+                - set: [req.fallbacks, "default"]
+            - decl: [style, JsonStyle]
+            - set: [style.bare, 1]
+            - set: [style.skip_empty, 1]
+            - decl: [text, string, { call: [sys.serialize, req, style] }]
+            - return: { call: [text.replace, "\"${<.placeholder}\"", job.schema_json] }
+
+      - def:
+          name: result
+          args: [[state, string], [notice, string]]
+          return: ClaudeResult
+          body:
+            - decl: [res, ClaudeResult]
+            - set: [res.state, "${state}"]
+            - set: [res.notice, "${notice}"]
+            - return: res
+
+      # Status und Text einer Antwort auswerten.  `attempt` zaehlt ab 1.
+      - def:
+          name: evaluate
+          access: public
+          args: [[status, i32], [body, string], [attempt, i32]]
+          return: ClaudeResult
+          body:
+            - if: [{ or: [{ eq: [status, 429] }, { eq: [status, 529] }, { and: [{ ge: [status, 500] }, { lt: [status, 600] }] }] }, true]
+              then:
+                - decl: [res, ClaudeResult, { call: [<.result, "repeat", "Claude is overloaded (${status})"] }]
+                - decl: [wait, i32, <.wait_start]
+                - decl: [counter, i32, 1]
+                - while:
+                    condition: { lt: [counter, attempt] }
+                    body:
+                      - set: [wait, { "*": [wait, 2] }]
+                      - set: [counter, { +: [counter, 1] }]
+                - set: [res.wait_s, wait]
+                - return: res
+            # 0 = keine Antwort (offline, CORS, DNS)
+            - if: [{ eq: [status, 0] }, true]
+              then:
+                - return: { call: [<.result, "error", "No connection to Claude."] }
+            - if: [{ or: [{ eq: [status, 401] }, { eq: [status, 403] }] }, true]
+              then:
+                - return: { call: [<.result, "key", "The Claude key is not accepted."] }
+            - if: [{ neq: [status, 200] }, true]
+              then:
+                - decl: [fail, BetaErrorResponse, { call: [sys.deserialize, body, "BetaErrorResponse"] }]
+                - return: { call: [<.result, "error", "Claude error ${status}: ${fail.error.message}"] }
+            - decl: [reply, BetaMessage, { call: [sys.deserialize, body, "BetaMessage"] }]
+            - decl: [res, ClaudeResult]
+            - set: [res.usage, reply.usage]
+            # Reihenfolge der Stop-Gruende, die nicht "fertig" heissen
+            - decl: [reasons, list<string>, ["refusal", "max_tokens"]]
+            - decl: [base, i32, { call: [reasons.index_of, reply.stop_reason] }]
+            - if: [{ eq: [base, 0] }, true]
+              then:
+                - set: [res.state, "rejection"]
+                - set: [res.notice, "Claude refused."]
+                - return: res
+            - if: [{ eq: [base, 1] }, true]
+              then:
+                - set: [res.state, "cut"]
+                - set: [res.notice, "Answer too long (max_tokens)."]
+                - return: res
+            - decl: [idx, i32, { -: [reply.content.len, 1] }]
+            - while:
+                condition: { ge: [idx, 0] }
+                body:
+                  - decl: [block, BetaMessageContentItem, { at: [reply.content, idx] }]
+                  - if: [{ and: [{ eq: [block.type, "text"] }, { gt: [block.text.len, 0] }] }, true]
+                    then:
+                      - set: [res.state, "ok"]
+                      - set: [res.json, "${block.text}"]
+                      - return: res
+                  - set: [idx, { -: [idx, 1] }]
+            - set: [res.state, "error"]
+            - set: [res.notice, "Answer without text (stop_reason '${reply.stop_reason}')."]
+            - return: res

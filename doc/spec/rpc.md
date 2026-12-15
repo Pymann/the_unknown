@@ -5,19 +5,19 @@ Alle Aufrufe sind mirror-Requests (`send_and_await`); der Server antwortet mit
 
 | RPC | Anfrage | Antwort | Regeln |
 | --- | --- | --- | --- |
-| `beitreten` | `BeitrittReq {name, rasse}` | `BeitrittResp {erfolg, meldung, charakter, zone_json}` | Name 2 bis 24 Zeichen, Rasse aus `weltbibel.yaml`; Start immer in `startort`; Klasse bleibt leer |
-| `zone_holen` | `ZoneReq {zone_id}` | `ZoneResp {erfolg, meldung, zone_json}` | `zone_json` ist ein `WeltFragment` als JSON |
-| `fragment_einreichen` | `FragmentReq {von_zone_id, richtung, fragment}` | `FragmentResp {erfolg, zone_id, fehler}` | nur nach `beitreten`; siehe unten |
+| `join` | `JoinReq {name, race}` | `JoinResp {success, notice, character, zone_json}` | Name 2 bis 24 Zeichen, Rasse aus `world_bible.yaml`; Start immer in `start_town`; Klasse bleibt leer |
+| `zone_get` | `ZoneReq {zone_id}` | `ZoneResp {success, notice, zone_json}` | `zone_json` ist ein `WorldFragment` als JSON |
+| `fragment_submit` | `FragmentReq {from_zone_id, direction, fragment}` | `FragmentResp {success, zone_id, error}` | nur nach `join`; siehe unten |
 
-## fragment_einreichen
+## fragment_submit
 
 Der Client hat die Zone mit dem Schluessel des Spielers erzeugt.  Der Server:
 
-1. Ist der Ausgang schon verbunden, gilt die bestehende Zone: `erfolg = 0`,
-   `zone_id` = bestehende Zone, `fehler` leer.  Der Client laedt sie mit `zone_holen`.
+1. Ist der Ausgang schon verbunden, gilt die bestehende Zone: `success = 0`,
+   `zone_id` = bestehende Zone, `error` leer.  Der Client laedt sie mit `zone_get`.
 2. Sonst prueft er: Ausgang existiert, `zone_id` ist neu, die neue Zone hat einen
-   Ausgang in Gegenrichtung (nord/sued, ost/west), und der Validator nimmt sie an.
-   Fehler kommen als `fehler`-Liste zurueck; der Client gibt sie dem Modell als
+   Ausgang in Gegenrichtung (north/south, east/west), und der Validator nimmt sie an.
+   Fehler kommen als `error`-Liste zurueck; der Client gibt sie dem Modell als
    Tool-Ergebnis zur Reparatur.
 3. Bei Erfolg traegt er beide Richtungen ein: Ausgang der alten Zone -> neue Zone,
    Gegenausgang der neuen Zone -> alte Zone.  Erstes gueltiges Fragment gewinnt.

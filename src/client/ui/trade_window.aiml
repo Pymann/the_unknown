@@ -1,0 +1,256 @@
+# TradeWindow: Kaufen und Verkaufen beim Haendler (Nikolai, 13.12.2026).
+#
+# Oben die Waren des Haendlers (fuenf je Seite, Pfeile blaettern), unten der
+# Beutel des Spielers (drei je Seite) mit dem Ankaufpreis.  Ein Tipp auf eine
+# Zeile kauft bzw. verkauft sofort; die Zeile darunter sagt, was geschah.
+# Die Rechnung macht TradeLogic; das Fenster zeigt nur und reicht weiter.
+# 344x300 Design-Pixel: passt in Quer- und Hochformat.
+
+- import: "src/shared/player/trade.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+
+- prefab:
+    name: TradePanel
+    width: 344
+    height: 300
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 300 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 120, height: 10, label: "MERCHANT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: gold_text, type: label, pos_x: 150, pos_y: 10, width: 140, height: 10, label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: buy_title, type: label, pos_x: 12, pos_y: 30, width: 200, height: 10, label: "BUY", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: buy_back, type: button, pos_x: 272, pos_y: 26, width: 28, height: 16, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: buy_before, type: button, pos_x: 304, pos_y: 26, width: 28, height: 16, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: buy_0, type: button, pos_x: 12, pos_y: 46, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: buy_1, type: button, pos_x: 12, pos_y: 72, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: buy_2, type: button, pos_x: 12, pos_y: 98, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: buy_3, type: button, pos_x: 12, pos_y: 124, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: buy_4, type: button, pos_x: 12, pos_y: 150, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: sell_title, type: label, pos_x: 12, pos_y: 184, width: 200, height: 10, label: "SELL", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: sell_back, type: button, pos_x: 272, pos_y: 180, width: 28, height: 16, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sell_before, type: button, pos_x: 304, pos_y: 180, width: 28, height: 16, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sell_0, type: button, pos_x: 12, pos_y: 200, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: sell_1, type: button, pos_x: 12, pos_y: 226, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: sell_2, type: button, pos_x: 12, pos_y: 252, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: hint_text, type: label, pos_x: 12, pos_y: 280, width: 320, height: 16, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: TradeWindow
+    members:
+      - [panel,      prefab_instance, null, { access: public }]
+      - [trade,     ref<TradeLogic>, null, { access: public }]
+      - [inv,        ref<Inventory>, null, { access: public }]
+      # Item je Ware (gleiche Reihenfolge wie handel.waren)
+      - [things,      list<Item>, null, { access: public }]
+      - [buy_side, i32, 0, { access: public }]
+      - [sell_side, i32, 0, { access: public }]
+      - [hint,    string, "", { access: public }]
+      - [merchant,   string, "", { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>]]
+          body:
+            - set: [<.panel, { call: [engine.instantiate, "TradePanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 300] }]
+            - call: [<.panel.set_z, 50]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.hide]
+
+      # Text einer Warenzeile (Seite beachtet); "" = leer.
+      - def:
+          name: buy_line
+          access: public
+          args: [[row, i32]]
+          return: string
+          body:
+            - decl: [idx, i32, { +: [{ "*": [<.buy_side, 5] }, row] }]
+            - if: [{ ge: [idx, <.things.len] }, true]
+              then:
+                - return: ""
+            - decl: [thing, Item, { at: [<.things, idx] }]
+            - decl: [cost, i32, { at: [<.trade.prices, idx] }]
+            - return: "${thing.name}  ${cost} G"
+
+      - def:
+          name: sell_line
+          access: public
+          args: [[row, i32]]
+          return: string
+          body:
+            - decl: [idx, i32, { +: [{ "*": [<.sell_side, 3] }, row] }]
+            - if: [{ ge: [idx, <.inv.bag.len] }, true]
+              then:
+                - return: ""
+            - decl: [thing, Item, { at: [<.inv.bag, idx] }]
+            - decl: [proceeds, i32, { call: [<.trade.purchase, thing.item_id] }]
+            - return: "${thing.name}  +${proceeds} G"
+
+      - def:
+          name: refresh
+          access: public
+          body:
+            - if: [{ gt: [<.sell_side, 0] }, true]
+              then:
+                - if: [{ ge: [{ "*": [<.sell_side, 3] }, <.inv.bag.len] }, true]
+                  then:
+                    - set: [<.sell_side, { -: [<.sell_side, 1] }]
+            - call: [<.panel.set_text, "gold_text", "GOLD ${<.inv.gold}"]
+            - call: [<.panel.set_text, "title_text", "${<.merchant}"]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, 5] }
+                body:
+                  - decl: [text, string, { call: [<.buy_line, row] }]
+                  - call: [<.panel.set_text, "buy_${row}", text]
+                  - decl: [view_buy, i32, 0]
+                  - if: [{ gt: [text.len, 0] }, true]
+                    then:
+                      - set: [view_buy, 1]
+                  - call: [<.panel.set_child_visible, "buy_${row}", view_buy]
+                  - set: [row, { +: [row, 1] }]
+            - set: [row, 0]
+            - while:
+                condition: { lt: [row, 3] }
+                body:
+                  - decl: [line, string, { call: [<.sell_line, row] }]
+                  - call: [<.panel.set_text, "sell_${row}", line]
+                  - decl: [view_sell, i32, 0]
+                  - if: [{ gt: [line.len, 0] }, true]
+                    then:
+                      - set: [view_sell, 1]
+                  - call: [<.panel.set_child_visible, "sell_${row}", view_sell]
+                  - set: [row, { +: [row, 1] }]
+            - if: [{ eq: [<.inv.bag.len, 0] }, true]
+              then:
+                - call: [<.panel.set_text, "sell_title", "SELL (bag empty)"]
+              else:
+                - call: [<.panel.set_text, "sell_title", "SELL"]
+            - call: [<.panel.set_text, "hint_text", "${<.hint}"]
+
+      - def:
+          name: show
+          access: public
+          args: [[name, string], [pos_x, f32], [pos_y, f32]]
+          body:
+            - set: [<.merchant, "${name}"]
+            - set: [<.buy_side, 0]
+            - set: [<.sell_side, 0]
+            - set: [<.hint, "Tap a line."]
+            - call: [<.refresh]
+            - call: [<.panel.set_pos, pos_x, pos_y]
+            - call: [<.panel.set_visible, 1]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      - def:
+          name: open
+          access: public
+          return: bool
+          body:
+            - return: { eq: [{ call: [<.panel.get_visible] }, 1] }
+
+      # Ware Nummer `idx` kaufen; true = gekauft.
+      - def:
+          name: buy
+          access: public
+          args: [[idx, i32]]
+          return: bool
+          body:
+            - if: [{ ge: [idx, <.things.len] }, true]
+              then:
+                - return: false
+            - decl: [thing, Item, { at: [<.things, idx] }]
+            - decl: [base, string, { call: [<.trade.buy, <.inv, idx, thing] }]
+            - if: [{ gt: [base.len, 0] }, true]
+              then:
+                - set: [<.hint, "${base}"]
+                - return: false
+            - set: [<.hint, "Bought: ${thing.name}"]
+            - return: true
+
+      # Beutelplatz verkaufen; true = verkauft.
+      - def:
+          name: sell
+          access: public
+          args: [[slot, i32]]
+          return: bool
+          body:
+            - if: [{ ge: [slot, <.inv.bag.len] }, true]
+              then:
+                - return: false
+            - decl: [thing, Item, { at: [<.inv.bag, slot] }]
+            - decl: [proceeds, i32, { call: [<.trade.sell, <.inv, slot] }]
+            - if: [{ lt: [proceeds, 0] }, true]
+              then:
+                - return: false
+            - set: [<.hint, "Sold: ${thing.name} (+${proceeds} gold)"]
+            - return: true
+
+      - def:
+          name: page
+          access: public
+          body:
+            - if: [{ call: [<.panel.child_clicked, "buy_before"] }, true]
+              then:
+                - if: [{ lt: [{ "*": [{ +: [<.buy_side, 1] }, 5] }, <.things.len] }, true]
+                  then:
+                    - set: [<.buy_side, { +: [<.buy_side, 1] }]
+            - if: [{ call: [<.panel.child_clicked, "buy_back"] }, true]
+              then:
+                - if: [{ gt: [<.buy_side, 0] }, true]
+                  then:
+                    - set: [<.buy_side, { -: [<.buy_side, 1] }]
+            - if: [{ call: [<.panel.child_clicked, "sell_before"] }, true]
+              then:
+                - if: [{ lt: [{ "*": [{ +: [<.sell_side, 1] }, 3] }, <.inv.bag.len] }, true]
+                  then:
+                    - set: [<.sell_side, { +: [<.sell_side, 1] }]
+            - if: [{ call: [<.panel.child_clicked, "sell_back"] }, true]
+              then:
+                - if: [{ gt: [<.sell_side, 0] }, true]
+                  then:
+                    - set: [<.sell_side, { -: [<.sell_side, 1] }]
+
+      # Rueckgabe 0 = nichts, 1 = schliessen, 2 = gehandelt (speichern).
+      - def:
+          name: tick
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+              then:
+                - return: 1
+            - call: [<.page]
+            - decl: [result, i32, 0]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, 5] }
+                body:
+                  - if: [{ call: [<.panel.child_clicked, "buy_${row}"] }, true]
+                    then:
+                      - if: [{ call: [<.buy, { +: [{ "*": [<.buy_side, 5] }, row] }] }, true]
+                        then:
+                          - set: [result, 2]
+                  - set: [row, { +: [row, 1] }]
+            - set: [row, 0]
+            - while:
+                condition: { lt: [row, 3] }
+                body:
+                  - if: [{ call: [<.panel.child_clicked, "sell_${row}"] }, true]
+                    then:
+                      - if: [{ call: [<.sell, { +: [{ "*": [<.sell_side, 3] }, row] }] }, true]
+                        then:
+                          - set: [result, 2]
+                  - set: [row, { +: [row, 1] }]
+            - call: [<.refresh]
+            - return: result

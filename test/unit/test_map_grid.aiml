@@ -1,0 +1,85 @@
+# Unit-Test MapGrid: Startort in der Mitte, bekannte Nachbarn an der
+# richtigen Stelle, leere Ausgaenge als Nebel "?", Verbindungen gesetzt.
+
+- import: "src/client/ui/map_grid.aiml"
+
+- def:
+    name: exit
+    args: [[direction, string], [target, string]]
+    return: ZoneExit
+    body:
+      - decl: [new, ZoneExit]
+      - set: [new.direction, "${direction}"]
+      - set: [new.target_zone_id, "${target}"]
+      - return: new
+
+- def:
+    name: main
+    return: i32
+    body:
+      # startort: nord -> wald (bekannt), ost -> leer.  wald: sued -> startort, west -> leer
+      - decl: [zones, list<Zone>]
+      - decl: [start, Zone]
+      - set: [start.zone_id, "start_town"]
+      - call: [start.exits.push, { call: [exit, "north", "forest"] }]
+      - call: [start.exits.push, { call: [exit, "east", ""] }]
+      - call: [zones.push, start]
+      - decl: [forest, Zone]
+      - set: [forest.zone_id, "forest"]
+      - call: [forest.exits.push, { call: [exit, "south", "start_town"] }]
+      - call: [forest.exits.push, { call: [exit, "west", ""] }]
+      - call: [zones.push, forest]
+
+      - decl: [grid, ptr<MapGrid>, { new: MapGrid }]
+      - call: [grid.put, zones, "start_town"]
+      - decl: [middle, string, { at: [grid.cells, 12] }]
+      - decl: [top, string, { at: [grid.cells, 7] }]
+      - decl: [right, string, { at: [grid.cells, 13] }]
+      - decl: [top_left, string, { at: [grid.cells, 6] }]
+      - if: [{ neq: [middle, "start_town"] }, true]
+        then:
+          - print: ["FAIL center '${middle}'"]
+          - return: 1
+      - if: [{ neq: [top, "forest"] }, true]
+        then:
+          - print: ["FAIL north '${top}'"]
+          - return: 1
+      - if: [{ or: [{ neq: [right, "?"] }, { neq: [top_left, "?"] }] }, true]
+        then:
+          - print: ["FAIL mist: east '${right}', forest-west '${top_left}'"]
+          - return: 1
+      # Verbindungen: startort-wald (unten von Zelle 7), startort-ost (rechts von 12),
+      # wald-west (rechts von 6)
+      - if: [{ or: [{ neq: [{ at: [grid.bottom, 7] }, 1] }, { neq: [{ at: [grid.right, 12] }, 1] }, { neq: [{ at: [grid.right, 6] }, 1] }] }, true]
+        then:
+          - print: ["FAIL connections missing"]
+          - return: 1
+      - if: [{ neq: [{ at: [grid.right, 11] }, 0] }, true]
+        then:
+          - print: ["FAIL wrong connection to the west"]
+          - return: 1
+      # Unbekannte aktuelle Zone: leeres Raster
+      - call: [grid.put, zones, "does_not_exist"]
+      - decl: [empty, string, { at: [grid.cells, 12] }]
+      - if: [{ gt: [empty.len, 0] }, true]
+        then:
+          - print: ["FAIL unknown zone placed"]
+          - return: 1
+      # Zone ohne Weg (hinter einem Portal): liegt als Insel im Raster, nicht
+      # direkt neben bekannten Feldern.
+      - decl: [island, Zone]
+      - set: [island.zone_id, "island"]
+      - call: [island.exits.push, { call: [exit, "north", ""] }]
+      - call: [zones.push, island]
+      - call: [grid.put, zones, "start_town"]
+      - decl: [island_field, i32, { call: [grid.cells.index_of, "island"] }]
+      - if: [{ lt: [island_field, 0] }, true]
+        then:
+          - print: ["FAIL island missing"]
+          - return: 1
+      - if: [{ and: [{ ge: [island_field, 5] }, { neq: [{ at: [grid.cells, { -: [island_field, 5] }] }, "?"] }] }, true]
+        then:
+          - print: ["FAIL island without mist to the north (${island_field})"]
+          - return: 1
+      - print: ["PASS map_grid"]
+      - return: 0

@@ -1,0 +1,124 @@
+# Unit-Test OverviewMap (Vollbild-Karte): 21x21-Raster, Pixelfarben fuer
+# aktuelle Zone, Nebel, Wege und Marken; Zoom um einen festen Punkt,
+# Verschieben und Zelle unter dem Finger.
+
+- import: "src/client/ui/overview_map.aiml"
+
+- def:
+    name: exit
+    args: [[direction, string], [target, string]]
+    return: ZoneExit
+    body:
+      - decl: [new, ZoneExit]
+      - set: [new.direction, "${direction}"]
+      - set: [new.target_zone_id, "${target}"]
+      - return: new
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [zones, list<Zone>]
+      - decl: [start, Zone]
+      - set: [start.zone_id, "start_town"]
+      - set: [start.terrain, "meadow"]
+      - call: [start.zone_tags.push, "merchant"]
+      - call: [start.exits.push, { call: [exit, "north", "forest"] }]
+      - call: [start.exits.push, { call: [exit, "east", ""] }]
+      - call: [zones.push, start]
+      - decl: [forest, Zone]
+      - set: [forest.zone_id, "forest"]
+      - set: [forest.terrain, "forest"]
+      - call: [forest.zone_tags.push, "cave"]
+      - call: [forest.zone_tags.push, "portal"]
+      - call: [forest.exits.push, { call: [exit, "south", "start_town"] }]
+      - call: [zones.push, forest]
+
+      - decl: [view, ptr<OverviewMap>, { new: OverviewMap }]
+      - call: [view.setup, 21]
+      - call: [view.fill, zones, "start_town", "start_town"]
+      - if: [{ neq: [{ call: [view.image_edge] }, 336] }, true]
+        then:
+          - print: ["FAIL image edge ${{ call: [view.image_edge] }}"]
+          - return: 1
+      # Mitte = Zelle 220 (10,10); wald darueber = 199; Nebel rechts = 221
+      - if: [{ or: [{ neq: [{ at: [view.kinds, 220] }, 3] }, { neq: [{ at: [view.kinds, 199] }, 1] }, { neq: [{ at: [view.kinds, 221] }, 2] }] }, true]
+        then:
+          - print: ["FAIL kinds"]
+          - return: 1
+      # Pixel der Mitte (10*16 = 160): Rand golden, Held, Haendlermarke, Terrain wiese (12)
+      - decl: [rim, i32, { call: [view.point, 161, 168] }]
+      - decl: [hero, i32, { call: [view.point, 167, 167] }]
+      - decl: [merchant, i32, { call: [view.point, 164, 164] }]
+      - decl: [ground, i32, { call: [view.point, 163, 172] }]
+      - if: [{ or: [{ neq: [rim, 2] }, { neq: [hero, 9] }, { neq: [merchant, 6] }, { neq: [ground, 12] }] }, true]
+        then:
+          - print: ["FAIL center: rim ${rim} hero ${hero} merchant ${merchant} ground ${ground}"]
+          - return: 1
+      # wald (Zelle 199 = Pixel 160, 144): Hoehle oben rechts, Portal unten rechts, Terrain 11
+      - decl: [cave, i32, { call: [view.point, 171, 148] }]
+      - decl: [portal, i32, { call: [view.point, 171, 155] }]
+      - decl: [forest_floor, i32, { call: [view.point, 164, 152] }]
+      - if: [{ or: [{ neq: [cave, 7] }, { neq: [portal, 8] }, { neq: [forest_floor, 11] }] }, true]
+        then:
+          - print: ["FAIL forest: cave ${cave} portal ${portal} ground ${forest_floor}"]
+          - return: 1
+      # Weg zwischen wald und startort (Pixel x 167, y 159/160)
+      - if: [{ or: [{ neq: [{ call: [view.point, 167, 159] }, 3] }, { neq: [{ call: [view.point, 167, 160] }, 3] }] }, true]
+        then:
+          - print: ["FAIL path north missing"]
+          - return: 1
+      # Nebel: Rand 5, Innen 4; leere Zelle durchsichtig
+      - if: [{ or: [{ neq: [{ call: [view.point, 177, 163] }, 5] }, { neq: [{ call: [view.point, 180, 172] }, 4] }, { neq: [{ call: [view.point, 5, 5] }, 0] }] }, true]
+        then:
+          - print: ["FAIL Mist/empty"]
+          - return: 1
+      # Zoom 2, zentriert auf (320, 180): Mitte der Zelle 220 liegt dort
+      - set: [view.zoom, 2.0]
+      - call: [view.center, 320.0, 180.0]
+      - if: [{ neq: [{ call: [view.cell_at, 320.0, 180.0] }, 220] }, true]
+        then:
+          - print: ["FAIL cell_at center"]
+          - return: 1
+      - decl: [prior_x, f32, { call: [view.cell_middle_x, 199] }]
+      - decl: [prior_y, f32, { call: [view.cell_middle_y, 199] }]
+      - if: [{ neq: [{ call: [view.cell_at, prior_x, prior_y] }, 199] }, true]
+        then:
+          - print: ["FAIL cell_middle"]
+          - return: 1
+      # Zoom um (320,180): der Punkt bleibt Zelle 220; Grenzen greifen
+      - call: [view.zoom, 3.0, 320.0, 180.0]
+      - if: [{ neq: [{ call: [view.cell_at, 320.0, 180.0] }, 220] }, true]
+        then:
+          - print: ["FAIL zoom moves the point"]
+          - return: 1
+      - call: [view.zoom, 99.0, 320.0, 180.0]
+      - if: [{ neq: [view.zoom, 6.0] }, true]
+        then:
+          - print: ["FAIL Zoom max"]
+          - return: 1
+      - call: [view.zoom, 0.1, 320.0, 180.0]
+      - if: [{ neq: [view.zoom, 0.75] }, true]
+        then:
+          - print: ["FAIL Zoom min"]
+          - return: 1
+      # Verschieben um eine Zelle nach unten: unter (320,180) liegt jetzt wald
+      - call: [view.zoom, 2.0, 320.0, 180.0]
+      - call: [view.center, 320.0, 180.0]
+      - call: [view.push, 0.0, 32.0]
+      - if: [{ neq: [{ call: [view.cell_at, 320.0, 180.0] }, 199] }, true]
+        then:
+          - print: ["FAIL panning"]
+          - return: 1
+      - if: [{ neq: [{ call: [view.cell_at, -5000.0, 180.0] }, -1] }, true]
+        then:
+          - print: ["FAIL outside"]
+          - return: 1
+      - decl: [pixel, buffer]
+      - call: [view.paint, pixel]
+      - if: [{ neq: [pixel.len, { "*": [{ "*": [336, 336] }, 4] }] }, true]
+        then:
+          - print: ["FAIL image size"]
+          - return: 1
+      - print: ["PASS overview_map"]
+      - return: 0

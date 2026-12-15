@@ -1,0 +1,675 @@
+# CombatField: Enemy laufen auf der Karte, greifen an und lassen sich schlagen
+# (Echtzeit, doc/spec/character_system.md).
+#
+# Die Enemy stehen als Daten im WorldFragment (`enemy`); das Feld stellt die
+# der gerade betretenen Karte auf (draussen place_id "", drinnen die des Orts),
+# laesst sie nach ihrem Verhalten laufen und wuerfelt mit der Kampfformel
+# (HitRoll).  Besiegte oder geflohene Enemy verschwinden aus dem Fragment,
+# damit ein gespeicherter Stand sie nicht wiederbringt.
+#
+# Solange es keinen Kampf-Server gibt, rechnet der Client den Wurf selbst
+# (Spec: spaeter der Server, weil sich Spieler Enemy teilen).
+#
+# HeroCombat: was Treffer, Erholung und Erfahrung mit den Werten des Helden tun.
+
+- import: "src/shared/combat/combat_state.aiml"
+- import: "src/shared/combat/hit_roll.aiml"
+- import: "src/shared/player/stats.aiml"
+- import: "src/client/world/world_scene.aiml"
+- import: "src/shared/combat/enemy_catalog.aiml"
+- import: "src/shared/story/quest.aiml"
+
+- class:
+    name: EnemyFigure
+    members:
+      - [data,     Enemy, null, { access: public }]
+      - [movement,  ptr<HeroMovement>, null, { access: public }]
+      - [supplies,  ptr<CombatSupplies>, null, { access: public }]
+      - [home_x,    f32, 0.0, { access: public }]
+      - [home_y,    f32, 0.0, { access: public }]
+      - [decay, f32, 1.0, { access: public }]
+      - [wander_x,  f32, 0.0, { access: public }]
+      - [wander_y,  f32, 0.0, { access: public }]
+      - [wander_time, f32, 0.0, { access: public }]
+      - [blitz,     f32, 0.0, { access: public }]
+      # 0 kaempft, 1 flieht
+      - [flight,    i32, 0, { access: public }]
+      - [flight_time, f32, 0.0, { access: public }]
+      - [hunts,      i32, 0, { access: public }]
+      - [image,      prefab_instance, null, { access: public }]
+    methods:
+      - def:
+          name: side
+          access: public
+          return: list<i32>
+          body:
+            - return: [<.data.level, <.data.strength, <.data.dexterity]
+
+      # Abstand zum Punkt (x, y) in Karten-Pixeln.
+      - def:
+          name: gap
+          access: public
+          args: [[target_x, f32], [target_y, f32]]
+          return: f32
+          body:
+            - decl: [d_x, f32, { -: [target_x, <.movement.pos_x] }]
+            - decl: [d_y, f32, { -: [target_y, <.movement.pos_y] }]
+            - return: { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }
+
+- class:
+    name: CombatField
+    members:
+      - [figures,    list<ptr<EnemyFigure>>, null, { access: public }]
+      - [roll,       ptr<HitRoll>, null, { access: public }]
+      - [ident,    string, "-", { access: public }]
+      # Treffer der Enemy am Helden in diesem Takt (Ausgang 0..3) und wer schlug
+      - [hit_hero, list<i32>, null, { access: public }]
+      - [thug,  list<i32>, null, { access: public }]
+      # Enemy, die in diesem Takt geflohen sind (Namen, fuer Meldungen)
+      - [fled,   list<string>, null, { access: public }]
+      - [rest,       f32, 99.0, { access: public }]
+      - [grace,  f32, 0.0, { access: public }]
+      - [view,      f32, 150.0, { access: public }]
+      - [reach, f32, 36.0, { access: public }]
+      - [blow_wide, f32, 52.0, { access: public }]
+      - [blow_tick, f32, 2.0, { access: public }]
+      # letzter Schlag des Helden
+      - [exit,    i32, 0, { access: public }]
+      - [end,       i32, 0, { access: public }]
+      - [was_hit,  Enemy, null, { access: public }]
+      - [hit_x,  f32, 0.0, { access: public }]
+      - [hit_y,  f32, 0.0, { access: public }]
+    methods:
+      - def:
+          name: clear
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - if: [{ neq: [fig.image, null] }, true]
+                    then:
+                      - call: [engine.destroy, fig.image]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.figures.clear]
+
+      # Kennung der betretenen Karte: Zone und Place.  Aendert sie sich, wird
+      # neu aufgestellt.
+      - def:
+          name: ident_from
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: string
+          body:
+            - return: "${scene.fragment.zone.zone_id}/${scene.place_idx}"
+
+      # Eigenstaendige Kopie eines Gegners: Strings teilt sie mit niemandem,
+      # damit das Entfernen aus Fragment oder Feld nichts anderes freigibt
+      # (eine Zuweisung kopiert Strings sonst flach; aiml v2.0.0.17).
+      - def:
+          name: copy
+          access: public
+          args: [[foe, Enemy]]
+          return: Enemy
+          body:
+            - decl: [style, JsonStyle]
+            - set: [style.bare, 1]
+            - decl: [text, string, { call: [sys.serialize, foe, style] }]
+            - return: { call: [sys.deserialize, text, "Enemy"] }
+
+      # Enemy der betretenen Karte aufstellen.
+      - def:
+          name: set_up
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          body:
+            - call: [<.clear]
+            - if: [{ eq: [<.roll, null] }, true]
+              then:
+                - set: [<.roll, { new: HitRoll }]
+            - set: [<.ident, { call: [<.ident_from, scene] }]
+            - if: [{ eq: [{ call: [scene.has_map] }, false] }, true]
+              then:
+                - return: null
+            - decl: [here, string, { call: [scene.place_id] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.enemy.len] }
+                body:
+                  - decl: [foe, Enemy, { at: [scene.fragment.enemy, idx] }]
+                  - if: [{ eq: [foe.place_id, here] }, true]
+                    then:
+                      - decl: [fig, ptr<EnemyFigure>, { new: EnemyFigure }]
+                      - set: [fig.data, { call: [<.copy, foe] }]
+                      - set: [fig.movement, { new: HeroMovement }]
+                      - decl: [slot, list<i32>, { call: [scene.free_near, foe.column, foe.row] }]
+                      - call: [fig.movement.up_tile, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+                      - set: [fig.movement.tempo, { cast: [foe.tempo, f32] }]
+                      - set: [fig.home_x, fig.movement.pos_x]
+                      - set: [fig.home_y, fig.movement.pos_y]
+                      - set: [fig.supplies, { new: CombatSupplies }]
+                      - call: [fig.supplies.fill, foe.streaks, foe.hit, foe.critical]
+                      - if: [{ eq: [scene.with_graphics, 1] }, true]
+                        then:
+                          - set: [fig.image, { call: [engine.instantiate, "MapHero"] }]
+                          - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, { call: [scene.view.graphics.enemy, foe.kind] }] }]
+                          - call: [fig.image.set_z, 3]
+                          - call: [fig.image.set_visible, scene.visible]
+                      - call: [<.figures.push, fig]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Einen Enemy aus dem Fragment nehmen (besiegt oder geflohen).
+      - def:
+          name: off_fragment
+          access: public
+          args: [[scene, ref<WorldScene>], [enemy_id, string]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.enemy.len] }
+                body:
+                  - decl: [foe, Enemy, { at: [scene.fragment.enemy, idx] }]
+                  - if: [{ eq: [foe.enemy_id, enemy_id] }, true]
+                    then:
+                      - call: [scene.fragment.enemy.remove, idx]
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: remove
+          access: public
+          args: [[scene, ref<WorldScene>], [spot, i32]]
+          body:
+            - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - call: [<.off_fragment, scene, fig.data.enemy_id]
+            - if: [{ neq: [fig.image, null] }, true]
+              then:
+                - call: [engine.destroy, fig.image]
+            - call: [<.figures.remove, spot]
+
+      # Ein Schritt in Richtung (rx, ry); ohne Richtung steht er.
+      - def:
+          name: walk
+          access: public
+          args: [[scene, ref<WorldScene>], [fig, ref<EnemyFigure>], [rich_x, f32], [rich_y, f32], [delta, f32]]
+          body:
+            - call: [fig.movement.step, scene.map, scene.grid, rich_x, rich_y, delta]
+
+      # Verhalten eines Gegners fuer einen Takt.  Rueckgabe: Ausgang eines
+      # Schlags auf den Helden oder -1.
+      - def:
+          name: figure_tick
+          access: public
+          args: [[scene, ref<WorldScene>], [fig, ref<EnemyFigure>], [hero_side, list<i32>], [delta, f32]]
+          return: i32
+          body:
+            - decl: [hero_x, f32, scene.hero.pos_x]
+            - decl: [hero_y, f32, scene.hero.pos_y]
+            - decl: [far, f32, { call: [fig.gap, hero_x, hero_y] }]
+            - if: [{ gt: [fig.blitz, 0.0] }, true]
+              then:
+                - set: [fig.blitz, { -: [fig.blitz, delta] }]
+            # Flucht: weg vom Helden, nach drei Sekunden verschwunden
+            - if: [{ eq: [fig.flight, 1] }, true]
+              then:
+                - set: [fig.flight_time, { +: [fig.flight_time, delta] }]
+                - call: [<.walk, scene, fig, { -: [fig.movement.pos_x, hero_x] }, { -: [fig.movement.pos_y, hero_y] }, { "*": [delta, 1.3] }]
+                - return: -1
+            - decl: [from_home, f32, { call: [fig.gap, fig.home_x, fig.home_y] }]
+            - decl: [guard, bool, { eq: [fig.data.behavior, "guarded"] }]
+            - decl: [leash, f32, 400.0]
+            - if: [{ eq: [guard, true] }, true]
+              then:
+                - set: [leash, 128.0]
+            - set: [fig.hunts, 0]
+            - if: [{ and: [{ lt: [far, <.view] }, { le: [<.grace, 0.0] }, { lt: [from_home, leash] }] }, true]
+              then:
+                - set: [fig.hunts, 1]
+            - if: [{ eq: [fig.hunts, 1] }, true]
+              then:
+                - if: [{ gt: [far, <.reach] }, true]
+                  then:
+                    - call: [<.walk, scene, fig, { -: [hero_x, fig.movement.pos_x] }, { -: [hero_y, fig.movement.pos_y] }, delta]
+                    - set: [fig.decay, { call: [math.max, fig.decay, 0.5] }]
+                    - return: -1
+                - set: [fig.decay, { -: [fig.decay, delta] }]
+                - if: [{ gt: [fig.decay, 0.0] }, true]
+                  then:
+                    - return: -1
+                - set: [fig.decay, <.blow_tick]
+                - return: { call: [<.roll.roll_dice, { call: [fig.side] }, hero_side, 100] }
+            # Ohne Ziel: zurueck nach Hause oder ein wenig umherstreifen
+            - if: [{ gt: [from_home, 48.0] }, true]
+              then:
+                - call: [<.walk, scene, fig, { -: [fig.home_x, fig.movement.pos_x] }, { -: [fig.home_y, fig.movement.pos_y] }, { "*": [delta, 0.6] }]
+                - return: -1
+            - set: [fig.wander_time, { -: [fig.wander_time, delta] }]
+            - if: [{ le: [fig.wander_time, 0.0] }, true]
+              then:
+                - set: [fig.wander_time, { call: [math.random, 1.0, 3.0] }]
+                - set: [fig.wander_x, 0.0]
+                - set: [fig.wander_y, 0.0]
+                - if: [{ eq: [guard, false] }, true]
+                  then:
+                    - set: [fig.wander_x, { call: [math.random, -1.0, 1.0] }]
+                    - set: [fig.wander_y, { call: [math.random, -1.0, 1.0] }]
+            - call: [<.walk, scene, fig, fig.wander_x, fig.wander_y, { "*": [delta, 0.4] }]
+            - return: -1
+
+      # Ein Takt aller Enemy.  Treffer am Helden landen in hit_hero.
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>], [hero_side, list<i32>], [delta, f32]]
+          body:
+            - if: [{ neq: [<.ident, { call: [<.ident_from, scene] }] }, true]
+              then:
+                - call: [<.set_up, scene]
+            - call: [<.hit_hero.clear]
+            - call: [<.thug.clear]
+            - call: [<.fled.clear]
+            - if: [{ gt: [<.grace, 0.0] }, true]
+              then:
+                - set: [<.grace, { -: [<.grace, delta] }]
+            - set: [<.rest, { +: [<.rest, delta] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - decl: [blow, i32, { call: [<.figure_tick, scene, fig, hero_side, delta] }]
+                  - if: [{ ge: [blow, 0] }, true]
+                    then:
+                      - call: [<.hit_hero.push, blow]
+                      - call: [<.thug.push, idx]
+                      - set: [<.rest, 0.0]
+                  - if: [{ and: [{ eq: [fig.flight, 1] }, { gt: [fig.flight_time, 3.0] }] }, true]
+                    then:
+                      - call: [<.fled.push, "${fig.data.name}"]
+                      - call: [<.remove, scene, idx]
+                    else:
+                      - set: [idx, { +: [idx, 1] }]
+            - call: [<.draw, scene]
+
+      # Bilder an die Kamera setzen; vor oder hinter dem Helden je nach Fuss.
+      # Getroffene blitzen rot auf, Fliehende werden blass.
+      - def:
+          name: draw
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - if: [{ neq: [fig.image, null] }, true]
+                    then:
+                      - call: [fig.image.set_visible, scene.visible]
+                      - call: [fig.image.set_pos, { call: [math.floor, { -: [{ -: [fig.movement.pos_x, 34.0] }, scene.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [fig.movement.pos_y, 56.0] }, scene.view.camera_y] }] }]
+                      - if: [{ gt: [fig.movement.pos_y, scene.hero.pos_y] }, true]
+                        then:
+                          - call: [fig.image.set_z, 5]
+                        else:
+                          - call: [fig.image.set_z, 3]
+                      - if: [{ gt: [fig.blitz, 0.0] }, true]
+                        then:
+                          - call: [fig.image.set_color, "tile_image", 0xFF5040FF]
+                        else:
+                          - call: [fig.image.set_color, "tile_image", 0xFFFFFFFF]
+                      - if: [{ eq: [fig.flight, 1] }, true]
+                        then:
+                          - call: [fig.image.set_alpha, 0.5]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Der Enemy, auf den ein Schlag des Helden zielt: der naechste in
+      # Schlagweite, bevorzugt in Blickrichtung.  -1 = keiner.
+      - def:
+          name: target_for
+          access: public
+          args: [[hero_x, f32], [hero_y, f32], [facing, string]]
+          return: i32
+          body:
+            - decl: [before_x, f32, 0.0]
+            - decl: [before_y, f32, 0.0]
+            - decl: [directions, list<string>, ["north", "east", "south", "west"]]
+            - decl: [spot, i32, { call: [directions.index_of, facing] }]
+            - decl: [before_xs, list<f32>, [0.0, 1.0, 0.0, -1.0]]
+            - decl: [before_ys, list<f32>, [-1.0, 0.0, 1.0, 0.0]]
+            - if: [{ ge: [spot, 0] }, true]
+              then:
+                - set: [before_x, { at: [before_xs, spot] }]
+                - set: [before_y, { at: [before_ys, spot] }]
+            - decl: [best, i32, -1]
+            - decl: [best_value, f32, 9999.0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - decl: [far, f32, { call: [fig.gap, hero_x, hero_y] }]
+                  - if: [{ and: [{ le: [far, <.blow_wide] }, { eq: [fig.flight, 0] }] }, true]
+                    then:
+                      # hinter dem Helden zaehlt doppelt so weit
+                      - decl: [front, f32, { +: [{ "*": [{ -: [fig.movement.pos_x, hero_x] }, before_x] }, { "*": [{ -: [fig.movement.pos_y, hero_y] }, before_y] }] }]
+                      - decl: [value, f32, far]
+                      - if: [{ lt: [front, -4.0] }, true]
+                        then:
+                          - set: [value, { "*": [far, 2.0] }]
+                      - if: [{ lt: [value, best_value] }, true]
+                        then:
+                          - set: [best, idx]
+                          - set: [best_value, value]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      # Naechster Enemy in Sicht (fuer die Plakette).  -1 = keiner.
+      - def:
+          name: next
+          access: public
+          args: [[hero_x, f32], [hero_y, f32]]
+          return: i32
+          body:
+            - decl: [best, i32, -1]
+            - decl: [best_far, f32, <.view]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - decl: [far, f32, { call: [fig.gap, hero_x, hero_y] }]
+                  - if: [{ lt: [far, best_far] }, true]
+                    then:
+                      - set: [best, idx]
+                      - set: [best_far, far]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      # Schlag des Helden.  Rueckgabe: true, wenn ein Enemy in Reichweite war.
+      # Danach: ausgang (0..3), ende (0 kaempft, 1 besiegt, 2 flieht),
+      # getroffen (seine Daten), hit_x/y (sein Kopf in Karten-Pixeln).
+      # Ein Besiegter verschwindet sofort aus Feld und Fragment.
+      - def:
+          name: hero_hits
+          access: public
+          args: [[scene, ref<WorldScene>], [hero_side, list<i32>], [charge, i32]]
+          return: bool
+          body:
+            - decl: [spot, i32, { call: [<.target_for, scene.hero.pos_x, scene.hero.pos_y, scene.hero.facing] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: false
+            - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - set: [<.exit, { call: [<.roll.roll_dice, hero_side, { call: [fig.side] }, charge] }]
+            - call: [<.exit_apply, scene, spot, <.exit]
+            - return: true
+
+      # Ausgang auf den Enemy an `spot` anwenden (auch fuer Tests).
+      - def:
+          name: exit_apply
+          access: public
+          args: [[scene, ref<WorldScene>], [spot, i32], [kind, i32]]
+          body:
+            - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - set: [<.was_hit, { call: [<.copy, fig.data] }]
+            - set: [<.hit_x, fig.movement.pos_x]
+            - set: [<.hit_y, { -: [fig.movement.pos_y, 96.0] }]
+            - set: [<.exit, kind]
+            - set: [<.end, { call: [fig.supplies.apply, kind] }]
+            - if: [{ gt: [kind, 0] }, true]
+              then:
+                - set: [fig.blitz, 0.25]
+                # wer getroffen wird, schlaegt nicht sofort zurueck
+                - set: [fig.decay, { call: [math.max, fig.decay, 0.6] }]
+            - if: [{ eq: [<.end, 1] }, true]
+              then:
+                - call: [<.remove, scene, spot]
+                - return: null
+            - if: [{ eq: [<.end, 2] }, true]
+              then:
+                - set: [fig.flight, 1]
+                - return: null
+            # flees_at_weakness: beim letzten Treffer- oder Kritisch-Vorrat
+            - if: [{ eq: [fig.data.behavior, "flees_at_weakness"] }, true]
+              then:
+                - if: [{ or: [{ eq: [fig.supplies.hit, 1] }, { eq: [fig.supplies.critical, 1] }] }, true]
+                  then:
+                    - set: [fig.flight, 1]
+                    - set: [<.end, 2]
+
+      # Freie Graskachel draussen (Zonenkarte), nicht am Rand, ohne Objekt und
+      # mit Abstand zum Helden.  [-1, -1] = keine gefunden.
+      - def:
+          name: slot_outside
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: list<i32>
+          body:
+            - decl: [map, TileMap, scene.fragment.map]
+            - if: [{ or: [{ lt: [map.width, 8] }, { lt: [map.height, 8] }] }, true]
+              then:
+                - return: [-1, -1]
+            - decl: [attempt, i32, 0]
+            - while:
+                condition: { lt: [attempt, 80] }
+                body:
+                  - set: [attempt, { +: [attempt, 1] }]
+                  - decl: [column, i32, { +: [2, { call: [math.random_int, 0, { -: [map.width, 4] }] }] }]
+                  - decl: [row, i32, { +: [2, { call: [math.random_int, 0, { -: [map.height, 4] }] }] }]
+                  - decl: [line, string, { at: [map.ground, row] }]
+                  - decl: [free, bool, { eq: [{ call: [line.substr, column, 1] }, "."] }]
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, map.objects.len] }
+                      body:
+                        - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                        - if: [{ and: [{ ge: [column, { -: [obj.pos_x, 1] }] }, { le: [column, { +: [obj.pos_x, obj.width] }] }, { ge: [row, { -: [obj.pos_y, 1] }] }, { le: [row, { +: [obj.pos_y, obj.height] }] }] }, true]
+                          then:
+                            - set: [free, false]
+                        - set: [o_idx, { +: [o_idx, 1] }]
+                  - if: [{ lt: [scene.place_idx, 0] }, true]
+                    then:
+                      - decl: [d_x, i32, { -: [column, { call: [scene.hero.column] }] }]
+                      - decl: [d_y, i32, { -: [row, { call: [scene.hero.row] }] }]
+                      - if: [{ lt: [{ +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }, 25] }, true]
+                        then:
+                          - set: [free, false]
+                  - if: [{ eq: [free, true] }, true]
+                    then:
+                      - return: [column, row]
+            - return: [-1, -1]
+
+      # Enemy, die eine Quest verlangt (Schritte `defeat`), draussen in die
+      # Zone stellen, soweit nicht schon genug dieser Art fuer die Quest da
+      # sind.  Art und Werte kommen aus dem Katalog; jeder Enemy geht durch
+      # den EnemyValidator.  Rueckgabe: Namen der neuen Enemy.
+      - def:
+          name: quest_enemy
+          access: public
+          args: [[scene, ref<WorldScene>], [checker, ref<EnemyValidator>], [quest, Quest]]
+          return: list<string>
+          body:
+            - decl: [new, list<string>]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, quest.steps.len] }
+                body:
+                  - decl: [step, QuestStep, { at: [quest.steps, s_idx] }]
+                  - if: [{ eq: [step.kind, "defeat"] }, true]
+                    then:
+                      - decl: [present, i32, 0]
+                      - decl: [g_idx, i32, 0]
+                      - while:
+                          condition: { lt: [g_idx, scene.fragment.enemy.len] }
+                          body:
+                            - decl: [foe, Enemy, { at: [scene.fragment.enemy, g_idx] }]
+                            - if: [{ and: [{ eq: [foe.kind, step.target_id] }, { eq: [foe.quest_id, quest.quest_id] }] }, true]
+                              then:
+                                - set: [present, { +: [present, 1] }]
+                            - set: [g_idx, { +: [g_idx, 1] }]
+                      - decl: [soll, i32, step.count]
+                      - if: [{ gt: [soll, 3] }, true]
+                        then:
+                          - set: [soll, 3]
+                      - while:
+                          condition: { lt: [present, soll] }
+                          body:
+                            - decl: [slot, list<i32>, { call: [<.slot_outside, scene] }]
+                            - set: [present, { +: [present, 1] }]
+                            - if: [{ ge: [{ at: [slot, 0] }, 0] }, true]
+                              then:
+                                - decl: [ident, string, "${quest.quest_id}_${step.target_id}_${present}"]
+                                - decl: [foe, Enemy, { call: [checker.catalog.generate, step.target_id, ident, { at: [slot, 0] }, { at: [slot, 1] }] }]
+                                - set: [foe.quest_id, "${quest.quest_id}"]
+                                - decl: [error, list<string>]
+                                - call: [checker.einer, error, foe]
+                                - if: [{ eq: [error.len, 0] }, true]
+                                  then:
+                                    - call: [scene.fragment.enemy.push, foe]
+                                    - call: [new.push, "${foe.name}"]
+                                  else:
+                                    - decl: [first, string, { at: [error, 0] }]
+                                    - call: [log.warn, "[combat] quest enemy rejected: ${first}"]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            # draussen neu aufstellen, damit sie gleich zu sehen sind
+            - if: [{ and: [{ gt: [new.len, 0] }, { lt: [scene.place_idx, 0] }] }, true]
+              then:
+                - set: [<.ident, "-"]
+            - return: new
+
+      # Nach einer Ohnmacht des Helden: alle zurueck nach Hause, kurze Schonzeit.
+      - def:
+          name: retreat
+          access: public
+          args: [[seconds, f32]]
+          body:
+            - set: [<.grace, seconds]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - set: [fig.movement.pos_x, fig.home_x]
+                  - set: [fig.movement.pos_y, fig.home_y]
+                  - set: [idx, { +: [idx, 1] }]
+
+- class:
+    name: HeroCombat
+    members:
+      - [recovery, f32, 0.0, { access: public }]
+      - [rest_needed, f32, 4.0, { access: public }]
+      - [rest_tick, f32, 1.5, { access: public }]
+    methods:
+      - def:
+          name: side
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: list<i32>
+          body:
+            - return: [stats.level, stats.strength, stats.dexterity]
+
+      # Treffer eines Gegners.  Rueckgabe 1: Treffer- oder Kritisch-Vorrat
+      # leer, der Held wird ohnmaechtig.  Ein leerer Streifer-Vorrat laesst
+      # ihn nicht fliehen; Streifer gehen dann auf die Treffer.
+      - def:
+          name: was_hit
+          access: public
+          args: [[stats, ref<CharacterStats>], [kind, i32]]
+          return: i32
+          body:
+            - decl: [effect, i32, kind]
+            - if: [{ and: [{ eq: [effect, 1] }, { le: [stats.streaks, 0] }] }, true]
+              then:
+                - set: [effect, 2]
+            - if: [{ eq: [effect, 1] }, true]
+              then:
+                - set: [stats.streaks, { -: [stats.streaks, 1] }]
+            - if: [{ eq: [effect, 2] }, true]
+              then:
+                - set: [stats.hit, { call: [math.max, 0, { -: [stats.hit, 1] }] }]
+            - if: [{ eq: [effect, 3] }, true]
+              then:
+                - set: [stats.critical, { call: [math.max, 0, { -: [stats.critical, 1] }] }]
+            - if: [{ or: [{ le: [stats.hit, 0] }, { le: [stats.critical, 0] }] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      - def:
+          name: fill_up
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          body:
+            - set: [stats.streaks, stats.streaks_max]
+            - set: [stats.hit, stats.hit_max]
+            - set: [stats.critical, stats.critical_max]
+
+      # Ausser Gefecht (ruhe Sekunden ohne Treffer) kommt alle rest_tick
+      # Sekunden ein Vorrat zurueck: zuerst Treffer, dann Kritisch, dann
+      # Streifer.  Rueckgabe: true, wenn sich etwas geaendert hat.
+      - def:
+          name: recover
+          access: public
+          args: [[stats, ref<CharacterStats>], [rest, f32], [delta, f32]]
+          return: bool
+          body:
+            - if: [{ lt: [rest, <.rest_needed] }, true]
+              then:
+                - set: [<.recovery, 0.0]
+                - return: false
+            - set: [<.recovery, { +: [<.recovery, delta] }]
+            - if: [{ lt: [<.recovery, <.rest_tick] }, true]
+              then:
+                - return: false
+            - set: [<.recovery, 0.0]
+            - if: [{ lt: [stats.hit, stats.hit_max] }, true]
+              then:
+                - set: [stats.hit, { +: [stats.hit, 1] }]
+                - return: true
+            - if: [{ lt: [stats.critical, stats.critical_max] }, true]
+              then:
+                - set: [stats.critical, { +: [stats.critical, 1] }]
+                - return: true
+            - if: [{ lt: [stats.streaks, stats.streaks_max] }, true]
+              then:
+                - set: [stats.streaks, { +: [stats.streaks, 1] }]
+                - return: true
+            - return: false
+
+      # Erfahrung fuer einen besiegten Enemy (10 je Stufe des Gegners).
+      # Rueckgabe: neue Stufe oder 0.  Je Stufe +1 auf jedes Attribut und
+      # jeden Vorrat, die Vorraete sind danach voll.
+      - def:
+          name: grant_reward
+          access: public
+          args: [[stats, ref<CharacterStats>], [enemy_level, i32]]
+          return: i32
+          body:
+            - decl: [level, i32, enemy_level]
+            - if: [{ lt: [level, 1] }, true]
+              then:
+                - set: [level, 1]
+            - set: [stats.experience, { +: [stats.experience, { "*": [10, level] }] }]
+            - decl: [new, i32, 0]
+            - if: [{ le: [stats.experience_next, 0] }, true]
+              then:
+                - set: [stats.experience_next, 100]
+            - while:
+                condition: { ge: [stats.experience, stats.experience_next] }
+                body:
+                  - set: [stats.experience, { -: [stats.experience, stats.experience_next] }]
+                  - set: [stats.experience_next, { "/": [{ "*": [stats.experience_next, 3] }, 2] }]
+                  - set: [stats.level, { +: [stats.level, 1] }]
+                  - set: [stats.strength, { +: [stats.strength, 1] }]
+                  - set: [stats.dexterity, { +: [stats.dexterity, 1] }]
+                  - set: [stats.stamina, { +: [stats.stamina, 1] }]
+                  - set: [stats.streaks_max, { +: [stats.streaks_max, 1] }]
+                  - set: [stats.hit_max, { +: [stats.hit_max, 1] }]
+                  - set: [stats.critical_max, { +: [stats.critical_max, 1] }]
+                  - set: [new, stats.level]
+            - if: [{ gt: [new, 0] }, true]
+              then:
+                - call: [<.fill_up, stats]
+            - return: new

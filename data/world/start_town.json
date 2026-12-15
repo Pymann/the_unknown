@@ -1,0 +1,74 @@
+{
+  "zone": {
+    "zone_id": "start_town",
+    "name": "Mistford",
+    "realm_id": "first_land",
+    "terrain": "riverbank",
+    "description": "A village at a shallow ford. In the mornings mist lies over the water, and nobody knows exactly what begins on the other side. This is where all newcomers turn up.",
+    "zone_tags": ["start", "safe", "village"],
+    "exits": [
+      { "direction": "north", "label": "Path into the mist", "target_zone_id": "" },
+      { "direction": "east",  "label": "Across the ford",  "target_zone_id": "" }
+    ]
+  },
+  "places": [
+    { "place_id": "start_town_well", "zone_id": "start_town", "name": "Village Well", "place_type": "square",
+      "description": "An old well where newcomers come to their senses." },
+    { "place_id": "start_town_inn", "zone_id": "start_town", "name": "The Ford Inn", "place_type": "inn",
+      "description": "Warm, loud and full of rumors about the land beyond the mist.",
+      "inside": {
+        "width": 10, "height": 8,
+        "ground": [
+          "||||||||||",
+          "|________|",
+          "|________|",
+          "|________|",
+          "|________|",
+          "|________|",
+          "|________|",
+          "||||__||||"
+        ],
+        "objects": [
+          { "object_id": "bar_counter", "kind": "bar_counter", "pos_x": 3, "pos_y": 1, "width": 3, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+          { "object_id": "barrel_1", "kind": "barrel", "pos_x": 1, "pos_y": 1, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+          { "object_id": "barrel_2", "kind": "barrel", "pos_x": 8, "pos_y": 1, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+          { "object_id": "table_1", "kind": "table", "pos_x": 2, "pos_y": 4, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+          { "object_id": "table_2", "kind": "table", "pos_x": 7, "pos_y": 4, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" }
+        ]
+      }
+    }
+  ],
+  "npcs": [
+    { "npc_id": "start_town_innkeeper", "zone_id": "start_town", "place_id": "start_town_inn",
+      "name": "Maren", "role": "host", "nature": "friendly, curious, knows every rumor" }
+  ],
+  "map": {
+    "width": 20,
+    "height": 15,
+    "ground": [
+      "^^^^^^^..=..^^.~~..#",
+      "^^^^^^^..=..^^.~~...",
+      ".........=.....~~...",
+      ".........=.....~~...",
+      ".........=.....~~...",
+      ".........=.....~~...",
+      ".........=..........",
+      "....================",
+      "....................",
+      "...............~~...",
+      "...............~~...",
+      "...............~~...",
+      "...............~~...",
+      "...............~~.#.",
+      "...............~~.#."
+    ],
+    "objects": [
+      { "object_id": "inn", "kind": "house", "pos_x": 3, "pos_y": 3, "width": 4, "height": 3, "has_door": true, "door_dx": 1, "door_dy": 2, "door_target_place_id": "start_town_inn" },
+      { "object_id": "well", "kind": "well", "pos_x": 11, "pos_y": 9, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+      { "object_id": "tree_1", "kind": "tree", "pos_x": 1, "pos_y": 10, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+      { "object_id": "tree_2", "kind": "tree", "pos_x": 12, "pos_y": 12, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+      { "object_id": "tree_3", "kind": "tree", "pos_x": 6, "pos_y": 11, "width": 1, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" },
+      { "object_id": "fence", "kind": "fence", "pos_x": 2, "pos_y": 13, "width": 4, "height": 1, "has_door": false, "door_dx": 0, "door_dy": 0, "door_target_place_id": "" }
+    ]
+  }
+}

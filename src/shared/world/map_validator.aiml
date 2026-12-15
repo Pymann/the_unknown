@@ -1,0 +1,357 @@
+# Karten-Validator: prueft die Kachelkarte eines WorldFragments.
+#
+# Regeln (doc/spec/map_collision.md):
+#   - Groesse 8..128 Kacheln, jede Bodenzeile genau `width` Zeichen aus dem
+#     Bodenkatalog (MapCollision.all_grounds).
+#   - Objekte: eindeutige id, Art aus dem Katalog, ganz auf der Karte, keine
+#     Ueberlappung.
+#   - Tuer: am Rand der Grundflaeche, die Kachel davor liegt auf der Karte,
+#     Ziel ist ein Place dieser Zone.
+#   - Erreichbarkeit (Flutfuellung ueber freie Kacheln): jeder Ausgang hat eine
+#     freie Kachel an seinem Rand, alle Ausgaenge haengen zusammen, jede Tuer
+#     ist von dort aus erreichbar.
+#
+# Die Meldungen gehen wie beim WorldValidator an das Modell zurueck, also kurz
+# und so, dass klar ist, was zu aendern ist.  Liegt in shared/, weil auch der
+# Client seine selbst erzeugten Zonen damit prueft (der Server prueft erneut).
+
+- import: "src/shared/world/world_fragment.aiml"
+
+- class:
+    name: MapValidator
+    members:
+      - [object_kinds, list<string>, null, { access: public }]
+      - [collision,    ptr<MapCollision>, null, { access: public }]
+    methods:
+      - def:
+          name: line_check
+          args: [[error, list<string>], [map, TileMap]]
+          body:
+            - if: [{ neq: [map.ground.len, map.height] }, true]
+              then:
+                - call: [error.push, "Map has ${map.ground.len} ground rows instead of ${map.height}"]
+                - return: null
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, map.height] }
+                body:
+                  - decl: [line, string, { at: [map.ground, row] }]
+                  - if: [{ neq: [line.len, map.width] }, true]
+                    then:
+                      - call: [error.push, "Ground row ${row} has ${line.len} chars instead of ${map.width}"]
+                    else:
+                      - decl: [column, i32, 0]
+                      - decl: [reported, bool, false]
+                      - while:
+                          condition: { and: [{ lt: [column, line.len] }, { eq: [reported, false] }] }
+                          body:
+                            - decl: [char, string, { call: [line.substr, column, 1] }]
+                            - if: [{ eq: [{ call: [<.collision.ground_known, char] }, false] }, true]
+                              then:
+                                - call: [error.push, "Ground row ${row}: char '${char}' is not in the ground catalog"]
+                                - set: [reported, true]
+                            - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      - def:
+          name: object_check
+          args: [[error, list<string>], [map, TileMap], [place_ids, list<string>]]
+          body:
+            - decl: [ids, list<string>]
+            - decl: [occupied, list<i32>]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, { "*": [map.width, map.height] }] }
+                body:
+                  - call: [occupied.push, -1]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - decl: [name, string, "Object '${obj.object_id}'"]
+                  - if: [{ or: [{ eq: [obj.object_id.len, 0] }, { gt: [obj.object_id.len, 64] }] }, true]
+                    then:
+                      - call: [error.push, "Object ${o_idx}: object_id is missing or too long"]
+                  - if: [{ call: [ids.contains, obj.object_id] }, true]
+                    then:
+                      - call: [error.push, "${name} is duplicated"]
+                  - call: [ids.push, obj.object_id]
+                  - if: [{ eq: [{ call: [<.object_kinds.contains, obj.kind] }, false] }, true]
+                    then:
+                      - call: [error.push, "${name}: kind '${obj.kind}' is not in the catalog"]
+                  - decl: [drauf, bool, { and: [{ ge: [obj.pos_x, 0] }, { ge: [obj.pos_y, 0] }, { ge: [obj.width, 1] }, { ge: [obj.height, 1] }, { le: [{ +: [obj.pos_x, obj.width] }, map.width] }, { le: [{ +: [obj.pos_y, obj.height] }, map.height] }] }]
+                  - if: [{ eq: [drauf, false] }, true]
+                    then:
+                      - call: [error.push, "${name} is not entirely on the map"]
+                    else:
+                      # Ueberlappung: jede Kachel merkt sich das erste Objekt.
+                      - decl: [reported, bool, false]
+                      - decl: [o_y, i32, obj.pos_y]
+                      - while:
+                          condition: { lt: [o_y, { +: [obj.pos_y, obj.height] }] }
+                          body:
+                            - decl: [o_x, i32, obj.pos_x]
+                            - while:
+                                condition: { lt: [o_x, { +: [obj.pos_x, obj.width] }] }
+                                body:
+                                  - decl: [pos, i32, { +: [{ "*": [o_y, map.width] }, o_x] }]
+                                  - decl: [prior, i32, { at: [occupied, pos] }]
+                                  - if: [{ and: [{ ge: [prior, 0] }, { eq: [reported, false] }] }, true]
+                                    then:
+                                      - decl: [other, MapObject, { at: [map.objects, prior] }]
+                                      - call: [error.push, "${name} overlaps '${other.object_id}'"]
+                                      - set: [reported, true]
+                                  - if: [{ lt: [prior, 0] }, true]
+                                    then:
+                                      - idx: [occupied, pos, o_idx]
+                                  - set: [o_x, { +: [o_x, 1] }]
+                            - set: [o_y, { +: [o_y, 1] }]
+                  - if: [{ eq: [obj.has_door, true] }, true]
+                    then:
+                      - call: [<.door_check, error, map, obj, place_ids]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+
+      - def:
+          name: door_check
+          args: [[error, list<string>], [map, TileMap], [obj, MapObject], [place_ids, list<string>]]
+          body:
+            - decl: [front, list<i32>, { call: [<.collision.door_front, obj] }]
+            - decl: [v_x, i32, { at: [front, 0] }]
+            - decl: [v_y, i32, { at: [front, 1] }]
+            - if: [{ and: [{ eq: [v_x, -1] }, { eq: [v_y, -1] }] }, true]
+              then:
+                - call: [error.push, "Door of '${obj.object_id}' is not on the edge of the object"]
+              else:
+                - if: [{ or: [{ lt: [v_x, 0] }, { lt: [v_y, 0] }, { ge: [v_x, map.width] }, { ge: [v_y, map.height] }] }, true]
+                  then:
+                    - call: [error.push, "Door of '${obj.object_id}' leads off the map"]
+            - if: [{ eq: [{ call: [place_ids.contains, obj.door_target_place_id] }, false] }, true]
+              then:
+                - call: [error.push, "Door of '${obj.object_id}' leads to unknown place '${obj.door_target_place_id}'"]
+
+      # Freie Randkacheln einer Kartenseite (0 nord, 1 ost, 2 sued, 3 west),
+      # als Indizes ins Raster.
+      - def:
+          name: rim_tiles
+          args: [[map, TileMap], [race, list<i32>], [side, i32]]
+          return: list<i32>
+          body:
+            - decl: [hit, list<i32>]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, race.len] }
+                body:
+                  - decl: [column, i32, { "%": [pos, map.width] }]
+                  - decl: [row, i32, { "/": [pos, map.width] }]
+                  - decl: [am_rim, bool, false]
+                  - if: [{ and: [{ eq: [side, 0] }, { eq: [row, 0] }] }, true]
+                    then:
+                      - set: [am_rim, true]
+                  - if: [{ and: [{ eq: [side, 2] }, { eq: [row, { -: [map.height, 1] }] }] }, true]
+                    then:
+                      - set: [am_rim, true]
+                  - if: [{ and: [{ eq: [side, 3] }, { eq: [column, 0] }] }, true]
+                    then:
+                      - set: [am_rim, true]
+                  - if: [{ and: [{ eq: [side, 1] }, { eq: [column, { -: [map.width, 1] }] }] }, true]
+                    then:
+                      - set: [am_rim, true]
+                  - if: [{ and: [am_rim, { eq: [{ at: [race, pos] }, 0] }] }, true]
+                    then:
+                      - call: [hit.push, pos]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: hit
+
+      # Flutfuellung ueber freie Kacheln (0).  Tuerkacheln loesen aus und
+      # werden nicht durchlaufen.  Rueckgabe: 1 = erreicht, je Kachel.
+      - def:
+          name: flood
+          args: [[map, TileMap], [race, list<i32>], [start, list<i32>]]
+          return: list<i32>
+          body:
+            - decl: [reached, list<i32>]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, race.len] }
+                body:
+                  - call: [reached.push, 0]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [snake, list<i32>]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, start.len] }
+                body:
+                  - decl: [tile, i32, { at: [start, s_idx] }]
+                  - idx: [reached, tile, 1]
+                  - call: [snake.push, tile]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - decl: [head, i32, 0]
+            - decl: [step_x, list<i32>, [0, 1, 0, -1]]
+            - decl: [step_y, list<i32>, [-1, 0, 1, 0]]
+            - while:
+                condition: { lt: [head, snake.len] }
+                body:
+                  - decl: [current, i32, { at: [snake, head] }]
+                  - set: [head, { +: [head, 1] }]
+                  - decl: [column, i32, { "%": [current, map.width] }]
+                  - decl: [row, i32, { "/": [current, map.width] }]
+                  - decl: [dir, i32, 0]
+                  - while:
+                      condition: { lt: [dir, 4] }
+                      body:
+                        - decl: [n_x, i32, { +: [column, { at: [step_x, dir] }] }]
+                        - decl: [n_y, i32, { +: [row, { at: [step_y, dir] }] }]
+                        - if: [{ and: [{ ge: [n_x, 0] }, { ge: [n_y, 0] }, { lt: [n_x, map.width] }, { lt: [n_y, map.height] }] }, true]
+                          then:
+                            - decl: [neighbor, i32, { +: [{ "*": [n_y, map.width] }, n_x] }]
+                            - if: [{ and: [{ eq: [{ at: [race, neighbor] }, 0] }, { eq: [{ at: [reached, neighbor] }, 0] }] }, true]
+                              then:
+                                - idx: [reached, neighbor, 1]
+                                - call: [snake.push, neighbor]
+                        - set: [dir, { +: [dir, 1] }]
+            - return: reached
+
+      - def:
+          name: reachability_check
+          args: [[error, list<string>], [map, TileMap], [exits, list<ZoneExit>]]
+          body:
+            - decl: [race, list<i32>, { call: [<.collision.grid, map] }]
+            - decl: [reached, list<i32>]
+            - decl: [flooded, bool, false]
+            # Reihenfolge = Seitennummer (0 nord, 1 ost, 2 sued, 3 west).  Liste
+            # statt Map-Literal: das Map-Literal gibt in wasm32 Speicher falsch frei.
+            - decl: [sides, list<string>, ["north", "east", "south", "west"]]
+            - decl: [a_idx, i32, 0]
+            - while:
+                condition: { lt: [a_idx, exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [exits, a_idx] }]
+                  - decl: [rim, list<i32>, { call: [<.rim_tiles, map, race, { call: [sides.index_of, off.direction] }] }]
+                  - if: [{ eq: [rim.len, 0] }, true]
+                    then:
+                      - call: [error.push, "Exit '${off.direction}' has no free tile at the map edge"]
+                    else:
+                      - if: [{ eq: [flooded, false] }, true]
+                        then:
+                          - set: [reached, { call: [<.flood, map, race, rim] }]
+                          - set: [flooded, true]
+                        else:
+                          - decl: [connected, bool, false]
+                          - decl: [r_idx, i32, 0]
+                          - while:
+                              condition: { lt: [r_idx, rim.len] }
+                              body:
+                                - if: [{ eq: [{ at: [reached, { at: [rim, r_idx] }] }, 1] }, true]
+                                  then:
+                                    - set: [connected, true]
+                                - set: [r_idx, { +: [r_idx, 1] }]
+                          - if: [{ eq: [connected, false] }, true]
+                            then:
+                              - call: [error.push, "Exit '${off.direction}' cannot be reached from the other exits"]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            - if: [{ eq: [flooded, false] }, true]
+              then:
+                - return: null
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - if: [{ eq: [obj.has_door, true] }, true]
+                    then:
+                      - decl: [front, list<i32>, { call: [<.collision.door_front, obj] }]
+                      - decl: [v_x, i32, { at: [front, 0] }]
+                      - decl: [v_y, i32, { at: [front, 1] }]
+                      - if: [{ and: [{ ge: [v_x, 0] }, { ge: [v_y, 0] }, { lt: [v_x, map.width] }, { lt: [v_y, map.height] }] }, true]
+                        then:
+                          - if: [{ eq: [{ at: [reached, { +: [{ "*": [v_y, map.width] }, v_x] }] }, 0] }, true]
+                            then:
+                              - call: [error.push, "Door of '${obj.object_id}' is not reachable"]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+
+      # Einstieg.  Haengt Fehler an `error` an.
+      # Darstellbarkeit: die Kacheln eines Satzes zeigen immer Gras (bzw.
+      # Dielen) und genau EINEN Boden.  Treffen zwei Sonder-Boeden (Weg,
+      # Wasser, Wald, Fels, Wand) in einem 2x2-Fenster zusammen, gibt es keine
+      # passende Kachel; der spaeter gezeichnete Satz schneidet den frueheren
+      # mit einer harten Kante ab.  Deshalb muss dazwischen Grund liegen.
+      - def:
+          name: layer_from
+          args: [[char, string]]
+          return: string
+          body:
+            - decl: [char_list_of, list<string>, ["=", ":", "~", "^", "#", "|"]]
+            - decl: [layers, list<string>, ["path", "path", "water", "forest", "rock", "inside"]]
+            - decl: [idx, i32, { call: [char_list_of.index_of, char] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [layers, idx] }
+
+      - def:
+          name: transition_check
+          args: [[error, list<string>], [map, TileMap]]
+          body:
+            - decl: [reported, i32, 0]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { and: [{ lt: [row, { -: [map.height, 1] }] }, { lt: [reported, 3] }] }
+                body:
+                  - decl: [top, string, { at: [map.ground, row] }]
+                  - decl: [bottom, string, { at: [map.ground, { +: [row, 1] }] }]
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { and: [{ lt: [column, { -: [map.width, 1] }] }, { lt: [reported, 3] }] }
+                      body:
+                        - decl: [vier, list<string>]
+                        - call: [vier.push, { call: [<.layer_from, { call: [top.substr, column, 1] }] }]
+                        - call: [vier.push, { call: [<.layer_from, { call: [top.substr, { +: [column, 1] }, 1] }] }]
+                        - call: [vier.push, { call: [<.layer_from, { call: [bottom.substr, column, 1] }] }]
+                        - call: [vier.push, { call: [<.layer_from, { call: [bottom.substr, { +: [column, 1] }, 1] }] }]
+                        - decl: [first, string, ""]
+                        - decl: [second_one, string, ""]
+                        - decl: [v_idx, i32, 0]
+                        - while:
+                            condition: { lt: [v_idx, 4] }
+                            body:
+                              - decl: [layer, string, { at: [vier, v_idx] }]
+                              - if: [{ gt: [layer.len, 0] }, true]
+                                then:
+                                  - if: [{ eq: [first.len, 0] }, true]
+                                    then:
+                                      - set: [first, layer]
+                                    else:
+                                      - if: [{ neq: [layer, first] }, true]
+                                        then:
+                                          - set: [second_one, layer]
+                              - set: [v_idx, { +: [v_idx, 1] }]
+                        - if: [{ gt: [second_one.len, 0] }, true]
+                          then:
+                            - call: [error.push, "Transition ${first}/${second_one} at column ${column}, row ${row} cannot be drawn (leave ground in between)"]
+                            - set: [reported, { +: [reported, 1] }]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      - def:
+          name: check
+          args: [[error, list<string>], [map, TileMap], [exits, list<ZoneExit>], [place_ids, list<string>]]
+          body:
+            - if: [{ eq: [<.collision, null] }, true]
+              then:
+                - set: [<.collision, { new: MapCollision }]
+            - if: [{ or: [{ lt: [map.width, 8] }, { lt: [map.height, 8] }, { gt: [map.width, 128] }, { gt: [map.height, 128] }] }, true]
+              then:
+                - call: [error.push, "Map is ${map.width} x ${map.height} tiles, allowed are 8 to 128 per side"]
+                - return: null
+            - decl: [prior, i32, error.len]
+            - call: [<.line_check, error, map]
+            - if: [{ eq: [error.len, prior] }, true]
+              then:
+                - call: [<.transition_check, error, map]
+            - call: [<.object_check, error, map, place_ids]
+            # Erst bei sauberer Form lohnt die Erreichbarkeit.
+            - if: [{ eq: [error.len, prior] }, true]
+              then:
+                - call: [<.reachability_check, error, map, exits]

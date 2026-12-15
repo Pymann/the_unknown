@@ -1,0 +1,181 @@
+# Unit-Test fuer die Schwarz-Weiss-Platzhalter (PlaceholderPainter) und die
+# austauschbare Kartengrafik (MapGraphics).  Kein Fenster, kein GL.
+# Werte: 0 durchsichtig, 1 weiss, 2 schwarz.
+
+- import: "src/client/world/placeholder_graphics.aiml"
+
+- def:
+    name: check
+    args: [[what, string], [ist, i32], [soll, i32]]
+    return: i32
+    body:
+      - if: [{ neq: [ist, soll] }, true]
+        then:
+          - print: ["FAIL ${what}: ${ist} instead of ${soll}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: check_text
+    args: [[what, string], [ist, string], [soll, string]]
+    return: i32
+    body:
+      - if: [{ neq: [ist, soll] }, true]
+        then:
+          - print: ["FAIL ${what}: '${ist}' instead of '${soll}'"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [painter, ptr<PlaceholderPainter>, { new: PlaceholderPainter }]
+      - decl: [error, i32, 0]
+
+      # Wang-Maske 8 (nur NW): NW-Viertel gemalt, die anderen durchsichtig,
+      # Kante zur Mitte schwarz.
+      - set: [error, { +: [error, { call: [check, "NW set", { call: [painter.ground_point, "path", 8, 6, 6] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "NE free", { call: [painter.ground_point, "path", 8, 20, 6] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "SW free", { call: [painter.ground_point, "path", 8, 6, 20] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "edge right", { call: [painter.ground_point, "path", 8, 15, 6] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "edge bottom", { call: [painter.ground_point, "path", 8, 6, 15] }, 2] }] }]
+      # Volle Maske: keine Kante in der Mitte, nur Muster.
+      - set: [error, { +: [error, { call: [check, "full mask without edge", { call: [painter.ground_point, "path", 15, 15, 6] }, { call: [painter.pattern, "path", 15, 6] }] }] }]
+      - set: [error, { +: [error, { call: [check, "Wand schwarz", { call: [painter.ground_point, "inside", 15, 3, 3] }, 2] }] }]
+
+      # Muster nahtlos: Periode teilt 32, jede Ebene hat Schwarz und Weiss.
+      - decl: [layers, list<string>, ["path", "water", "forest", "rock"]]
+      - decl: [e_idx, i32, 0]
+      - while:
+          condition: { lt: [e_idx, layers.len] }
+          body:
+            - decl: [layer, string, { at: [layers, e_idx] }]
+            - decl: [black, i32, 0]
+            - decl: [white, i32, 0]
+            - decl: [seam, i32, 0]
+            - decl: [p_y, i32, 0]
+            - while:
+                condition: { lt: [p_y, 32] }
+                body:
+                  - decl: [p_x, i32, 0]
+                  - while:
+                      condition: { lt: [p_x, 32] }
+                      body:
+                        - decl: [value, i32, { call: [painter.pattern, layer, p_x, p_y] }]
+                        - if: [{ eq: [value, 2] }, true]
+                          then:
+                            - set: [black, { +: [black, 1] }]
+                          else:
+                            - set: [white, { +: [white, 1] }]
+                        - if: [{ neq: [value, { call: [painter.pattern, layer, { +: [p_x, 32] }, { +: [p_y, 32] }] }] }, true]
+                          then:
+                            - set: [seam, { +: [seam, 1] }]
+                        - set: [p_x, { +: [p_x, 1] }]
+                  - set: [p_y, { +: [p_y, 1] }]
+            - set: [error, { +: [error, { call: [check, "${layer} seamless", seam, 0] }] }]
+            - if: [{ or: [{ eq: [black, 0] }, { eq: [white, 0] }] }, true]
+              then:
+                - print: ["FAIL ${layer}: ${black} black, ${white} white"]
+                - set: [error, { +: [error, 1] }]
+            - set: [e_idx, { +: [e_idx, 1] }]
+
+      # Grundboden: draussen weiss, innen Dielenfugen.
+      - set: [error, { +: [error, { call: [check, "Grass", { call: [painter.base_point, false, 5, 7] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "PlankGap", { call: [painter.base_point, true, 5, 7] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "Plank", { call: [painter.base_point, true, 5, 3] }, 1] }] }]
+
+      # Haus: Quadrat mit Tuer.
+      - call: [painter.groesse, 128, 96]
+      - set: [error, { +: [error, { call: [check, "house corner", { call: [painter.object_point, "house", 0, 0] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "house inside", { call: [painter.object_point, "house", 64, 40] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "door edge", { call: [painter.object_point, "house", 56, 80] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "door inside", { call: [painter.object_point, "house", 64, 80] }, 1] }] }]
+      # Baum: Krone und Stamm, aussen durchsichtig.
+      - call: [painter.groesse, 48, 64]
+      - set: [error, { +: [error, { call: [check, "tree outside", { call: [painter.object_point, "tree", 0, 0] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "Krone", { call: [painter.object_point, "tree", 24, 20] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "Trunk", { call: [painter.object_point, "tree", 21, 60] }, 2] }] }]
+      # Unbekannte Art: Rechteck mit Kreuz.
+      - call: [painter.groesse, 32, 32]
+      - set: [error, { +: [error, { call: [check, "unknown edge", { call: [painter.object_point, "statue", 0, 10] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "unknown cross", { call: [painter.object_point, "statue", 16, 16] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "unknown inside", { call: [painter.object_point, "statue", 16, 4] }, 1] }] }]
+      # Hoehle: schwarzer Eingang unten links, aussen durchsichtig.  Portal: Ring.
+      - call: [painter.groesse, 64, 64]
+      - set: [error, { +: [error, { call: [check, "cave entrance", { call: [painter.object_point, "cave", 16, 56] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "cave outside", { call: [painter.object_point, "cave", 1, 1] }, 0] }] }]
+      - call: [painter.groesse, 32, 48]
+      - set: [error, { +: [error, { call: [check, "portal outside", { call: [painter.object_point, "portal", 0, 0] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "Portal Ring", { call: [painter.object_point, "portal", 16, 2] }, 2] }] }]
+      # Tor: Steinrahmen (Kante dunkel, Stein hell), innen dunkel, aussen leer
+      - set: [error, { +: [error, { call: [check, "gate outside", { call: [painter.object_point, "gate", 1, 20] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "gate edge", { call: [painter.object_point, "gate", 3, 20] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "Tor Stein", { call: [painter.object_point, "gate", 5, 21] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "gate inside", { call: [painter.object_point, "gate", 16, 20] }, 2] }] }]
+      - call: [painter.groesse, 64, 48]
+      - set: [error, { +: [error, { call: [check, "stall roof", { call: [painter.object_point, "stall", 2, 5] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "stall under the roof", { call: [painter.object_point, "stall", 30, 20] }, 0] }] }]
+
+      # Gegenstaende: Quadrat mit Punkt.  Brunnen: Ring ohne Punkt.
+      - call: [painter.groesse, 32, 32]
+      - set: [error, { +: [error, { call: [check, "crate edge", { call: [painter.object_point, "crate", 4, 16] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "crate dot", { call: [painter.object_point, "crate", 16, 16] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "crate inside", { call: [painter.object_point, "crate", 10, 10] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "barrel like crate", { call: [painter.object_point, "barrel", 16, 16] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "chest outside", { call: [painter.object_point, "chest", 1, 1] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "well without dot", { call: [painter.object_point, "well", 16, 15] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "well ring", { call: [painter.object_point, "well", 16, 2] }, 2] }] }]
+
+      # NPC: Smiley mit Augen und Laecheln.
+      - set: [error, { +: [error, { call: [check, "smiley eye", { call: [painter.npc_point, 29, 37] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "smiley cheek", { call: [painter.npc_point, 34, 37] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "smiley mouth", { call: [painter.npc_point, 34, 48] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "smiley edge", { call: [painter.npc_point, 34, 28] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "smiley outside", { call: [painter.npc_point, 2, 2] }, 0] }] }]
+
+      # Strichmaennchen: Augen nach Blick, Beine, Hintergrund durchsichtig.
+      - set: [error, { +: [error, { call: [check, "eye south", { call: [painter.hero_point, "south", 32, 19] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "no eye north", { call: [painter.hero_point, "north", 32, 19] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "Fuss links", { call: [painter.hero_point, "south", 27, 56] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "Torso", { call: [painter.hero_point, "south", 34, 35] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "hero outside", { call: [painter.hero_point, "south", 2, 2] }, 0] }] }]
+
+      # Puffer: Breite x Hoehe x 4 Byte.
+      - decl: [pixel, buffer]
+      - call: [painter.groesse, 68, 68]
+      - call: [painter.paint, "hero", "south", 0, pixel]
+      - set: [error, { +: [error, { call: [check, "BufferSize", pixel.len, 18496] }] }]
+
+      # Austauschbar: beide Grafiken hinter demselben Interface.
+      - decl: [slot, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
+      - set: [slot.with_gl, 0]
+      - decl: [graphics, ptr<MapGraphics>, slot]
+      - set: [error, { +: [error, { call: [check_text, "placeholder tile", { call: [graphics.tile, "path", "pixellab_sentence", "water", 5] }, "pl_tile_water_5"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "placeholder house", { call: [graphics.object, "house"] }, "pl_object_house"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "placeholder ground", { call: [graphics.base, 1] }, "pl_base_inside"] }] }]
+      - set: [error, { +: [error, { call: [check, "placeholder underlaid", { call: [graphics.base_underlay] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "house wide", { call: [graphics.object_width, "house"] }, 128] }] }]
+      - set: [error, { +: [error, { call: [check, "house tall", { call: [graphics.object_height, "house"] }, 96] }] }]
+      - set: [error, { +: [error, { call: [check, "Fass Standard", { call: [graphics.object_width, "barrel"] }, 32] }] }]
+      - set: [error, { +: [error, { call: [check_text, "Hero-Sprite", { call: [graphics.hero, "south"] }, "hero_south"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "NPC smiley", { call: [graphics.npc, "host"] }, "pl_npc"] }] }]
+      # Ohne Sprite: Strichmaennchen.
+      - decl: [without_sprite, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
+      - set: [without_sprite.with_gl, 0]
+      - set: [without_sprite.hero_image, 0]
+      - set: [error, { +: [error, { call: [check_text, "StickFigure", { call: [without_sprite.hero, "east"] }, "pl_hero_east"] }] }]
+      - set: [error, { +: [error, { call: [check, "nothing painted without GL", without_sprite.cache.painted, 0] }] }]
+
+      - decl: [image_graphics, ptr<MapGraphics>, { new: ImageGraphics }]
+      - set: [error, { +: [error, { call: [check_text, "image tile", { call: [image_graphics.tile, "", "", "water", 5] }, "tile_water_5"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "image ground", { call: [image_graphics.base, 0] }, "tile_path_0"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "image house", { call: [image_graphics.object, "house"] }, "object_house"] }] }]
+      - set: [error, { +: [error, { call: [check, "image not underlaid", { call: [image_graphics.base_underlay] }, 0] }] }]
+
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - print: ["${error} errors"]
+          - return: 1
+      - print: ["PASS test_placeholder_graphics"]
+      - return: 0

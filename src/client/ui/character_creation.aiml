@@ -1,0 +1,221 @@
+# Charaktererstellung: der erste Bildschirm.  Kein Login: der Spieler gibt
+# einen Namen ein, waehlt sein Volk mit den Pfeilen und bricht auf.  Ergebnis
+# ist ein `JoinReq` (src/shared/player/character.aiml), den der Client per
+# RPC `join` an den Server schickt.
+#
+# Der Name ist Spielereingabe und damit Daten: er wird hier nur auf Laenge und
+# Zeichen geprueft (Buchstaben inkl. Umlaute, Leerzeichen, Bindestrich,
+# Apostroph); der Server prueft erneut.
+
+- import: "src/shared/player/character.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/ui_layout.aiml"
+
+- prefab:
+    name: CreatePanel
+    width: 320
+    height: 360
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 360 }
+      - { name: title_shadow, type: label, pos_x: 2, pos_y: 16, width: 320, height: 16, anchor: center,
+          label: "THE UNKNOWN", color: 0x0B0B1AFF, font: "press_start", font_size: 16 }
+      - { name: title_text, type: label, pos_x: 0, pos_y: 14, width: 320, height: 16, anchor: center,
+          label: "THE UNKNOWN", color: 0xFFD86BFF, font: "press_start", font_size: 16 }
+      - { name: under_text, type: label, pos_x: 0, pos_y: 38, width: 320, height: 14, anchor: center,
+          label: "Who are you, stranger?", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: sep_line, type: rect, pos_x: 16, pos_y: 60, width: 288, height: 1, bg_color: 0xE8D9A866 }
+      - { name: name_title, type: label, pos_x: 24, pos_y: 70, width: 120, height: 10,
+          label: "NAME", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: name_field, type: text_input, pos_x: 24, pos_y: 84, width: 272, height: 28,
+          bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0,
+          color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: people_title, type: label, pos_x: 24, pos_y: 124, width: 120, height: 10,
+          label: "PEOPLE", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_left, type: button, pos_x: 24, pos_y: 138, width: 36, height: 32,
+          label: "<", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 16 }
+      - { name: race_name, type: label, pos_x: 64, pos_y: 138, width: 192, height: 32, anchor: center,
+          label: "", color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: button_right, type: button, pos_x: 260, pos_y: 138, width: 36, height: 32,
+          label: ">", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 16 }
+      - { name: race_number, type: label, pos_x: 64, pos_y: 170, width: 192, height: 10, anchor: center,
+          label: "", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: race_text, type: label, pos_x: 24, pos_y: 186, width: 272, height: 44, valign: top,
+          label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: key_title, type: label, pos_x: 24, pos_y: 236, width: 132, height: 10,
+          label: "PIXELLAB-KEY", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: key_field, type: text_input, pos_x: 24, pos_y: 250, width: 132, height: 24, secret: true,
+          bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0,
+          color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: key_text, type: label, pos_x: 24, pos_y: 278, width: 272, height: 14,
+          label: "Both optional. Stay on this device.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: claude_title, type: label, pos_x: 164, pos_y: 236, width: 132, height: 10,
+          label: "CLAUDE-KEY", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: claude_field, type: text_input, pos_x: 164, pos_y: 250, width: 132, height: 24, secret: true,
+          bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0,
+          color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: error_text, type: label, pos_x: 24, pos_y: 296, width: 272, height: 14, anchor: center,
+          label: "", color: 0xFF6B5BFF, font: "pixelify", font_size: 16 }
+      - { name: button_start, type: button, pos_x: 70, pos_y: 318, width: 180, height: 32,
+          label: "BREAK_OPEN", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF,
+          border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- class:
+    name: CharacterCreation
+    members:
+      - [panel,  prefab_instance, null, { access: public }]
+      - [races, list<string>, null, { access: public }]
+      - [texts,  list<string>, null, { access: public }]
+      - [choice,   i32, 0, { access: public }]
+      - [done, i32, 0, { access: public }]
+      - [error, string, "", { access: public }]
+      - [name,   string, "", { access: public }]
+      - [key, string, "", { access: public }]
+      # Claude-Schluessel (nur am Geraet, geht nur an api.anthropic.com)
+      - [claude_key, string, "", { access: public }]
+    methods:
+      - def:
+          name: race_add
+          access: public
+          args: [[race, string], [text, string]]
+          body:
+            - call: [<.races.push, "${race}"]
+            - call: [<.texts.push, "${text}"]
+
+      # Buchstaben A-Z, a-z, Umlaute, ß, Apostroph, Leerzeichen, Bindestrich.
+      # Von Hand statt regex.match: die WASM-Runtime hat (noch) kein Regex.
+      - def:
+          name: only_letters
+          access: public
+          args: [[text, string]]
+          return: bool
+          body:
+            - decl: [ascii, string, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' -"]
+            - decl: [umlauts, list<string>, ["Ä", "Ö", "Ü", "ä", "ö", "ü", "ß"]]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, text.len] }
+                body:
+                  - decl: [one, string, { call: [text.substr, pos, 1] }]
+                  - if: [{ eq: [{ call: [ascii.contains, one] }, 1] }, true]
+                    then:
+                      - set: [pos, { +: [pos, 1] }]
+                    else:
+                      - if: [{ ge: [{ +: [pos, 2] }, { +: [text.len, 1] }] }, true]
+                        then:
+                          - return: false
+                      - if: [{ eq: [{ call: [umlauts.contains, { call: [text.substr, pos, 2] }] }, false] }, true]
+                        then:
+                          - return: false
+                      - set: [pos, { +: [pos, 2] }]
+            - return: true
+
+      # Leer = gueltig, sonst die Meldung fuer den Spieler.
+      - def:
+          name: name_check
+          access: public
+          args: [[raw, string]]
+          return: string
+          body:
+            - decl: [clean, string, { call: [raw.trim] }]
+            - if: [{ eq: [clean.len, 0] }, true]
+              then:
+                - return: "What is your name?"
+            - if: [{ lt: [clean.len, 2] }, true]
+              then:
+                - return: "The name is too short."
+            - if: [{ gt: [clean.len, 24] }, true]
+              then:
+                - return: "The name is too long."
+            - if: [{ eq: [{ call: [<.only_letters, clean] }, false] }, true]
+              then:
+                - return: "Letters only, please."
+            - return: ""
+
+      - def:
+          name: race_present
+          access: public
+          body:
+            - if: [{ eq: [<.races.len, 0] }, true]
+              then:
+                - return:
+            - decl: [race, string, { at: [<.races, <.choice] }]
+            - call: [<.panel.set_text, "race_name", { call: [race.title] }]
+            - call: [<.panel.set_text, "race_text", { at: [<.texts, <.choice] }]
+            - decl: [number, i32, { +: [<.choice, 1] }]
+            - call: [<.panel.set_text, "race_number", "${number} / ${<.races.len}"]
+
+      - def:
+          name: page
+          access: public
+          args: [[step, i32]]
+          body:
+            - decl: [count, i32, <.races.len]
+            - if: [{ eq: [count, 0] }, true]
+              then:
+                - return:
+            - set: [<.choice, { "%": [{ +: [{ +: [<.choice, step] }, count] }, count] }]
+            - call: [<.race_present]
+
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>], [layout, ref<UiLayout>]]
+          body:
+            - set: [<.panel, { call: [engine.instantiate, "CreatePanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 320, 360] }]
+            - call: [<.panel.set_pos, { call: [layout.middle_x, 320] }, { call: [layout.middle_y, 360] }]
+            - decl: [saved, string, { call: [storage.get, "pixellab_key", ""] }]
+            - decl: [claude_old, string, { call: [storage.get, "claude_key", ""] }]
+            - if: [{ or: [{ gt: [saved.len, 0] }, { gt: [claude_old.len, 0] }] }, true]
+              then:
+                - call: [<.panel.set_text, "key_text", "Saved. Leave empty = keep."]
+            - call: [<.panel.set_z, 10]
+            - call: [<.race_present]
+
+      # Ein Takt: Knoepfe abfragen.  Rueckgabe 1, sobald der Spieler aufbricht.
+      - def:
+          name: tick
+          access: public
+          return: i32
+          body:
+            - if: [{ call: [<.panel.child_clicked, "button_left"] }, true]
+              then:
+                - call: [<.page, -1]
+            - if: [{ call: [<.panel.child_clicked, "button_right"] }, true]
+              then:
+                - call: [<.page, 1]
+            - if: [{ call: [<.panel.child_clicked, "button_start"] }, true]
+              then:
+                - decl: [raw, string, { call: [<.panel.text_value, "name_field"] }]
+                - set: [<.error, { call: [<.name_check, raw] }]
+                - call: [<.panel.set_text, "error_text", <.error]
+                - if: [{ eq: [<.error.len, 0] }, true]
+                  then:
+                    - set: [<.name, { call: [raw.trim] }]
+                    - decl: [key_raw, string, { call: [<.panel.text_value, "key_field"] }]
+                    - set: [<.key, { call: [key_raw.trim] }]
+                    - decl: [claude_raw, string, { call: [<.panel.text_value, "claude_field"] }]
+                    - set: [<.claude_key, { call: [claude_raw.trim] }]
+                    - set: [<.done, 1]
+            - return: <.done
+
+      - def:
+          name: join
+          access: public
+          return: JoinReq
+          body:
+            - decl: [req, JoinReq]
+            - set: [req.name, "${<.name}"]
+            - if: [{ gt: [<.races.len, 0] }, true]
+              then:
+                - set: [req.race, { at: [<.races, <.choice] }]
+            - return: req
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]

@@ -17,9 +17,9 @@ import android.webkit.WebViewClient;
 import androidx.webkit.WebViewAssetLoader;
 
 /**
- * Huelle um den WASM-Client: laedt assets/web/client_web.html ueber
- * WebViewAssetLoader (https-Ursprung, damit .wasm/.data per fetch/XHR laden
- * und localStorage den PixelLab-Schluessel des Spielers halten kann).
+ * Shell around the WASM client: loads assets/web/client_web.html through
+ * WebViewAssetLoader (https origin, so .wasm/.data load via fetch/XHR and
+ * localStorage can hold the player's PixelLab key).
  */
 public class MainActivity extends Activity {
     private WebView web;
@@ -44,9 +44,9 @@ public class MainActivity extends Activity {
         });
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
-        web.addJavascriptInterface(new Tastatur(), "AndroidTastatur");
+        web.addJavascriptInterface(new Keyboard(), "AndroidKeyboard");
         setContentView(web);
-        vollbild();
+        fullscreen();
         if (savedInstanceState == null) {
             web.loadUrl("https://appassets.androidplatform.net/assets/web/client_web.html");
         } else {
@@ -55,15 +55,15 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Bruecke fuer src/web/shell.html: der WASM-Client fokussiert sein
-     * verstecktes Eingabefeld aus der Bildschleife heraus, nicht aus einer
-     * Beruehrung; die WebView zeigt dann keine Tastatur.  Die Seite ruft
-     * deshalb zeigen()/verbergen(), und zwischenablage() liefert den Text
-     * fuers Einfuegen (lange druecken), z. B. den PixelLab-Schluessel.
+     * Bridge for src/web/shell.html: the WASM client focuses its hidden
+     * input field from the frame loop, not from a touch; the WebView then
+     * shows no keyboard.  The page therefore calls show()/hide(), and
+     * clipboard() delivers the text for pasting (long press), e.g. the
+     * PixelLab key.
      */
-    private class Tastatur {
+    private class Keyboard {
         @JavascriptInterface
-        public void zeigen() {
+        public void show() {
             runOnUiThread(() -> {
                 web.requestFocus();
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -74,32 +74,32 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void verbergen() {
+        public void hide() {
             runOnUiThread(() -> {
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) {
                     imm.hideSoftInputFromWindow(web.getWindowToken(), 0);
                 }
-                vollbild();
+                fullscreen();
             });
         }
 
         @JavascriptInterface
-        public String zwischenablage() {
+        public String clipboard() {
             ClipboardManager clip = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (clip == null || !clip.hasPrimaryClip()) {
                 return "";
             }
-            ClipData daten = clip.getPrimaryClip();
-            if (daten == null || daten.getItemCount() == 0) {
+            ClipData data = clip.getPrimaryClip();
+            if (data == null || data.getItemCount() == 0) {
                 return "";
             }
-            CharSequence text = daten.getItemAt(0).coerceToText(MainActivity.this);
+            CharSequence text = data.getItemAt(0).coerceToText(MainActivity.this);
             return text == null ? "" : text.toString();
         }
     }
 
-    private void vollbild() {
+    private void fullscreen() {
         web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            vollbild();
+            fullscreen();
         }
     }
 

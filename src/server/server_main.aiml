@@ -3,23 +3,23 @@
 # TU_TICKS=<n> beendet nach n Takten (Rauchtest in run_tests.sh).
 # Der Server speichert keine API-Schluessel (siehe CLAUDE.md).
 
-- import: "src/server/spiel_server.aiml"
+- import: "src/server/game_server.aiml"
 
 - def:
     name: main
     return: i32
     body:
-      - decl: [server, ptr<SpielServer>, { new: SpielServer }]
-      - if: [{ neq: [{ call: [server.starten, "ws://0.0.0.0:8765", "data/welt/weltbibel.yaml", "data/welt/startort.json"] }, 0] }, true]
+      - decl: [server, ptr<GameServer>, { new: GameServer }]
+      - if: [{ neq: [{ call: [server.start, "ws://0.0.0.0:8765", "data/world/world_bible.yaml", "data/world/start_town.json"] }, 0] }, true]
         then:
           - return: 1
 
-      - decl: [umgebung, map<string:string>, { call: [sys.env] }]
+      - decl: [surroundings, map<string:string>, { call: [sys.env] }]
       - decl: [max_ticks, i32, 0]
-      - if: [{ call: [umgebung.has, "TU_TICKS"] }, true]
+      - if: [{ call: [surroundings.has, "TU_TICKS"] }, true]
         then:
-          - decl: [roh, string, { call: [umgebung.get, "TU_TICKS"] }]
-          - set: [max_ticks, { call: [roh.to_int] }]
-      - call: [server.laufen, max_ticks]
+          - decl: [raw, string, { call: [surroundings.get, "TU_TICKS"] }]
+          - set: [max_ticks, { call: [raw.to_int] }]
+      - call: [server.walk, max_ticks]
       - call: [server.session.close]
       - return: 0

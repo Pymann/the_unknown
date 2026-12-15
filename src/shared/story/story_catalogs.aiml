@@ -1,0 +1,153 @@
+# StoryCatalogs: die Kataloge und Grenzen aus `story:` in der Weltbibel.
+#
+# Das Modell waehlt nur aus diesen Listen; der StoryValidator prueft dagegen.
+# Fakt-Arten liegen als drei gleich lange Listen vor (Name, Bestaendigkeit,
+# ob ein Dialog sie neu einfuehren darf).
+
+- class:
+    name: StoryCatalogs
+    members:
+      - [step_kinds,   list<string>, null, { access: public }]
+      - [quest_modes,      list<string>, null, { access: public }]
+      - [dialog_follow,   list<string>, null, { access: public }]
+      - [dialog_actions, list<string>, null, { access: public }]
+      - [need_kinds,    list<string>, null, { access: public }]
+      - [positions,           list<string>, null, { access: public }]
+      - [directions,      list<string>, null, { access: public }]
+      - [enemy_kinds,    list<string>, null, { access: public }]
+      - [items,    list<string>, null, { access: public }]
+      - [fact_kinds,      list<string>, null, { access: public }]
+      - [fact_durable, list<string>, null, { access: public }]
+      - [fact_new_ok,     list<bool>,   null, { access: public }]
+      - [title_max,       i32, 60,  { access: public }]
+      - [text_max,        i32, 280, { access: public }]
+      - [answer_max,     i32, 80,  { access: public }]
+      - [answers_max,   i32, 3,   { access: public }]
+      - [hint_max,     i32, 160, { access: public }]
+      - [step_max,    i32, 6,   { access: public }]
+      - [gold_max,        i32, 200, { access: public }]
+      - [item_max, i32, 2,  { access: public }]
+      - [reputation_max,         i32, 20,  { access: public }]
+      - [deadline_max_min,   i32, 10080, { access: public }]
+      # "" = geladen, sonst der Grund
+      - [error,          string, "", { access: public }]
+      - [thing_kinds,      list<string>, null, { access: public }]
+      - [object_kinds,    list<string>, null, { access: public }]
+      - [thing_max,       i32, 2,   { access: public }]
+      - [gather_kinds,    list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: list_of_read
+          args: [[node, ref<yaml_node>], [target, list<string>]]
+          body:
+            - decl: [count, i32, { call: [yaml.len, node] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [value, string, { call: [yaml.scalar, { call: [yaml.item, node, idx] }] }]
+                  - call: [target.push, "${value}"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: number_read
+          args: [[limits, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, limits, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      # Liest `story:` (und `catalogs.directions`) aus der Weltbibel.
+      - def:
+          name: laden
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [sto, ref<yaml_node>, { call: [yaml.get, root, "story"] }]
+            - if: [{ neq: [{ call: [yaml.kind, sto] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'story' is missing"]
+                - return: null
+            - call: [<.list_of_read, { call: [yaml.get, sto, "step_kinds"] }, <.step_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "quest_modes"] }, <.quest_modes]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "dialog_follow"] }, <.dialog_follow]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "dialog_actions"] }, <.dialog_actions]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "need_kinds"] }, <.need_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "positions"] }, <.positions]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "enemy_kinds"] }, <.enemy_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "items"] }, <.items]
+            - call: [<.list_of_read, { call: [yaml.get, { call: [yaml.get, root, "catalogs"] }, "directions"] }, <.directions]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "thing_kinds"] }, <.thing_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, sto, "gather_kinds"] }, <.gather_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, { call: [yaml.get, root, "catalogs"] }, "object_kinds"] }, <.object_kinds]
+            - decl: [kinds, ref<yaml_node>, { call: [yaml.get, sto, "fact_kinds"] }]
+            - decl: [count, i32, { call: [yaml.len, kinds] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, kinds, idx] }]
+                  - decl: [name, string, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - decl: [best, string, { call: [yaml.scalar, { call: [yaml.item, line, 1] }] }]
+                  - decl: [new, string, { call: [yaml.scalar, { call: [yaml.item, line, 2] }] }]
+                  - call: [<.fact_kinds.push, "${name}"]
+                  - call: [<.fact_durable.push, "${best}"]
+                  - call: [<.fact_new_ok.push, { call: [<.yes_value, new] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [lim, ref<yaml_node>, { call: [yaml.get, sto, "limits"] }]
+            - set: [<.title_max, { call: [<.number_read, lim, "title_max", <.title_max] }]
+            - set: [<.text_max, { call: [<.number_read, lim, "text_max", <.text_max] }]
+            - set: [<.answer_max, { call: [<.number_read, lim, "answer_max", <.answer_max] }]
+            - set: [<.answers_max, { call: [<.number_read, lim, "answers_max", <.answers_max] }]
+            - set: [<.hint_max, { call: [<.number_read, lim, "hint_max", <.hint_max] }]
+            - set: [<.step_max, { call: [<.number_read, lim, "step_max", <.step_max] }]
+            - set: [<.gold_max, { call: [<.number_read, lim, "gold_max", <.gold_max] }]
+            - set: [<.item_max, { call: [<.number_read, lim, "item_max", <.item_max] }]
+            - set: [<.reputation_max, { call: [<.number_read, lim, "reputation_max", <.reputation_max] }]
+            - set: [<.deadline_max_min, { call: [<.number_read, lim, "deadline_max_min", <.deadline_max_min] }]
+            - set: [<.thing_max, { call: [<.number_read, lim, "thing_max", <.thing_max] }]
+
+      - def:
+          name: yes_value
+          args: [[value, string]]
+          return: bool
+          body:
+            - decl: [jas, list<string>, ["yes", "true", "yes"]]
+            - return: { call: [jas.contains, value] }
+
+      # Die Weltbibel des Spiels (Client und Server, im Browser vorgeladen).
+      - def:
+          name: standard_laden
+          access: public
+          body:
+            - call: [<.laden, "data/world/world_bible.yaml"]
+
+      # Bestaendigkeit einer Fakt-Art ("fest", "langsam", "fluechtig"), "" = unbekannt.
+      - def:
+          name: durability
+          access: public
+          args: [[kind, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.fact_kinds.index_of, kind] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.fact_durable, idx] }
+
+      - def:
+          name: new_allowed
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, { call: [<.fact_kinds.index_of, kind] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: false
+            - return: { at: [<.fact_new_ok, idx] }

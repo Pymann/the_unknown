@@ -1,0 +1,227 @@
+# QuestWorld: was eine Quest in der Welt braucht, wird dort sichtbar.
+#
+# Nimmt der Spieler eine Quest an (oder laedt er einen Stand mit aktiven
+# Quests), stellt `spots` ihre Teile in die Zone:
+#   besiege     die Enemy (CombatField.quest_enemy, durch den EnemyValidator)
+#   untersuche  ein Ding dieser Art draussen, wenn es in der Zone keines gibt
+#   sammle      so viele Sammeldinge (Pilz, Kraut, Beere) draussen, wie fehlen
+# Alles ist idempotent: was schon da ist, wird nicht doppelt gestellt.
+#
+# `tick` prueft, ob der Held neben einem Ding steht, das ein aktueller
+# Quest-Schritt verlangt: Sammeldinge verschwinden dabei von der Karte
+# (Ereignis "sammle"), ein Ding wird untersucht ("untersuche", je Ding
+# einmal).  Die Ereignisse holt das Spiel ab und gibt sie dem QuestBook.
+
+- import: "src/client/world/combat_field.aiml"
+- import: "src/client/story/quest_book.aiml"
+
+- class:
+    name: QuestWorld
+    members:
+      - [names,       map<string:string>, null, { access: public }]
+      - [plural,    map<string:string>, null, { access: public }]
+      - [examined,  list<string>, null, { access: public }]
+      # Ereignisse eines Takts: Art ("sammle", "untersuche") und Ziel
+      - [event_kinds, list<string>, null, { access: public }]
+      - [event_targets, list<string>, null, { access: public }]
+      - [notices,   list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ gt: [<.names.len, 0] }, true]
+              then:
+                - return: null
+            - call: [<.names.set, "barrel", "the barrel"]
+            - call: [<.names.set, "crate", "the crate"]
+            - call: [<.names.set, "chest", "the chest"]
+            - call: [<.names.set, "table", "the table"]
+            - call: [<.names.set, "rock", "the rock"]
+            - call: [<.names.set, "mushroom", "a mushroom"]
+            - call: [<.names.set, "herb", "a herb"]
+            - call: [<.names.set, "berry", "Berries"]
+            - call: [<.plural.set, "mushroom", "Mushrooms"]
+            - call: [<.plural.set, "herb", "Herbs"]
+            - call: [<.plural.set, "berry", "Berries"]
+
+      # Gibt es in der Zone (draussen oder in einem Innenraum) ein Objekt dieser Art?
+      - def:
+          name: kind_in_zone
+          access: public
+          args: [[scene, ref<WorldScene>], [kind, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.fragment.map.objects, idx] }]
+                  - if: [{ eq: [obj.kind, kind] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, scene.fragment.places.len] }
+                body:
+                  - decl: [place, Place, { at: [scene.fragment.places, o_idx] }]
+                  - set: [idx, 0]
+                  - while:
+                      condition: { lt: [idx, place.inside.objects.len] }
+                      body:
+                        - decl: [obj, MapObject, { at: [place.inside.objects, idx] }]
+                        - if: [{ eq: [obj.kind, kind] }, true]
+                          then:
+                            - return: true
+                        - set: [idx, { +: [idx, 1] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - return: false
+
+      # Wie viele Objekte draussen beginnen mit `prefix`?
+      - def:
+          name: tally
+          access: public
+          args: [[scene, ref<WorldScene>], [prefix, string]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.fragment.map.objects, idx] }]
+                  - if: [{ call: [obj.object_id.starts_with, prefix] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      # Ein 1x1-Objekt draussen auf eine freie Graskachel.  false = kein Platz.
+      - def:
+          name: outside_spots
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [object_id, string], [kind, string]]
+          return: bool
+          body:
+            - decl: [slot, list<i32>, { call: [field.slot_outside, scene] }]
+            - if: [{ lt: [{ at: [slot, 0] }, 0] }, true]
+              then:
+                - return: false
+            - decl: [new, MapObject]
+            - set: [new.object_id, "${object_id}"]
+            - set: [new.kind, "${kind}"]
+            - set: [new.pos_x, { at: [slot, 0] }]
+            - set: [new.pos_y, { at: [slot, 1] }]
+            - set: [new.width, 1]
+            - set: [new.height, 1]
+            - call: [scene.object_outside, new]
+            - return: true
+
+      # Teile einer Quest in die Zone stellen.  Meldungen fuer das HUD landen
+      # in `notices`.  Rueckgabe: true, wenn sich die Welt geaendert hat.
+      - def:
+          name: spots
+          access: public
+          static_off: ["str_cmp"]
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [checker, ref<EnemyValidator>], [quest, Quest]]
+          return: bool
+          body:
+            - call: [<.setup]
+            - decl: [changed, bool, false]
+            - decl: [names, list<string>, { call: [field.quest_enemy, scene, checker, quest] }]
+            - if: [{ gt: [names.len, 0] }, true]
+              then:
+                - decl: [who, string, { at: [names, 0] }]
+                - call: [<.notices.push, "A ${who} is prowling outside."]
+                - set: [changed, true]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, quest.steps.len] }
+                body:
+                  - decl: [step, QuestStep, { at: [quest.steps, s_idx] }]
+                  - decl: [kind, string, "${step.target_id}"]
+                  - if: [{ eq: [step.kind, "examine"] }, true]
+                    then:
+                      - if: [{ eq: [{ call: [<.kind_in_zone, scene, kind] }, false] }, true]
+                        then:
+                          - if: [{ call: [<.outside_spots, scene, field, "q_${quest.quest_id}_${kind}", kind] }, true]
+                            then:
+                              - set: [changed, true]
+                  - if: [{ eq: [step.kind, "gather"] }, true]
+                    then:
+                      - decl: [prefix, string, "q_${quest.quest_id}_${kind}_"]
+                      - decl: [soll, i32, { call: [math.min, step.count, 8] }]
+                      - decl: [number, i32, { call: [<.tally, scene, prefix] }]
+                      - decl: [prior, i32, number]
+                      - while:
+                          condition: { lt: [number, soll] }
+                          body:
+                            - call: [<.outside_spots, scene, field, "${prefix}${number}", kind]
+                            - set: [number, { +: [number, 1] }]
+                      - if: [{ gt: [number, prior] }, true]
+                        then:
+                          - decl: [many, string, { call: [<.plural.get, kind, kind] }]
+                          - call: [<.notices.push, "${many} now grow outside."]
+                          - set: [changed, true]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - return: changed
+
+      # Steht der Held neben einem Ding, das ein aktueller Schritt verlangt?
+      # Rueckgabe: true, wenn es Ereignisse gibt (event_kinds/_targets).
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>], [book, ref<QuestBook>]]
+          return: bool
+          body:
+            - call: [<.setup]
+            - call: [<.event_kinds.clear]
+            - call: [<.event_targets.clear]
+            - if: [{ eq: [{ call: [scene.has_map] }, false] }, true]
+              then:
+                - return: false
+            - decl: [gather, list<string>, { call: [book.current_targets, "gather"] }]
+            - decl: [look, list<string>, { call: [book.current_targets, "examine"] }]
+            - if: [{ and: [{ eq: [gather.len, 0] }, { eq: [look.len, 0] }] }, true]
+              then:
+                - return: false
+            - decl: [h_x, i32, { call: [scene.hero.column] }]
+            - decl: [h_y, i32, { call: [scene.hero.row] }]
+            - decl: [path, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - decl: [near, bool, { and: [{ ge: [h_x, { -: [obj.pos_x, 1] }] }, { le: [h_x, { +: [obj.pos_x, obj.width] }] }, { ge: [h_y, { -: [obj.pos_y, 1] }] }, { le: [h_y, { +: [obj.pos_y, obj.height] }] }] }]
+                  - if: [{ eq: [near, true] }, true]
+                    then:
+                      - decl: [name, string, { call: [<.names.get, obj.kind, obj.kind] }]
+                      - if: [{ and: [{ call: [gather.contains, obj.kind] }, { call: [obj.object_id.starts_with, "q_"] }, { eq: [path.len, 0] }] }, true]
+                        then:
+                          - set: [path, "${obj.object_id}"]
+                          - call: [<.event_kinds.push, "gather"]
+                          - call: [<.event_targets.push, "${obj.kind}"]
+                          - call: [<.notices.push, "You gather ${name}."]
+                      - if: [{ and: [{ call: [look.contains, obj.kind] }, { eq: [{ call: [<.examined.contains, obj.object_id] }, false] }] }, true]
+                        then:
+                          - call: [<.examined.push, "${obj.object_id}"]
+                          - call: [<.event_kinds.push, "examine"]
+                          - call: [<.event_targets.push, "${obj.kind}"]
+                          - call: [<.notices.push, "You examine ${name}."]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [path.len, 0] }, true]
+              then:
+                - call: [scene.object_remove, path]
+            - return: { gt: [<.event_kinds.len, 0] }
+
+      - def:
+          name: notice_collect
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>, <.notices]
+            - decl: [empty, list<string>]
+            - set: [<.notices, empty]
+            - return: out

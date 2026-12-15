@@ -7,72 +7,72 @@
 # ungleichen Pixelreihen in Rahmen und Schrift).
 #
 # Alle Fenster sind hoechstens 344 Design-Pixel breit und passen damit in beide
-# Formate; das Layout entscheidet nur, WO sie stehen (doc/spec/ui_stil.md).
+# Formate; das Layout entscheidet nur, WO sie stehen (doc/spec/ui_style.md).
 
 - class:
     name: UiLayout
     members:
-      - [skala,     i32, 1, { access: public }]
+      - [scale,     i32, 1, { access: public }]
       - [design_b,  i32, 640, { access: public }]
       - [design_h,  i32, 360, { access: public }]
-      - [hochformat, i32, 0, { access: public }]
-      - [rand,      i32, 6, { access: public }]
-      - [pad_platz, i32, 108, { access: public }]
-      - [feld_kante, i32, 128, { access: public }]
-      - [knopf_h,    i32, 48, { access: public }]
+      - [portrait, i32, 0, { access: public }]
+      - [rim,      i32, 6, { access: public }]
+      - [pad_slot, i32, 108, { access: public }]
+      - [field_edge, i32, 128, { access: public }]
+      - [button_h,    i32, 48, { access: public }]
     methods:
       # Leinwand aus der Fenstergroesse in Bildschirm-Pixeln.
       - def:
-          name: berechnen
+          name: compute
           access: public
-          args: [[fenster_b, i32], [fenster_h, i32]]
+          args: [[window_b, i32], [window_h, i32]]
           body:
-            - decl: [kurz, i32, { call: [math.min, fenster_b, fenster_h] }]
-            - decl: [faktor, i32, { "/": [kurz, 360] }]
-            - if: [{ lt: [faktor, 1] }, true]
+            - decl: [short, i32, { call: [math.min, window_b, window_h] }]
+            - decl: [factor, i32, { "/": [short, 360] }]
+            - if: [{ lt: [factor, 1] }, true]
               then:
-                - set: [faktor, 1]
-            - set: [<.skala, faktor]
-            - set: [<.design_b, { "/": [fenster_b, faktor] }]
-            - set: [<.design_h, { "/": [fenster_h, faktor] }]
-            - set: [<.hochformat, 0]
-            - if: [{ gt: [fenster_h, fenster_b] }, true]
+                - set: [factor, 1]
+            - set: [<.scale, factor]
+            - set: [<.design_b, { "/": [window_b, factor] }]
+            - set: [<.design_h, { "/": [window_h, factor] }]
+            - set: [<.portrait, 0]
+            - if: [{ gt: [window_h, window_b] }, true]
               then:
-                - set: [<.hochformat, 1]
+                - set: [<.portrait, 1]
 
-      # Linke Kante, damit ein Fenster der Breite `breite` waagrecht mittig steht.
+      # Linke Kante, damit ein Fenster der Breite `width` waagrecht mittig steht.
       - def:
-          name: mitte_x
+          name: middle_x
           access: public
-          args: [[breite, i32]]
+          args: [[width, i32]]
           return: f32
           body:
-            - return: { cast: [{ "/": [{ -: [<.design_b, breite] }, 2] }, f32] }
+            - return: { cast: [{ "/": [{ -: [<.design_b, width] }, 2] }, f32] }
 
       - def:
-          name: mitte_y
+          name: middle_y
           access: public
-          args: [[hoehe, i32]]
+          args: [[height, i32]]
           return: f32
           body:
-            - return: { cast: [{ "/": [{ -: [<.design_h, hoehe] }, 2] }, f32] }
+            - return: { cast: [{ "/": [{ -: [<.design_h, height] }, 2] }, f32] }
 
       # Rechte bzw. untere Kante mit Rand.
       - def:
-          name: rechts_x
+          name: right_x
           access: public
-          args: [[breite, i32]]
+          args: [[width, i32]]
           return: f32
           body:
-            - return: { cast: [{ -: [{ -: [<.design_b, breite] }, <.rand] }, f32] }
+            - return: { cast: [{ -: [{ -: [<.design_b, width] }, <.rim] }, f32] }
 
       - def:
-          name: unten_y
+          name: bottom_y
           access: public
-          args: [[hoehe, i32]]
+          args: [[height, i32]]
           return: f32
           body:
-            - return: { cast: [{ -: [{ -: [<.design_h, hoehe] }, <.rand] }, f32] }
+            - return: { cast: [{ -: [{ -: [<.design_h, height] }, <.rim] }, f32] }
 
       # Steuerung (Nikolai, 13.12.2026): links unten das Steuerkreuz, rechts
       # unten als Gegenpol das Aktionsfeld (3x3, Angriff unten rechts), dazwischen
@@ -81,98 +81,98 @@
       # Bildschirme), steht sie mittig ueber dem Feld.  Hochformat (nur Probe
       # am Rechner): Leiste ganz unten, Pad und Feld darueber.
 
-      # Breite der Leiste aus `anzahl` Knoepfen der Breite `kante`.
+      # Breite der Leiste aus `count` Knoepfen der Breite `edge`.
       - def:
-          name: leiste_breite
+          name: strip_width
           access: public
-          args: [[anzahl, i32], [kante, i32]]
+          args: [[count, i32], [edge, i32]]
           return: i32
           body:
-            - return: { -: [{ "*": [anzahl, { +: [kante, 4] }] }, 4] }
+            - return: { -: [{ "*": [count, { +: [edge, 4] }] }, 4] }
 
       # 1 = die Leiste passt im Querformat zwischen Pad und Aktionsfeld.
       - def:
-          name: leiste_dazwischen
+          name: strip_between
           access: public
-          args: [[anzahl, i32], [kante, i32]]
+          args: [[count, i32], [edge, i32]]
           return: i32
           body:
-            - if: [{ eq: [<.hochformat, 1] }, true]
+            - if: [{ eq: [<.portrait, 1] }, true]
               then:
                 - return: 0
-            - decl: [frei, i32, { -: [{ -: [<.design_b, { +: [<.pad_platz, <.rand] }] }, { +: [<.feld_kante, { "*": [<.rand, 2] }] }] }]
-            - if: [{ ge: [frei, { call: [<.leiste_breite, anzahl, kante] }] }, true]
+            - decl: [free, i32, { -: [{ -: [<.design_b, { +: [<.pad_slot, <.rim] }] }, { +: [<.field_edge, { "*": [<.rim, 2] }] }] }]
+            - if: [{ ge: [free, { call: [<.strip_width, count, edge] }] }, true]
               then:
                 - return: 1
             - return: 0
 
       # Fensterleiste: linke Kante des Knopfs Nummer `idx` (0..anzahl-1).
       - def:
-          name: leiste_x
+          name: strip_x
           access: public
-          args: [[idx, i32], [anzahl, i32], [kante, i32]]
+          args: [[idx, i32], [count, i32], [edge, i32]]
           return: f32
           body:
-            - decl: [gesamt, i32, { call: [<.leiste_breite, anzahl, kante] }]
-            - decl: [start, i32, { "/": [{ -: [<.design_b, gesamt] }, 2] }]
-            - if: [{ eq: [{ call: [<.leiste_dazwischen, anzahl, kante] }, 1] }, true]
+            - decl: [total, i32, { call: [<.strip_width, count, edge] }]
+            - decl: [start, i32, { "/": [{ -: [<.design_b, total] }, 2] }]
+            - if: [{ eq: [{ call: [<.strip_between, count, edge] }, 1] }, true]
               then:
-                - decl: [links, i32, { +: [<.pad_platz, <.rand] }]
-                - decl: [frei, i32, { -: [{ -: [<.design_b, links] }, { +: [<.feld_kante, { "*": [<.rand, 2] }] }] }]
-                - set: [start, { +: [links, { "/": [{ -: [frei, gesamt] }, 2] }] }]
-            - return: { cast: [{ +: [start, { "*": [idx, { +: [kante, 4] }] }] }, f32] }
+                - decl: [left, i32, { +: [<.pad_slot, <.rim] }]
+                - decl: [free, i32, { -: [{ -: [<.design_b, left] }, { +: [<.field_edge, { "*": [<.rim, 2] }] }] }]
+                - set: [start, { +: [left, { "/": [{ -: [free, total] }, 2] }] }]
+            - return: { cast: [{ +: [start, { "*": [idx, { +: [edge, 4] }] }] }, f32] }
 
       # Oberkante der Fensterleiste.
       - def:
-          name: leiste_y
+          name: strip_y
           access: public
-          args: [[anzahl, i32], [kante, i32]]
+          args: [[count, i32], [edge, i32]]
           return: f32
           body:
-            - decl: [unten, i32, { -: [{ -: [<.design_h, <.knopf_h] }, <.rand] }]
-            - if: [{ or: [{ eq: [<.hochformat, 1] }, { eq: [{ call: [<.leiste_dazwischen, anzahl, kante] }, 1] }] }, true]
+            - decl: [bottom, i32, { -: [{ -: [<.design_h, <.button_h] }, <.rim] }]
+            - if: [{ or: [{ eq: [<.portrait, 1] }, { eq: [{ call: [<.strip_between, count, edge] }, 1] }] }, true]
               then:
-                - return: { cast: [unten, f32] }
-            - return: { cast: [{ -: [{ -: [unten, <.feld_kante] }, 8] }, f32] }
+                - return: { cast: [bottom, f32] }
+            - return: { cast: [{ -: [{ -: [bottom, <.field_edge] }, 8] }, f32] }
 
-      # Aktionsfeld (Kante feld_kante): linke und obere Kante.
+      # Aktionsfeld (Kante field_edge): linke und obere Kante.
       - def:
-          name: feld_x
+          name: field_x
           access: public
           return: f32
           body:
-            - return: { cast: [{ -: [{ -: [<.design_b, <.feld_kante] }, <.rand] }, f32] }
+            - return: { cast: [{ -: [{ -: [<.design_b, <.field_edge] }, <.rim] }, f32] }
 
       - def:
-          name: feld_y
+          name: field_y
           access: public
           return: f32
           body:
-            - decl: [oben, i32, { -: [{ -: [<.design_h, <.feld_kante] }, <.rand] }]
-            - if: [{ eq: [<.hochformat, 1] }, true]
+            - decl: [top, i32, { -: [{ -: [<.design_h, <.field_edge] }, <.rim] }]
+            - if: [{ eq: [<.portrait, 1] }, true]
               then:
-                - set: [oben, { -: [oben, { +: [<.knopf_h, 8] }] }]
-            - return: { cast: [oben, f32] }
+                - set: [top, { -: [top, { +: [<.button_h, 8] }] }]
+            - return: { cast: [top, f32] }
 
-      # Wo ein Fenster steht, das ueber dem Spiel liegt (Inventar, Bogen,
+      # Wo ein Fenster steht, das ueber dem Spiel liegt (Inventory, Bogen,
       # Karte, Menue): im Querformat mittig (es deckt die Steuerung ab, haelt
       # das Spiel aber nicht an); im Hochformat oben mittig, ueber der Leiste.
       - def:
-          name: fenster_x
+          name: window_x
           access: public
-          args: [[breite, i32], [kante, i32]]
+          args: [[width, i32], [edge, i32]]
           return: f32
           body:
-            - return: { call: [<.mitte_x, breite] }
+            - return: { call: [<.middle_x, width] }
 
       - def:
-          name: fenster_y
+          name: window_y
           access: public
-          args: [[hoehe, i32], [kante, i32]]
+          args: [[height, i32], [edge, i32]]
           return: f32
           body:
-            - if: [{ eq: [<.hochformat, 1] }, true]
+            - if: [{ eq: [<.portrait, 1] }, true]
               then:
-                - decl: [frei, i32, { -: [{ -: [<.design_h, kante] }, { "*": [<.rand, 2] }] }]
-                - return: { cast: [{ "/": [{ -: [frei, hoehe] }, 2] }, f32] }
-            - return: { call: [<.mitte_y, hoehe] }
+                - decl: [free, i32, { -: [{ -: [<.design_h, edge] }, { "*": [<.rim, 2] }] }]
+                - return: { cast: [{ "/": [{ -: [free, height] }, 2] }, f32] }
+            - return: { call: [<.middle_y, height] }

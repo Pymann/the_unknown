@@ -1,0 +1,127 @@
+# UI-Test Inventory (headless, xvfb): Fach antippen zeigt die Info, Anlegen legt
+# das Schwert auf den Waffenplatz, Ablegen bringt es zurueck, X schliesst.
+# Hochformat 720x1280 -> Leinwand 360x640.
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/ui/ui_start.aiml"
+- import: "src/client/ui/inventory_view.aiml"
+
+- class:
+    name: InventoryTest
+    members:
+      - [start, ptr<UiStart>, null, { access: public }]
+      - [view, ptr<InventoryView>, null, { access: public }]
+      - [symbols, ptr<PixelSymbols>, null, { access: public }]
+      - [closed, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: tick
+          access: public
+          body:
+            - if: [{ eq: [{ call: [<.view.tick, <.symbols] }, 1] }, true]
+              then:
+                - set: [<.closed, 1]
+                - call: [<.view.hide]
+            - call: [<.start.draw]
+
+- decl: [g_test, ptr<InventoryTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_test.tick]
+
+- def:
+    name: thing
+    args: [[ident, string], [name, string], [slot, string], [symbol, string], [text, string]]
+    return: Item
+    body:
+      - decl: [new, Item]
+      - set: [new.item_id, "${ident}"]
+      - set: [new.name, "${name}"]
+      - set: [new.slot, "${slot}"]
+      - set: [new.symbol, "${symbol}"]
+      - set: [new.description, "${text}"]
+      - call: [new.tags.push, "blade"]
+      - call: [new.tags.push, "iron"]
+      - return: new
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_test, { new: InventoryTest }]
+      - set: [g_test.start, { new: UiStart }]
+      - if: [{ neq: [{ call: [g_test.start.open, 720, 1280, "inventory"] }, 0] }, true]
+        then:
+          - return: 1
+      - set: [g_test.symbols, { new: PixelSymbols }]
+      - call: [g_test.symbols.laden, { call: [io.read_asset, "symbols"] }]
+      - decl: [inv, ptr<Inventory>, { new: Inventory }]
+      - call: [inv.setup]
+      - call: [inv.pick_up, { call: [thing, "short_sword", "Short Sword", "weapon", "sword", "Notched, but loyal."] }]
+      - call: [inv.pick_up, { call: [thing, "healing_potion", "Mist Potion", "", "potion", "Smells of rain."] }]
+      - call: [inv.pick_up, { call: [thing, "leather_helm", "Leather Helm", "head", "hero", "Soft and warm."] }]
+      - call: [inv.pick_up, { call: [thing, "wooden_shield", "Wooden Shield", "shield", "shield", "With a red cross."] }]
+      - call: [inv.pick_up, { call: [thing, "copper_ring", "Copper Ring", "jewelry", "ring", "A stone that glows."] }]
+      - call: [inv.pick_up, { call: [thing, "boots", "Walking Boots", "feet", "boots", "Already walked far."] }]
+      - call: [inv.pick_up, { call: [thing, "map", "Old Map", "", "map", "Shows only mist."] }]
+      - decl: [painter, ptr<FramePainter>, { new: FramePainter }]
+      - set: [g_test.view, { new: InventoryView }]
+      - call: [g_test.view.build, painter, inv]
+      - set: [g_test.view.stat_line, "Strength 6\nDexterity 4"]
+      - call: [g_test.view.show, g_test.symbols, { call: [g_test.start.layout.middle_x, 340] }, 40.0]
+
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, g_test.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+      - decl: [panel, prefab_instance, g_test.view.panel]
+      # Leeres Fach: keine Auswahl
+      - call: [drv.click, panel, "slot_15"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_hit, "InventoryPanel[0]/slot_15"]
+      - if: [{ neq: [g_test.view.selection_kind, 0] }, true]
+        then:
+          - print: ["FAIL empty slot selected"]
+          - return: 1
+      # Schwert waehlen und anlegen
+      - call: [drv.click, panel, "slot_0"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_visible, panel, "button_action", 1]
+      - call: [drv.click, panel, "button_action"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ eq: [{ call: [inv.occupied, 2] }, 0] }, true]
+        then:
+          - print: ["FAIL sword not equipped"]
+          - return: 1
+      # Helm (jetzt Fach 1) anlegen, Trank (Fach 0) waehlen: kein Aktionsknopf
+      - call: [drv.click, panel, "slot_1"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, panel, "button_action"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, panel, "slot_0"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_visible, panel, "button_action", 0]
+      - call: [io.mkdir_all, "logs/ui"]
+      - call: [drv.screenshot, "logs/ui/inventory_portrait.png"]
+      # Waffe ablegen
+      - call: [drv.click, panel, "equip_2"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, panel, "button_action"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [inv.occupied, 2] }, 0] }, true]
+        then:
+          - print: ["FAIL sword not unequipped"]
+          - return: 1
+      # Schliessen
+      - call: [drv.click, panel, "button_close"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [g_test.closed, 1] }, true]
+        then:
+          - print: ["FAIL X does not close"]
+          - return: 1
+      - if: [{ neq: [{ call: [drv.finish] }, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS inventory_view"]
+      - return: 0

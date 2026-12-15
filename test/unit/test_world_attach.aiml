@@ -1,0 +1,62 @@
+# Unit-Test: neue Zone an einen freien Ausgang anbinden.
+# Erstes gueltiges Fragment gewinnt, der Rueckweg wird eingetragen, ein
+# zweites Fragment fuer denselben Ausgang wird abgelehnt.
+
+- import: "src/server/world_service.aiml"
+- import: "test/help/zones.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [world, ptr<WorldService>, { new: WorldService }]
+      - if: [{ neq: [{ call: [world.start, "data/world/world_bible.yaml", "data/world/start_town.json"] }, 0] }, true]
+        then:
+          - print: ["FAIL world does not start"]
+          - return: 1
+      - if: [{ neq: [{ call: [world.opposite, "north"] }, "south"] }, true]
+        then:
+          - print: ["FAIL opposite(north)"]
+          - return: 1
+
+      # 1. Ohne Rueckweg: abgelehnt.
+      - decl: [without, WorldFragment, { call: [new_zone, "path_a", "east"] }]
+      - decl: [error_without, list<string>, { call: [world.fragment_attach, "start_town", "north", without] }]
+      - if: [{ neq: [error_without.len, 1] }, true]
+        then:
+          - print: ["FAIL without way back: ${error_without.len} errors instead of 1"]
+          - return: 1
+
+      # 2. Gueltig: angenommen, beide Richtungen verbunden.
+      - decl: [good, WorldFragment, { call: [new_zone, "path_a", "south"] }]
+      - decl: [error_good, list<string>, { call: [world.fragment_attach, "start_town", "north", good] }]
+      - if: [{ neq: [error_good.len, 0] }, true]
+        then:
+          - decl: [first, string, { at: [error_good, 0] }]
+          - print: ["FAIL valid fragment rejected: ${first}"]
+          - return: 1
+      - decl: [forth, string, { call: [world.exit_target, "start_town", "north"] }]
+      - if: [{ neq: [forth, "path_a"] }, true]
+        then:
+          - print: ["FAIL start_town/north points to '${forth}'"]
+          - return: 1
+      - decl: [back, string, { call: [world.exit_target, "path_a", "south"] }]
+      - if: [{ neq: [back, "start_town"] }, true]
+        then:
+          - print: ["FAIL path_a/south points to '${back}'"]
+          - return: 1
+
+      # 3. Zweites Fragment fuer denselben Ausgang: abgelehnt, erstes bleibt.
+      - decl: [late, WorldFragment, { call: [new_zone, "path_b", "south"] }]
+      - decl: [error_late, list<string>, { call: [world.fragment_attach, "start_town", "north", late] }]
+      - if: [{ neq: [error_late.len, 1] }, true]
+        then:
+          - print: ["FAIL second fragment: ${error_late.len} errors instead of 1"]
+          - return: 1
+      - if: [{ neq: [world.zones.len, 2] }, true]
+        then:
+          - print: ["FAIL ${world.zones.len} zones instead of 2"]
+          - return: 1
+
+      - print: ["PASS test_world_attach"]
+      - return: 0

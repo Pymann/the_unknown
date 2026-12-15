@@ -1,0 +1,56 @@
+# Faktenbasis der Welt (Abschnitt "Weltkonsistenz" im Architekturvorschlag).
+#
+# WorldFact: was in der Welt wahr ist, z. B. art "place_type", subjekt
+# "start_town_inn", wert "herberge".  Die Arten und ihre Bestaendigkeit
+# (fest, langsam, fluechtig) stehen in der Weltbibel unter `story.fact_kinds`.
+# zone_id leer = gilt fuer die ganze Welt.
+#
+# Claim: was ein generierter Text ueber die Welt sagt, strukturiert.  Der
+# StoryValidator vergleicht sie mit der Faktenbasis.  `new` = der Text fuehrt
+# den Fakt ein; `rumor` = gewollt unsicher, wird nie zum Fakt und nie als
+# Widerspruch gewertet.
+#
+# ContentNeed: etwas, das eine laufende Quest braucht, das es aber noch nicht
+# gibt (NPC, Item, Place, Enemy).  `profile_card` sind feste Fakten, die er
+# mitbringen muss; `position` ist verbindlich ("nord:nah" von `ref_zone`).
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: WorldFact
+    fields:
+      - [fact_id,    string]
+      - [kind,        string]
+      - [subject_id, string]
+      - [value,       string]
+      - [zone_id,    string]
+      - [since,       i32]
+      - [until,        i32]
+      # welt, takt, ki, spieler
+      - [source,     string]
+
+- model:
+    name: Claim
+    fields:
+      - [kind,        string]
+      - [subject_id, string]
+      - [value,       string]
+      - [zone_id,    string]
+      - [new,        bool]
+      - [rumor,   bool]
+
+- model:
+    name: ContentNeed
+    fields:
+      - [need_id,     string]
+      - [quest_id,      string]
+      - [kind,           string]
+      - [description,  string]
+      - [profile_card,    list<Claim>]
+      - [terrain,       string]
+      - [ref_zone,    string]
+      - [position,          string]
+      - [equipped,      i32]
+      - [due,       i32]
+      # offen, platziert, erfuellt, verfallen
+      - [status,        string]
+      - [placed_as, string]

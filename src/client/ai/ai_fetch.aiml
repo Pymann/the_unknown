@@ -1,0 +1,89 @@
+# AiLine: der Abruf an Claude blockiert das Spiel nicht.  Er laeuft ueber
+# http.fetch_start (aiml spec/32_2 F32-2-67…73): im Browser als
+# fetch().then() ohne Asyncify, nativ in einem Thread der Runtime.  Der Takt
+# fragt mit `ready()` nach, `collect()` wertet die Antwort aus.  Es laeuft
+# hoechstens ein Abruf je Leitung.
+#
+# Der Schluessel steht nur in den Kopfzeilen und geht nur an http.fetch_start;
+# er wird nie geloggt (CLAUDE.md).
+
+- import: "src/client/ai/claude_client.aiml"
+
+- class:
+    name: AiLine
+    members:
+      # Auftragsnummer von http.fetch_start, 0 = keiner
+      - [job, i32, 0]
+      - [runs, i32, 0, { access: public }]
+    methods:
+      # Startet einen Abruf.  false, wenn schon einer laeuft.
+      - def:
+          name: requests
+          access: public
+          args: [[cli, ref<ClaudeClient>], [job, ref<ClaudeJob>]]
+          return: bool
+          body:
+            - if: [{ eq: [<.runs, 1] }, true]
+              then:
+                - return: false
+            - decl: [head, string, { call: [cli.header_lines, job.model] }]
+            - decl: [body, string, { call: [cli.request, job] }]
+            - set: [<.job, { call: [http.fetch_start, "POST", cli.url, head, body] }]
+            - if: [{ le: [<.job, 0] }, true]
+              then:
+                - return: false
+            - set: [<.runs, 1]
+            - return: true
+
+      # Fuer den Takt: ist die Antwort da?
+      - def:
+          name: ready
+          access: public
+          return: bool
+          body:
+            - if: [{ eq: [<.runs, 0] }, true]
+              then:
+                - return: false
+            - return: { neq: [{ call: [http.fetch_poll, <.job] }, 0] }
+
+      # Der Abruf laeuft ohne eigenen Thread des Spiels an; fuer den AiService
+      # gilt er immer als angelaufen.
+      - def:
+          name: walked
+          access: public
+          return: bool
+          body:
+            - return: true
+
+      # Nach `ready()`: Status und Text auswerten, Auftrag freigeben.
+      - def:
+          name: collect
+          access: public
+          args: [[cli, ref<ClaudeClient>], [attempt, i32]]
+          return: ClaudeResult
+          body:
+            - decl: [code, i32, { call: [http.fetch_status_of, <.job] }]
+            - decl: [text, string, { call: [http.fetch_result, <.job] }]
+            - decl: [wait, string, { call: [http.fetch_header_of, <.job, "retry-after"] }]
+            - call: [http.fetch_free, <.job]
+            - set: [<.job, 0]
+            - set: [<.runs, 0]
+            - decl: [res, ClaudeResult, { call: [cli.evaluate, code, text, attempt] }]
+            # retry-after der API geht vor der eigenen Wartezeit
+            - if: [{ and: [{ gt: [wait.len, 0] }, { gt: [res.wait_s, 0] }] }, true]
+              then:
+                - decl: [seconds, i32, { call: [wait.parse_i32] }]
+                - if: [{ gt: [seconds, 0] }, true]
+                  then:
+                    - set: [res.wait_s, seconds]
+            - return: res
+
+      # Beim Beenden: einen laufenden Abruf freigeben (seine Antwort verfaellt).
+      - def:
+          name: wait
+          access: public
+          body:
+            - if: [{ eq: [<.runs, 1] }, true]
+              then:
+                - call: [http.fetch_free, <.job]
+                - set: [<.runs, 0]

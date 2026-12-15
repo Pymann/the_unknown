@@ -1,0 +1,60 @@
+# Unit-Test PixelSymbols: alle Symbole aus assets/ui/symbols.yaml werden
+# angenommen, Farben und Pixel stimmen, kaputte Muster werden abgelehnt.
+
+- import: "src/client/ui/pixel_symbols.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [sym, ptr<PixelSymbols>, { new: PixelSymbols }]
+      - decl: [count, i32, { call: [sym.laden, { call: [io.read_asset, "symbols"] }] }]
+      - if: [{ lt: [count, 10] }, true]
+        then:
+          - print: ["FAIL only ${count} symbols loaded"]
+          - return: 1
+      # Literale ueber 0x7FFFFFFF waeren als i32 negativ: Sollwert rechnen
+      - decl: [soll, i64, 0xA0703C]
+      - set: [soll, { +: [{ "*": [soll, 256] }, 255] }]
+      - decl: [brown, i64, { call: [sym.hex_color, "A0703C"] }]
+      - if: [{ neq: [brown, soll] }, true]
+        then:
+          - print: ["FAIL hex_color: ${brown}"]
+          - return: 1
+      - if: [{ neq: [{ call: [sym.color, "bag", "a"] }, soll] }, true]
+        then:
+          - print: ["FAIL base color bag"]
+          - return: 1
+      - if: [{ neq: [{ call: [sym.color, "bag", "."] }, 0] }, true]
+        then:
+          - print: ["FAIL transparent"]
+          - return: 1
+      # Puffer: zoom 2 -> 24x24x4; erste geschriebene Zeile ist die unterste Bildzeile
+      - decl: [pixel, buffer]
+      - call: [sym.paint, "bag", 2, pixel]
+      - if: [{ neq: [pixel.len, 2304] }, true]
+        then:
+          - print: ["FAIL Puffer ${pixel.len}"]
+          - return: 1
+      # Kaputte Muster
+      - decl: [short, list<string>]
+      - call: [short.push, "...."]
+      - decl: [base, string, { call: [sym.check, short] }]
+      - if: [{ eq: [base.len, 0] }, true]
+        then:
+          - print: ["FAIL too short pattern accepted"]
+          - return: 1
+      - decl: [foreign, list<string>]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 12] }
+          body:
+            - call: [foreign.push, "....xx......"]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [base, { call: [sym.check, foreign] }]
+      - if: [{ eq: [base.len, 0] }, true]
+        then:
+          - print: ["FAIL foreign chars accepted"]
+          - return: 1
+      - print: ["PASS pixel_symbols (${count} symbols)"]
+      - return: 0

@@ -13,381 +13,381 @@
 # sind Daten und werden nur angezeigt.
 #
 # Der Schreibmaschinen-Effekt zaehlt Bytes, springt aber nie in ein UTF-8-
-# Zeichen hinein: `grenzen` haelt die Byte-Positionen, an denen ein Zeichen beginnt.
+# Zeichen hinein: `limits` haelt die Byte-Positionen, an denen ein Zeichen beginnt.
 
-- import: "src/client/ui/rahmen_maler.aiml"
+- import: "src/client/ui/frame_painter.aiml"
 
 - prefab:
-    name: DialogFenster
+    name: DialogWindow
     width: 320
     height: 348
     children:
-      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 348 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 348 }
       - { name: dialog_text, type: label, pos_x: 16, pos_y: 40, width: 288, height: 184, valign: top,
           label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: weiter_zeichen, type: label, pos_x: 300, pos_y: 226, width: 12, height: 10,
+      - { name: onward_char, type: label, pos_x: 300, pos_y: 226, width: 12, height: 10,
           label: "v", color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
-      - { name: weiter_flaeche, type: button, pos_x: 0, pos_y: 30, width: 320, height: 210, label: "" }
-      - { name: knopf_zu, type: button, pos_x: 288, pos_y: 6, width: 26, height: 20, label: "X",
+      - { name: onward_area, type: button, pos_x: 0, pos_y: 30, width: 320, height: 210, label: "" }
+      - { name: button_close, type: button, pos_x: 288, pos_y: 6, width: 26, height: 20, label: "X",
           bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF,
           border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: zurueck_knopf, type: button, pos_x: 262, pos_y: 8, width: 22, height: 22, label: "^",
+      - { name: back_button, type: button, pos_x: 262, pos_y: 8, width: 22, height: 22, label: "^",
           bg_color: 0x00000000, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xFFD86BFF, font: "press_start", font_size: 8, visible: false }
 
 - prefab:
-    name: DialogSchild
+    name: DialogShield
     width: 132
     height: 22
     input_transparent: true
     children:
-      - { name: schild_grund, type: rect, pos_x: 0, pos_y: 0, width: 132, height: 22 }
-      - { name: sprecher_name, type: label, pos_x: 0, pos_y: 4, width: 132, height: 14, anchor: center,
+      - { name: shield_base, type: rect, pos_x: 0, pos_y: 0, width: 132, height: 22 }
+      - { name: speaker_name, type: label, pos_x: 0, pos_y: 4, width: 132, height: 14, anchor: center,
           label: "", color: 0x2A1A0AFF, font: "pixelify", font_size: 16 }
 
 # Antworten unten im selben Fenster (ohne eigenen Grund).
 - prefab:
-    name: DialogWahl
+    name: DialogChoice
     width: 320
     height: 104
     children:
-      - { name: wahl_0, type: button, pos_x: 12, pos_y: 0, width: 296, height: 30, label: "",
+      - { name: choice_0, type: button, pos_x: 12, pos_y: 0, width: 296, height: 30, label: "",
           bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: wahl_1, type: button, pos_x: 12, pos_y: 34, width: 296, height: 30, label: "",
+      - { name: choice_1, type: button, pos_x: 12, pos_y: 34, width: 296, height: 30, label: "",
           bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: wahl_2, type: button, pos_x: 12, pos_y: 68, width: 296, height: 30, label: "",
+      - { name: choice_2, type: button, pos_x: 12, pos_y: 68, width: 296, height: 30, label: "",
           bg_color: 0x2A3A7AFF, hover_color: 0x3A4A9AFF, active_color: 0x5A6ABAFF,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
 
 - class:
     name: DialogBox
     members:
-      - [fenster,   prefab_instance, null, { access: public }]
-      - [schild,    prefab_instance, null, { access: public }]
-      - [wahl,      prefab_instance, null, { access: public }]
+      - [window,   prefab_instance, null, { access: public }]
+      - [shield,    prefab_instance, null, { access: public }]
+      - [choice,      prefab_instance, null, { access: public }]
       # Text der aktuellen Seite (das tippt die Schreibmaschine)
       - [text,      string, "", { access: public }]
-      - [grenzen,   list<i32>, null, { access: public }]
-      - [gezeigt,   i32, 0, { access: public }]
+      - [limits,   list<i32>, null, { access: public }]
+      - [shown,   i32, 0, { access: public }]
       - [tempo,     i32, 2, { access: public }]
-      - [optionen,  list<string>, null, { access: public }]
-      - [takte,     i32, 0, { access: public }]
+      - [options,  list<string>, null, { access: public }]
+      - [ticks,     i32, 0, { access: public }]
       # umgebrochene Zeilen des ganzen Textes, erste Zeile der Seite
-      - [zeilen,    list<string>, null, { access: public }]
-      - [oben,      i32, 0, { access: public }]
-      - [pro_seite, i32, 9, { access: public }]
-      - [text_breite, f32, 284.0, { access: public }]
-      - [wahl_breite, f32, 284.0, { access: public }]
+      - [lines,    list<string>, null, { access: public }]
+      - [top,      i32, 0, { access: public }]
+      - [pro_side, i32, 9, { access: public }]
+      - [text_width, f32, 284.0, { access: public }]
+      - [choice_width, f32, 284.0, { access: public }]
     methods:
       - def:
-          name: aufbauen
+          name: build
           access: public
-          args: [[maler, ref<RahmenMaler>]]
+          args: [[painter, ref<FramePainter>]]
           body:
-            - set: [<.fenster, { call: [engine.instantiate, "DialogFenster"] }]
-            - set: [<.schild, { call: [engine.instantiate, "DialogSchild"] }]
-            - set: [<.wahl, { call: [engine.instantiate, "DialogWahl"] }]
-            - call: [maler.einrichten, 0]
-            - call: [<.fenster.set_texture, "fenster_grund", { call: [maler.textur, 320, 348] }]
-            - call: [maler.einrichten, 2]
-            - call: [<.schild.set_texture, "schild_grund", { call: [maler.textur, 132, 22] }]
-            - call: [<.fenster.set_z, 60]
-            - call: [<.schild.set_z, 61]
-            - call: [<.wahl.set_z, 62]
-            - call: [<.fenster.set_input_blocking, 1]
-            - call: [<.wahl.set_input_blocking, 1]
-            - call: [<.verbergen]
+            - set: [<.window, { call: [engine.instantiate, "DialogWindow"] }]
+            - set: [<.shield, { call: [engine.instantiate, "DialogShield"] }]
+            - set: [<.choice, { call: [engine.instantiate, "DialogChoice"] }]
+            - call: [painter.setup, 0]
+            - call: [<.window.set_texture, "window_base", { call: [painter.texture, 320, 348] }]
+            - call: [painter.setup, 2]
+            - call: [<.shield.set_texture, "shield_base", { call: [painter.texture, 132, 22] }]
+            - call: [<.window.set_z, 60]
+            - call: [<.shield.set_z, 61]
+            - call: [<.choice.set_z, 62]
+            - call: [<.window.set_input_blocking, 1]
+            - call: [<.choice.set_input_blocking, 1]
+            - call: [<.hide]
 
-      # Byte-Positionen, an denen ein UTF-8-Zeichen von `wort` beginnt, plus das Ende.
+      # Byte-Positionen, an denen ein UTF-8-Zeichen von `word` beginnt, plus das Ende.
       - def:
-          name: zeichen_grenzen
+          name: char_borders
           access: public
-          args: [[wort, string]]
+          args: [[word, string]]
           return: list<i32>
           body:
-            - decl: [raus, list<i32>]
-            - decl: [roh, buffer]
-            - call: [roh.alloc, { +: [wort.len, 1] }]
-            - call: [roh.write_string, wort]
-            - call: [roh.seek, 0]
+            - decl: [out, list<i32>]
+            - decl: [raw, buffer]
+            - call: [raw.alloc, { +: [word.len, 1] }]
+            - call: [raw.write_string, word]
+            - call: [raw.seek, 0]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, wort.len] }
+                condition: { lt: [idx, word.len] }
                 body:
-                  - decl: [byte, u8, { call: [roh.read, u8] }]
-                  - decl: [wert, i32, byte]
-                  - if: [{ neq: [{ band: [wert, 192] }, 128] }, true]
+                  - decl: [byte, u8, { call: [raw.read, u8] }]
+                  - decl: [value, i32, byte]
+                  - if: [{ neq: [{ band: [value, 192] }, 128] }, true]
                     then:
-                      - call: [raus.push, idx]
+                      - call: [out.push, idx]
                   - set: [idx, { +: [idx, 1] }]
-            - call: [raus.push, wort.len]
-            - return: raus
+            - call: [out.push, word.len]
+            - return: out
 
       - def:
-          name: grenzen_berechnen
+          name: border_compute
           access: public
           body:
-            - set: [<.grenzen, { call: [<.zeichen_grenzen, <.text] }]
+            - set: [<.limits, { call: [<.char_borders, <.text] }]
 
       # Breite in Pixeln (Szenenschrift, 16 px).  Ohne Szene (Unit-Test)
       # liefert die Engine 0; dann zaehlen 8 px je Zeichen.
       - def:
-          name: breite_von
+          name: width_from
           access: public
-          args: [[wort, string]]
+          args: [[word, string]]
           return: f32
           body:
-            - decl: [pixel, f32, { call: [engine.text_width, wort, 16.0] }]
+            - decl: [pixel, f32, { call: [engine.text_width, word, 16.0] }]
             - if: [{ le: [pixel, 0.0] }, true]
               then:
-                - decl: [zeichen, list<i32>, { call: [<.zeichen_grenzen, wort] }]
-                - set: [pixel, { "*": [{ cast: [{ -: [zeichen.len, 1] }, f32] }, 8.0] }]
+                - decl: [char, list<i32>, { call: [<.char_borders, word] }]
+                - set: [pixel, { "*": [{ cast: [{ -: [char.len, 1] }, f32] }, 8.0] }]
             - return: pixel
 
-      # Wortweise auf `breite` umbrechen; "\n" beginnt eine neue Zeile.
+      # Wortweise auf `width` umbrechen; "\n" beginnt eine neue Zeile.
       - def:
-          name: umbrechen
+          name: wrap
           access: public
-          args: [[voll, string], [breite, f32]]
+          args: [[full, string], [width, f32]]
           return: list<string>
           body:
-            - decl: [raus, list<string>]
-            - decl: [absaetze, list<string>, { call: [voll.split, "\n"] }]
+            - decl: [out, list<string>]
+            - decl: [paragraphs, list<string>, { call: [full.split, "\n"] }]
             - decl: [a_idx, i32, 0]
             - while:
-                condition: { lt: [a_idx, absaetze.len] }
+                condition: { lt: [a_idx, paragraphs.len] }
                 body:
-                  - decl: [absatz, string, { at: [absaetze, a_idx] }]
-                  - decl: [woerter, list<string>, { call: [absatz.split, " "] }]
-                  - decl: [zeile, string, ""]
+                  - decl: [paragraph, string, { at: [paragraphs, a_idx] }]
+                  - decl: [words, list<string>, { call: [paragraph.split, " "] }]
+                  - decl: [line, string, ""]
                   - decl: [w_idx, i32, 0]
                   - while:
-                      condition: { lt: [w_idx, woerter.len] }
+                      condition: { lt: [w_idx, words.len] }
                       body:
-                        - decl: [wort, string, { at: [woerter, w_idx] }]
-                        - if: [{ gt: [wort.len, 0] }, true]
+                        - decl: [word, string, { at: [words, w_idx] }]
+                        - if: [{ gt: [word.len, 0] }, true]
                           then:
-                            - decl: [probe, string, "${wort}"]
-                            - if: [{ gt: [zeile.len, 0] }, true]
+                            - decl: [probe, string, "${word}"]
+                            - if: [{ gt: [line.len, 0] }, true]
                               then:
-                                - set: [probe, "${zeile} ${wort}"]
-                            - if: [{ and: [{ gt: [{ call: [<.breite_von, probe] }, breite] }, { gt: [zeile.len, 0] }] }, true]
+                                - set: [probe, "${line} ${word}"]
+                            - if: [{ and: [{ gt: [{ call: [<.width_from, probe] }, width] }, { gt: [line.len, 0] }] }, true]
                               then:
-                                - call: [raus.push, "${zeile}"]
-                                - set: [zeile, "${wort}"]
+                                - call: [out.push, "${line}"]
+                                - set: [line, "${word}"]
                               else:
-                                - set: [zeile, "${probe}"]
+                                - set: [line, "${probe}"]
                         - set: [w_idx, { +: [w_idx, 1] }]
-                  - call: [raus.push, "${zeile}"]
+                  - call: [out.push, "${line}"]
                   - set: [a_idx, { +: [a_idx, 1] }]
-            - return: raus
+            - return: out
 
-      # Passt `wort` nicht in `breite`, zeichenweise kuerzen und "..." anhaengen.
+      # Passt `word` nicht in `width`, zeichenweise kuerzen und "..." anhaengen.
       - def:
-          name: kuerzen
+          name: shorten
           access: public
-          args: [[wort, string], [breite, f32]]
+          args: [[word, string], [width, f32]]
           return: string
           body:
-            - if: [{ le: [{ call: [<.breite_von, wort] }, breite] }, true]
+            - if: [{ le: [{ call: [<.width_from, word] }, width] }, true]
               then:
-                - return: "${wort}"
-            - decl: [zeichen, list<i32>, { call: [<.zeichen_grenzen, wort] }]
-            - decl: [anzahl, i32, { -: [zeichen.len, 1] }]
+                - return: "${word}"
+            - decl: [char, list<i32>, { call: [<.char_borders, word] }]
+            - decl: [count, i32, { -: [char.len, 1] }]
             - while:
-                condition: { gt: [anzahl, 1] }
+                condition: { gt: [count, 1] }
                 body:
-                  - set: [anzahl, { -: [anzahl, 1] }]
-                  - decl: [kurz, string, { call: [wort.substr, 0, { at: [zeichen, anzahl] }] }]
-                  - decl: [probe, string, "${kurz}..."]
-                  - if: [{ le: [{ call: [<.breite_von, probe] }, breite] }, true]
+                  - set: [count, { -: [count, 1] }]
+                  - decl: [short, string, { call: [word.substr, 0, { at: [char, count] }] }]
+                  - decl: [probe, string, "${short}..."]
+                  - if: [{ le: [{ call: [<.width_from, probe] }, width] }, true]
                     then:
                       - return: probe
             - return: "..."
 
       - def:
-          name: letzte_seite
+          name: last_side
           access: public
           return: bool
           body:
-            - return: { ge: [{ +: [<.oben, <.pro_seite] }, <.zeilen.len] }
+            - return: { ge: [{ +: [<.top, <.pro_side] }, <.lines.len] }
 
-      # Seite ab Zeile `<.oben` zum Tippen vorbereiten.
+      # Seite ab Zeile `<.top` zum Tippen vorbereiten.
       - def:
-          name: seite_setzen
+          name: side_set
           access: public
           body:
-            - decl: [seite, string, ""]
-            - decl: [idx, i32, <.oben]
+            - decl: [side, string, ""]
+            - decl: [idx, i32, <.top]
             - while:
-                condition: { and: [{ lt: [idx, <.zeilen.len] }, { lt: [idx, { +: [<.oben, <.pro_seite] }] }] }
+                condition: { and: [{ lt: [idx, <.lines.len] }, { lt: [idx, { +: [<.top, <.pro_side] }] }] }
                 body:
-                  - decl: [zeile, string, { at: [<.zeilen, idx] }]
-                  - if: [{ gt: [idx, <.oben] }, true]
+                  - decl: [line, string, { at: [<.lines, idx] }]
+                  - if: [{ gt: [idx, <.top] }, true]
                     then:
-                      - set: [seite, "${seite}\n"]
-                  - set: [seite, "${seite}${zeile}"]
+                      - set: [side, "${side}\n"]
+                  - set: [side, "${side}${line}"]
                   - set: [idx, { +: [idx, 1] }]
-            - set: [<.text, "${seite}"]
-            - call: [<.grenzen_berechnen]
-            - set: [<.gezeigt, 0]
-            - call: [<.fenster.set_text, "dialog_text", ""]
-            - call: [<.fenster.set_child_visible, "weiter_zeichen", 0]
-            - decl: [zurueck, i32, 0]
-            - if: [{ gt: [<.oben, 0] }, true]
+            - set: [<.text, "${side}"]
+            - call: [<.border_compute]
+            - set: [<.shown, 0]
+            - call: [<.window.set_text, "dialog_text", ""]
+            - call: [<.window.set_child_visible, "onward_char", 0]
+            - decl: [back, i32, 0]
+            - if: [{ gt: [<.top, 0] }, true]
               then:
-                - set: [zurueck, 1]
-            - call: [<.fenster.set_child_visible, "zurueck_knopf", zurueck]
-            - call: [<.wahl.set_visible, 0]
+                - set: [back, 1]
+            - call: [<.window.set_child_visible, "back_button", back]
+            - call: [<.choice.set_visible, 0]
 
       - def:
-          name: zeigen
+          name: show
           access: public
-          args: [[sprecher, string], [neuer_text, string], [antworten, list<string>],
+          args: [[speaker, string], [new_text, string], [answers, list<string>],
                  [pos_x, f32], [pos_y, f32]]
           body:
-            - set: [<.zeilen, { call: [<.umbrechen, neuer_text, <.text_breite] }]
-            - set: [<.oben, 0]
-            - set: [<.takte, 0]
-            - call: [<.optionen.clear]
+            - set: [<.lines, { call: [<.wrap, new_text, <.text_width] }]
+            - set: [<.top, 0]
+            - set: [<.ticks, 0]
+            - call: [<.options.clear]
             - decl: [idx, i32, 0]
             - while:
-                condition: { and: [{ lt: [idx, antworten.len] }, { lt: [idx, 3] }] }
+                condition: { and: [{ lt: [idx, answers.len] }, { lt: [idx, 3] }] }
                 body:
-                  - decl: [antwort, string, { at: [antworten, idx] }]
-                  - call: [<.optionen.push, "${antwort}"]
+                  - decl: [answer, string, { at: [answers, idx] }]
+                  - call: [<.options.push, "${answer}"]
                   - set: [idx, { +: [idx, 1] }]
-            - call: [<.fenster.set_pos, pos_x, pos_y]
-            - call: [<.schild.set_pos, { +: [pos_x, 12.0] }, { +: [pos_y, 8.0] }]
-            - call: [<.wahl.set_pos, pos_x, { +: [pos_y, 240.0] }]
-            - call: [<.schild.set_text, "sprecher_name", sprecher]
-            - call: [<.seite_setzen]
-            - call: [<.fenster.set_visible, 1]
-            - call: [<.schild.set_visible, 1]
+            - call: [<.window.set_pos, pos_x, pos_y]
+            - call: [<.shield.set_pos, { +: [pos_x, 12.0] }, { +: [pos_y, 8.0] }]
+            - call: [<.choice.set_pos, pos_x, { +: [pos_y, 240.0] }]
+            - call: [<.shield.set_text, "speaker_name", speaker]
+            - call: [<.side_set]
+            - call: [<.window.set_visible, 1]
+            - call: [<.shield.set_visible, 1]
 
       - def:
-          name: verbergen
+          name: hide
           access: public
           body:
-            - call: [<.fenster.set_visible, 0]
-            - call: [<.schild.set_visible, 0]
-            - call: [<.wahl.set_visible, 0]
+            - call: [<.window.set_visible, 0]
+            - call: [<.shield.set_visible, 0]
+            - call: [<.choice.set_visible, 0]
 
       - def:
-          name: sichtbar
-          access: public
-          return: i32
-          body:
-            - return: { call: [<.fenster.get_visible] }
-
-      - def:
-          name: fertig_geschrieben
+          name: visible
           access: public
           return: i32
           body:
-            - if: [{ ge: [<.gezeigt, { -: [<.grenzen.len, 1] }] }, true]
+            - return: { call: [<.window.get_visible] }
+
+      - def:
+          name: done_written
+          access: public
+          return: i32
+          body:
+            - if: [{ ge: [<.shown, { -: [<.limits.len, 1] }] }, true]
               then:
                 - return: 1
             - return: 0
 
       # Seite ganz zeigen; auf der letzten Seite auch die Antworten.
       - def:
-          name: alles_zeigen
+          name: everything_show
           access: public
           body:
-            - set: [<.gezeigt, { -: [<.grenzen.len, 1] }]
-            - call: [<.fenster.set_text, "dialog_text", <.text]
-            - if: [{ and: [{ gt: [<.optionen.len, 0] }, { call: [<.letzte_seite] }] }, true]
+            - set: [<.shown, { -: [<.limits.len, 1] }]
+            - call: [<.window.set_text, "dialog_text", <.text]
+            - if: [{ and: [{ gt: [<.options.len, 0] }, { call: [<.last_side] }] }, true]
               then:
                 - decl: [idx, i32, 0]
                 - while:
                     condition: { lt: [idx, 3] }
                     body:
-                      - if: [{ lt: [idx, <.optionen.len] }, true]
+                      - if: [{ lt: [idx, <.options.len] }, true]
                         then:
-                          - decl: [antwort, string, { at: [<.optionen, idx] }]
-                          - decl: [nummer, i32, { +: [idx, 1] }]
-                          - call: [<.wahl.set_text, "wahl_${idx}", { call: [<.kuerzen, "${nummer}. ${antwort}", <.wahl_breite] }]
-                          - call: [<.wahl.set_child_visible, "wahl_${idx}", 1]
+                          - decl: [answer, string, { at: [<.options, idx] }]
+                          - decl: [number, i32, { +: [idx, 1] }]
+                          - call: [<.choice.set_text, "choice_${idx}", { call: [<.shorten, "${number}. ${answer}", <.choice_width] }]
+                          - call: [<.choice.set_child_visible, "choice_${idx}", 1]
                         else:
-                          - call: [<.wahl.set_child_visible, "wahl_${idx}", 0]
+                          - call: [<.choice.set_child_visible, "choice_${idx}", 0]
                       - set: [idx, { +: [idx, 1] }]
-                - call: [<.wahl.set_visible, 1]
+                - call: [<.choice.set_visible, 1]
 
       # Eine Seite vor (1) oder zurueck (-1), ganz gezeigt.
       - def:
-          name: blaettern
+          name: page
           access: public
-          args: [[richtung, i32]]
+          args: [[direction, i32]]
           body:
-            - decl: [neu, i32, { +: [<.oben, { "*": [richtung, <.pro_seite] }] }]
-            - if: [{ or: [{ lt: [neu, 0] }, { ge: [neu, <.zeilen.len] }] }, true]
+            - decl: [new, i32, { +: [<.top, { "*": [direction, <.pro_side] }] }]
+            - if: [{ or: [{ lt: [new, 0] }, { ge: [new, <.lines.len] }] }, true]
               then:
                 - return: null
-            - set: [<.oben, neu]
-            - call: [<.seite_setzen]
-            - if: [{ lt: [richtung, 0] }, true]
+            - set: [<.top, new]
+            - call: [<.side_set]
+            - if: [{ lt: [direction, 0] }, true]
               then:
-                - call: [<.alles_zeigen]
+                - call: [<.everything_show]
 
       # Ein Takt.  Rueckgabe: -1 laeuft, -2 zu (X oder Ende ohne Antworten), 0..2 gewaehlte Antwort.
       - def:
-          name: takt
+          name: tick
           access: public
           return: i32
           body:
-            - if: [{ eq: [{ call: [<.fenster.get_visible] }, 0] }, true]
+            - if: [{ eq: [{ call: [<.window.get_visible] }, 0] }, true]
               then:
                 - return: -1
-            - set: [<.takte, { +: [<.takte, 1] }]
-            - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 0] }, true]
+            - set: [<.ticks, { +: [<.ticks, 1] }]
+            - if: [{ eq: [{ call: [<.done_written] }, 0] }, true]
               then:
-                - set: [<.gezeigt, { +: [<.gezeigt, <.tempo] }]
-                - if: [{ ge: [<.gezeigt, { -: [<.grenzen.len, 1] }] }, true]
+                - set: [<.shown, { +: [<.shown, <.tempo] }]
+                - if: [{ ge: [<.shown, { -: [<.limits.len, 1] }] }, true]
                   then:
-                    - call: [<.alles_zeigen]
+                    - call: [<.everything_show]
                   else:
-                    - decl: [ende, i32, { at: [<.grenzen, <.gezeigt] }]
-                    - call: [<.fenster.set_text, "dialog_text", { call: [<.text.substr, 0, ende] }]
-            - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 1] }, true]
+                    - decl: [end, i32, { at: [<.limits, <.shown] }]
+                    - call: [<.window.set_text, "dialog_text", { call: [<.text.substr, 0, end] }]
+            - if: [{ eq: [{ call: [<.done_written] }, 1] }, true]
               then:
                 # blinkendes Weiter-Zeichen: es kommt noch eine Seite, oder ohne Antworten
                 - decl: [blinkt, i32, 0]
-                - decl: [mehr, bool, { or: [{ eq: [{ call: [<.letzte_seite] }, false] }, { eq: [<.optionen.len, 0] }] }]
-                - if: [{ and: [mehr, { lt: [{ "%": [<.takte, 40] }, 24] }] }, true]
+                - decl: [more, bool, { or: [{ eq: [{ call: [<.last_side] }, false] }, { eq: [<.options.len, 0] }] }]
+                - if: [{ and: [more, { lt: [{ "%": [<.ticks, 40] }, 24] }] }, true]
                   then:
                     - set: [blinkt, 1]
-                - call: [<.fenster.set_child_visible, "weiter_zeichen", blinkt]
+                - call: [<.window.set_child_visible, "onward_char", blinkt]
             # X oben rechts schliesst immer (Nikolai: wie wird man einen Dialog los?)
-            - if: [{ call: [<.fenster.child_clicked, "knopf_zu"] }, true]
+            - if: [{ call: [<.window.child_clicked, "button_close"] }, true]
               then:
                 - return: -2
-            - if: [{ call: [<.fenster.child_clicked, "zurueck_knopf"] }, true]
+            - if: [{ call: [<.window.child_clicked, "back_button"] }, true]
               then:
-                - call: [<.blaettern, -1]
+                - call: [<.page, -1]
                 - return: -1
-            - if: [{ call: [<.fenster.child_clicked, "weiter_flaeche"] }, true]
+            - if: [{ call: [<.window.child_clicked, "onward_area"] }, true]
               then:
-                - if: [{ eq: [{ call: [<.fertig_geschrieben] }, 0] }, true]
+                - if: [{ eq: [{ call: [<.done_written] }, 0] }, true]
                   then:
-                    - call: [<.alles_zeigen]
+                    - call: [<.everything_show]
                     - return: -1
-                - if: [{ eq: [{ call: [<.letzte_seite] }, false] }, true]
+                - if: [{ eq: [{ call: [<.last_side] }, false] }, true]
                   then:
-                    - call: [<.blaettern, 1]
+                    - call: [<.page, 1]
                     - return: -1
-                - if: [{ eq: [<.optionen.len, 0] }, true]
+                - if: [{ eq: [<.options.len, 0] }, true]
                   then:
                     - return: -2
-            - if: [{ eq: [{ call: [<.wahl.get_visible] }, 1] }, true]
+            - if: [{ eq: [{ call: [<.choice.get_visible] }, 1] }, true]
               then:
                 - decl: [idx, i32, 0]
                 - while:
-                    condition: { lt: [idx, <.optionen.len] }
+                    condition: { lt: [idx, <.options.len] }
                     body:
-                      - if: [{ call: [<.wahl.child_clicked, "wahl_${idx}"] }, true]
+                      - if: [{ call: [<.choice.child_clicked, "choice_${idx}"] }, true]
                         then:
                           - return: idx
                       - set: [idx, { +: [idx, 1] }]

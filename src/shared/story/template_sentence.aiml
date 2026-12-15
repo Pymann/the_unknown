@@ -1,0 +1,40 @@
+# Templates: handgeschriebene Dialogbaeume und Quests je NPC-Rolle, fuer das
+# Spiel ohne Schluessel und als Fallback, wenn die KI scheitert.  Sie liegen
+# in data/world/templates.json und laufen durch denselben StoryValidator wie
+# alles, was ein Modell liefert (test/unit/test_templates.aiml).
+#
+# Platzhalter, die Templates.for_npc einsetzt: {npc} npc_id, {name} Name,
+# {zone} zone_id, {ort} place_id des NPC.
+#
+# DialogNode: ein Zug plus, je Antwort, der naechste Knoten ("" = Ende).
+# Bietet der Zug eine Quest an, die der Spieler schon kennt, geht es statt
+# dessen zum Knoten `otherwise`.
+# Neue Felder nur am ENDE anhaengen.
+
+- import: "src/shared/story/quest.aiml"
+- import: "src/shared/story/dialog.aiml"
+- import: "src/shared/story/npc_profile.aiml"
+- import: "src/shared/player/item.aiml"
+
+- model:
+    name: DialogNode
+    fields:
+      - [node_id, string]
+      - [turn,       DialogTurn]
+      - [targets,     list<string>]
+      - [otherwise,     string]
+
+- model:
+    name: DialogTemplate
+    fields:
+      # Rolle aus kataloge.rollen, "*" = fuer alle anderen
+      - [role,  string]
+      - [profile, NpcProfile]
+      - [node, list<DialogNode>]
+
+- model:
+    name: TemplateSentence
+    fields:
+      - [dialogs,      list<DialogTemplate>]
+      - [quests,       list<Quest>]
+      - [items, list<Item>]

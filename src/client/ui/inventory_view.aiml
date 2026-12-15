@@ -1,0 +1,253 @@
+# InventoryView: Beutel (4x4) und Ausruestung als Pixel-Fenster.
+#
+# Tippen auf ein Fach waehlt es aus und zeigt Name, Beschreibung und Marken.
+# Der Aktionsknopf legt an (aus dem Beutel) oder ab (von der Ausruestung).
+# Leere Ausruestungsplaetze zeigen ein blasses Symbol ihres Platzes.
+# 340x290 Design-Pixel: passt in Quer- (640x360) und Hochformat (360x640).
+
+- import: "src/shared/player/inventory.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/pixel_symbols.aiml"
+
+- prefab:
+    name: InventoryPanel
+    width: 340
+    height: 290
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 340, height: 290 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 260, height: 10, label: "BAG & EQUIPMENT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 306, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sep_middle, type: rect, pos_x: 152, pos_y: 30, width: 1, height: 166, bg_color: 0xE8D9A844 }
+      - { name: equip_0, type: button, pos_x: 58, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_0, type: sprite, pos_x: 64, pos_y: 40, width: 24, height: 24 }
+      - { name: equip_1, type: button, pos_x: 58, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_1, type: sprite, pos_x: 64, pos_y: 84, width: 24, height: 24 }
+      - { name: equip_2, type: button, pos_x: 14, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_2, type: sprite, pos_x: 20, pos_y: 84, width: 24, height: 24 }
+      - { name: equip_3, type: button, pos_x: 102, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_3, type: sprite, pos_x: 108, pos_y: 84, width: 24, height: 24 }
+      - { name: equip_4, type: button, pos_x: 58, pos_y: 122, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_4, type: sprite, pos_x: 64, pos_y: 128, width: 24, height: 24 }
+      - { name: equip_5, type: button, pos_x: 14, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_5, type: sprite, pos_x: 20, pos_y: 40, width: 24, height: 24 }
+      - { name: stat_text, type: label, pos_x: 12, pos_y: 168, width: 136, height: 28, valign: top, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: slot_0, type: button, pos_x: 164, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_0, type: sprite, pos_x: 170, pos_y: 40, width: 24, height: 24 }
+      - { name: slot_1, type: button, pos_x: 206, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_1, type: sprite, pos_x: 212, pos_y: 40, width: 24, height: 24 }
+      - { name: slot_2, type: button, pos_x: 248, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_2, type: sprite, pos_x: 254, pos_y: 40, width: 24, height: 24 }
+      - { name: slot_3, type: button, pos_x: 290, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_3, type: sprite, pos_x: 296, pos_y: 40, width: 24, height: 24 }
+      - { name: slot_4, type: button, pos_x: 164, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_4, type: sprite, pos_x: 170, pos_y: 82, width: 24, height: 24 }
+      - { name: slot_5, type: button, pos_x: 206, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_5, type: sprite, pos_x: 212, pos_y: 82, width: 24, height: 24 }
+      - { name: slot_6, type: button, pos_x: 248, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_6, type: sprite, pos_x: 254, pos_y: 82, width: 24, height: 24 }
+      - { name: slot_7, type: button, pos_x: 290, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_7, type: sprite, pos_x: 296, pos_y: 82, width: 24, height: 24 }
+      - { name: slot_8, type: button, pos_x: 164, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_8, type: sprite, pos_x: 170, pos_y: 124, width: 24, height: 24 }
+      - { name: slot_9, type: button, pos_x: 206, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_9, type: sprite, pos_x: 212, pos_y: 124, width: 24, height: 24 }
+      - { name: slot_10, type: button, pos_x: 248, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_10, type: sprite, pos_x: 254, pos_y: 124, width: 24, height: 24 }
+      - { name: slot_11, type: button, pos_x: 290, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_11, type: sprite, pos_x: 296, pos_y: 124, width: 24, height: 24 }
+      - { name: slot_12, type: button, pos_x: 164, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_12, type: sprite, pos_x: 170, pos_y: 166, width: 24, height: 24 }
+      - { name: slot_13, type: button, pos_x: 206, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_13, type: sprite, pos_x: 212, pos_y: 166, width: 24, height: 24 }
+      - { name: slot_14, type: button, pos_x: 248, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_14, type: sprite, pos_x: 254, pos_y: 166, width: 24, height: 24 }
+      - { name: slot_15, type: button, pos_x: 290, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_15, type: sprite, pos_x: 296, pos_y: 166, width: 24, height: 24 }
+      - { name: sep_bottom, type: rect, pos_x: 12, pos_y: 202, width: 316, height: 1, bg_color: 0xE8D9A844 }
+      - { name: info_name, type: label, pos_x: 12, pos_y: 208, width: 236, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_text, type: label, pos_x: 12, pos_y: 226, width: 236, height: 36, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_tags, type: label, pos_x: 12, pos_y: 266, width: 236, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: button_action, type: button, pos_x: 252, pos_y: 240, width: 80, height: 32, label: "EQUIP", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
+
+- class:
+    name: InventoryView
+    members:
+      - [panel,       prefab_instance, null, { access: public }]
+      - [inventory,    ref<Inventory>, null, { access: public }]
+      - [selection_kind, i32, 0, { access: public }]
+      - [selection_idx, i32, -1, { access: public }]
+      - [slot_symbols, list<string>, null, { access: public }]
+      - [stat_line, string, "", { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>], [inv, ref<Inventory>]]
+          body:
+            - set: [<.inventory, inv]
+            - set: [<.panel, { call: [engine.instantiate, "InventoryPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 340, 290] }]
+            - call: [<.panel.set_z, 40]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.panel.set_visible, 0]
+            - call: [<.slot_symbols.push, "hero"]
+            - call: [<.slot_symbols.push, "armor"]
+            - call: [<.slot_symbols.push, "sword"]
+            - call: [<.slot_symbols.push, "shield"]
+            - call: [<.slot_symbols.push, "boots"]
+            - call: [<.slot_symbols.push, "ring"]
+
+      - def:
+          name: show
+          access: public
+          args: [[sym, ref<PixelSymbols>], [pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.panel.set_pos, pos_x, pos_y]
+            - call: [<.panel.set_visible, 1]
+            - set: [<.selection_kind, 0]
+            - set: [<.selection_idx, -1]
+            - call: [<.refresh, sym]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      - def:
+          name: visible
+          access: public
+          return: i32
+          body:
+            - return: { call: [<.panel.get_visible] }
+
+      # Alle Faecher, Symbole, Rahmenfarben und die Info-Zeilen neu setzen.
+      - def:
+          name: refresh
+          access: public
+          args: [[sym, ref<PixelSymbols>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 6] }
+                body:
+                  - decl: [image, string, "equip_image_${idx}"]
+                  - decl: [button, string, "equip_${idx}"]
+                  - call: [<.panel.set_border_color, button, 0x5C6699FF]
+                  - if: [{ eq: [{ call: [<.inventory.occupied, idx] }, 1] }, true]
+                    then:
+                      - decl: [thing, Item, { at: [<.inventory.equipment, idx] }]
+                      - call: [<.panel.set_texture, image, { call: [sym.get, thing.symbol] }]
+                    else:
+                      - call: [<.panel.set_texture, image, { call: [sym.get_pale, { at: [<.slot_symbols, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, 16] }
+                body:
+                  - decl: [image, string, "slot_image_${idx}"]
+                  - decl: [button, string, "slot_${idx}"]
+                  - call: [<.panel.set_border_color, button, 0x5C6699FF]
+                  - if: [{ lt: [idx, <.inventory.bag.len] }, true]
+                    then:
+                      - decl: [thing, Item, { at: [<.inventory.bag, idx] }]
+                      - call: [<.panel.set_texture, image, { call: [sym.get, thing.symbol] }]
+                      - call: [<.panel.set_child_visible, image, 1]
+                    else:
+                      - call: [<.panel.set_child_visible, image, 0]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.panel.set_text, "stat_text", <.stat_line]
+            - call: [<.info_show]
+
+      - def:
+          name: info_show
+          access: public
+          body:
+            - call: [<.panel.set_child_visible, "button_action", 0]
+            - call: [<.panel.set_text, "info_name", ""]
+            - call: [<.panel.set_text, "info_text", "Tap a slot."]
+            - call: [<.panel.set_text, "info_tags", ""]
+            - decl: [thing, Item]
+            - if: [{ eq: [<.selection_kind, 1] }, true]
+              then:
+                - set: [thing, { at: [<.inventory.bag, <.selection_idx] }]
+                - call: [<.panel.set_border_color, "slot_${<.selection_idx}", 0xFFD86BFF]
+                - if: [{ gt: [thing.slot.len, 0] }, true]
+                  then:
+                    - call: [<.panel.set_text, "button_action", "EQUIP"]
+                    - call: [<.panel.set_child_visible, "button_action", 1]
+            - if: [{ eq: [<.selection_kind, 2] }, true]
+              then:
+                - set: [thing, { at: [<.inventory.equipment, <.selection_idx] }]
+                - call: [<.panel.set_border_color, "equip_${<.selection_idx}", 0xFFD86BFF]
+                - call: [<.panel.set_text, "button_action", "UNEQUIP"]
+                - call: [<.panel.set_child_visible, "button_action", 1]
+            - if: [{ eq: [<.selection_kind, 0] }, true]
+              then:
+                - return:
+            - call: [<.panel.set_text, "info_name", thing.name]
+            - call: [<.panel.set_text, "info_text", thing.description]
+            - if: [{ gt: [thing.tags.len, 0] }, true]
+              then:
+                - decl: [list_of, string, { call: [thing.tags.join, ", "] }]
+                - call: [<.panel.set_text, "info_tags", "Tags: ${list_of}"]
+
+      # Ein Takt.  Rueckgabe 1, wenn das Fenster geschlossen werden soll.
+      - def:
+          name: tick
+          access: public
+          args: [[sym, ref<PixelSymbols>]]
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+              then:
+                - return: 1
+            - decl: [new, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 16] }
+                body:
+                  - if: [{ call: [<.panel.child_clicked, "slot_${idx}"] }, true]
+                    then:
+                      - if: [{ lt: [idx, <.inventory.bag.len] }, true]
+                        then:
+                          - set: [<.selection_kind, 1]
+                          - set: [<.selection_idx, idx]
+                          - set: [new, 1]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, 6] }
+                body:
+                  - if: [{ call: [<.panel.child_clicked, "equip_${idx}"] }, true]
+                    then:
+                      - if: [{ eq: [{ call: [<.inventory.occupied, idx] }, 1] }, true]
+                        then:
+                          - set: [<.selection_kind, 2]
+                          - set: [<.selection_idx, idx]
+                          - set: [new, 1]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ call: [<.panel.child_clicked, "button_action"] }, true]
+              then:
+                - decl: [notice, string, ""]
+                - if: [{ eq: [<.selection_kind, 1] }, true]
+                  then:
+                    - set: [notice, { call: [<.inventory.equip, <.selection_idx] }]
+                - if: [{ eq: [<.selection_kind, 2] }, true]
+                  then:
+                    - set: [notice, { call: [<.inventory.unequip, <.selection_idx] }]
+                - set: [<.selection_kind, 0]
+                - set: [<.selection_idx, -1]
+                - call: [<.refresh, sym]
+                - if: [{ gt: [notice.len, 0] }, true]
+                  then:
+                    - call: [<.panel.set_text, "info_text", notice]
+                - return: 0
+            - if: [{ eq: [new, 1] }, true]
+              then:
+                - call: [<.refresh, sym]
+            - return: 0

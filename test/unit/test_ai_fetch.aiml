@@ -1,0 +1,114 @@
+# Unit-Test fuer AiLine: der Abruf laeuft im Thread, der Takt laeuft weiter.
+# Ein lokaler Mock-Server (127.0.0.1) spielt die Messages API und antwortet
+# erst nach 300 ms; kein Netz, kein echter Schluessel.
+
+- import: "src/client/ai/ai_fetch.aiml"
+
+- def:
+    name: mock_messages
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - call: [time.sleep_ms, 300]
+      - decl: [key, string, { call: [req.header, "x-api-key"] }]
+      - decl: [expected, string, "sk-mock"]
+      - if: [{ neq: [key, expected] }, true]
+        then:
+          - set: [resp.status, 401]
+          - set: [resp.body, "{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"]
+          - call: [resp.send]
+          - return: null
+      - set: [resp.status, 200]
+      - set: [resp.body, "{\"model\":\"claude-haiku-5-5\",\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"text\\\":\\\"Hello\\\"}\"}],\"usage\":{\"input_tokens\":7,\"output_tokens\":3}}"]
+      - call: [resp.send]
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+# Takte zaehlen, bis die Antwort da ist (hoechstens 3 s).
+- def:
+    name: tick_until_ready
+    args: [[line, ref<AiLine>]]
+    return: i32
+    body:
+      - decl: [ticks, i32, 0]
+      - while:
+          condition: { and: [{ eq: [{ call: [line.ready] }, false] }, { lt: [ticks, 300] }] }
+          body:
+            - call: [time.sleep_ms, 10]
+            - set: [ticks, { +: [ticks, 1] }]
+      - return: ticks
+
+- def:
+    name: differs
+    args: [[ist, string], [soll, string]]
+    return: bool
+    body:
+      - return: { neq: [ist, soll] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18931] }]
+      - call: [srv.route, "POST", "/v1/messages", mock_messages]
+      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 100]
+
+      - decl: [cli, ptr<ClaudeClient>, { new: ClaudeClient }]
+      - set: [cli.url, "http://127.0.0.1:18931/v1/messages"]
+      - set: [cli.key, "sk-mock"]
+      - decl: [job, ClaudeJob]
+      - set: [job.model, "claude-haiku-5-5"]
+      - set: [job.stable, "Tone"]
+      - set: [job.job, "Say hello."]
+      - set: [job.schema_json, "{\"type\":\"object\"}"]
+      - decl: [line, ptr<AiLine>, { new: AiLine }]
+      - decl: [error, i32, 0]
+
+      # 1. Abruf im Thread: der Takt laeuft weiter, ein zweiter Abruf wird abgelehnt.
+      - if: [{ eq: [{ call: [line.requests, cli, job] }, false] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "first fetch does not start"] }] }]
+      - if: [{ eq: [{ call: [line.requests, cli, job] }, true] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "second parallel fetch accepted"] }] }]
+      - decl: [ticks, i32, { call: [tick_until_ready, line] }]
+      - if: [{ or: [{ lt: [ticks, 10] }, { ge: [ticks, 300] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "ticks during the fetch: ${ticks} (expected 10 to 299)"] }] }]
+      - decl: [res, ClaudeResult, { call: [line.collect, cli, 1] }]
+      - if: [{ or: [{ call: [differs, res.state, "ok"] }, { neq: [res.json, "{\"text\":\"Hello\"}"] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "answer: ${res.state} '${res.json}' ${res.notice}"] }] }]
+
+      # 2. Falscher Schluessel: 401 kommt als "schluessel" an, ohne den Schluessel zu nennen.
+      - set: [cli.key, "sk-wrong"]
+      - call: [line.requests, cli, job]
+      - set: [ticks, { call: [tick_until_ready, line] }]
+      - set: [res, { call: [line.collect, cli, 1] }]
+      - if: [{ or: [{ call: [differs, res.state, "key"] }, { ge: [{ call: [res.notice.index_of, "sk-wrong"] }, 0] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "401: ${res.state}"] }] }]
+
+      # 3. Niemand hoert zu: Status 0 wird "fehler".
+      - set: [cli.url, "http://127.0.0.1:18932/v1/messages"]
+      - call: [line.requests, cli, job]
+      - set: [ticks, { call: [tick_until_ready, line] }]
+      - set: [res, { call: [line.collect, cli, 1] }]
+      - if: [{ call: [differs, res.state, "error"] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "without server: ${res.state} ${res.notice}"] }] }]
+
+      - call: [line.wait]
+      - call: [srv.stop]
+      - call: [srv_faden.join]
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - return: 1
+      - print: ["ok ai_fetch (${ticks} ticks without server)"]
+      - return: 0

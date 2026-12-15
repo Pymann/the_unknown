@@ -1,0 +1,43 @@
+# Unit-Test fuer die Namenspruefung der Charaktererstellung (ohne Regex, damit
+# sie auch in der WASM-Runtime laeuft): Umlaute und ß erlaubt, Ziffern nicht.
+
+- import: "src/client/ui/character_creation.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [first, ptr<CharacterCreation>, { new: CharacterCreation }]
+      - decl: [good, list<string>, ["Jorun", "Jörg Müßig", "O'Brien", "Anne-Lie", "ÄÖÜäöüß"]]
+      - decl: [bad, list<string>, ["R2D2", "Jo_run", "Bob!", "Zoë"]]
+      - decl: [red, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, good.len] }
+          body:
+            - decl: [name, string, { at: [good, idx] }]
+            - if: [{ eq: [{ call: [first.only_letters, name] }, false] }, true]
+              then:
+                - print: ["FAIL '${name}' rejected"]
+                - set: [red, { +: [red, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [idx, 0]
+      - while:
+          condition: { lt: [idx, bad.len] }
+          body:
+            - decl: [name, string, { at: [bad, idx] }]
+            - if: [{ call: [first.only_letters, name] }, true]
+              then:
+                - print: ["FAIL '${name}' accepted"]
+                - set: [red, { +: [red, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - decl: [notice, string, { call: [first.name_check, "R2"] }]
+      - if: [{ neq: [notice, "Letters only, please."] }, true]
+        then:
+          - print: ["FAIL notice '${notice}'"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS test_name_check"]
+      - return: 0

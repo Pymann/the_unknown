@@ -1,0 +1,213 @@
+# Unit-Test fuer den AiService gegen einen lokalen Mock der Messages API
+# (127.0.0.1, kein Netz, kein echter Schluessel).  Der Mock entscheidet am
+# Auftragstext, was er antwortet:
+#   fall_good        gueltiger DialogTurn
+#   fall_repair  erst 4 Antworten (ungueltig), nach der Fehlerliste gueltig
+#   fall_broken     immer ungueltig
+#   fall_rejection  stop_reason refusal
+#   fall_529        immer ueberlastet
+#   fall_slow    gueltig, aber erst nach 1,5 s
+
+- import: "src/client/story/game_story.aiml"
+
+- def:
+    name: turn_json
+    args: [[count, i32]]
+    return: string
+    body:
+      - decl: [turn, DialogTurn]
+      - set: [turn.npc_id, "start_town_innkeeper"]
+      - set: [turn.text, "Welcome to the inn."]
+      - set: [turn.action.kind, "none"]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, count] }
+          body:
+            - decl: [reply, DialogAnswer]
+            - set: [reply.text, "Thanks."]
+            - set: [reply.follow_up, "end"]
+            - call: [turn.answers.push, reply]
+            - set: [idx, { +: [idx, 1] }]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - return: { call: [sys.serialize, turn, style] }
+
+- def:
+    name: answer_json
+    args: [[content, string], [base, string]]
+    return: string
+    body:
+      - decl: [reply, BetaMessage]
+      - set: [reply.model, "claude-haiku-5-5"]
+      - set: [reply.stop_reason, "${base}"]
+      - decl: [block, BetaMessageContentItem]
+      - set: [block.type, "text"]
+      - set: [block.text, "${content}"]
+      - call: [reply.content.push, block]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - return: { call: [sys.serialize, reply, style] }
+
+- def:
+    name: mock_messages
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - decl: [content, string, req.body]
+      - set: [resp.status, 200]
+      - if: [{ eq: [{ call: [content.contains, "fall_529"] }, 1] }, true]
+        then:
+          - set: [resp.status, 529]
+          - set: [resp.body, "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}"]
+          - call: [resp.send]
+          - return: null
+      - if: [{ eq: [{ call: [content.contains, "fall_rejection"] }, 1] }, true]
+        then:
+          - set: [resp.body, { call: [answer_json, "", "refusal"] }]
+          - call: [resp.send]
+          - return: null
+      - if: [{ eq: [{ call: [content.contains, "fall_slow"] }, 1] }, true]
+        then:
+          - call: [time.sleep_ms, 1500]
+      - decl: [answers, i32, 1]
+      - if: [{ eq: [{ call: [content.contains, "fall_broken"] }, 1] }, true]
+        then:
+          - set: [answers, 4]
+      - if: [{ and: [{ eq: [{ call: [content.contains, "fall_repair"] }, 1] }, { eq: [{ call: [content.contains, "Your last answer"] }, 0] }] }, true]
+        then:
+          - set: [answers, 4]
+      - set: [resp.body, { call: [answer_json, { call: [turn_json, answers] }, "end_turn"] }]
+      - call: [resp.send]
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+# Takte bis zum Ergebnis (hoechstens 5 s), now_ms laeuft mit.
+- model:
+    name: Clock
+    fields:
+      - [now_ms, i32]
+
+- def:
+    name: walk
+    args: [[story, ref<GameStory>], [clock, ref<Clock>]]
+    body:
+      - decl: [rounds, i32, 0]
+      - while:
+          condition: { and: [{ eq: [{ call: [story.ai_service.done] }, false] }, { lt: [rounds, 500] }] }
+          body:
+            - call: [time.sleep_ms, 10]
+            - set: [clock.now_ms, { +: [clock.now_ms, 10] }]
+            - call: [story.ai_service.tick, clock.now_ms]
+            - set: [rounds, { +: [rounds, 1] }]
+
+# Einen Fall durchspielen; 0 = Quelle wie erwartet, sonst 1.
+- def:
+    name: fall
+    args: [[story, ref<GameStory>], [clock, ref<Clock>], [job, ref<AiJob>], [soll, string]]
+    return: i32
+    body:
+      - if: [{ eq: [{ call: [story.ai_service.start, job, clock.now_ms] }, false] }, true]
+        then:
+          - return: { call: [missing, "${job.task}: AiService accepts no job"] }
+      - call: [walk, story, clock]
+      - if: [{ eq: [{ call: [story.ai_service.done] }, false] }, true]
+        then:
+          - return: { call: [missing, "${job.task}: no result after 5 s"] }
+      - decl: [res, AiResult, { call: [story.ai_service.collect] }]
+      - decl: [ist, string, "${res.source}"]
+      - if: [{ neq: [ist, soll] }, true]
+        then:
+          - return: { call: [missing, "${job.task}: source '${ist}' instead of '${soll}' (${res.notice})"] }
+      - if: [{ and: [{ neq: [soll, "template"] }, { eq: [{ call: [res.json.contains, "Welcome"] }, 0] }] }, true]
+        then:
+          - return: { call: [missing, "${job.task}: JSON missing: ${res.json}"] }
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18933] }]
+      - call: [srv.route, "POST", "/v1/messages", mock_messages]
+      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 100]
+
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - if: [{ gt: [story.ai_service.error.len, 0] }, true]
+        then:
+          - return: { call: [missing, story.ai_service.error] }
+      - if: [{ neq: [story.ai_service.kinds.len, 4] }, true]
+        then:
+          - return: { call: [missing, "ai.kinds: ${story.ai_service.kinds.len} instead of 4"] }
+      - if: [{ eq: [{ call: [story.ai_service.stable.contains, "player_input"] }, 0] }, true]
+        then:
+          - return: { call: [missing, "rules not loaded"] }
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - call: [story.facts.off_fragment, start]
+      - call: [storage.delete, "tu_ai_dialog_turn_test_good"]
+      - call: [story.ai_service.target_set, "http://127.0.0.1:18933/v1/messages", 0]
+      - decl: [clock, Clock]
+      - decl: [error, i32, 0]
+
+      - decl: [job, AiJob]
+      - set: [job.kind, "dialog_turn"]
+      - set: [job.profile.npc_id, "start_town_innkeeper"]
+      - set: [job.context, "Zone: start town"]
+      - set: [job.input, "Hello"]
+
+      # 1. Ohne Schluessel: Vorlage, kein Abruf.
+      - set: [job.task, "case_good without key"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
+
+      # 2. Gueltige Antwort: von Claude, dann aus dem Cache.
+      - call: [story.ai_service.key_set, "sk-mock"]
+      - set: [job.cache_key, "test_good"]
+      - set: [job.task, "fall_good"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "ai"] }] }]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "cache"] }] }]
+      - set: [job.cache_key, ""]
+
+      # 3. Reparaturrunde: erst ungueltig, mit Fehlerliste gueltig.
+      - set: [job.task, "fall_repair"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "ai"] }] }]
+
+      # 4. Zweimal ungueltig, Ablehnung, Dauer-Ueberlastung: Vorlage.
+      - set: [job.task, "fall_broken"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
+      - set: [job.task, "fall_rejection"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
+      - set: [job.task, "fall_529"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
+
+      # 5. Zeitlimit: Vorlage; solange der alte Abruf laeuft, auch der naechste.
+      #    Danach ist die Leitung wieder frei.
+      - set: [story.ai_service.time_limit_ms, 500]
+      - set: [job.task, "fall_slow"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
+      - set: [job.task, "case_good during old fetch"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
+      - call: [time.sleep_ms, 1500]
+      - set: [story.ai_service.time_limit_ms, 20000]
+      - set: [job.task, "case_good afterwards"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "ai"] }] }]
+
+      # 6. Ausgeschaltet: Vorlage trotz Schluessel.
+      - set: [story.ai_service.enabled, false]
+      - set: [job.task, "case_good switched off"]
+      - set: [error, { +: [error, { call: [fall, story, clock, job, "template"] }] }]
+
+      - call: [storage.delete, "tu_ai_dialog_turn_test_good"]
+      - call: [story.ai_service.finish]
+      - call: [srv.stop]
+      - call: [srv_faden.join]
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - return: 1
+      - print: ["ok ai_service"]
+      - return: 0

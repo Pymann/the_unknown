@@ -1,0 +1,136 @@
+# Unit-Test QuestWorld (ohne Fenster): eine Pilz-Quest stellt vier Pilze
+# draussen auf, einmal; neben einem Pilz steht, wer ihn sammelt (Ereignis
+# "sammle", der Pilz ist weg).  Eine untersuche-Quest stellt eine Truhe auf,
+# wenn es keine gibt, und meldet das Untersuchen genau einmal.  Ein Fass gibt
+# es schon (Herberge): dafuer wird nichts aufgestellt.
+
+- import: "src/client/world/quest_world.aiml"
+- import: "src/client/story/game_story.aiml"
+
+- def:
+    name: step
+    args: [[kind, string], [target, string], [count, i32]]
+    return: QuestStep
+    body:
+      - decl: [new, QuestStep]
+      - set: [new.kind, "${kind}"]
+      - set: [new.target_id, "${target}"]
+      - set: [new.count, count]
+      - set: [new.hint, "${kind} ${target}"]
+      - return: new
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.laden, ask, 0]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
+      - call: [cat.standard_laden]
+      - decl: [checker, ptr<EnemyValidator>, { new: EnemyValidator }]
+      - set: [checker.catalog, cat]
+      - decl: [world, ptr<QuestWorld>, { new: QuestWorld }]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - set: [story.quest_book.key, "tu_test_quest_world"]
+      - call: [story.quest_book.clear]
+      - decl: [object_prior, i32, scene.fragment.map.objects.len]
+
+      # 1. Pilze: vier draussen, beim zweiten Mal keine weiteren.
+      - decl: [mushrooms, Quest]
+      - set: [mushrooms.quest_id, "q_mushrooms"]
+      - set: [mushrooms.title, "Mushrooms"]
+      - call: [mushrooms.steps.push, { call: [step, "gather", "mushroom", 4] }]
+      - call: [mushrooms.steps.push, { call: [step, "examine", "chest", 1] }]
+      - call: [mushrooms.steps.push, { call: [step, "examine", "barrel", 1] }]
+      - if: [{ eq: [{ call: [world.spots, scene, field, checker, mushrooms] }, false] }, true]
+        then:
+          - print: ["FAIL mushroom quest places nothing"]
+          - return: 1
+      # vier Pilze und eine Truhe, kein Fass (gibt es in der Herberge)
+      - decl: [new, i32, { -: [scene.fragment.map.objects.len, object_prior] }]
+      - if: [{ or: [{ neq: [new, 5] }, { neq: [{ call: [world.tally, scene, "q_q_mushrooms_mushroom_"] }, 4] }] }, true]
+        then:
+          - print: ["FAIL ${new} new objects instead of 5"]
+          - return: 1
+      - call: [world.spots, scene, field, checker, mushrooms]
+      - if: [{ neq: [scene.fragment.map.objects.len, { +: [object_prior, 5] }] }, true]
+        then:
+          - print: ["FAIL second placing places twice"]
+          - return: 1
+      - decl: [texts, list<string>, { call: [world.notice_collect] }]
+      - if: [{ eq: [texts.len, 0] }, true]
+        then:
+          - print: ["FAIL no notice"]
+          - return: 1
+
+      # 2. Ohne aktive Quest passiert neben einem Pilz nichts.
+      - decl: [mushroom, MapObject]
+      - decl: [o_idx, i32, 0]
+      - while:
+          condition: { lt: [o_idx, scene.fragment.map.objects.len] }
+          body:
+            - decl: [obj, MapObject, { at: [scene.fragment.map.objects, o_idx] }]
+            - if: [{ call: [obj.object_id.starts_with, "q_q_mushrooms_mushroom_0"] }, true]
+              then:
+                - set: [mushroom, obj]
+            - set: [o_idx, { +: [o_idx, 1] }]
+      - decl: [slot, list<i32>, { call: [scene.free_near, mushroom.pos_x, mushroom.pos_y] }]
+      - call: [scene.spots, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+      - if: [{ call: [world.tick, scene, story.quest_book] }, true]
+        then:
+          - print: ["FAIL gathering without a quest"]
+          - return: 1
+
+      # 3. Mit Quest: sammeln, der Pilz verschwindet.
+      - call: [story.quest_book.accept, mushrooms]
+      - if: [{ eq: [{ call: [world.tick, scene, story.quest_book] }, false] }, true]
+        then:
+          - print: ["FAIL nothing gathered next to the mushroom (mushroom ${mushroom.pos_x},${mushroom.pos_y})"]
+          - return: 1
+      - if: [{ or: [{ neq: [{ at: [world.event_kinds, 0] }, "gather"] }, { neq: [{ at: [world.event_targets, 0] }, "mushroom"] }] }, true]
+        then:
+          - print: ["FAIL wrong event"]
+          - return: 1
+      - if: [{ neq: [{ call: [world.tally, scene, "q_q_mushrooms_mushroom_"] }, 3] }, true]
+        then:
+          - print: ["FAIL mushroom not off the map"]
+          - return: 1
+      - call: [story.quest_book.event, "gather", "mushroom"]
+      - call: [story.quest_book.event, "gather", "mushroom"]
+      - call: [story.quest_book.event, "gather", "mushroom"]
+      - call: [story.quest_book.event, "gather", "mushroom"]
+
+      # 4. Truhe untersuchen: genau einmal.
+      - decl: [chest, MapObject]
+      - set: [o_idx, 0]
+      - while:
+          condition: { lt: [o_idx, scene.fragment.map.objects.len] }
+          body:
+            - decl: [obj, MapObject, { at: [scene.fragment.map.objects, o_idx] }]
+            - if: [{ call: [obj.object_id.starts_with, "q_q_mushrooms_chest"] }, true]
+              then:
+                - set: [chest, obj]
+            - set: [o_idx, { +: [o_idx, 1] }]
+      - set: [slot, { call: [scene.free_near, chest.pos_x, chest.pos_y] }]
+      - call: [scene.spots, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+      - decl: [look, i32, 0]
+      - decl: [round, i32, 0]
+      - while:
+          condition: { lt: [round, 3] }
+          body:
+            - if: [{ call: [world.tick, scene, story.quest_book] }, true]
+              then:
+                - if: [{ call: [world.event_kinds.contains, "examine"] }, true]
+                  then:
+                    - set: [look, { +: [look, 1] }]
+            - set: [round, { +: [round, 1] }]
+      - if: [{ neq: [look, 1] }, true]
+        then:
+          - print: ["FAIL chest examined ${look} times instead of once"]
+          - return: 1
+      - call: [story.quest_book.clear]
+      - print: ["PASS quest_welt"]
+      - return: 0

@@ -2,7 +2,7 @@
 #
 # Noch leer.  Ob hier der WASM-Client startet (eigener API-Schluessel des
 # Spielers, Aufrufe direkt an Claude) oder der Server, legt
-# doc/spec/plan_durchstich.md fest.  Server und Static-Host haben eigene
+# doc/spec/plan_vertical_slice.md fest.  Server und Static-Host haben eigene
 # Einstiege unter src/server und src/static.
 
 - def:

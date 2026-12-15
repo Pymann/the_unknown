@@ -1,0 +1,22 @@
+# RPC `fragment_submit`: der Client hat mit dem Schluessel des Spielers
+# eine neue Zone erzeugt und bietet sie fuer einen freien Ausgang an.
+#
+# Antwort: erfolg=1 -> angenommen.  erfolg=0 mit `zone_id` gesetzt -> jemand
+# war schneller, diese Zone gilt.  erfolg=0 ohne zone_id -> `error` sagt,
+# was am Fragment zu aendern ist (geht als Tool-Ergebnis an das Modell).
+
+- import: "src/shared/world/world_fragment.aiml"
+
+- model:
+    name: FragmentReq
+    fields:
+      - [from_zone_id, string]
+      - [direction,    string]
+      - [fragment,    WorldFragment]
+
+- model:
+    name: FragmentResp
+    fields:
+      - [success,  i32]
+      - [zone_id, string]
+      - [error,  list<string>]

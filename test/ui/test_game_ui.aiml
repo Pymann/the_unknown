@@ -1,0 +1,442 @@
+# UI-Gesamttest (headless, xvfb, Klicks per input.post_*): vom Character zum
+# Spiel, dann jedes Fenster ueber die HUD-Leiste, Karte, Dialog mit Antwort,
+# Skill per Taste 1 und Trefferanzeigen.  Prueft ausserdem, dass ein offenes
+# Fenster das Spiel nicht anhaelt (die Angriffsladung laeuft weiter).
+#
+#   TU_PORTRAIT=1  -> 720x1280 (Leinwand 360x640), sonst 1280x720 (640x360)
+# Bildschirmfotos: logs/ui/<quer|hoch>_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: GameTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+      - [format, string, "landscape", { access: public }]
+
+- decl: [g_test, ptr<GameTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_test.game.tick]
+
+- def:
+    name: photo
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [name, string]]
+    body:
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/${g_test.format}_${name}.png"]
+
+- def:
+    name: map_check
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [game, ref<GameUi>]]
+    return: i32
+    body:
+        # 4. Karte (Vollbild): Nebelwald liegt noerdlich (Zelle 199 im 21x21-Raster),
+        #    antippen zeigt seinen Namen; Zoom per Knopf, Ziehen verschiebt.
+        - call: [drv.click, { at: [game.hud.buttons, 2] }, "button_area"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ or: [{ eq: [{ call: [game.map.open] }, false] }, { neq: [game.world.locked, 1] }] }, true]
+          then:
+            - print: ["FAIL map not open or world not blocked"]
+            - return: 1
+        - call: [photo, drv, "05_map"]
+        - decl: [factor, f32, { "/": [{ call: [game.map.base.child_rect_w, "backdrop"] }, 720.0] }]
+        - call: [drv.click_at, { "*": [{ call: [game.map.view.cell_middle_x, 199] }, factor] }, { "*": [{ call: [game.map.view.cell_middle_y, 199] }, factor] }]
+        - call: [drv.wait_frames, 1]
+        - if: [{ neq: [game.map.chosen, 199] }, true]
+          then:
+            - print: ["FAIL map field 199 not chosen (${game.map.chosen})"]
+            - return: 1
+        - decl: [zoom_prior, f32, game.map.view.zoom]
+        - call: [drv.click, game.map.strip, "button_inward"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ le: [game.map.view.zoom, zoom_prior] }, true]
+          then:
+            - print: ["FAIL + does not zoom"]
+            - return: 1
+        - call: [drv.click, game.map.strip, "button_out"]
+        - call: [drv.click, game.map.strip, "button_out"]
+        - call: [drv.click, game.map.strip, "button_out"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ ge: [game.map.view.zoom, zoom_prior] }, true]
+          then:
+            - print: ["FAIL - does not zoom out"]
+            - return: 1
+        - call: [photo, drv, "05b_map_far"]
+        - decl: [pos_prior, f32, game.map.view.pos_y]
+        - call: [drv.drag, game.map.image, "map_image", "map_image"]
+        - call: [drv.drag, game.map.base, "backdrop", "backdrop"]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.click, game.map.strip, "button_middle"]
+        - call: [drv.wait_frames, 1]
+        # Tor: Zone hier fuehrt nach "jenseits" (Ebene 2); Knopf springt hin, MITTE zurueck
+        - decl: [beyond, Zone]
+        - set: [beyond.zone_id, "beyond"]
+        - set: [beyond.name, "Beyond"]
+        - set: [beyond.terrain, "ruins"]
+        - call: [beyond.zone_tags.push, "gate"]
+        - call: [beyond.zone_tags.push, "layer_1"]
+        - call: [game.map.all.push, beyond]
+        - call: [game.map.left_from.push, "${game.hero.zone_id}"]
+        - call: [game.map.left_to.push, "beyond"]
+        - call: [game.map.view_up, game.hero.zone_id]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.expect_visible, game.map.jump, "button_jump_to", 1]
+        - call: [drv.click, game.map.jump, "button_jump_to"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ neq: [game.map.layer, 1] }, true]
+          then:
+            - print: ["FAIL jump through the gate lands in layer ${game.map.layer}"]
+            - return: 1
+        - call: [photo, drv, "05d_map_layer2"]
+        - call: [drv.click, game.map.strip, "button_middle"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ neq: [game.map.layer, 0] }, true]
+          then:
+            - print: ["FAIL CENTER does not lead back to layer 1"]
+            - return: 1
+        - call: [drv.click, game.map.closed_button, "button_close"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ or: [{ eq: [{ call: [game.map.open] }, true] }, { neq: [game.world.locked, 0] }] }, true]
+          then:
+            - print: ["FAIL map not closed or world blocked"]
+            - return: 1
+        - return: 0
+
+
+- def:
+    name: trade_check
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [game, ref<GameUi>]]
+    return: i32
+    body:
+        # 4b. Handel: mit 50 Gold einen Heiltrank kaufen, ihn wieder verkaufen
+        - set: [game.inventory.gold, 50]
+        - decl: [bag_prior, i32, game.inventory.bag.len]
+        - call: [game.window_open, 6]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.click, game.trade_window.panel, "buy_0"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ or: [{ neq: [game.inventory.gold, 38] }, { neq: [game.inventory.bag.len, { +: [bag_prior, 1] }] }] }, true]
+          then:
+            - print: ["FAIL buy: gold ${game.inventory.gold}, bag ${game.inventory.bag.len}"]
+            - return: 1
+        - call: [photo, drv, "05c_trade"]
+        - call: [drv.click, game.trade_window.panel, "sell_0"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ le: [game.inventory.gold, 38] }, true]
+          then:
+            - print: ["FAIL sale brings no gold"]
+            - return: 1
+        - call: [drv.click, game.trade_window.panel, "button_close"]
+        - call: [drv.wait_frames, 1]
+        - if: [{ eq: [{ call: [game.trade_window.open] }, true] }, true]
+          then:
+            - print: ["FAIL trade window stays open"]
+            - return: 1
+        - return: 0
+
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_test, { new: GameTest }]
+      - decl: [surroundings, map<string:string>, { call: [sys.env] }]
+      - decl: [width, i32, 1280]
+      - decl: [height, i32, 720]
+      - if: [{ call: [surroundings.has, "TU_PORTRAIT"] }, true]
+        then:
+          - set: [width, 720]
+          - set: [height, 1280]
+          - set: [g_test.format, "high"]
+      - set: [g_test.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_test.game.open, width, height, "game_ui"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_test.game]
+      - call: [g_test.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_test.game]
+
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+
+      # 1. Charaktererstellung
+      - decl: [panel, prefab_instance, game.creation.panel]
+      - call: [drv.click, panel, "button_right"]
+      - call: [drv.click, panel, "name_field"]
+      - call: [drv.type, "Jorun"]
+      - call: [photo, drv, "01_creation"]
+      - call: [drv.click, panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - if: [{ neq: [game.hero.race, "elf"] }, true]
+        then:
+          - print: ["FAIL people '${game.hero.race}' instead of elf"]
+          - return: 1
+      - call: [drv.expect_visible, game.hud.status, "status_name", 1]
+      - call: [photo, drv, "02_hud"]
+
+      # 2. Beutel: oeffnet, Spiel laeuft weiter, nochmal tippen schliesst
+      - decl: [bag, prefab_instance, { at: [game.hud.buttons, 0] }]
+      - call: [drv.click, bag, "button_area"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.inventory_window.visible] }, 1] }, true]
+        then:
+          - print: ["FAIL bag does not open"]
+          - return: 1
+      - call: [game.charge.strike]
+      - call: [drv.wait_frames, 10]
+      - if: [{ lt: [game.charge.value, 10] }, true]
+        then:
+          - print: ["FAIL game stops while window is open (charge ${game.charge.value})"]
+          - return: 1
+      - call: [drv.click, game.inventory_window.panel, "slot_0"]
+      - call: [drv.wait_frames, 1]
+      - call: [photo, drv, "03_inventory"]
+      - call: [drv.click, bag, "button_area"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.inventory_window.visible] }, 0] }, true]
+        then:
+          - print: ["FAIL bag does not close"]
+          - return: 1
+
+      # 3. Held (CharacterSheet), per Taste C wieder zu
+      - call: [drv.click, { at: [game.hud.buttons, 1] }, "button_area"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_visible, game.sheet.panel, "sheet_name", 1]
+      - call: [photo, drv, "04_character_sheet"]
+      - call: [drv.key, "C"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.sheet.panel.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL key C does not close the sheet"]
+          - return: 1
+
+      # 4. Karte und Handel (eigene Funktionen, main bleibt unter 300 Zeilen)
+      - if: [{ neq: [{ call: [map_check, drv, game] }, 0] }, true]
+        then:
+          - return: 1
+      - if: [{ neq: [{ call: [trade_check, drv, game] }, 0] }, true]
+        then:
+          - return: 1
+
+      # 5. Dialog: tippen zeigt alles, Antwort 1, dann weiter bis zu
+      - call: [drv.click, { at: [game.hud.buttons, 3] }, "button_area"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.click, game.dialog.window, "onward_area"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.dialog.done_written] }, 1] }, true]
+        then:
+          - print: ["FAIL tap does not show the whole text"]
+          - return: 1
+      - call: [drv.expect_visible, game.dialog.choice, "choice_1", 1]
+      - call: [photo, drv, "06_dialog"]
+      - call: [drv.click, game.dialog.choice, "choice_0"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.dialog_step, 1] }, true]
+        then:
+          - print: ["FAIL answer did not arrive"]
+          - return: 1
+      - call: [drv.click, game.dialog.window, "onward_area"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.dialog.window, "onward_area"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.dialog.visible] }, 0] }, true]
+        then:
+          - print: ["FAIL dialog does not close"]
+          - return: 1
+
+      # 5b. Langer Text: umgebrochen, seitenweise (neun Zeilen); Tippen blaettert, "^" zurueck,
+      # Antworten erst auf der letzten Seite.
+      - decl: [long, string, "Behind the counter stands a barrel that has smelled strange since the last mist. Nobody dares go near it, not even the dog. Take a look and tell me what is inside. But be careful: what the mist brings, it sometimes takes away again, and then everyone misses it. Last winter the whole cellar vanished like that, with all the wine and all the supplies, and only in spring was it back again, as if nothing had happened. Since then we count everything every evening."]
+      - decl: [choice, list<string>, ["I will look, right now and without fear of the mist.", "Later."]]
+      - call: [game.dialog.show, "Maren", long, choice, { call: [game.dialog_x] }, { call: [game.dialog_y] }]
+      - call: [drv.wait_frames, 2]
+      - if: [{ le: [game.dialog.lines.len, game.dialog.pro_side] }, true]
+        then:
+          - print: ["FAIL long text fits on one page (${game.dialog.lines.len} lines)"]
+          - return: 1
+      - call: [drv.click, game.dialog.window, "onward_area"]
+      - call: [drv.wait_frames, 1]
+      - call: [photo, drv, "06b_dialog_side1"]
+      - if: [{ neq: [{ call: [game.dialog.choice.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL answers already on page 1"]
+          - return: 1
+      - call: [drv.click, game.dialog.window, "onward_area"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.dialog.top, game.dialog.pro_side] }, true]
+        then:
+          - print: ["FAIL tap does not turn the page (top ${game.dialog.top})"]
+          - return: 1
+      - call: [drv.click, game.dialog.window, "onward_area"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_visible, game.dialog.choice, "choice_0", 1]
+      - call: [photo, drv, "06c_dialog_side2"]
+      - call: [drv.click, game.dialog.window, "back_button"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.dialog.top, 0] }, true]
+        then:
+          - print: ["FAIL back does not turn the page"]
+          - return: 1
+      # X schliesst den Dialog jederzeit
+      - call: [drv.click, game.dialog.window, "button_close"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.dialog.visible] }, 0] }, true]
+        then:
+          - print: ["FAIL X does not close the dialog"]
+          - return: 1
+
+      # 5c. Questlog ueber den fuenften Knopf
+      - call: [drv.click, { at: [game.hud.buttons, 4] }, "button_area"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [{ call: [game.quest_log.panel.get_visible] }, 1] }, true]
+        then:
+          - print: ["FAIL quest log does not open"]
+          - return: 1
+      - call: [photo, drv, "06d_quests"]
+      - call: [drv.click, game.quest_log.panel, "button_close"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.quest_log.panel.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL quest log does not close"]
+          - return: 1
+
+      # 5d. Menue ueber den sechsten Knopf: Claude-Key eintragen und wieder
+      #     entfernen (nur im Geraete-Speicher), dann Weiterspielen.
+      - call: [drv.click, { at: [game.hud.buttons, 5] }, "button_area"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [{ call: [game.menu.panel.get_visible] }, 1] }, true]
+        then:
+          - print: ["FAIL menu does not open"]
+          - return: 1
+      - decl: [old_key, string, { call: [storage.get, "claude_key", ""] }]
+      - call: [drv.click, game.menu.panel, "claude_field"]
+      - call: [drv.type, "sk-ant-test"]
+      - call: [drv.click, game.menu.panel, "button_claude_ok"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ or: [{ neq: [{ call: [storage.get, "claude_key", ""] }, "sk-ant-test"] }, { eq: [{ call: [game.story.ai_service.has_key] }, false] }] }, true]
+        then:
+          - print: ["FAIL Claude key from the menu not taken over"]
+          - return: 1
+      - if: [{ neq: [{ call: [game.menu.panel.text_value, "claude_field"] }, ""] }, true]
+        then:
+          - print: ["FAIL key stays in the field"]
+          - return: 1
+      - call: [photo, drv, "06e_menu"]
+      - call: [drv.click, game.menu.panel, "button_claude_ok"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ call: [game.story.ai_service.has_key] }, true]
+        then:
+          - print: ["FAIL empty field + OK does not remove the key"]
+          - return: 1
+      - call: [storage.set, "claude_key", old_key]
+      - call: [game.claude_adopt, ""]
+      - call: [drv.click, game.menu.panel, "button_onward"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.menu.panel.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL continue does not close the menu"]
+          - return: 1
+
+      # 6. Kampf: ein Wolf links neben dem Helden, Schlag per Taste 1, dann
+      #    feste Ausgaenge fuer das Foto; zweiter kritischer Treffer besiegt.
+      #    Aktionsfeld: Angriff unten rechts (Taste 9, Leertaste), Trank links daneben (8).
+      - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
+      - call: [cat.standard_laden]
+      - decl: [slot, list<i32>, { call: [game.world.free_near, { -: [{ call: [game.world.hero.column] }, 1] }, { call: [game.world.hero.row] }] }]
+      - decl: [wolf, Enemy, { call: [cat.generate, "wolf", "ui_wolf", { at: [slot, 0] }, { at: [slot, 1] }] }]
+      - set: [wolf.critical, 3]
+      - set: [wolf.hit, 3]
+      - call: [game.world.fragment.enemy.push, wolf]
+      - call: [game.world.spots, { +: [{ at: [slot, 0] }, 1] }, { at: [slot, 1] }, "west"]
+      - set: [game.field.ident, "-"]
+      - call: [drv.wait_frames, 60]
+      - if: [{ neq: [game.field.figures.len, 1] }, true]
+        then:
+          - print: ["FAIL wolf is not on the map (${game.field.figures.len})"]
+          - return: 1
+      - call: [drv.expect_visible, game.combat.plaque, "enemy_name", 1]
+      - set: [game.world.hero.facing, "west"]
+      - call: [drv.key, "9"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ or: [{ lt: [game.last_roll, 0] }, { neq: [game.field.was_hit.kind, "wolf"] }] }, true]
+        then:
+          - print: ["FAIL key 9 does not hit the wolf"]
+          - return: 1
+      - decl: [fig, ref<EnemyFigure>, { at: [game.field.figures, 0] }]
+      - call: [fig.supplies.fill, 3, 3, 2]
+      - call: [game.field.exit_apply, game.world, 0, 1]
+      - call: [game.blow_show, 1]
+      - call: [drv.wait_frames, 22]
+      - call: [game.field.exit_apply, game.world, 0, 2]
+      - call: [game.blow_show, 2]
+      - call: [drv.wait_frames, 22]
+      - call: [game.field.exit_apply, game.world, 0, 3]
+      - call: [game.blow_show, 3]
+      - call: [drv.wait_frames, 4]
+      - if: [{ or: [{ neq: [fig.supplies.streaks, 2] }, { neq: [fig.supplies.hit, 2] }, { neq: [fig.supplies.critical, 1] }] }, true]
+        then:
+          - print: ["FAIL supplies wrong after three hits"]
+          - return: 1
+      - call: [photo, drv, "07_combat"]
+      - decl: [experience_prior, i32, game.stats.experience]
+      - call: [game.field.exit_apply, game.world, 0, 3]
+      - call: [game.blow_show, 3]
+      - if: [{ or: [{ neq: [game.field.end, 1] }, { neq: [game.field.figures.len, 0] }] }, true]
+        then:
+          - print: ["FAIL second critical hit does not defeat"]
+          - return: 1
+      - if: [{ eq: [game.stats.experience, experience_prior] }, true]
+        then:
+          - print: ["FAIL no experience for the victory"]
+          - return: 1
+      - call: [drv.wait_frames, 60]
+      - if: [{ neq: [game.combat.active, 0] }, true]
+        then:
+          - print: ["FAIL hit markers do not vanish (${game.combat.active})"]
+          - return: 1
+      # Ohne Enemy: Schlag geht ins Leere (Feld unten rechts antippen, dann Leertaste)
+      - set: [game.last_roll, -1]
+      - call: [drv.wait_frames, 70]
+      - call: [drv.click, game.hud.field, "action_8"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.last_roll, 0] }, true]
+        then:
+          - print: ["FAIL attack field does not strike (${game.last_roll})"]
+          - return: 1
+      - set: [game.last_roll, -1]
+      - call: [drv.wait_frames, 70]
+      - call: [drv.key, "Space"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.last_roll, 0] }, true]
+        then:
+          - print: ["FAIL space bar does not strike"]
+          - return: 1
+      # Taste 2: Heiltrank fuellt die Vorraete
+      - set: [game.stats.hit, 1]
+      - call: [game.inventory.pick_up, { call: [game.story.templates.item, "healing_potion"] }]
+      - call: [drv.key, "8"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.stats.hit, game.stats.hit_max] }, true]
+        then:
+          - print: ["FAIL healing potion has no effect (${game.stats.hit})"]
+          - return: 1
+
+      - if: [{ neq: [{ call: [drv.finish] }, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS spiel_ui (${g_test.format})"]
+      - return: 0

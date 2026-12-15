@@ -1,0 +1,104 @@
+# HitRoll: Stufe 1 der Kampfformel (doc/spec/character_system.md).
+#
+# Je Paarung Angreifer gegen Verteidiger zwei Zahlen in [0, 1]:
+#   Chance p  wie gut der Angriff durch die Deckung kommt
+#   Wucht  w  was ein Treffer anrichtet
+# Daraus die Anteile (aus DataCreatures `hit_roll.aiml`):
+#   kritisch = p * (0,05 + 0,45 w^2)
+#   streifer = p * (1 - p) * (1 - 0,5 w)
+#   normal   = p - kritisch - streifer   (nie unter 0)
+#   fehl     = 1 - p
+# gewuerfelt in der Reihenfolge fehl, kritisch, streifer, normal.
+#
+# Attribute wirken als Faktor 2^d mit d = (eigen - gegner) / (eigen + gegner):
+# Staerke auf p, Geschick auf die Fehlschlagsrate, Stufe auf p.  Die Ladung
+# (0..100) senkt p, wenn zu frueh geschlagen wird, und hebt w bei voller Ladung.
+#
+# Eine Seite ist eine Liste [stufe, staerke, geschick].
+
+- class:
+    name: HitRoll
+    members:
+      - [base_p, f32, 0.6, { access: public }]
+      - [base_w, f32, 0.4, { access: public }]
+    methods:
+      - def:
+          name: factor
+          access: public
+          args: [[own, i32], [against, i32]]
+          return: f32
+          body:
+            - decl: [sum, i32, { +: [own, against] }]
+            - if: [{ le: [sum, 0] }, true]
+              then:
+                - return: 1.0
+            - decl: [gap, f32, { "/": [{ cast: [{ -: [own, against] }, f32] }, { cast: [sum, f32] }] }]
+            - return: { call: [math.pow, 2.0, gap] }
+
+      - def:
+          name: clamp
+          access: public
+          args: [[value, f32], [bottom, f32], [top, f32]]
+          return: f32
+          body:
+            - return: { call: [math.max, bottom, { call: [math.min, value, top] }] }
+
+      - def:
+          name: chance
+          access: public
+          args: [[attacker, list<i32>], [defender, list<i32>], [charge, i32]]
+          return: f32
+          body:
+            - decl: [chance_p, f32, { "*": [<.base_p, { call: [<.factor, { at: [attacker, 1] }, { at: [defender, 1] }] }] }]
+            - set: [chance_p, { "*": [chance_p, { call: [<.factor, { at: [attacker, 0] }, { at: [defender, 0] }] }] }]
+            # Geschick: Faktor auf die Fehlschlagsrate (mehr Geschick, weniger Fehl)
+            - decl: [fail, f32, { "/": [{ -: [1.0, { call: [<.clamp, chance_p, 0.0, 1.0] }] }, { call: [<.factor, { at: [attacker, 2] }, { at: [defender, 2] }] }] }]
+            - set: [chance_p, { -: [1.0, fail] }]
+            # zu frueh geschlagen: weniger Chance
+            - decl: [share, f32, { "/": [{ cast: [{ call: [math.max, 0, { call: [math.min, charge, 100] }] }, f32] }, 100.0] }]
+            - set: [chance_p, { "*": [chance_p, { +: [0.4, { "*": [0.6, share] }] }] }]
+            - return: { call: [<.clamp, chance_p, 0.05, 0.95] }
+
+      - def:
+          name: force
+          access: public
+          args: [[attacker, list<i32>], [defender, list<i32>], [charge, i32]]
+          return: f32
+          body:
+            - decl: [force_w, f32, { "*": [<.base_w, { call: [<.factor, { at: [attacker, 1] }, { at: [defender, 1] }] }] }]
+            - if: [{ ge: [charge, 100] }, true]
+              then:
+                - set: [force_w, { +: [force_w, 0.15] }]
+            - return: { call: [<.clamp, force_w, 0.0, 1.0] }
+
+      # Ausgang aus p, w und einer Zufallszahl in [0, 1): 0 fehl, 1 Streifer,
+      # 2 normal, 3 kritisch.
+      - def:
+          name: exit
+          access: public
+          args: [[chance_p, f32], [force_w, f32], [chance, f32]]
+          return: i32
+          body:
+            - decl: [fail, f32, { -: [1.0, chance_p] }]
+            - if: [{ lt: [chance, fail] }, true]
+              then:
+                - return: 0
+            - decl: [crit, f32, { "*": [chance_p, { +: [0.05, { "*": [0.45, { "*": [force_w, force_w] }] }] }] }]
+            - if: [{ lt: [chance, { +: [fail, crit] }] }, true]
+              then:
+                - return: 3
+            - decl: [stripe, f32, { "*": [{ "*": [chance_p, { -: [1.0, chance_p] }] }, { -: [1.0, { "*": [0.5, force_w] }] }] }]
+            - if: [{ lt: [chance, { +: [{ +: [fail, crit] }, stripe] }] }, true]
+              then:
+                - return: 1
+            - return: 2
+
+      - def:
+          name: roll_dice
+          access: public
+          args: [[attacker, list<i32>], [defender, list<i32>], [charge, i32]]
+          return: i32
+          body:
+            - decl: [chance_p, f32, { call: [<.chance, attacker, defender, charge] }]
+            - decl: [force_w, f32, { call: [<.force, attacker, defender, charge] }]
+            - return: { call: [<.exit, chance_p, force_w, { call: [math.random, 0.0, 1.0] }] }

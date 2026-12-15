@@ -1,0 +1,116 @@
+# Unit-Test SpecialPlaces und naechster NPC: neben dem Portal meldet der Takt
+# einmal 2, erst nach dem Weggehen wieder; eine Hoehlentruhe meldet 1 und
+# verschwindet; neben dem Marktstand ist der Haendler der naechste NPC.
+
+- import: "src/shared/world/zone_generator.aiml"
+- import: "src/client/world/special_places.aiml"
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [red, i32, 0]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [generator.enemy_catalog, { new: EnemyCatalog }]
+      - call: [generator.enemy_catalog.standard_laden]
+      # Seed mit Portal und Haendler suchen
+      # Der Ausstatter entsteht beim ersten Erzeugen.
+      - decl: [ask, WorldFragment, { call: [generator.generate, 5, "start_town", "east"] }]
+      - decl: [seed, i32, 1]
+      - decl: [found, bool, false]
+      - while:
+          condition: { and: [{ lt: [seed, 60] }, { eq: [found, false] }] }
+          body:
+            - set: [generator.furnisher.portal_force, 1]
+            - set: [ask, { call: [generator.generate, { "*": [seed, 104729] }, "start_town", "east"] }]
+            - if: [{ and: [{ call: [ask.zone.zone_tags.contains, "portal"] }, { call: [ask.zone.zone_tags.contains, "merchant"] }] }, true]
+              then:
+                - set: [found, true]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ eq: [found, false] }, true]
+        then:
+          - print: ["FAIL no zone with portal and merchant"]
+          - return: 1
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.laden, ask, 0]
+      - decl: [special, ptr<SpecialPlaces>, { new: SpecialPlaces }]
+      - decl: [portal, MapObject]
+      - decl: [progress, MapObject]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, scene.map.objects.len] }
+          body:
+            - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+            - if: [{ eq: [obj.kind, "portal"] }, true]
+              then:
+                - set: [portal, obj]
+            - if: [{ eq: [obj.kind, "stall"] }, true]
+              then:
+                - set: [progress, obj]
+            - set: [idx, { +: [idx, 1] }]
+      # Weit weg: nichts
+      - decl: [path_x, i32, { -: [portal.pos_x, 6] }]
+      - if: [{ lt: [path_x, 1] }, true]
+        then:
+          - set: [path_x, { +: [portal.pos_x, 6] }]
+      - call: [scene.spots, path_x, portal.pos_y, "south"]
+      - if: [{ neq: [{ call: [special.tick, scene] }, 0] }, true]
+        then:
+          - print: ["FAIL far away reports something"]
+          - set: [red, { +: [red, 1] }]
+      - call: [scene.spots, portal.pos_x, { +: [portal.pos_y, 1] }, "north"]
+      - if: [{ neq: [{ call: [special.tick, scene] }, 2] }, true]
+        then:
+          - print: ["FAIL portal not reported"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [special.tick, scene] }, 0] }, true]
+        then:
+          - print: ["FAIL portal reported twice"]
+          - set: [red, { +: [red, 1] }]
+      - call: [scene.spots, path_x, portal.pos_y, "south"]
+      - call: [special.tick, scene]
+      - call: [scene.spots, portal.pos_x, { +: [portal.pos_y, 1] }, "north"]
+      - if: [{ neq: [{ call: [special.tick, scene] }, 2] }, true]
+        then:
+          - print: ["FAIL portal not free again after walking away"]
+          - set: [red, { +: [red, 1] }]
+      # Haendler steht vor dem Stand
+      - call: [scene.spots, progress.pos_x, { +: [progress.pos_y, progress.height] }, "south"]
+      - decl: [near, string, { call: [scene.next_npc, 3] }]
+      - decl: [role, string, ""]
+      - set: [idx, 0]
+      - while:
+          condition: { lt: [idx, ask.npcs.len] }
+          body:
+            - decl: [npc, Npc, { at: [ask.npcs, idx] }]
+            - if: [{ eq: [npc.npc_id, near] }, true]
+              then:
+                - set: [role, "${npc.role}"]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ neq: [role, "merchant"] }, true]
+        then:
+          - print: ["FAIL nearest NPC at the stall '${near}' (${role})"]
+          - set: [red, { +: [red, 1] }]
+      # Truhe neben dem Helden
+      - decl: [chest, MapObject]
+      - set: [chest.object_id, "probe_cave_chest"]
+      - set: [chest.kind, "chest"]
+      - set: [chest.pos_x, { +: [progress.pos_x, 1] }]
+      - set: [chest.pos_y, { +: [progress.pos_y, { +: [progress.height, 1] }] }]
+      - set: [chest.width, 1]
+      - set: [chest.height, 1]
+      - call: [scene.object_outside, chest]
+      - if: [{ neq: [{ call: [special.tick, scene] }, 1] }, true]
+        then:
+          - print: ["FAIL chest not reported"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [{ call: [scene.object_remove, "probe_cave_chest"] }, true] }, true]
+        then:
+          - print: ["FAIL chest still there"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS special_places"]
+      - return: 0

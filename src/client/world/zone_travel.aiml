@@ -1,0 +1,414 @@
+# ZoneTravel: Wechsel zwischen Zonen am Kartenrand.
+#
+# Kennt alle bisher betretenen Zonen (WorldFragments).  Fuehrt ein Ausgang in
+# eine bekannte Zone, geht es sofort hinueber.  Fuehrt er ins Unbekannte, baut
+# der ZoneGenerator eine neue Zone (Daten, durch den MapValidator geprueft)
+# und - wenn der Spieler einen PixelLab-Schluessel hinterlegt hat - malt
+# PixelLab ihren Boden.  Solange PixelLab malt, wartet der Held am Rand; ohne
+# Schluessel oder bei Fehlern gibt es die mitgelieferten Kacheln.
+#
+# Mit Claude (AiService bereit) fragt die Reise vor dem Bauen einen ZonePlan
+# an (Name, Beschreibung, Boden, Haendler, Cave/Portal, Bewohner, Enemy);
+# der Held wartet so lange am Rand (`waits` 2).  Der Plan geht durch den
+# ZonePlanChecker; faellt er durch oder kommt nichts, baut der Zufall.
+#
+# Die Zonen leben heute nur im Client (bis zum Zonen-Sync mit dem Server);
+# der Server prueft sie spaeter erneut mit dem Validator (CLAUDE.md).
+
+- import: "src/shared/world/zone_generator.aiml"
+- import: "src/shared/world/layers.aiml"
+- import: "src/client/world/world_scene.aiml"
+- import: "src/client/world/pixellab_service.aiml"
+- import: "src/client/ai/ai_service.aiml"
+
+- class:
+    name: ZoneTravel
+    members:
+      - [fragments,  list<WorldFragment>, null, { access: public }]
+      - [generator,   ptr<ZoneGenerator>, null, { access: public }]
+      - [service,     ptr<PixelLabService>, null, { access: public }]
+      - [key, string, "", { access: public }]
+      - [reference,   string, "", { access: public }]
+      - [waits,     i32, 0, { access: public }]
+      - [wait_ask, WorldFragment, null, { access: public }]
+      - [wait_direction, string, "", { access: public }]
+      - [new_zone,  i32, 0, { access: public }]
+      # Terrain, dessen Kachelsatz PixelLab gerade fertig gemalt hat (zum
+      # Speichern durch GameUi), sonst "".
+      - [new_sentence, string, "", { access: public }]
+      # KI-Zonenplan: Dienst (vom Spiel gesetzt) und die wartende Reise
+      - [ai_service,   ref<AiService>, null, { access: public }]
+      - [layers,     ptr<Layers>, null, { access: public }]
+      - [ai_da,      bool, false, { access: public }]
+      - [now_ms,   i32, 0, { access: public }]
+      - [plan_direction, string, "", { access: public }]
+      - [plan_seed,  i32, 0, { access: public }]
+      - [plan_source, string, "", { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ eq: [<.layers, null] }, true]
+              then:
+                - set: [<.layers, { new: Layers }]
+            - if: [{ eq: [<.generator, null] }, true]
+              then:
+                - set: [<.generator, { new: ZoneGenerator }]
+                # Neue Zonen bekommen Enemy aus dem Katalog der Weltbibel.
+                - set: [<.generator.enemy_catalog, { new: EnemyCatalog }]
+                - call: [<.generator.enemy_catalog.standard_laden]
+                - set: [<.service, { new: PixelLabService }]
+
+      - def:
+          name: find
+          access: public
+          args: [[zone_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragments.len] }
+                body:
+                  - decl: [ask, WorldFragment, { at: [<.fragments, idx] }]
+                  - if: [{ eq: [ask.zone.zone_id, zone_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Fragment ablegen (ersetzt eine Zone mit derselben zone_id).
+      - def:
+          name: remember
+          access: public
+          args: [[ask, WorldFragment]]
+          body:
+            - decl: [idx, i32, { call: [<.find, ask.zone.zone_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - call: [<.fragments.push, ask]
+              else:
+                - idx: [<.fragments, idx, ask]
+
+      # Boden-Ebene, die PixelLab fuer eine Zone malen soll.
+      - def:
+          name: layer_for
+          access: public
+          args: [[terrain, string]]
+          return: string
+          body:
+            - decl: [terrains, list<string>, ["forest", "hills", "swamp"]]
+            - decl: [layers, list<string>, ["forest", "rock", "water"]]
+            - decl: [idx, i32, { call: [terrains.index_of, terrain] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - set: [idx, 0]
+            - return: { at: [layers, idx] }
+
+      # Texturname des Kachelsatzes eines Bodentyps.
+      - def:
+          name: trunk_for
+          access: public
+          args: [[terrain, string]]
+          return: string
+          body:
+            - return: "@sentence_${terrain}"
+
+      # Der Held drueckt am Rand nach `direction`.  Rueckgabe: Meldung fuers HUD.
+      - def:
+          name: break_open
+          access: public
+          args: [[world, ref<WorldScene>], [direction, string], [seed, i32]]
+          return: string
+          body:
+            - if: [{ gt: [<.waits, 0] }, true]
+              then:
+                - return: ""
+            - call: [<.setup]
+            - decl: [here, WorldFragment, world.fragment]
+            - decl: [a_idx, i32, -1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, here.zone.exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [here.zone.exits, idx] }]
+                  - if: [{ eq: [off.direction, direction] }, true]
+                    then:
+                      - set: [a_idx, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ lt: [a_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [exit, ZoneExit, { at: [here.zone.exits, a_idx] }]
+            - decl: [known, i32, -1]
+            - if: [{ gt: [exit.target_zone_id.len, 0] }, true]
+              then:
+                - set: [known, { call: [<.find, exit.target_zone_id] }]
+            - if: [{ ge: [known, 0] }, true]
+              then:
+                - call: [<.remember, here]
+                - return: { call: [<.enter, world, { at: [<.fragments, known] }, direction] }
+            # Unbekannt: mit Claude erst den Plan holen, sonst gleich bauen.
+            - if: [{ call: [<.plan_requests, here, direction, seed] }, true]
+              then:
+                - return: "The mist shapes something new ..."
+            - return: { call: [<.new_build, world, direction, seed] }
+
+      # Claude um einen ZonePlan bitten.  false = keine KI, gleich bauen.
+      - def:
+          name: plan_requests
+          access: public
+          args: [[here, WorldFragment], [direction, string], [seed, i32]]
+          return: bool
+          body:
+            - if: [{ eq: [<.ai_da, false] }, true]
+              then:
+                - return: false
+            - if: [{ or: [{ eq: [{ call: [<.ai_service.ready] }, false] }, { neq: [<.ai_service.state, 0] }] }, true]
+              then:
+                - return: false
+            - decl: [job, AiJob]
+            - set: [job.kind, "zone_plan"]
+            - set: [job.cache_key, "${here.zone.zone_id}_${direction}"]
+            - decl: [tags, string, { call: [here.zone.zone_tags.join, ", "] }]
+            - set: [job.context, "The player character leaves ${here.zone.name} (ground ${here.zone.terrain}; ${here.zone.description}; traits: ${tags}) to the ${direction}. Zones known so far: ${<.fragments.len}."]
+            - set: [job.task, "Plan the zone that now steps out of the mist beyond the exit to the ${direction}, as a ZonePlan. name: a place name, 3 to 28 characters, only letters, spaces and hyphens, none of the known ones. description: one to two sentences, at most 240 characters, what one sees and senses there. terrain: forest, hills or swamp, matching the name; not always the same ground as the origin. merchant: true if a merchant stands there (not in every zone, about every third). special_place: cave (a cave with a chest and enemies), portal (a gate into a far zone) or none; mostly none. npcs: 0 to 2 residents with a short first name (2 to 20 characters, only letters), role and nature (at most 80 characters). enemy_kinds: 1 to 3 kinds that fit the region. The world is mysterious and friendly at once; new things arise where someone goes."]
+            - set: [job.input, ""]
+            - if: [{ eq: [{ call: [<.ai_service.start, job, <.now_ms] }, false] }, true]
+              then:
+                - return: false
+            - set: [<.plan_direction, "${direction}"]
+            - set: [<.plan_seed, seed]
+            - set: [<.waits, 2]
+            - return: true
+
+      # Antwort von Claude: Plan pruefen und uebernehmen, dann bauen.
+      - def:
+          name: plan_collect
+          access: public
+          args: [[world, ref<WorldScene>]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.ai_service.done] }, false] }, true]
+              then:
+                - return: ""
+            - if: [{ neq: [{ call: [<.ai_service.finished_kind] }, "zone_plan"] }, true]
+              then:
+                - return: ""
+            - decl: [res, AiResult, { call: [<.ai_service.collect] }]
+            - set: [<.waits, 0]
+            - set: [<.plan_source, "${res.source}"]
+            - decl: [sources, list<string>, ["ai", "cache"]]
+            - if: [{ call: [sources.contains, res.source] }, true]
+              then:
+                - decl: [plan, ZonePlan, { call: [sys.deserialize, res.json, "ZonePlan"] }]
+                - decl: [checker, ptr<ZonePlanChecker>, { new: ZonePlanChecker }]
+                - call: [checker.setup, <.generator.enemy_catalog.kinds]
+                - decl: [error, list<string>, { call: [checker.check, plan] }]
+                - if: [{ eq: [error.len, 0] }, true]
+                  then:
+                    - call: [<.generator.plan_set, plan]
+                  else:
+                    - decl: [first, string, { at: [error, 0] }]
+                    - call: [log.warn, "[world] zone plan rejected: ${first}"]
+              else:
+                - call: [log.warn, "[world] zone plan: ${res.notice}"]
+            - return: { call: [<.new_build, world, <.plan_direction, <.plan_seed] }
+
+      # Die unbekannte Zone hinter dem Ausgang `direction` bauen und betreten.
+      - def:
+          name: new_build
+          access: public
+          args: [[world, ref<WorldScene>], [direction, string], [seed, i32]]
+          return: string
+          body:
+            - decl: [here, WorldFragment, world.fragment]
+            - decl: [a_idx, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, here.zone.exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [here.zone.exits, idx] }]
+                  - if: [{ eq: [off.direction, direction] }, true]
+                    then:
+                      - set: [a_idx, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [exit, ZoneExit, { at: [here.zone.exits, a_idx] }]
+            - decl: [new, WorldFragment, { call: [<.generator.generate, seed, here.zone.zone_id, direction] }]
+            - call: [<.layers.set, new.zone, { call: [<.layers.from, here.zone] }]
+            - if: [{ gt: [exit.target_zone_id.len, 0] }, true]
+              then:
+                - set: [new.zone.zone_id, "${exit.target_zone_id}"]
+            - set: [exit.target_zone_id, "${new.zone.zone_id}"]
+            - idx: [here.zone.exits, a_idx, exit]
+            - set: [world.fragment, here]
+            - call: [<.remember, here]
+            - set: [new.map.sentence_layer, { call: [<.layer_for, new.zone.terrain] }]
+            # Ein Kachelsatz je Bodentyp: einmal gemalt, fuer jede weitere Zone
+            # dieses Typs wiederverwendet (auch nach Neustart, GameStorage).
+            - set: [new.map.sentence_trunk, { call: [<.trunk_for, new.zone.terrain] }]
+            - set: [<.new_zone, 1]
+            - decl: [already_da, i32, { call: [gl.has_texture, "${new.map.sentence_trunk}_15"] }]
+            - if: [{ or: [{ eq: [<.key.len, 0] }, { eq: [already_da, 1] }] }, true]
+              then:
+                - return: { call: [<.enter, world, new, direction] }
+            - if: [{ eq: [{ call: [<.service.start, <.key, new.map.sentence_layer, <.reference, new.map.sentence_trunk] }, 0] }, true]
+              then:
+                - decl: [base, string, <.service.notice]
+                - decl: [onward, string, { call: [<.enter, world, new, direction] }]
+                - return: "${base}. ${onward}"
+            - set: [<.wait_ask, new]
+            - set: [<.wait_direction, "${direction}"]
+            - set: [<.waits, 1]
+            - return: "The mist lifts ... PixelLab paints ${new.zone.name}."
+
+      # Ein Takt waehrend PixelLab malt.  Rueckgabe: Meldung oder "".
+      - def:
+          name: tick
+          access: public
+          args: [[world, ref<WorldScene>], [delta, f32]]
+          return: string
+          body:
+            - if: [{ eq: [<.waits, 0] }, true]
+              then:
+                - return: ""
+            - if: [{ eq: [<.waits, 2] }, true]
+              then:
+                - return: { call: [<.plan_collect, world] }
+            - decl: [progress, i32, { call: [<.service.tick, delta] }]
+            - if: [{ eq: [progress, 1] }, true]
+              then:
+                - return: ""
+            - set: [<.waits, 0]
+            - set: [<.service.state, 0]
+            - set: [<.new_zone, 1]
+            - if: [{ eq: [progress, 2] }, true]
+              then:
+                - set: [<.new_sentence, "${<.wait_ask.zone.terrain}"]
+            - decl: [onward, string, { call: [<.enter, world, <.wait_ask, <.wait_direction] }]
+            - if: [{ eq: [progress, 3] }, true]
+              then:
+                - return: "${<.service.notice}. ${onward}"
+            - return: onward
+
+      # Index des Portals einer Karte, -1 = keins.
+      - def:
+          name: portal_index
+          access: public
+          args: [[map, TileMap]]
+          return: i32
+          body:
+            - decl: [passages, list<string>, ["portal", "gate"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ call: [passages.contains, obj.kind] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Durch das Portal der aktuellen Zone.  Beim ersten Mal entsteht eine
+      # ferne Zone mit einem Portal zurueck; beide merken sich ihr Ziel
+      # (door_target_place_id = zone_id).  Rueckgabe: Meldung fuers HUD.
+      - def:
+          name: portal_travel
+          access: public
+          args: [[world, ref<WorldScene>], [seed, i32]]
+          return: string
+          body:
+            - if: [{ eq: [<.waits, 1] }, true]
+              then:
+                - return: ""
+            - call: [<.setup]
+            - decl: [here, WorldFragment, world.fragment]
+            - decl: [p_idx, i32, { call: [<.portal_index, here.map] }]
+            - if: [{ lt: [p_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [portal, MapObject, { at: [here.map.objects, p_idx] }]
+            - decl: [ist_gate, bool, { eq: [portal.kind, "gate"] }]
+            - decl: [known, i32, -1]
+            - if: [{ gt: [portal.door_target_place_id.len, 0] }, true]
+              then:
+                - set: [known, { call: [<.find, portal.door_target_place_id] }]
+            - decl: [target, WorldFragment]
+            - if: [{ ge: [known, 0] }, true]
+              then:
+                - set: [target, { at: [<.fragments, known] }]
+              else:
+                - if: [{ eq: [<.generator.furnisher, null] }, true]
+                  then:
+                    - set: [<.generator.furnisher, { new: ZoneFurnisher }]
+                # Portal: Gegenstueck auf derselben Ebene.  Tor: neue Ebene
+                # (eine ueber der hoechsten bekannten), Gegentor dort.
+                - decl: [layer, i32, { call: [<.layers.from, here.zone] }]
+                - set: [<.generator.furnisher.portal_force, 1]
+                - if: [{ eq: [ist_gate, true] }, true]
+                  then:
+                    - set: [layer, { +: [{ call: [<.highest_layer] }, 1] }]
+                    - set: [<.generator.furnisher.portal_force, 2]
+                - set: [target, { call: [<.generator.generate, seed, "", "north"] }]
+                - call: [<.layers.set, target.zone, layer]
+                - decl: [z_idx, i32, { call: [<.portal_index, target.map] }]
+                - if: [{ ge: [z_idx, 0] }, true]
+                  then:
+                    - decl: [back, MapObject, { at: [target.map.objects, z_idx] }]
+                    - set: [back.door_target_place_id, "${here.zone.zone_id}"]
+                    - idx: [target.map.objects, z_idx, back]
+                - set: [target.map.sentence_layer, { call: [<.layer_for, target.zone.terrain] }]
+                - set: [target.map.sentence_trunk, { call: [<.trunk_for, target.zone.terrain] }]
+                - set: [portal.door_target_place_id, "${target.zone.zone_id}"]
+                - idx: [here.map.objects, p_idx, portal]
+                - set: [world.fragment, here]
+            - call: [<.remember, here]
+            - call: [<.remember, target]
+            - set: [<.new_zone, 1]
+            - call: [world.laden, target, world.with_graphics]
+            - decl: [on_idx, i32, { call: [<.portal_index, target.map] }]
+            - if: [{ ge: [on_idx, 0] }, true]
+              then:
+                - decl: [arrival_portal, MapObject, { at: [target.map.objects, on_idx] }]
+                - decl: [slot, list<i32>, { call: [world.free_near, arrival_portal.pos_x, { +: [arrival_portal.pos_y, 1] }] }]
+                - call: [world.spots, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+            - call: [world.show, world.visible]
+            - if: [{ eq: [ist_gate, true] }, true]
+              then:
+                - decl: [number, i32, { +: [{ call: [<.layers.from, target.zone] }, 1] }]
+                - return: "The gate leads you into layer ${number}: ${target.zone.name}."
+            - return: "The portal carries you to ${target.zone.name}."
+
+      # Hoechste Ebene aller bekannten Zonen.
+      - def:
+          name: highest_layer
+          access: public
+          return: i32
+          body:
+            - decl: [highest, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragments.len] }
+                body:
+                  - decl: [ask, WorldFragment, { at: [<.fragments, idx] }]
+                  - decl: [layer, i32, { call: [<.layers.from, ask.zone] }]
+                  - if: [{ gt: [layer, highest] }, true]
+                    then:
+                      - set: [highest, layer]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: highest
+
+      # Zone betreten: von der Gegenseite her ankommen.
+      - def:
+          name: enter
+          access: public
+          args: [[world, ref<WorldScene>], [ask, WorldFragment], [direction, string]]
+          return: string
+          body:
+            - call: [<.remember, ask]
+            - set: [<.new_zone, 1]
+            - call: [world.laden, ask, world.with_graphics]
+            - call: [world.am_rim_spots, { call: [<.generator.opposite, direction] }]
+            - call: [world.show, world.visible]
+            - return: "You reach ${ask.zone.name}."

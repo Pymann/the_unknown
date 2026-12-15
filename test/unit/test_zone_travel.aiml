@@ -1,0 +1,133 @@
+# Unit-Test fuer den Zonenwechsel am Rand (ohne Fenster, ohne Netz): vom
+# Startort nach Norden hinaus entsteht eine neue Zone, man steht an ihrem
+# Suedrand; nach Sueden geht es zurueck in den Startort an den Nordrand.
+# Dazu: Masken aus einer (gekuerzten) echten PixelLab-Antwort.
+
+- import: "src/client/world/zone_travel.aiml"
+
+- def:
+    name: walk
+    args: [[scene, ref<WorldScene>], [travel, ref<ZoneTravel>], [rich_x, f32], [rich_y, f32], [steps, i32]]
+    return: string
+    body:
+      - decl: [last, string, ""]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, steps] }
+          body:
+            - decl: [notice, string, { call: [scene.step, rich_x, rich_y, 0.05] }]
+            - if: [{ eq: [{ call: [notice.substr, 0, 6] }, "@exit:"] }, true]
+              then:
+                - set: [notice, { call: [travel.break_open, scene, { call: [notice.substr, 6] }, 1234] }]
+                # Nach dem Wechsel stehen bleiben.
+                - set: [idx, steps]
+            - if: [{ gt: [notice.len, 0] }, true]
+              then:
+                - set: [last, notice]
+            - set: [idx, { +: [idx, 1] }]
+      - return: last
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.laden, ask, 0]
+      - decl: [travel, ptr<ZoneTravel>, { new: ZoneTravel }]
+      - call: [travel.remember, ask]
+
+      # 1. Kein Ausgang: am Westrand nach Westen druecken meldet nichts.
+      - call: [scene.spots, 0, 7, "west"]
+      - decl: [west, string, { call: [scene.rim_exit, 0, 7, -1.0, 0.0] }]
+      - if: [{ neq: [west.len, 0] }, true]
+        then:
+          - print: ["FAIL west edge reports exit '${west}'"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Auf dem Nordpfad (Spalte 9) hinaus: neue Zone, Held am Suedrand.
+      - call: [scene.spots, 9, 2, "north"]
+      - decl: [out, string, { call: [walk, scene, travel, 0.0, -1.0, 30] }]
+      - decl: [new_id, string, scene.fragment.zone.zone_id]
+      - if: [{ eq: [new_id, "start_town"] }, true]
+        then:
+          - print: ["FAIL no new zone (notice '${out}')"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          - decl: [bottom, i32, { -: [scene.map.height, 2] }]
+          - decl: [row_now, i32, { call: [scene.hero.row] }]
+          - if: [{ lt: [row_now, bottom] }, true]
+            then:
+              - print: ["FAIL hero in row ${row_now}, expected at the south edge"]
+              - set: [red, { +: [red, 1] }]
+          - if: [{ neq: [travel.fragments.len, 2] }, true]
+            then:
+              - print: ["FAIL ${travel.fragments.len} zones remembered instead of 2"]
+              - set: [red, { +: [red, 1] }]
+          - decl: [start_idx, i32, { call: [travel.find, "start_town"] }]
+          - decl: [start, WorldFragment, { at: [travel.fragments, start_idx] }]
+          - decl: [north, ZoneExit, { at: [start.zone.exits, 0] }]
+          - if: [{ neq: [north.target_zone_id, new_id] }, true]
+            then:
+              - print: ["FAIL north exit of the start town points to '${north.target_zone_id}'"]
+              - set: [red, { +: [red, 1] }]
+
+      # 3. Zurueck nach Sueden: wieder im Startort, am Nordrand.
+      - decl: [back, string, { call: [walk, scene, travel, 0.0, 1.0, 30] }]
+      - if: [{ neq: [scene.fragment.zone.zone_id, "start_town"] }, true]
+        then:
+          - print: ["FAIL not back in the start town (notice '${back}', zone ${scene.fragment.zone.zone_id})"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          - decl: [row_there, i32, { call: [scene.hero.row] }]
+          - if: [{ gt: [row_there, 1] }, true]
+            then:
+              - print: ["FAIL hero in row ${row_there}, expected at the north edge"]
+              - set: [red, { +: [red, 1] }]
+          - if: [{ neq: [travel.fragments.len, 2] }, true]
+            then:
+              - print: ["FAIL after way back ${travel.fragments.len} zones"]
+              - set: [red, { +: [red, 1] }]
+
+      # 4. PixelLab-Antwort: 16 Kacheln, jede Maske 0..15 genau einmal.
+      - decl: [service, ptr<PixelLabService>, { new: PixelLabService }]
+      - decl: [answer, string, { call: [io.read_file, "test/fixtures/pixellab_tileset.json"] }]
+      - decl: [masks, list<i32>, { call: [service.masks, answer] }]
+      - if: [{ neq: [masks.len, 16] }, true]
+        then:
+          - print: ["FAIL ${masks.len} tiles instead of 16"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [value, i32, 0]
+      - while:
+          condition: { lt: [value, 16] }
+          body:
+            - if: [{ eq: [{ call: [masks.contains, value] }, false] }, true]
+              then:
+                - print: ["FAIL mask ${value} missing"]
+                - set: [red, { +: [red, 1] }]
+            - set: [value, { +: [value, 1] }]
+      - decl: [first, i32, { at: [masks, 0] }]
+      - if: [{ neq: [first, 13] }, true]
+        then:
+          - print: ["FAIL first tile mask ${first} instead of 13 (NW, NE, SE upper)"]
+          - set: [red, { +: [red, 1] }]
+      # Anfrage enthaelt keinen Schluessel; Kopfzeile traegt ihn.
+      - set: [service.key, "secret_123"]
+      - decl: [body, string, { call: [service.request, "rock", "QUJD"] }]
+      - if: [{ eq: [{ call: [body.contains, "secret"] }, 1] }, true]
+        then:
+          - print: ["FAIL key in the request body"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [{ call: [body.contains, "\"base64\":\"QUJD\""] }, 0] }, true]
+        then:
+          - print: ["FAIL reference image missing in the request"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - print: ["test_zone_travel: ${red} errors"]
+          - return: 1
+      - print: ["test_zone_travel: PASS"]
+      - return: 0

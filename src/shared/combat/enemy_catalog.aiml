@@ -1,0 +1,187 @@
+# EnemyCatalog: Gegnerarten der Weltbibel (Abschnitt `combat`) mit ihren
+# Grundwerten; EnemyValidator prueft Enemy, die von der KI oder aus einem
+# gespeicherten Fragment kommen, gegen Katalog und Grenzen.
+
+- import: "src/shared/combat/enemy.aiml"
+
+- class:
+    name: EnemyCatalog
+    members:
+      - [templates,     list<Enemy>, null, { access: public }]
+      - [kinds,        list<string>, null, { access: public }]
+      - [behavior,    list<string>, null, { access: public }]
+      - [level_max,    i32, 10,  { access: public }]
+      - [attribute_max, i32, 30,  { access: public }]
+      - [supply_max,   i32, 9,   { access: public }]
+      - [tempo_min,    i32, 20,  { access: public }]
+      - [tempo_max,    i32, 110, { access: public }]
+      - [per_zone,     i32, 4,   { access: public }]
+      - [name_max,     i32, 40,  { access: public }]
+      - [description_max, i32, 160, { access: public }]
+      - [error,       string, "", { access: public }]
+    methods:
+      - def:
+          name: number_at
+          args: [[line, ref<yaml_node>], [spot, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.item, line, spot] }] }]
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: limit
+          args: [[limits, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, limits, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: laden
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "combat"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'combat' is missing"]
+                - return: null
+            - decl: [behav, ref<yaml_node>, { call: [yaml.get, section, "behavior"] }]
+            - decl: [v_idx, i32, 0]
+            - while:
+                condition: { lt: [v_idx, { call: [yaml.len, behav] }] }
+                body:
+                  - decl: [value, string, { call: [yaml.scalar, { call: [yaml.item, behav, v_idx] }] }]
+                  - call: [<.behavior.push, "${value}"]
+                  - set: [v_idx, { +: [v_idx, 1] }]
+            - decl: [lines, ref<yaml_node>, { call: [yaml.get, section, "enemy_stats"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, lines] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
+                  - decl: [template, Enemy]
+                  - decl: [kind, string, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - decl: [name, string, { call: [yaml.scalar, { call: [yaml.item, line, 1] }] }]
+                  - decl: [behavior, string, { call: [yaml.scalar, { call: [yaml.item, line, 9] }] }]
+                  - set: [template.kind, "${kind}"]
+                  - set: [template.name, "${name}"]
+                  - set: [template.level, { call: [<.number_at, line, 2] }]
+                  - set: [template.strength, { call: [<.number_at, line, 3] }]
+                  - set: [template.dexterity, { call: [<.number_at, line, 4] }]
+                  - set: [template.stamina, { call: [<.number_at, line, 5] }]
+                  - set: [template.streaks, { call: [<.number_at, line, 6] }]
+                  - set: [template.hit, { call: [<.number_at, line, 7] }]
+                  - set: [template.critical, { call: [<.number_at, line, 8] }]
+                  - set: [template.behavior, "${behavior}"]
+                  - set: [template.tempo, { call: [<.number_at, line, 10] }]
+                  - call: [<.templates.push, template]
+                  - call: [<.kinds.push, "${kind}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [lim, ref<yaml_node>, { call: [yaml.get, section, "limits"] }]
+            - set: [<.level_max, { call: [<.limit, lim, "level_max", <.level_max] }]
+            - set: [<.attribute_max, { call: [<.limit, lim, "attribute_max", <.attribute_max] }]
+            - set: [<.supply_max, { call: [<.limit, lim, "supply_max", <.supply_max] }]
+            - set: [<.tempo_min, { call: [<.limit, lim, "tempo_min", <.tempo_min] }]
+            - set: [<.tempo_max, { call: [<.limit, lim, "tempo_max", <.tempo_max] }]
+            - set: [<.per_zone, { call: [<.limit, lim, "enemy_per_zone", <.per_zone] }]
+            - set: [<.name_max, { call: [<.limit, lim, "name_max", <.name_max] }]
+            - set: [<.description_max, { call: [<.limit, lim, "description_max", <.description_max] }]
+
+      - def:
+          name: standard_laden
+          access: public
+          body:
+            - call: [<.laden, "data/world/world_bible.yaml"]
+
+      # Enemy einer Art aus der Vorlage, an Kachel (spalte, reihe).
+      # Unbekannte Art: enemy_id "" (nichts erzeugt).
+      - def:
+          name: generate
+          access: public
+          args: [[kind, string], [enemy_id, string], [column, i32], [row, i32]]
+          return: Enemy
+          body:
+            - decl: [new, Enemy]
+            - decl: [spot, i32, { call: [<.kinds.index_of, kind] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: new
+            - set: [new, { at: [<.templates, spot] }]
+            - set: [new.enemy_id, "${enemy_id}"]
+            - set: [new.column, column]
+            - set: [new.row, row]
+            - return: new
+
+- class:
+    name: EnemyValidator
+    members:
+      - [catalog, ref<EnemyCatalog>, null, { access: public }]
+    methods:
+      - def:
+          name: area
+          args: [[error, list<string>], [who, string], [field, string], [value, i32], [limits, list<i32>]]
+          body:
+            - decl: [bottom, i32, { at: [limits, 0] }]
+            - decl: [top, i32, { at: [limits, 1] }]
+            - if: [{ or: [{ lt: [value, bottom] }, { gt: [value, top] }] }, true]
+              then:
+                - call: [error.push, "${who}: ${field} ${value} not in ${bottom}..${top}"]
+
+      - def:
+          name: einer
+          access: public
+          args: [[error, list<string>], [foe, Enemy]]
+          body:
+            - decl: [cat, ref<EnemyCatalog>, <.catalog]
+            - decl: [who, string, "Enemy '${foe.enemy_id}'"]
+            - if: [{ eq: [foe.enemy_id.len, 0] }, true]
+              then:
+                - call: [error.push, "Enemy without enemy_id"]
+            - if: [{ eq: [{ call: [cat.kinds.contains, foe.kind] }, false] }, true]
+              then:
+                - call: [error.push, "${who}: unknown kind '${foe.kind}'"]
+            - if: [{ eq: [{ call: [cat.behavior.contains, foe.behavior] }, false] }, true]
+              then:
+                - call: [error.push, "${who}: unknown behavior '${foe.behavior}'"]
+            - if: [{ or: [{ eq: [foe.name.len, 0] }, { gt: [foe.name.len, cat.name_max] }] }, true]
+              then:
+                - call: [error.push, "${who}: name empty or too long"]
+            - if: [{ gt: [foe.description.len, cat.description_max] }, true]
+              then:
+                - call: [error.push, "${who}: description too long"]
+            - call: [<.area, error, who, "level", foe.level, [1, cat.level_max]]
+            - call: [<.area, error, who, "strength", foe.strength, [1, cat.attribute_max]]
+            - call: [<.area, error, who, "dexterity", foe.dexterity, [1, cat.attribute_max]]
+            - call: [<.area, error, who, "stamina", foe.stamina, [1, cat.attribute_max]]
+            - call: [<.area, error, who, "streaks", foe.streaks, [1, cat.supply_max]]
+            - call: [<.area, error, who, "hit", foe.hit, [1, cat.supply_max]]
+            - call: [<.area, error, who, "critical", foe.critical, [1, cat.supply_max]]
+            - call: [<.area, error, who, "tempo", foe.tempo, [cat.tempo_min, cat.tempo_max]]
+
+      # Alle Enemy einer Zone: jeder einzeln, dazu Anzahl und eindeutige ids.
+      - def:
+          name: check
+          access: public
+          args: [[error, list<string>], [enemy, list<Enemy>]]
+          body:
+            - if: [{ gt: [enemy.len, <.catalog.per_zone] }, true]
+              then:
+                - call: [error.push, "too many enemies: ${enemy.len} (at most ${<.catalog.per_zone})"]
+            - decl: [ids, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, enemy.len] }
+                body:
+                  - decl: [foe, Enemy, { at: [enemy, idx] }]
+                  - call: [<.einer, error, foe]
+                  - if: [{ call: [ids.contains, foe.enemy_id] }, true]
+                    then:
+                      - call: [error.push, "Enemy id duplicated: ${foe.enemy_id}"]
+                  - call: [ids.push, "${foe.enemy_id}"]
+                  - set: [idx, { +: [idx, 1] }]

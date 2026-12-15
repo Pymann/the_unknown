@@ -1,0 +1,393 @@
+# AiService: die einzige Stelle, an der das Spiel KI-Inhalte bekommt.  Ob ein
+# Ergebnis aus dem Geraete-Cache, von Claude oder (quelle "vorlage") aus der
+# Vorlage kommen muss, entscheidet der Dienst; das Spiel fragt nur.
+#
+#   - call: [kidienst.starten, auftrag, now_ms]     # false: es laeuft schon einer
+#   - call: [ki.takt, now_ms]                 # jeden Takt
+#   - if fertig(): erg = ki.abholen()           # AiResult
+#
+# Ablauf: Cache (nur gueltige Eintraege) -> ohne Schluessel Vorlage -> Abruf
+# im Thread (AiLine) -> bei 429/529/5xx bis zu `repetitions` Mal nach
+# der Wartezeit erneut -> Validator; bei Fehlern eine Reparaturrunde mit der
+# Fehlerliste -> gueltig: in den Cache.  Ablehnung, Abschneiden, falscher
+# Schluessel, Zeitlimit oder eine zweite ungueltige Antwort: Vorlage.
+#
+# Arten, Modelle und Schemas stehen unter `ai:` in der Weltbibel, die Regeln
+# fuer den stabilen Prompt-Teil in data/world/ai_rules.txt.
+
+- import: "src/client/ai/ai_fetch.aiml"
+- import: "src/client/ai/ai_job.aiml"
+- import: "src/shared/story/story_validator.aiml"
+- import: "src/shared/world/zone_plan.aiml"
+
+- class:
+    name: AiService
+    members:
+      - [validator, ref<StoryValidator>]
+      - [cli, ptr<ClaudeClient>, null]
+      - [line, ptr<AiLine>, null]
+      - [kinds, list<AiKind>, null, { access: public }]
+      - [stable, string, "", { access: public }]
+      - [time_limit_ms, i32, 20000, { access: public }]
+      - [repetitions, i32, 2, { access: public }]
+      - [prefix, string, "tu_ai_", { access: public }]
+      - [enabled, bool, true, { access: public }]
+      # true, wenn ein Abruf-Thread nicht anlief (WASM-Build ohne Threads):
+      # dann gibt es bis zum Neustart nur Templates, ohne Wartezeit.
+      - [without_threads, bool, false, { access: public }]
+      # "" = geladen, sonst der Grund
+      - [error, string, "", { access: public }]
+      # 0 frei, 1 Abruf laeuft, 2 wartet auf Wiederholung, 3 fertig
+      - [state, i32, 0, { access: public }]
+      - [job, AiJob]
+      - [kind_nr, i32, -1]
+      - [attempt, i32, 1]
+      - [repaired, i32, 0]
+      - [started_ms, i32, 0]
+      - [wait_until_ms, i32, 0]
+      - [last_json, string, ""]
+      - [last_error, list<string>, null]
+      - [result, AiResult]
+    methods:
+      # Liest `ai:` aus der Weltbibel, die Schemas und die Regeln.
+      - def:
+          name: laden
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "ai"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'ai' is missing"]
+                - return: null
+            - decl: [limit, string, { call: [yaml.scalar, { call: [yaml.get, section, "time_limit_s"] }] }]
+            - if: [{ gt: [limit.len, 0] }, true]
+              then:
+                - set: [<.time_limit_ms, { "*": [{ call: [limit.parse_i32] }, 1000] }]
+            - decl: [rep, string, { call: [yaml.scalar, { call: [yaml.get, section, "repetitions"] }] }]
+            - if: [{ gt: [rep.len, 0] }, true]
+              then:
+                - set: [<.repetitions, { call: [rep.parse_i32] }]
+            - decl: [rules, string, { call: [yaml.scalar, { call: [yaml.get, section, "rules"] }] }]
+            - set: [<.stable, { call: [io.read_file, rules] }]
+            - decl: [lines, ref<yaml_node>, { call: [yaml.get, section, "kinds"] }]
+            - decl: [count, i32, { call: [yaml.len, lines] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
+                  - decl: [entry, AiKind]
+                  - set: [entry.kind, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - set: [entry.model, { call: [yaml.scalar, { call: [yaml.item, line, 1] }] }]
+                  - set: [entry.effort, { call: [yaml.scalar, { call: [yaml.item, line, 2] }] }]
+                  - decl: [max_text, string, { call: [yaml.scalar, { call: [yaml.item, line, 3] }] }]
+                  - set: [entry.max_tokens, { call: [max_text.parse_i32] }]
+                  - set: [entry.schema_file, { call: [yaml.scalar, { call: [yaml.item, line, 4] }] }]
+                  - set: [entry.schema_json, { call: [io.read_file, entry.schema_file] }]
+                  - if: [{ eq: [entry.schema_json.len, 0] }, true]
+                    then:
+                      - set: [<.error, "Schema ${entry.schema_file} is missing"]
+                  - call: [<.kinds.push, entry]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: standard_laden
+          access: public
+          body:
+            - set: [<.cli, { new: ClaudeClient }]
+            - set: [<.line, { new: AiLine }]
+            - call: [<.laden, "data/world/world_bible.yaml"]
+
+      # Schluessel des Spielers ("" = keine KI).  Wird nie gespeichert oder geloggt.
+      - def:
+          name: key_set
+          access: public
+          args: [[key, string]]
+          body:
+            - set: [<.cli.key, "${key}"]
+
+      - def:
+          name: has_key
+          access: public
+          return: bool
+          body:
+            - return: { gt: [<.cli.key.len, 0] }
+
+      # KI kann jetzt etwas liefern: an, Schluessel da, Threads laufen.
+      - def:
+          name: ready
+          access: public
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.enabled, false] }, { eq: [<.without_threads, true] }] }, true]
+              then:
+                - return: false
+            - return: { call: [<.has_key] }
+
+      # Nur fuer Tests: anderer Endpunkt.
+      - def:
+          name: target_set
+          access: public
+          args: [[url, string], [wait_start, i32]]
+          body:
+            - set: [<.cli.url, "${url}"]
+            - set: [<.cli.wait_start, wait_start]
+
+      - def:
+          name: kind_index
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kinds.len] }
+                body:
+                  - decl: [entry, AiKind, { at: [<.kinds, idx] }]
+                  - if: [{ eq: [entry.kind, kind] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Fehlerliste fuer eine Antwort der aktuellen Art (leer = gueltig).
+      - def:
+          name: check
+          args: [[json, string]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - decl: [start, string, { call: [json.trim] }]
+            - if: [{ eq: [{ call: [start.starts_with, "{"] }, 0] }, true]
+              then:
+                - call: [error.push, "The answer is not a JSON object"]
+                - return: error
+            # Reihenfolge: npc_profile, quest_generate, dialog_turn, zone_plan
+            - decl: [entry, AiKind, { at: [<.kinds, <.kind_nr] }]
+            - decl: [known, list<string>, ["npc_profile", "quest_generate", "dialog_turn", "zone_plan"]]
+            - decl: [which, i32, { call: [known.index_of, entry.kind] }]
+            - if: [{ eq: [which, 0] }, true]
+              then:
+                - decl: [profile, NpcProfile, { call: [sys.deserialize, json, "NpcProfile"] }]
+                - return: { call: [<.validator.profile_check, profile] }
+            - if: [{ eq: [which, 1] }, true]
+              then:
+                - decl: [quest, Quest, { call: [sys.deserialize, json, "Quest"] }]
+                - return: { call: [<.validator.quest_check, quest] }
+            - if: [{ eq: [which, 2] }, true]
+              then:
+                - decl: [turn, DialogTurn, { call: [sys.deserialize, json, "DialogTurn"] }]
+                - return: { call: [<.validator.dialog_check, turn, <.job.profile] }
+            - if: [{ eq: [which, 3] }, true]
+              then:
+                - decl: [plan, ZonePlan, { call: [sys.deserialize, json, "ZonePlan"] }]
+                - decl: [checker, ptr<ZonePlanChecker>, { new: ZonePlanChecker }]
+                - call: [checker.setup, <.validator.catalogs.enemy_kinds]
+                - return: { call: [checker.check, plan] }
+            - call: [error.push, "No check for kind '${entry.kind}'"]
+            - return: error
+
+      - def:
+          name: cache_name
+          return: string
+          body:
+            - return: "${<.prefix}${<.job.kind}_${<.job.cache_key}"
+
+      - def:
+          name: complete
+          args: [[source, string], [json, string], [notice, string]]
+          body:
+            - set: [<.result.kind, "${<.job.kind}"]
+            - set: [<.result.source, "${source}"]
+            - set: [<.result.json, "${json}"]
+            - set: [<.result.notice, "${notice}"]
+            - set: [<.state, 3]
+
+      # Aufgabe fuer Claude, nach einer ungueltigen Antwort mit der Fehlerliste.
+      - def:
+          name: task_text
+          return: string
+          body:
+            - if: [{ eq: [<.repaired, 0] }, true]
+              then:
+                - return: "${<.job.task}"
+            - decl: [text, string, "${<.job.task}\n\nYour last answer was:\n${<.last_json}\nIt breaks these rules:"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.last_error.len] }
+                body:
+                  - decl: [line, string, { at: [<.last_error, idx] }]
+                  - set: [text, "${text}\n- ${line}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "${text}\nDeliver the corrected result."
+
+      - def:
+          name: send
+          args: [[now_ms, i32]]
+          body:
+            # Ein alter Abruf (nach Zeitlimit verworfen) blockiert die Leitung.
+            - if: [{ eq: [<.line.runs, 1] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.line.ready] }, false] }, true]
+                  then:
+                    - call: [<.complete, "template", "", "An earlier fetch is still running."]
+                    - return: null
+                - decl: [old, ClaudeResult, { call: [<.line.collect, <.cli, 1] }]
+            - decl: [entry, AiKind, { at: [<.kinds, <.kind_nr] }]
+            - decl: [req, ClaudeJob]
+            - set: [req.model, "${entry.model}"]
+            - set: [req.effort, "${entry.effort}"]
+            - set: [req.max_tokens, entry.max_tokens]
+            - set: [req.stable, "${<.stable}"]
+            - set: [req.context, "${<.job.context}"]
+            - set: [req.job, { call: [<.task_text] }]
+            - set: [req.input, "${<.job.input}"]
+            - set: [req.schema_json, "${entry.schema_json}"]
+            - call: [<.line.requests, <.cli, req]
+            - set: [<.started_ms, now_ms]
+            - set: [<.state, 1]
+
+      # Startet einen Auftrag.  false, wenn noch einer offen ist.
+      - def:
+          name: start
+          access: public
+          args: [[job, ref<AiJob>], [now_ms, i32]]
+          return: bool
+          body:
+            - if: [{ neq: [<.state, 0] }, true]
+              then:
+                - return: false
+            # Kopie Feld fuer Feld (ein ref-Parameter darf nicht in ein Member)
+            - decl: [prof, NpcProfile, job.profile]
+            - set: [<.job.profile, prof]
+            - set: [<.job.kind, "${job.kind}"]
+            - set: [<.job.cache_key, "${job.cache_key}"]
+            - set: [<.job.context, "${job.context}"]
+            - set: [<.job.task, "${job.task}"]
+            - set: [<.job.input, "${job.input}"]
+            - set: [<.attempt, 1]
+            - set: [<.repaired, 0]
+            - set: [<.kind_nr, { call: [<.kind_index, job.kind] }]
+            - if: [{ lt: [<.kind_nr, 0] }, true]
+              then:
+                - call: [<.complete, "template", "", "Unknown job kind '${job.kind}'."]
+                - return: true
+            - if: [{ gt: [job.cache_key.len, 0] }, true]
+              then:
+                - decl: [remembered, string, { call: [storage.get, { call: [<.cache_name] }, ""] }]
+                - if: [{ gt: [remembered.len, 0] }, true]
+                  then:
+                    - decl: [old_error, list<string>, { call: [<.check, remembered] }]
+                    - if: [{ eq: [old_error.len, 0] }, true]
+                      then:
+                        - call: [<.complete, "cache", remembered, ""]
+                        - return: true
+            - if: [{ eq: [{ call: [<.ready] }, false] }, true]
+              then:
+                - call: [<.complete, "template", "", "No AI (no key or switched off)."]
+                - return: true
+            - call: [<.send, now_ms]
+            - return: true
+
+      - def:
+          name: answer_process
+          args: [[res, ClaudeResult], [now_ms, i32]]
+          body:
+            - decl: [onward, list<string>, ["ok", "repeat"]]
+            - decl: [which, i32, { call: [onward.index_of, res.state] }]
+            - if: [{ eq: [which, 1] }, true]
+              then:
+                - if: [{ gt: [<.attempt, <.repetitions] }, true]
+                  then:
+                    - call: [<.complete, "template", "", "${res.notice}"]
+                    - return: null
+                - set: [<.attempt, { +: [<.attempt, 1] }]
+                - set: [<.wait_until_ms, { +: [now_ms, { "*": [res.wait_s, 1000] }] }]
+                - set: [<.state, 2]
+                - return: null
+            - if: [{ neq: [which, 0] }, true]
+              then:
+                - call: [<.complete, "template", "", "${res.notice}"]
+                - return: null
+            - decl: [error, list<string>, { call: [<.check, res.json] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - if: [{ gt: [<.job.cache_key.len, 0] }, true]
+                  then:
+                    - call: [storage.set, { call: [<.cache_name] }, res.json]
+                - call: [<.complete, "ai", res.json, ""]
+                - return: null
+            - if: [{ eq: [<.repaired, 0] }, true]
+              then:
+                - set: [<.repaired, 1]
+                - set: [<.last_json, "${res.json}"]
+                - set: [<.last_error, error]
+                - call: [<.send, now_ms]
+                - return: null
+            - decl: [first, string, { at: [error, 0] }]
+            - call: [<.complete, "template", "", "Answer invalid: ${first}"]
+
+      # Jeden Takt aufrufen.
+      - def:
+          name: tick
+          access: public
+          args: [[now_ms, i32]]
+          body:
+            - if: [{ and: [{ eq: [<.state, 2] }, { ge: [now_ms, <.wait_until_ms] }] }, true]
+              then:
+                - call: [<.send, now_ms]
+                - return: null
+            - if: [{ neq: [<.state, 1] }, true]
+              then:
+                - return: null
+            - if: [{ call: [<.line.ready] }, true]
+              then:
+                - decl: [res, ClaudeResult, { call: [<.line.collect, <.cli, <.attempt] }]
+                - call: [<.answer_process, res, now_ms]
+                - return: null
+            # Nach 1,5 s noch nicht angelaufen: hier laufen keine Threads.
+            - if: [{ and: [{ gt: [{ -: [now_ms, <.started_ms] }, 1500] }, { eq: [{ call: [<.line.walked] }, false] }] }, true]
+              then:
+                - set: [<.without_threads, true]
+                - call: [<.complete, "template", "", "Fetch thread does not start (web build); AI off until restart."]
+                - return: null
+            - if: [{ gt: [{ -: [now_ms, <.started_ms] }, <.time_limit_ms] }, true]
+              then:
+                - call: [<.complete, "template", "", "Claude did not answer in time."]
+
+      - def:
+          name: done
+          access: public
+          return: bool
+          body:
+            - return: { eq: [<.state, 3] }
+
+      # Art des fertigen Ergebnisses ("" = nichts fertig), ohne es abzuholen:
+      # so nimmt jeder nur, was er bestellt hat (Conversation oder Zonenplan).
+      - def:
+          name: finished_kind
+          access: public
+          return: string
+          body:
+            - if: [{ neq: [<.state, 3] }, true]
+              then:
+                - return: ""
+            - return: "${<.result.kind}"
+
+      # Ergebnis holen; danach ist der Dienst frei.
+      - def:
+          name: collect
+          access: public
+          return: AiResult
+          body:
+            - set: [<.state, 0]
+            - return: <.result
+
+      # Beim Beenden: auf einen laufenden Abruf warten.
+      - def:
+          name: finish
+          access: public
+          body:
+            - call: [<.line.wait]

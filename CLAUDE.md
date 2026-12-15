@@ -7,7 +7,7 @@
 - `main` muss eine Klasse aus einer anderen Datei instanziieren (Compiler-Regel);
   Zustand gehoert in Klassen, nicht in Modul-Globals (spec/21 §6.2).
 - Kein Feature ohne Test.  `./run_tests.sh` muss gruen sein.
-- Das Sprachmodell erzeugt Daten (`WeltFragment` u. a.), nie Code.  Alles, was
+- Das Sprachmodell erzeugt Daten (`WorldFragment` u. a.), nie Code.  Alles, was
   ein Modell liefert, laeuft durch den Validator, bevor es gespeichert wird.
 - API-Schluessel gehoeren dem Spieler und bleiben im Browser (localStorage o. ae.).
   Der Server speichert keine Schluessel und loggt sie nie.  Was ein Client an

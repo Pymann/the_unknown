@@ -1,34 +1,34 @@
-# Dialog: ein Zug eines NPC im Gespraech, als Daten.
+# Dialog: ein Zug eines NPC im Conversation, als Daten.
 #
-# Der Text wird nur angezeigt (DialogBox).  Was das Gespraech im Spiel
-# veraendert, steht allein in `aktion`, und ausgefuehrt wird sie vom Spiel,
+# Der Text wird nur angezeigt (DialogBox).  Was das Conversation im Spiel
+# veraendert, steht allein in `action`, und ausgefuehrt wird sie vom Spiel,
 # nicht vom Modell.  Folgen und Aktionen kommen aus der Weltbibel
-# (`story.dialog_folgen`, `story.dialog_aktionen`).
+# (`story.dialog_follow`, `story.dialog_actions`).
 # Neue Felder nur am ENDE anhaengen.
 
-- import: "src/shared/story/welt_fakt.aiml"
-- import: "src/shared/story/dialog_ding.aiml"
+- import: "src/shared/story/world_fact.aiml"
+- import: "src/shared/story/dialog_thing.aiml"
 
 - model:
-    name: DialogAntwort
+    name: DialogAnswer
     fields:
       - [text,  string]
-      # weiter, quest_annehmen, ablehnen, ende
-      - [folge, string]
+      # weiter, quest_accept, ablehnen, ende
+      - [follow_up, string]
 
 - model:
-    name: DialogAktion
+    name: DialogAction
     fields:
-      # keine, quest_anbieten, gegenstand_geben, schritt_erfuellt
-      - [art,    string]
+      # keine, quest_offer, item_give, step_fulfilled
+      - [kind,    string]
       - [ref_id, string]
 
 - model:
-    name: DialogZug
+    name: DialogTurn
     fields:
       - [npc_id,       string]
       - [text,         string]
-      - [antworten,    list<DialogAntwort>]
-      - [aktion,       DialogAktion]
-      - [behauptungen, list<Behauptung>]
-      - [dinge,        list<DialogDing>]
+      - [answers,    list<DialogAnswer>]
+      - [action,       DialogAction]
+      - [claims, list<Claim>]
+      - [things,        list<DialogThing>]

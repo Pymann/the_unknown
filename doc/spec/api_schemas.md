@@ -54,7 +54,7 @@ testen will.
 
 - Ein Typ je Datei unter `src/generated/<stem>/`, das Barrel
   `src/generated/<stem>.aiml` importiert alle.  Importiert wird nur ueber
-  `src/client/ki/claude_antwort.aiml` bzw. `src/client/welt/pixellab_antwort.aiml`.
+  `src/client/ai/claude_answer.aiml` bzw. `src/client/world/pixellab_answer.aiml`.
 - Kurze Schluessel bekommen einen Feldnamen und einen `alias`: `id` ->
   `id_key`, PixelLab-Ecken `NW`/`NE`/`SW`/`SE` -> `nw_key` ... `se_key`.
 - Optionale Felder (`anyOf: [X, null]`) sind einfach `X`; `null` laesst den
@@ -68,6 +68,6 @@ testen will.
 
 ## Nicht generiert
 
-Die Anfragen (`ClaudeAnfrage`, PixelLab-JSON in `PixelLabDienst.anfrage`) und
+Die Anfragen (`ClaudeRequest`, PixelLab-JSON in `PixelLabService.request`) und
 die Spiel-Schemas in `data/schemas/` (das, was Claude als Spieldaten liefert)
 bleiben, wie sie sind.

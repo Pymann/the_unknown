@@ -2,346 +2,346 @@
 # angezeigt, gespeichert oder an den Server geschickt werden.  Laeuft im Client
 # und noch einmal auf dem Server (CLAUDE.md).
 #
-# Wie beim WeltValidator: Rueckgabe ist eine Liste kurzer Meldungen, leer =
+# Wie beim WorldValidator: Rueckgabe ist eine Liste kurzer Meldungen, leer =
 # angenommen.  Die Meldungen gehen spaeter unveraendert an das Modell zurueck,
 # damit es einmal reparieren kann.
 #
-# `kataloge` und `fakten` verdrahtet die StoryRuntime (classgroup).
+# `catalogs` und `facts` verdrahtet die StoryRuntime (classgroup).
 
-- import: "src/shared/story/fakten_basis.aiml"
+- import: "src/shared/story/fact_basis.aiml"
 - import: "src/shared/story/quest.aiml"
 - import: "src/shared/story/dialog.aiml"
-- import: "src/shared/story/npc_profil.aiml"
+- import: "src/shared/story/npc_profile.aiml"
 
 - class:
     name: StoryValidator
     members:
-      - [kataloge, ref<StoryKataloge>, null, { access: public }]
-      - [fakten,   ref<FaktenBasis>,   null, { access: public }]
+      - [catalogs, ref<StoryCatalogs>, null, { access: public }]
+      - [facts,   ref<FactBasis>,   null, { access: public }]
     methods:
       - def:
-          name: text_pruefen
-          args: [[fehler, list<string>], [was, string], [text, string], [max_len, i32]]
+          name: text_check
+          args: [[error, list<string>], [what, string], [text, string], [max_len, i32]]
           body:
             - if: [{ eq: [text.len, 0] }, true]
               then:
-                - call: [fehler.push, "${was} ist leer"]
+                - call: [error.push, "${what} is empty"]
             - if: [{ gt: [text.len, max_len] }, true]
               then:
-                - call: [fehler.push, "${was} ist laenger als ${max_len} Zeichen"]
+                - call: [error.push, "${what} is longer than ${max_len} characters"]
 
       - def:
-          name: im_katalog
-          args: [[fehler, list<string>], [was, string], [wert, string], [katalog, list<string>]]
+          name: in_catalog
+          args: [[error, list<string>], [what, string], [value, string], [catalog, list<string>]]
           body:
-            - if: [{ eq: [{ call: [katalog.contains, wert] }, false] }, true]
+            - if: [{ eq: [{ call: [catalog.contains, value] }, false] }, true]
               then:
-                - call: [fehler.push, "${was} '${wert}' steht nicht im Katalog"]
+                - call: [error.push, "${what} '${value}' is not in the catalog"]
 
-      # Jede Behauptung gegen die Faktenbasis; ausserdem duerfen sich zwei
+      # Jede Claim gegen die Faktenbasis; ausserdem duerfen sich zwei
       # Behauptungen desselben Textes nicht widersprechen.  Arten in
-      # `luegt_ueber` (bewusste Luege des NPC) werden uebersprungen.
+      # `lies_about` (bewusste Luege des NPC) werden uebersprungen.
       - def:
-          name: behauptungen_pruefen
+          name: claim_check
           access: public
-          args: [[fehler, list<string>], [liste, list<Behauptung>], [luegt_ueber, list<string>]]
+          args: [[error, list<string>], [list_of, list<Claim>], [lies_about, list<string>]]
           body:
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, liste.len] }
+                condition: { lt: [idx, list_of.len] }
                 body:
-                  - decl: [beh, Behauptung, { at: [liste, idx] }]
-                  - if: [{ eq: [{ call: [luegt_ueber.contains, beh.art] }, false] }, true]
+                  - decl: [keep, Claim, { at: [list_of, idx] }]
+                  - if: [{ eq: [{ call: [lies_about.contains, keep.kind] }, false] }, true]
                     then:
-                      - decl: [meldung, string, { call: [<.fakten.widerspruch, beh] }]
-                      - if: [{ gt: [meldung.len, 0] }, true]
+                      - decl: [notice, string, { call: [<.facts.contradiction, keep] }]
+                      - if: [{ gt: [notice.len, 0] }, true]
                         then:
-                          - call: [fehler.push, meldung]
-                      - decl: [vor, i32, 0]
+                          - call: [error.push, notice]
+                      - decl: [before, i32, 0]
                       - while:
-                          condition: { lt: [vor, idx] }
+                          condition: { lt: [before, idx] }
                           body:
-                            - decl: [frueher, Behauptung, { at: [liste, vor] }]
-                            - if: [{ and: [{ eq: [frueher.art, beh.art] }, { eq: [frueher.subjekt_id, beh.subjekt_id] }, { neq: [frueher.wert, beh.wert] }, { eq: [frueher.geruecht, false] }, { eq: [beh.geruecht, false] }] }, true]
+                            - decl: [earlier, Claim, { at: [list_of, before] }]
+                            - if: [{ and: [{ eq: [earlier.kind, keep.kind] }, { eq: [earlier.subject_id, keep.subject_id] }, { neq: [earlier.value, keep.value] }, { eq: [earlier.rumor, false] }, { eq: [keep.rumor, false] }] }, true]
                               then:
-                                - call: [fehler.push, "Widerspruch im Text: '${beh.subjekt_id}' hat ${beh.art} '${frueher.wert}' und '${beh.wert}'"]
-                            - set: [vor, { +: [vor, 1] }]
+                                - call: [error.push, "Contradiction in the text: '${keep.subject_id}' has ${keep.kind} '${earlier.value}' and '${keep.value}'"]
+                            - set: [before, { +: [before, 1] }]
                   - set: [idx, { +: [idx, 1] }]
 
       # Gibt es das Ziel eines Schritts (oder ist es ein Bedarf der Quest)?
       - def:
-          name: ziel_bekannt
-          args: [[schritt, QuestSchritt], [bedarf_ids, list<string>]]
+          name: target_known
+          args: [[step, QuestStep], [need_ids, list<string>]]
           return: bool
           body:
-            - if: [{ call: [bedarf_ids.contains, schritt.ziel_id] }, true]
+            - if: [{ call: [need_ids.contains, step.target_id] }, true]
               then:
                 - return: true
-            # gehe_zu: Ort, sprich_mit: NPC, besiege: Gegnerart, bringe: Gegenstand,
+            # go_to: Place, talk_with: NPC, besiege: Gegnerart, bringe: Item,
             # untersuche: Art eines Dings, sammle: Sammelart; finde: alles davon
-            - decl: [arten, list<string>, ["gehe_zu", "sprich_mit", "besiege", "bringe", "untersuche", "sammle"]]
-            - decl: [nummer, i32, { call: [arten.index_of, schritt.art] }]
-            - if: [{ eq: [nummer, 0] }, true]
+            - decl: [kinds, list<string>, ["go_to", "talk_with", "defeat", "bring", "examine", "gather"]]
+            - decl: [number, i32, { call: [kinds.index_of, step.kind] }]
+            - if: [{ eq: [number, 0] }, true]
               then:
-                - return: { call: [<.fakten.ist_ort, schritt.ziel_id] }
-            - if: [{ eq: [nummer, 1] }, true]
+                - return: { call: [<.facts.ist_place, step.target_id] }
+            - if: [{ eq: [number, 1] }, true]
               then:
-                - return: { call: [<.fakten.ist_npc, schritt.ziel_id] }
-            - if: [{ eq: [nummer, 2] }, true]
+                - return: { call: [<.facts.ist_npc, step.target_id] }
+            - if: [{ eq: [number, 2] }, true]
               then:
-                - return: { call: [<.kataloge.gegner_arten.contains, schritt.ziel_id] }
-            - if: [{ eq: [nummer, 3] }, true]
+                - return: { call: [<.catalogs.enemy_kinds.contains, step.target_id] }
+            - if: [{ eq: [number, 3] }, true]
               then:
-                - return: { call: [<.kataloge.gegenstaende.contains, schritt.ziel_id] }
-            - if: [{ eq: [nummer, 4] }, true]
+                - return: { call: [<.catalogs.items.contains, step.target_id] }
+            - if: [{ eq: [number, 4] }, true]
               then:
-                - return: { call: [<.kataloge.ding_arten.contains, schritt.ziel_id] }
-            - if: [{ eq: [nummer, 5] }, true]
+                - return: { call: [<.catalogs.thing_kinds.contains, step.target_id] }
+            - if: [{ eq: [number, 5] }, true]
               then:
-                - return: { call: [<.kataloge.sammel_arten.contains, schritt.ziel_id] }
-            - if: [{ call: [<.fakten.ist_npc, schritt.ziel_id] }, true]
-              then:
-                - return: true
-            - if: [{ call: [<.fakten.ist_ort, schritt.ziel_id] }, true]
+                - return: { call: [<.catalogs.gather_kinds.contains, step.target_id] }
+            - if: [{ call: [<.facts.ist_npc, step.target_id] }, true]
               then:
                 - return: true
-            - return: { call: [<.kataloge.gegenstaende.contains, schritt.ziel_id] }
+            - if: [{ call: [<.facts.ist_place, step.target_id] }, true]
+              then:
+                - return: true
+            - return: { call: [<.catalogs.items.contains, step.target_id] }
 
       # Lage eines Bedarfs: "" oder "<richtung>:<nah|weit>".
       - def:
-          name: lage_pruefen
-          args: [[fehler, list<string>], [bedarf, InhaltsBedarf]]
+          name: position_check
+          args: [[error, list<string>], [need, ContentNeed]]
           body:
-            - if: [{ eq: [bedarf.lage.len, 0] }, true]
+            - if: [{ eq: [need.position.len, 0] }, true]
               then:
                 - return: null
-            - decl: [teile, list<string>, { call: [bedarf.lage.split, ":"] }]
-            - decl: [gut, bool, false]
-            - if: [{ eq: [teile.len, 2] }, true]
+            - decl: [parts, list<string>, { call: [need.position.split, ":"] }]
+            - decl: [good, bool, false]
+            - if: [{ eq: [parts.len, 2] }, true]
               then:
-                - decl: [richtung, string, { at: [teile, 0] }]
-                - decl: [weite, string, { at: [teile, 1] }]
-                - set: [gut, { and: [{ call: [<.kataloge.richtungen.contains, richtung] }, { call: [<.kataloge.lagen.contains, weite] }] }]
-            - if: [{ eq: [gut, false] }, true]
+                - decl: [direction, string, { at: [parts, 0] }]
+                - decl: [wide, string, { at: [parts, 1] }]
+                - set: [good, { and: [{ call: [<.catalogs.directions.contains, direction] }, { call: [<.catalogs.positions.contains, wide] }] }]
+            - if: [{ eq: [good, false] }, true]
               then:
-                - call: [fehler.push, "Bedarf '${bedarf.bedarf_id}': Lage '${bedarf.lage}' ist nicht <richtung>:<nah|weit>"]
-            - if: [{ eq: [{ call: [<.fakten.ist_ort, bedarf.bezug_zone] }, false] }, true]
+                - call: [error.push, "Need '${need.need_id}': position '${need.position}' is not <direction>:<near|far>"]
+            - if: [{ eq: [{ call: [<.facts.ist_place, need.ref_zone] }, false] }, true]
               then:
-                - call: [fehler.push, "Bedarf '${bedarf.bedarf_id}': Bezugszone '${bedarf.bezug_zone}' gibt es nicht"]
+                - call: [error.push, "Need '${need.need_id}': reference zone '${need.ref_zone}' does not exist"]
 
       - def:
-          name: bedarfe_pruefen
-          args: [[fehler, list<string>], [quest, Quest]]
+          name: need_check
+          args: [[error, list<string>], [quest, Quest]]
           return: list<string>
           body:
             - decl: [ids, list<string>]
-            - decl: [leer, list<string>]
+            - decl: [empty, list<string>]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, quest.bedarfe.len] }
+                condition: { lt: [idx, quest.needs.len] }
                 body:
-                  - decl: [bedarf, InhaltsBedarf, { at: [quest.bedarfe, idx] }]
-                  - decl: [name, string, "Bedarf '${bedarf.bedarf_id}'"]
-                  - if: [{ eq: [bedarf.bedarf_id.len, 0] }, true]
+                  - decl: [need, ContentNeed, { at: [quest.needs, idx] }]
+                  - decl: [name, string, "Need '${need.need_id}'"]
+                  - if: [{ eq: [need.need_id.len, 0] }, true]
                     then:
-                      - call: [fehler.push, "Bedarf ${idx}: bedarf_id fehlt"]
-                  - if: [{ call: [ids.contains, bedarf.bedarf_id] }, true]
+                      - call: [error.push, "Need ${idx}: need_id is missing"]
+                  - if: [{ call: [ids.contains, need.need_id] }, true]
                     then:
-                      - call: [fehler.push, "${name} ist doppelt"]
-                  - if: [{ or: [{ call: [<.fakten.ist_npc, bedarf.bedarf_id] }, { call: [<.fakten.ist_ort, bedarf.bedarf_id] }] }, true]
+                      - call: [error.push, "${name} is duplicated"]
+                  - if: [{ or: [{ call: [<.facts.ist_npc, need.need_id] }, { call: [<.facts.ist_place, need.need_id] }] }, true]
                     then:
-                      - call: [fehler.push, "${name}: diese id gibt es schon in der Welt"]
-                  - call: [ids.push, bedarf.bedarf_id]
-                  - if: [{ neq: [bedarf.quest_id, quest.quest_id] }, true]
+                      - call: [error.push, "${name}: this id already exists in the world"]
+                  - call: [ids.push, need.need_id]
+                  - if: [{ neq: [need.quest_id, quest.quest_id] }, true]
                     then:
-                      - call: [fehler.push, "${name} gehoert zu Quest '${bedarf.quest_id}', nicht '${quest.quest_id}'"]
-                  - call: [<.im_katalog, fehler, "${name}: Art", bedarf.art, <.kataloge.bedarf_arten]
-                  - call: [<.text_pruefen, fehler, "${name}: Beschreibung", bedarf.beschreibung, <.kataloge.hinweis_max]
-                  - call: [<.lage_pruefen, fehler, bedarf]
-                  - call: [<.behauptungen_pruefen, fehler, bedarf.steckbrief, leer]
+                      - call: [error.push, "${name} belongs to quest '${need.quest_id}', not '${quest.quest_id}'"]
+                  - call: [<.in_catalog, error, "${name}: Art", need.kind, <.catalogs.need_kinds]
+                  - call: [<.text_check, error, "${name}: description", need.description, <.catalogs.hint_max]
+                  - call: [<.position_check, error, need]
+                  - call: [<.claim_check, error, need.profile_card, empty]
                   - set: [idx, { +: [idx, 1] }]
             - return: ids
 
       - def:
-          name: belohnung_pruefen
-          args: [[fehler, list<string>], [bel, Belohnung]]
+          name: reward_check
+          args: [[error, list<string>], [any, Reward]]
           body:
-            - if: [{ or: [{ lt: [bel.gold, 0] }, { gt: [bel.gold, <.kataloge.gold_max] }] }, true]
+            - if: [{ or: [{ lt: [any.gold, 0] }, { gt: [any.gold, <.catalogs.gold_max] }] }, true]
               then:
-                - call: [fehler.push, "Belohnung: Gold ${bel.gold} liegt nicht zwischen 0 und ${<.kataloge.gold_max}"]
-            - if: [{ gt: [bel.gegenstand_ids.len, <.kataloge.gegenstaende_max] }, true]
+                - call: [error.push, "Reward: gold ${any.gold} is not between 0 and ${<.catalogs.gold_max}"]
+            - if: [{ gt: [any.item_ids.len, <.catalogs.item_max] }, true]
               then:
-                - call: [fehler.push, "Belohnung: hoechstens ${<.kataloge.gegenstaende_max} Gegenstaende"]
+                - call: [error.push, "Reward: at most ${<.catalogs.item_max} items"]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, bel.gegenstand_ids.len] }
+                condition: { lt: [idx, any.item_ids.len] }
                 body:
-                  - call: [<.im_katalog, fehler, "Belohnung: Gegenstand", { at: [bel.gegenstand_ids, idx] }, <.kataloge.gegenstaende]
+                  - call: [<.in_catalog, error, "Reward: item", { at: [any.item_ids, idx] }, <.catalogs.items]
                   - set: [idx, { +: [idx, 1] }]
-            - if: [{ or: [{ lt: [bel.ruf_wert, { -: [0, <.kataloge.ruf_max] }] }, { gt: [bel.ruf_wert, <.kataloge.ruf_max] }] }, true]
+            - if: [{ or: [{ lt: [any.reputation_value, { -: [0, <.catalogs.reputation_max] }] }, { gt: [any.reputation_value, <.catalogs.reputation_max] }] }, true]
               then:
-                - call: [fehler.push, "Belohnung: Ruf ${bel.ruf_wert} liegt nicht zwischen -${<.kataloge.ruf_max} und ${<.kataloge.ruf_max}"]
+                - call: [error.push, "Reward: reputation ${any.reputation_value} is not between -${<.catalogs.reputation_max} and ${<.catalogs.reputation_max}"]
 
       - def:
-          name: quest_pruefen
+          name: quest_check
           access: public
           args: [[quest, Quest]]
           return: list<string>
           body:
-            - decl: [fehler, list<string>]
-            - decl: [leer, list<string>]
+            - decl: [error, list<string>]
+            - decl: [empty, list<string>]
             - if: [{ or: [{ eq: [quest.quest_id.len, 0] }, { gt: [quest.quest_id.len, 64] }] }, true]
               then:
-                - call: [fehler.push, "quest_id fehlt oder ist zu lang"]
-            - call: [<.text_pruefen, fehler, "Titel", quest.titel, <.kataloge.titel_max]
-            - call: [<.text_pruefen, fehler, "Anlass", quest.anlass, <.kataloge.text_max]
-            - if: [{ eq: [{ call: [<.fakten.ist_npc, quest.auftraggeber_npc] }, false] }, true]
+                - call: [error.push, "quest_id is missing or too long"]
+            - call: [<.text_check, error, "Title", quest.title, <.catalogs.title_max]
+            - call: [<.text_check, error, "Occasion", quest.occasion, <.catalogs.text_max]
+            - if: [{ eq: [{ call: [<.facts.ist_npc, quest.quest_giver_npc] }, false] }, true]
               then:
-                - call: [fehler.push, "Auftraggeber '${quest.auftraggeber_npc}' gibt es nicht"]
-            - call: [<.im_katalog, fehler, "Modus", quest.modus, <.kataloge.quest_modi]
-            - decl: [herkuenfte, list<string>, ["vorlage", "ki"]]
-            - if: [{ eq: [{ call: [herkuenfte.contains, quest.herkunft] }, false] }, true]
+                - call: [error.push, "Quest giver '${quest.quest_giver_npc}' does not exist"]
+            - call: [<.in_catalog, error, "Mode", quest.mode, <.catalogs.quest_modes]
+            - decl: [origins, list<string>, ["template", "ai"]]
+            - if: [{ eq: [{ call: [origins.contains, quest.origin] }, false] }, true]
               then:
-                - call: [fehler.push, "Herkunft '${quest.herkunft}' ist weder 'vorlage' noch 'ki'"]
-            - if: [{ or: [{ lt: [quest.frist_min, 0] }, { gt: [quest.frist_min, <.kataloge.frist_max_min] }] }, true]
+                - call: [error.push, "Origin '${quest.origin}' is neither 'template' nor 'ai'"]
+            - if: [{ or: [{ lt: [quest.deadline_min, 0] }, { gt: [quest.deadline_min, <.catalogs.deadline_max_min] }] }, true]
               then:
-                - call: [fehler.push, "Frist ${quest.frist_min} min liegt nicht zwischen 0 und ${<.kataloge.frist_max_min}"]
-            - decl: [bedarf_ids, list<string>, { call: [<.bedarfe_pruefen, fehler, quest] }]
-            - if: [{ or: [{ eq: [quest.schritte.len, 0] }, { gt: [quest.schritte.len, <.kataloge.schritte_max] }] }, true]
+                - call: [error.push, "Deadline ${quest.deadline_min} min is not between 0 and ${<.catalogs.deadline_max_min}"]
+            - decl: [need_ids, list<string>, { call: [<.need_check, error, quest] }]
+            - if: [{ or: [{ eq: [quest.steps.len, 0] }, { gt: [quest.steps.len, <.catalogs.step_max] }] }, true]
               then:
-                - call: [fehler.push, "Quest hat ${quest.schritte.len} Schritte, erlaubt sind 1 bis ${<.kataloge.schritte_max}"]
-            - decl: [genutzt, list<string>]
+                - call: [error.push, "Quest has ${quest.steps.len} steps, allowed are 1 to ${<.catalogs.step_max}"]
+            - decl: [used, list<string>]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, quest.schritte.len] }
+                condition: { lt: [idx, quest.steps.len] }
                 body:
-                  - decl: [schritt, QuestSchritt, { at: [quest.schritte, idx] }]
-                  - decl: [name, string, "Schritt ${idx}"]
-                  - call: [<.im_katalog, fehler, "${name}: Art", schritt.art, <.kataloge.schritt_arten]
-                  - if: [{ lt: [schritt.anzahl, 1] }, true]
+                  - decl: [step, QuestStep, { at: [quest.steps, idx] }]
+                  - decl: [name, string, "Step ${idx}"]
+                  - call: [<.in_catalog, error, "${name}: Art", step.kind, <.catalogs.step_kinds]
+                  - if: [{ lt: [step.count, 1] }, true]
                     then:
-                      - call: [fehler.push, "${name}: anzahl muss mindestens 1 sein"]
-                  - call: [<.text_pruefen, fehler, "${name}: Hinweis", schritt.hinweis, <.kataloge.hinweis_max]
-                  - if: [{ eq: [{ call: [<.ziel_bekannt, schritt, bedarf_ids] }, false] }, true]
+                      - call: [error.push, "${name}: count must be at least 1"]
+                  - call: [<.text_check, error, "${name}: hint", step.hint, <.catalogs.hint_max]
+                  - if: [{ eq: [{ call: [<.target_known, step, need_ids] }, false] }, true]
                     then:
-                      - call: [fehler.push, "${name}: Ziel '${schritt.ziel_id}' gibt es nicht (vorhandenes Ziel waehlen oder als Bedarf beschreiben)"]
-                  - call: [genutzt.push, schritt.ziel_id]
+                      - call: [error.push, "${name}: target '${step.target_id}' does not exist (choose an existing target or describe it as a need)"]
+                  - call: [used.push, step.target_id]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
             - while:
-                condition: { lt: [idx, bedarf_ids.len] }
+                condition: { lt: [idx, need_ids.len] }
                 body:
-                  - decl: [bid, string, { at: [bedarf_ids, idx] }]
-                  - if: [{ eq: [{ call: [genutzt.contains, bid] }, false] }, true]
+                  - decl: [bid, string, { at: [need_ids, idx] }]
+                  - if: [{ eq: [{ call: [used.contains, bid] }, false] }, true]
                     then:
-                      - call: [fehler.push, "Bedarf '${bid}' wird von keinem Schritt gebraucht"]
+                      - call: [error.push, "Need '${bid}' is not used by any step"]
                   - set: [idx, { +: [idx, 1] }]
-            - call: [<.belohnung_pruefen, fehler, quest.belohnung]
-            - call: [<.behauptungen_pruefen, fehler, quest.behauptungen, leer]
-            - return: fehler
+            - call: [<.reward_check, error, quest.reward]
+            - call: [<.claim_check, error, quest.claims, empty]
+            - return: error
 
       - def:
-          name: profil_pruefen
+          name: profile_check
           access: public
-          args: [[profil, NpcProfil]]
+          args: [[profile, NpcProfile]]
           return: list<string>
           body:
-            - decl: [fehler, list<string>]
-            - if: [{ eq: [{ call: [<.fakten.ist_npc, profil.npc_id] }, false] }, true]
+            - decl: [error, list<string>]
+            - if: [{ eq: [{ call: [<.facts.ist_npc, profile.npc_id] }, false] }, true]
               then:
-                - call: [fehler.push, "NPC '${profil.npc_id}' gibt es nicht"]
-            - call: [<.text_pruefen, fehler, "Sprechweise", profil.sprechweise, <.kataloge.hinweis_max]
-            - if: [{ gt: [profil.wissen.len, 5] }, true]
+                - call: [error.push, "NPC '${profile.npc_id}' does not exist"]
+            - call: [<.text_check, error, "SpeechStyle", profile.speech_style, <.catalogs.hint_max]
+            - if: [{ gt: [profile.knowledge.len, 5] }, true]
               then:
-                - call: [fehler.push, "Profil hat ${profil.wissen.len} Wissenseintraege, erlaubt sind hoechstens 5"]
+                - call: [error.push, "Profile has ${profile.knowledge.len} knowledge entries, at most 5 are allowed"]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, profil.wissen.len] }
+                condition: { lt: [idx, profile.knowledge.len] }
                 body:
-                  - call: [<.text_pruefen, fehler, "Wissen ${idx}", { at: [profil.wissen, idx] }, <.kataloge.hinweis_max]
+                  - call: [<.text_check, error, "Knowledge ${idx}", { at: [profile.knowledge, idx] }, <.catalogs.hint_max]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
             - while:
-                condition: { lt: [idx, profil.luegt_ueber.len] }
+                condition: { lt: [idx, profile.lies_about.len] }
                 body:
-                  - decl: [art, string, { at: [profil.luegt_ueber, idx] }]
-                  - if: [{ eq: [{ call: [<.kataloge.fakt_arten.contains, art] }, false] }, true]
+                  - decl: [kind, string, { at: [profile.lies_about, idx] }]
+                  - if: [{ eq: [{ call: [<.catalogs.fact_kinds.contains, kind] }, false] }, true]
                     then:
-                      - call: [fehler.push, "luegt_ueber: Art '${art}' steht nicht im Katalog"]
+                      - call: [error.push, "lies_about: kind '${kind}' is not in the catalog"]
                   - set: [idx, { +: [idx, 1] }]
             # Was das Profil ueber die Welt sagt, muss stimmen (Luegen gehoeren in Dialoge).
-            - decl: [leer, list<string>]
-            - call: [<.behauptungen_pruefen, fehler, profil.behauptungen, leer]
-            - return: fehler
+            - decl: [empty, list<string>]
+            - call: [<.claim_check, error, profile.claims, empty]
+            - return: error
 
       # Aktion eines Dialogzugs: Ziel passend zur Art.
       - def:
-          name: aktion_pruefen
-          args: [[fehler, list<string>], [akt, DialogAktion], [profil, NpcProfil]]
+          name: action_check
+          args: [[error, list<string>], [act, DialogAction], [profile, NpcProfile]]
           body:
-            # Reihenfolge wie story.dialog_aktionen
-            - decl: [arten, list<string>, ["keine", "quest_anbieten", "gegenstand_geben", "schritt_erfuellt"]]
-            - decl: [nummer, i32, { call: [arten.index_of, akt.art] }]
-            - if: [{ and: [{ eq: [nummer, 0] }, { gt: [akt.ref_id.len, 0] }] }, true]
+            # Reihenfolge wie story.dialog_actions
+            - decl: [kinds, list<string>, ["none", "quest_offer", "item_give", "step_fulfilled"]]
+            - decl: [number, i32, { call: [kinds.index_of, act.kind] }]
+            - if: [{ and: [{ eq: [number, 0] }, { gt: [act.ref_id.len, 0] }] }, true]
               then:
-                - call: [fehler.push, "Aktion 'keine' darf keine ref_id haben"]
-            - if: [{ and: [{ eq: [nummer, 1] }, { eq: [{ call: [profil.quest_ids.contains, akt.ref_id] }, false] }] }, true]
+                - call: [error.push, "Action 'none' may not have a ref_id"]
+            - if: [{ and: [{ eq: [number, 1] }, { eq: [{ call: [profile.quest_ids.contains, act.ref_id] }, false] }] }, true]
               then:
-                - call: [fehler.push, "Aktion quest_anbieten: Quest '${akt.ref_id}' gehoert nicht zu diesem NPC"]
-            - if: [{ and: [{ eq: [nummer, 2] }, { eq: [{ call: [<.kataloge.gegenstaende.contains, akt.ref_id] }, false] }] }, true]
+                - call: [error.push, "Action quest_offer: quest '${act.ref_id}' does not belong to this NPC"]
+            - if: [{ and: [{ eq: [number, 2] }, { eq: [{ call: [<.catalogs.items.contains, act.ref_id] }, false] }] }, true]
               then:
-                - call: [fehler.push, "Aktion gegenstand_geben: Gegenstand '${akt.ref_id}' steht nicht im Katalog"]
-            - if: [{ and: [{ eq: [nummer, 3] }, { eq: [akt.ref_id.len, 0] }] }, true]
+                - call: [error.push, "Action item_give: item '${act.ref_id}' is not in the catalog"]
+            - if: [{ and: [{ eq: [number, 3] }, { eq: [act.ref_id.len, 0] }] }, true]
               then:
-                - call: [fehler.push, "Aktion schritt_erfuellt braucht die quest_id als ref_id"]
+                - call: [error.push, "Action step_fulfilled needs the quest_id as ref_id"]
 
       - def:
-          name: dialog_pruefen
+          name: dialog_check
           access: public
-          args: [[zug, DialogZug], [profil, NpcProfil]]
+          args: [[turn, DialogTurn], [profile, NpcProfile]]
           return: list<string>
           body:
-            - decl: [fehler, list<string>]
-            - if: [{ neq: [zug.npc_id, profil.npc_id] }, true]
+            - decl: [error, list<string>]
+            - if: [{ neq: [turn.npc_id, profile.npc_id] }, true]
               then:
-                - call: [fehler.push, "Dialog gehoert zu '${zug.npc_id}', nicht zu '${profil.npc_id}'"]
-            - call: [<.text_pruefen, fehler, "Text", zug.text, <.kataloge.text_max]
-            - if: [{ gt: [zug.antworten.len, <.kataloge.antworten_max] }, true]
+                - call: [error.push, "Dialog belongs to '${turn.npc_id}', not to '${profile.npc_id}'"]
+            - call: [<.text_check, error, "Text", turn.text, <.catalogs.text_max]
+            - if: [{ gt: [turn.answers.len, <.catalogs.answers_max] }, true]
               then:
-                - call: [fehler.push, "Dialog hat ${zug.antworten.len} Antworten, erlaubt sind hoechstens ${<.kataloge.antworten_max}"]
+                - call: [error.push, "Dialog has ${turn.answers.len} answers, at most ${<.catalogs.answers_max} are allowed"]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, zug.antworten.len] }
+                condition: { lt: [idx, turn.answers.len] }
                 body:
-                  - decl: [antw, DialogAntwort, { at: [zug.antworten, idx] }]
-                  - call: [<.text_pruefen, fehler, "Antwort ${idx}", antw.text, <.kataloge.antwort_max]
-                  - call: [<.im_katalog, fehler, "Antwort ${idx}: Folge", antw.folge, <.kataloge.dialog_folgen]
+                  - decl: [reply, DialogAnswer, { at: [turn.answers, idx] }]
+                  - call: [<.text_check, error, "Answer ${idx}", reply.text, <.catalogs.answer_max]
+                  - call: [<.in_catalog, error, "Answer ${idx}: follow-up", reply.follow_up, <.catalogs.dialog_follow]
                   - set: [idx, { +: [idx, 1] }]
-            - decl: [akt, DialogAktion, zug.aktion]
-            - call: [<.im_katalog, fehler, "Aktion", akt.art, <.kataloge.dialog_aktionen]
-            - call: [<.aktion_pruefen, fehler, akt, profil]
-            - call: [<.behauptungen_pruefen, fehler, zug.behauptungen, profil.luegt_ueber]
-            - call: [<.dinge_pruefen, fehler, zug.dinge]
-            - return: fehler
+            - decl: [act, DialogAction, turn.action]
+            - call: [<.in_catalog, error, "Action", act.kind, <.catalogs.dialog_actions]
+            - call: [<.action_check, error, act, profile]
+            - call: [<.claim_check, error, turn.claims, profile.lies_about]
+            - call: [<.thing_check, error, turn.things]
+            - return: error
 
-      # Dinge im Raum: Art aus story.ding_arten, `bei` leer oder eine Objektart,
-      # kurze Beschreibung, hoechstens story.grenzen.dinge_max.
+      # Dinge im Raum: Art aus story.thing_kinds, `near` leer oder eine Objektart,
+      # kurze Beschreibung, hoechstens story.grenzen.thing_max.
       - def:
-          name: dinge_pruefen
+          name: thing_check
           access: public
-          args: [[fehler, list<string>], [dinge, list<DialogDing>]]
+          args: [[error, list<string>], [things, list<DialogThing>]]
           body:
-            - if: [{ gt: [dinge.len, <.kataloge.dinge_max] }, true]
+            - if: [{ gt: [things.len, <.catalogs.thing_max] }, true]
               then:
-                - call: [fehler.push, "Dialog stellt ${dinge.len} Dinge auf, erlaubt sind hoechstens ${<.kataloge.dinge_max}"]
+                - call: [error.push, "Dialog places ${things.len} things, at most ${<.catalogs.thing_max} are allowed"]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, dinge.len] }
+                condition: { lt: [idx, things.len] }
                 body:
-                  - decl: [ding, DialogDing, { at: [dinge, idx] }]
-                  - call: [<.im_katalog, fehler, "Ding ${idx}: Art", ding.art, <.kataloge.ding_arten]
-                  - if: [{ gt: [ding.bei.len, 0] }, true]
+                  - decl: [thing, DialogThing, { at: [things, idx] }]
+                  - call: [<.in_catalog, error, "Ding ${idx}: Art", thing.kind, <.catalogs.thing_kinds]
+                  - if: [{ gt: [thing.near.len, 0] }, true]
                     then:
-                      - call: [<.im_katalog, fehler, "Ding ${idx}: bei", ding.bei, <.kataloge.objekt_arten]
-                  - call: [<.text_pruefen, fehler, "Ding ${idx}", ding.beschreibung, <.kataloge.antwort_max]
+                      - call: [<.in_catalog, error, "Thing ${idx}: near", thing.near, <.catalogs.object_kinds]
+                  - call: [<.text_check, error, "Ding ${idx}", thing.description, <.catalogs.answer_max]
                   - set: [idx, { +: [idx, 1] }]

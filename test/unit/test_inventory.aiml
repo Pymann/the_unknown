@@ -1,0 +1,84 @@
+# Unit-Test Inventory: Aufnehmen bis voll, Anlegen mit Tausch, Ablegen, und die
+# Fehlertexte fuer nicht anlegbare Dinge und leere Plaetze.
+
+- import: "src/shared/player/inventory.aiml"
+
+- def:
+    name: thing
+    args: [[ident, string], [slot, string]]
+    return: Item
+    body:
+      - decl: [new, Item]
+      - set: [new.item_id, "${ident}"]
+      - set: [new.name, "${ident}"]
+      - set: [new.slot, "${slot}"]
+      - return: new
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [inv, ptr<Inventory>, { new: Inventory }]
+      - call: [inv.setup]
+      - if: [{ neq: [inv.equipment.len, 6] }, true]
+        then:
+          - print: ["FAIL ${inv.equipment.len} equipment slots"]
+          - return: 1
+      - call: [inv.pick_up, { call: [thing, "short_sword", "weapon"] }]
+      - call: [inv.pick_up, { call: [thing, "potion", ""] }]
+      - call: [inv.pick_up, { call: [thing, "long_sword", "weapon"] }]
+
+      # Anlegen: Kurzschwert auf "waffe" (Index 2)
+      - decl: [notice, string, { call: [inv.equip, 0] }]
+      - if: [{ or: [{ gt: [notice.len, 0] }, { eq: [{ call: [inv.occupied, 2] }, 0] }, { neq: [inv.bag.len, 2] }] }, true]
+        then:
+          - print: ["FAIL equip: '${notice}', bag ${inv.bag.len}"]
+          - return: 1
+      # Trank ist nicht anlegbar
+      - set: [notice, { call: [inv.equip, 0] }]
+      - if: [{ eq: [notice.len, 0] }, true]
+        then:
+          - print: ["FAIL potion was equipped"]
+          - return: 1
+      # Tausch: Langschwert (Beutel 1) ersetzt das Kurzschwert, das in den Beutel geht
+      - set: [notice, { call: [inv.equip, 1] }]
+      - decl: [weapon, Item, { at: [inv.equipment, 2] }]
+      - decl: [back, Item, { at: [inv.bag, 1] }]
+      - if: [{ or: [{ neq: [weapon.item_id, "long_sword"] }, { neq: [back.item_id, "short_sword"] }] }, true]
+        then:
+          - print: ["FAIL swap: weapon '${weapon.item_id}', bag[1] '${back.item_id}'"]
+          - return: 1
+      # Ablegen
+      - set: [notice, { call: [inv.unequip, 2] }]
+      - if: [{ or: [{ gt: [notice.len, 0] }, { neq: [{ call: [inv.occupied, 2] }, 0] }, { neq: [inv.bag.len, 3] }] }, true]
+        then:
+          - print: ["FAIL unequip: '${notice}'"]
+          - return: 1
+      - set: [notice, { call: [inv.unequip, 2] }]
+      - if: [{ eq: [notice.len, 0] }, true]
+        then:
+          - print: ["FAIL empty slot unequipped"]
+          - return: 1
+      # Verbrauchen: Trank raus, zweites Mal nichts mehr da
+      - decl: [prior, i32, inv.bag.len]
+      - if: [{ or: [{ eq: [{ call: [inv.consume, "potion"] }, false] }, { neq: [inv.bag.len, { -: [prior, 1] }] }] }, true]
+        then:
+          - print: ["FAIL potion not consumed"]
+          - return: 1
+      - if: [{ call: [inv.consume, "potion"] }, true]
+        then:
+          - print: ["FAIL second potion consumed"]
+          - return: 1
+
+      # Beutel voll
+      - while:
+          condition: { lt: [inv.bag.len, 16] }
+          body:
+            - call: [inv.pick_up, { call: [thing, "stone", ""] }]
+      - set: [notice, { call: [inv.pick_up, { call: [thing, "still_one_stone", ""] }] }]
+      - if: [{ eq: [notice.len, 0] }, true]
+        then:
+          - print: ["FAIL 17th item fits into the bag"]
+          - return: 1
+      - print: ["PASS inventory"]
+      - return: 0

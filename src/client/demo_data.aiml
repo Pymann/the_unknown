@@ -1,0 +1,100 @@
+# DemoData: fuellt die GameUi mit Beispieldaten, solange Client und Server
+# noch nicht verbunden sind (plan_vertical_slice Schritt 5/6).  Voelker kommen aus
+# der Weltbibel, die Startzone aus data/world/start_town.json; die Nachbarzone
+# "Nebelwald" steht fuer eine spaeter erzeugte Zone.  Alles hier sind Daten.
+
+- import: "src/shared/world/world_fragment.aiml"
+- import: "src/client/ui/game_ui.aiml"
+
+- class:
+    name: DemoData
+    methods:
+      - def:
+          name: peoples
+          access: public
+          args: [[game, ref<GameUi>], [bible_path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, bible_path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [races, ref<yaml_node>, { call: [yaml.get, root, "races"] }]
+            - decl: [texts, ref<yaml_node>, { call: [yaml.get, root, "race_texts"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, races] }] }
+                body:
+                  - decl: [race, string, { call: [yaml.scalar, { call: [yaml.item, races, idx] }] }]
+                  - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, texts, race] }] }]
+                  - call: [game.creation.race_add, race, text]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: exit
+          access: public
+          args: [[direction, string], [target, string]]
+          return: ZoneExit
+          body:
+            - decl: [new, ZoneExit]
+            - set: [new.direction, "${direction}"]
+            - set: [new.target_zone_id, "${target}"]
+            - return: new
+
+      - def:
+          name: thing
+          access: public
+          args: [[name, string], [slot, string], [symbol, string], [text, string], [tag, string]]
+          return: Item
+          body:
+            - decl: [new, Item]
+            - set: [new.item_id, { call: [name.lower] }]
+            - set: [new.name, "${name}"]
+            - set: [new.slot, "${slot}"]
+            - set: [new.symbol, "${symbol}"]
+            - set: [new.description, "${text}"]
+            - call: [new.tags.push, "${tag}"]
+            - return: new
+
+      - def:
+          name: fill
+          access: public
+          args: [[game, ref<GameUi>]]
+          body:
+            - call: [<.peoples, game, "data/world/world_bible.yaml"]
+            # Zonen: Nebelfurt, noerdlich davon der Nebelwald (bekannt), sonst Nebel
+            - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+            - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+            - call: [game.world_laden, ask]
+            - decl: [start, Zone, ask.zone]
+            - call: [start.exits.clear]
+            - call: [start.exits.push, { call: [<.exit, "north", "mist_forest"] }]
+            - call: [start.exits.push, { call: [<.exit, "east", ""] }]
+            - call: [game.zones.push, start]
+            - decl: [forest, Zone]
+            - set: [forest.zone_id, "mist_forest"]
+            - set: [forest.name, "Mist Forest"]
+            - set: [forest.terrain, "forest"]
+            - call: [forest.exits.push, { call: [<.exit, "south", "start_town"] }]
+            - call: [forest.exits.push, { call: [<.exit, "west", ""] }]
+            - call: [forest.exits.push, { call: [<.exit, "north", ""] }]
+            - call: [game.zones.push, forest]
+            - set: [game.hero.zone_id, "start_town"]
+            # Werte nach doc/spec/character_system.md (Startwerte noch offen)
+            - set: [game.stats.level, 1]
+            - set: [game.stats.experience, 30]
+            - set: [game.stats.experience_next, 100]
+            - set: [game.stats.strength, 6]
+            - set: [game.stats.dexterity, 5]
+            - set: [game.stats.stamina, 7]
+            - set: [game.stats.streaks, 4]
+            - set: [game.stats.streaks_max, 5]
+            - set: [game.stats.hit, 3]
+            - set: [game.stats.hit_max, 3]
+            - set: [game.stats.critical, 2]
+            - set: [game.stats.critical_max, 2]
+            # Startausruestung
+            - call: [game.inventory.pick_up, { call: [<.thing, "Short Sword", "weapon", "sword", "Notched, but loyal.", "blade"] }]
+            - call: [game.inventory.pick_up, { call: [<.thing, "Leather Cap", "head", "hero", "Soft and warm.", "leather"] }]
+            - call: [game.inventory.pick_up, { call: [<.thing, "Wooden Shield", "shield", "shield", "With a golden cross.", "wood"] }]
+            - call: [game.inventory.pick_up, { call: [<.thing, "Mist Potion", "", "potion", "Smells of rain.", "potion"] }]
+            - call: [game.inventory.pick_up, { call: [<.thing, "Old Map", "", "map", "Shows only mist.", "paper"] }]
+            - call: [game.inventory.pick_up, { call: [<.thing, "Copper Ring", "jewelry", "ring", "A stone that glows.", "copper"] }]
+            - call: [game.inventory.equip, 0]

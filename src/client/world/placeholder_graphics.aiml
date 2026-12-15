@@ -1,0 +1,117 @@
+# PlaceholderGraphics: Schwarz-Weiss-Haut der Karte (MapGraphics).
+#
+# Malt jede Kachel und jedes Objekt beim ersten Gebrauch mit PlaceholderPainter
+# und legt die Textur unter "pl_<...>" in den Asset-Cache (PlaceholderCache).  Die
+# Groessen der Objektbilder sind dieselben wie bei ImageGraphics, damit die
+# Prefabs (MapImage<b>x<h>) passen.
+#
+# Der Held: mit hero_image 1 das vorhandene Sprite (assets/map/hero_*), mit 0
+# ein Strichmaennchen.
+
+- import: "src/client/world/map_graphics.aiml"
+- import: "src/client/world/placeholder_painter.aiml"
+
+- class:
+    name: PlaceholderGraphics
+    implements: [MapGraphics]
+    members:
+      - [cache,    ptr<PlaceholderCache>, null, { access: public }]
+      - [groessen, ptr<ImageGraphics>, null, { access: public }]
+      - [hero_image, i32, 1, { access: public }]
+      # 0: nur Namen liefern, nichts malen (Unit-Tests ohne GL-Kontext).
+      - [with_gl,   i32, 1, { access: public }]
+    methods:
+      - def:
+          name: ready
+          access: public
+          args: [[trunk, string], [group, string], [name, string], [mask, i32], [groesse, list<i32>]]
+          return: string
+          body:
+            - if: [{ eq: [<.cache, null] }, true]
+              then:
+                - set: [<.cache, { new: PlaceholderCache }]
+            - set: [<.cache.with_gl, <.with_gl]
+            - return: { call: [<.cache.ready, trunk, group, name, mask, groesse] }
+
+      # Eigene Kachelsaetze (PixelLab) gibt es hier nicht: alles Schwarz-Weiss.
+      - def:
+          name: tile
+          access: public
+          args: [[sentence_layer, string], [sentence_trunk, string], [layer, string], [mask, i32]]
+          return: string
+          body:
+            - return: { call: [<.ready, "pl_tile_${layer}_${mask}", "ground", layer, mask, [32, 32]] }
+
+      - def:
+          name: base
+          access: public
+          args: [[inside, i32]]
+          return: string
+          body:
+            - if: [{ eq: [inside, 1] }, true]
+              then:
+                - return: { call: [<.ready, "pl_base_inside", "base", "inside", 1, [32, 32]] }
+            - return: { call: [<.ready, "pl_base_outside", "base", "outside", 0, [32, 32]] }
+
+      - def: { name: base_underlay, access: public, return: i32, body: [{ return: 1 }] }
+
+      - def:
+          name: object_width
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [<.groessen, null] }, true]
+              then:
+                - set: [<.groessen, { new: ImageGraphics }]
+            - return: { call: [<.groessen.object_width, kind] }
+
+      - def:
+          name: object_height
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [<.groessen, null] }, true]
+              then:
+                - set: [<.groessen, { new: ImageGraphics }]
+            - return: { call: [<.groessen.object_height, kind] }
+
+      - def:
+          name: object
+          access: public
+          args: [[kind, string]]
+          return: string
+          body:
+            - decl: [width, i32, { call: [<.object_width, kind] }]
+            - decl: [height, i32, { call: [<.object_height, kind] }]
+            - return: { call: [<.ready, "pl_object_${kind}", "object", kind, 0, [width, height]] }
+
+      - def:
+          name: hero
+          access: public
+          args: [[facing, string]]
+          return: string
+          body:
+            - if: [{ eq: [<.hero_image, 1] }, true]
+              then:
+                - return: "hero_${facing}"
+            - return: { call: [<.ready, "pl_hero_${facing}", "hero", facing, 0, [68, 68]] }
+
+      # NPCs: Smiley (eine Grafik fuer alle Rollen).
+      - def:
+          name: npc
+          access: public
+          args: [[role, string]]
+          return: string
+          body:
+            - return: { call: [<.ready, "pl_npc", "npc", "smiley", 0, [68, 68]] }
+
+      # Enemy: dunkler Leib mit Hoernern (eine Grafik fuer alle Arten).
+      - def:
+          name: enemy
+          access: public
+          args: [[kind, string]]
+          return: string
+          body:
+            - return: { call: [<.ready, "pl_enemy", "enemy", "enemy", 0, [68, 68]] }

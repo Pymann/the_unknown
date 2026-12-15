@@ -1,0 +1,202 @@
+# Unit-Test fuer GameStory: Templates sind gueltig, ein Conversation mit Maren
+# bietet eine Quest an, die Quest laeuft ueber Ereignisse bis zum Ende, und
+# danach bietet Maren die naechste an.  Kein Netz, kein Schluessel.
+
+- import: "src/client/story/game_story.aiml"
+- import: "src/client/ui/quest_log.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+# 0 = Conversation steht auf Knoten `soll`, sonst 1 mit Meldung.
+- def:
+    name: node_check
+    args: [[story, ref<GameStory>], [soll, string], [what, string]]
+    return: i32
+    body:
+      - decl: [ist, string, "${story.conversation.node.node_id}"]
+      - if: [{ neq: [ist, soll] }, true]
+        then:
+          - return: { call: [missing, "${what}: node '${ist}' instead of '${soll}'"] }
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.quest_book.clear]
+      - if: [{ gt: [story.templates.error.len, 0] }, true]
+        then:
+          - return: { call: [missing, story.templates.error] }
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - call: [story.facts.off_fragment, start]
+      - decl: [maren, Npc, { at: [start.npcs, 0] }]
+
+      # 1. Alle Templates fuer Maren sind gueltig (Quests und jeder Knoten).
+      - decl: [sentence, TemplateSentence, { call: [story.templates.for_npc, maren] }]
+      - decl: [q_idx, i32, 0]
+      - while:
+          condition: { lt: [q_idx, sentence.quests.len] }
+          body:
+            - decl: [quest, Quest, { at: [sentence.quests, q_idx] }]
+            - decl: [q_error, list<string>, { call: [story.validator.quest_check, quest] }]
+            - if: [{ gt: [q_error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [q_error, 0] }]
+                - return: { call: [missing, "template ${quest.quest_id}: ${first}"] }
+            - set: [q_idx, { +: [q_idx, 1] }]
+      - decl: [d_idx, i32, 0]
+      - while:
+          condition: { lt: [d_idx, sentence.dialogs.len] }
+          body:
+            - decl: [template, DialogTemplate, { at: [sentence.dialogs, d_idx] }]
+            - decl: [k_idx, i32, 0]
+            - while:
+                condition: { lt: [k_idx, template.node.len] }
+                body:
+                  - decl: [node, DialogNode, { at: [template.node, k_idx] }]
+                  - decl: [d_error, list<string>, { call: [story.validator.dialog_check, node.turn, template.profile] }]
+                  - if: [{ gt: [d_error.len, 0] }, true]
+                    then:
+                      - decl: [first, string, { at: [d_error, 0] }]
+                      - return: { call: [missing, "template ${template.role}/${node.node_id}: ${first}"] }
+                  - if: [{ neq: [node.targets.len, node.turn.answers.len] }, true]
+                    then:
+                      - return: { call: [missing, "template ${template.role}/${node.node_id}: ${node.targets.len} targets for ${node.turn.answers.len} answers"] }
+                  - set: [k_idx, { +: [k_idx, 1] }]
+            - set: [d_idx, { +: [d_idx, 1] }]
+
+      # 2. Conversation: Start, "Arbeit?", Quest annehmen.
+      - call: [story.conversation.address, maren]
+      - decl: [first_resp, list<string>, { call: [story.conversation.answers] }]
+      - if: [{ neq: [first_resp.len, 2] }, true]
+        then:
+          - return: { call: [missing, "start does not have 2 answers"] }
+      - call: [story.conversation.choose, 1]
+      - if: [{ neq: [{ call: [node_check, story, "work", "work node not reached"] }, 0] }, true]
+        then:
+          - return: 1
+      # Der Arbeit-Knoten stellt das Fass hinter die Theke.
+      - decl: [things, list<DialogThing>, { call: [story.conversation.thing_collect] }]
+      - if: [{ neq: [things.len, 1] }, true]
+        then:
+          - return: { call: [missing, "work node: ${things.len} things instead of 1"] }
+      - decl: [thing, DialogThing, { at: [things, 0] }]
+      - if: [{ or: [{ neq: [thing.kind, "barrel"] }, { neq: [thing.near, "bar_counter"] }] }, true]
+        then:
+          - return: { call: [missing, "work node: thing ${thing.kind} near ${thing.near}"] }
+      - call: [story.conversation.choose, 0]
+      - if: [{ neq: [{ call: [story.quest_book.status, "barrel_start_town_innkeeper"] }, "active"] }, true]
+        then:
+          - return: { call: [missing, "barrel quest not active"] }
+      # Questlog: die angenommene Quest steht mit Auftraggeber und Schritt drin.
+      - decl: [log_window, ptr<QuestLog>, { new: QuestLog }]
+      - decl: [log_text, string, { call: [log_window.content, story.quest_book, start.npcs] }]
+      - decl: [barrel_quest, Quest, { at: [story.quest_book.quests, 0] }]
+      - if: [{ lt: [{ call: [log_text.index_of, barrel_quest.title] }, 0] }, true]
+        then:
+          - return: { call: [missing, "quest log without title: ${log_text}"] }
+      - if: [{ lt: [{ call: [log_text.index_of, "from ${maren.name}"] }, 0] }, true]
+        then:
+          - return: { call: [missing, "quest log without quest giver: ${log_text}"] }
+      - if: [{ lt: [{ call: [log_text.index_of, "Step 1/"] }, 0] }, true]
+        then:
+          - return: { call: [missing, "quest log without step: ${log_text}"] }
+      - if: [{ neq: [{ call: [story.facts.value, "possession", "start_town_innkeeper"] }, "barrel"] }, true]
+        then:
+          - return: { call: [missing, "claim 'possession barrel' did not become a fact"] }
+
+      # 3. Fortschritt: falsches Ereignis zaehlt nicht, richtiges schon.
+      - call: [story.quest_book.event, "examine", "crate"]
+      - decl: [hint, string, { call: [story.quest_book.hint] }]
+      - if: [{ neq: [hint, "Examine the barrel behind the counter (stand next to it)."] }, true]
+        then:
+          - return: { call: [missing, "hint wrong: '${hint}'"] }
+      - decl: [targets, list<string>, { call: [story.quest_book.current_targets, "examine"] }]
+      - decl: [active, list<Quest>, { call: [story.quest_book.active] }]
+      - if: [{ or: [{ neq: [targets.len, 1] }, { neq: [{ call: [targets.index_of, "barrel"] }, 0] }, { neq: [active.len, 1] }] }, true]
+        then:
+          - return: { call: [missing, "current targets or active quests wrong"] }
+      - call: [story.quest_book.event, "examine", "barrel"]
+      - decl: [done, list<Quest>, { call: [story.conversation.address, maren] }]
+      - if: [{ neq: [done.len, 1] }, true]
+        then:
+          - return: { call: [missing, "barrel quest not completed"] }
+      - if: [{ neq: [{ call: [node_check, story, "thanks", "no thanks after the quest"] }, 0] }, true]
+        then:
+          - return: 1
+
+      # 4. Naechste Arbeit: die Fass-Quest ist bekannt, also kommt der Geist.
+      - call: [story.conversation.address, maren]
+      - call: [story.conversation.choose, 1]
+      - if: [{ neq: [{ call: [node_check, story, "work2", "second work not reached"] }, 0] }, true]
+        then:
+          - return: 1
+      - call: [story.conversation.choose, 0]
+      - call: [story.quest_book.event, "defeat", "mist_spirit"]
+      - set: [done, { call: [story.conversation.address, maren] }]
+      - if: [{ neq: [done.len, 1] }, true]
+        then:
+          - return: { call: [missing, "spirit quest not completed"] }
+      - call: [story.conversation.choose, 0]
+      # 5. Dritte Arbeit: Pilze sammeln (sammle pilz 4), dann ist nichts mehr da.
+      - call: [story.conversation.new_quests_collect]
+      - call: [story.conversation.address, maren]
+      - call: [story.conversation.choose, 1]
+      - if: [{ neq: [{ call: [node_check, story, "work3", "third work (mushrooms) not reached"] }, 0] }, true]
+        then:
+          - return: 1
+      - call: [story.conversation.choose, 0]
+      - decl: [mushrooms, list<Quest>, { call: [story.conversation.new_quests_collect] }]
+      - if: [{ neq: [mushrooms.len, 1] }, true]
+        then:
+          - return: { call: [missing, "mushroom quest not reported as a new quest (${mushrooms.len})"] }
+      - decl: [gather, list<string>, { call: [story.quest_book.current_targets, "gather"] }]
+      - if: [{ neq: [gather.len, 1] }, true]
+        then:
+          - return: { call: [missing, "mushroom quest does not gather"] }
+      - decl: [p_idx, i32, 0]
+      - while:
+          condition: { lt: [p_idx, 4] }
+          body:
+            - call: [story.quest_book.event, "gather", "mushroom"]
+            - set: [p_idx, { +: [p_idx, 1] }]
+      - set: [done, { call: [story.conversation.address, maren] }]
+      - if: [{ neq: [done.len, 1] }, true]
+        then:
+          - return: { call: [missing, "mushroom quest not completed"] }
+      - call: [story.conversation.choose, 0]
+      - call: [story.conversation.address, maren]
+      - call: [story.conversation.choose, 1]
+      - if: [{ neq: [{ call: [node_check, story, "none_work", "no work expected after three quests"] }, 0] }, true]
+        then:
+          - return: 1
+
+      # 5. Speichern und wieder lesen.
+      - call: [story.quest_book.write]
+      - decl: [second_one, ptr<GameStory>, { new: GameStory }]
+      - call: [second_one.quest_book.read]
+      - if: [{ neq: [{ call: [second_one.quest_book.status, "spirit_start_town_innkeeper"] }, "done"] }, true]
+        then:
+          - return: { call: [missing, "QuestBook not saved"] }
+      - call: [story.quest_book.clear]
+
+      # 6. NPC ohne eigene Vorlage bekommt die allgemeine.
+      - decl: [foreign, Npc, maren]
+      - set: [foreign.npc_id, "start_town_innkeeper"]
+      - set: [foreign.role, "guard"]
+      - call: [story.conversation.address, foreign]
+      - decl: [sentence_text, string, { call: [story.conversation.text] }]
+      - if: [{ neq: [sentence_text, "Hm? I do not know you. The mist brings new faces every day."] }, true]
+        then:
+          - return: { call: [missing, "general template not used: '${sentence_text}'"] }
+
+      - print: ["ok quest_book"]
+      - return: 0

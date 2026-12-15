@@ -1,0 +1,27 @@
+# Zone und Ausgang: die Einheit, in der die Welt entsteht.
+#
+# Eine Zone ist der Place, den ein Spieler auf einem Bildschirm sieht.  Ausgaenge
+# fuehren in Nachbarzonen; `target_zone_id` ist leer, solange die Nachbarzone noch
+# nicht generiert ist.  Genau dieser leere Ausgang ist der Ausloeser fuer die
+# Generierung (siehe doc/spec/plan_vertical_slice.md, Schritt 5).
+#
+# Felder sind aus DataCreatures `Zone`/`ZoneTransfer` abgeleitet und verschlankt.
+# Neue Felder nur am ENDE anhaengen, damit gespeicherte Zonen lesbar bleiben.
+
+- model:
+    name: ZoneExit
+    fields:
+      - [direction,     string]
+      - [label,  string]
+      - [target_zone_id, string]
+
+- model:
+    name: Zone
+    fields:
+      - [zone_id,      string]
+      - [name,         string]
+      - [realm_id,     string]
+      - [terrain,      string]
+      - [description, string]
+      - [zone_tags,    list<string>]
+      - [exits,    list<ZoneExit>]

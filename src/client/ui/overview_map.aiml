@@ -1,0 +1,337 @@
+# OverviewMap: Rechnung der Vollbild-Karte, ohne GL (Nikolai, 13.12.2026).
+#
+# Die bekannte Welt liegt auf einem 21x21-Raster (MapGrid, aktuelle Zone
+# in der Mitte).  Jede Zelle wird ein 16x16-Pixelfeld: Terrainfarbe mit Rand
+# (golden = hier bist du), Wege zu Nachbarn, Nebel "?" fuer unerforschte
+# Ausgaenge, Marken fuer Haendler (gelb), Hoehle (schwarz), Portal (violett)
+# und Tor in eine neue Ebene (tuerkis).
+# Zoom (Knoepfe, Mausrad) und Verschieben (Ziehen) rechnen hier, damit der
+# Unit-Test sie ohne Fenster pruefen kann; ZoneMap zeigt nur das Bild.
+
+- import: "src/client/ui/map_grid.aiml"
+
+- class:
+    name: OverviewMap
+    members:
+      - [grid,  ptr<MapGrid>, null, { access: public }]
+      - [cell_px, i32, 16, { access: public }]
+      # je Zelle: 0 leer, 1 Zone, 2 Nebel, 3 aktuelle Zone
+      - [kinds,   list<i32>, null, { access: public }]
+      - [colors,  list<i32>, null, { access: public }]
+      - [tags,  list<i32>, null, { access: public }]
+      - [terrains, list<string>, null, { access: public }]
+      - [zoom,    f32, 3.0, { access: public }]
+      - [zoom_min, f32, 0.75, { access: public }]
+      - [zoom_max, f32, 6.0, { access: public }]
+      - [pos_x,   f32, 0.0, { access: public }]
+      - [pos_y,   f32, 0.0, { access: public }]
+      # Palette: Index -> r, g, b (je Kanal eine Liste)
+      - [pal_r,   list<i32>, null, { access: public }]
+      - [pal_g,   list<i32>, null, { access: public }]
+      - [pal_b,   list<i32>, null, { access: public }]
+    methods:
+      - def:
+          name: color_extra
+          args: [[red, i32], [green, i32], [blue, i32]]
+          body:
+            - call: [<.pal_r.push, red]
+            - call: [<.pal_g.push, green]
+            - call: [<.pal_b.push, blue]
+
+      # Palette: 0 leer (durchsichtig), 1 Rand, 2 Rand golden, 3 Weg, 4 Nebel,
+      # 5 Nebelpunkt, 6 Haendler, 7 Hoehle, 8 Portal, 9 Held, ab 10 Terrains.
+      - def:
+          name: setup
+          access: public
+          args: [[edge, i32]]
+          body:
+            - set: [<.grid, { new: MapGrid }]
+            - set: [<.grid.edge, edge]
+            - call: [<.pal_r.clear]
+            - call: [<.pal_g.clear]
+            - call: [<.pal_b.clear]
+            - call: [<.color_extra, 0, 0, 0]
+            - call: [<.color_extra, 140, 130, 100]
+            - call: [<.color_extra, 255, 216, 107]
+            - call: [<.color_extra, 232, 217, 168]
+            - call: [<.color_extra, 26, 28, 44]
+            - call: [<.color_extra, 92, 102, 153]
+            - call: [<.color_extra, 255, 201, 74]
+            - call: [<.color_extra, 16, 12, 10]
+            - call: [<.color_extra, 176, 96, 255]
+            - call: [<.color_extra, 250, 250, 250]
+            - set: [<.terrains, ["riverbank", "forest", "meadow", "hills", "mountains", "swamp", "coast", "ruins", "cave"]]
+            - call: [<.color_extra, 58, 110, 140]
+            - call: [<.color_extra, 38, 92, 46]
+            - call: [<.color_extra, 82, 132, 58]
+            - call: [<.color_extra, 132, 118, 72]
+            - call: [<.color_extra, 110, 110, 120]
+            - call: [<.color_extra, 62, 88, 70]
+            - call: [<.color_extra, 190, 170, 110]
+            - call: [<.color_extra, 100, 90, 96]
+            - call: [<.color_extra, 60, 52, 48]
+            # 19: Tor in eine neue Ebene
+            - call: [<.color_extra, 80, 220, 230]
+
+      - def:
+          name: image_edge
+          access: public
+          return: i32
+          body:
+            - return: { "*": [<.grid.edge, <.cell_px] }
+
+      # Raster legen und je Zelle Art, Terrainfarbe und Marken merken.
+      # Marken als Bits: 1 Haendler, 2 Hoehle, 4 Portal, 8 Tor.  `middle_id`
+      # liegt in der Mitte, `current_id` (hier bist du) bekommt den Rand.
+      - def:
+          name: fill
+          access: public
+          args: [[zones, list<Zone>], [middle_id, string], [current_id, string]]
+          body:
+            - call: [<.grid.put, zones, middle_id]
+            - call: [<.kinds.clear]
+            - call: [<.colors.clear]
+            - call: [<.tags.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.grid.cells.len] }
+                body:
+                  - decl: [cell, string, { at: [<.grid.cells, idx] }]
+                  - decl: [kind, i32, 0]
+                  - decl: [color, i32, 12]
+                  - decl: [tag, i32, 0]
+                  - if: [{ eq: [cell, "?"] }, true]
+                    then:
+                      - set: [kind, 2]
+                  - if: [{ and: [{ gt: [cell.len, 0] }, { eq: [kind, 0] }] }, true]
+                    then:
+                      - set: [kind, 1]
+                      - if: [{ eq: [cell, current_id] }, true]
+                        then:
+                          - set: [kind, 3]
+                      - decl: [spot, i32, { call: [<.grid.zone_search, zones, cell] }]
+                      - if: [{ ge: [spot, 0] }, true]
+                        then:
+                          - decl: [zone, Zone, { at: [zones, spot] }]
+                          - decl: [number, i32, { call: [<.terrains.index_of, zone.terrain] }]
+                          - if: [{ ge: [number, 0] }, true]
+                            then:
+                              - set: [color, { +: [10, number] }]
+                          - if: [{ call: [zone.zone_tags.contains, "merchant"] }, true]
+                            then:
+                              - set: [tag, { +: [tag, 1] }]
+                          - if: [{ call: [zone.zone_tags.contains, "cave"] }, true]
+                            then:
+                              - set: [tag, { +: [tag, 2] }]
+                          - if: [{ call: [zone.zone_tags.contains, "portal"] }, true]
+                            then:
+                              - set: [tag, { +: [tag, 4] }]
+                          - if: [{ call: [zone.zone_tags.contains, "gate"] }, true]
+                            then:
+                              - set: [tag, { +: [tag, 8] }]
+                  - call: [<.kinds.push, kind]
+                  - call: [<.colors.push, color]
+                  - call: [<.tags.push, tag]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: has_tag
+          access: public
+          args: [[tag, i32], [bit, i32]]
+          return: bool
+          body:
+            - return: { eq: [{ "%": [{ "/": [tag, bit] }, 2] }, 1] }
+
+      - def:
+          name: in_field
+          args: [[value, i32], [from, i32], [until, i32]]
+          return: bool
+          body:
+            - return: { and: [{ ge: [value, from] }, { le: [value, until] }] }
+
+      # Palettenindex des Bildpunkts (px, py), y von oben.
+      - def:
+          name: point
+          access: public
+          args: [[p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [edge, i32, <.grid.edge]
+            - decl: [column, i32, { "/": [p_x, <.cell_px] }]
+            - decl: [row, i32, { "/": [p_y, <.cell_px] }]
+            - decl: [in_x, i32, { "%": [p_x, <.cell_px] }]
+            - decl: [in_y, i32, { "%": [p_y, <.cell_px] }]
+            - decl: [cell, i32, { +: [{ "*": [row, edge] }, column] }]
+            - decl: [kind, i32, { at: [<.kinds, cell] }]
+            # Wege: zum rechten und unteren Nachbarn (right/bottom im Raster)
+            - if: [{ and: [{ call: [<.in_field, in_y, 7, 8] }, { ge: [in_x, 14] }, { eq: [{ at: [<.grid.right, cell] }, 1] }] }, true]
+              then:
+                - return: 3
+            - if: [{ and: [{ call: [<.in_field, in_y, 7, 8] }, { le: [in_x, 1] }, { gt: [column, 0] }] }, true]
+              then:
+                - if: [{ eq: [{ at: [<.grid.right, { -: [cell, 1] }] }, 1] }, true]
+                  then:
+                    - return: 3
+            - if: [{ and: [{ call: [<.in_field, in_x, 7, 8] }, { ge: [in_y, 14] }, { eq: [{ at: [<.grid.bottom, cell] }, 1] }] }, true]
+              then:
+                - return: 3
+            - if: [{ and: [{ call: [<.in_field, in_x, 7, 8] }, { le: [in_y, 1] }, { gt: [row, 0] }] }, true]
+              then:
+                - if: [{ eq: [{ at: [<.grid.bottom, { -: [cell, edge] }] }, 1] }, true]
+                  then:
+                    - return: 3
+            - if: [{ eq: [kind, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ or: [{ eq: [in_x, 0] }, { eq: [in_x, 15] }, { eq: [in_y, 0] }, { eq: [in_y, 15] }] }, true]
+              then:
+                - return: 0
+            - decl: [rim, bool, { or: [{ eq: [in_x, 1] }, { eq: [in_x, 14] }, { eq: [in_y, 1] }, { eq: [in_y, 14] }] }]
+            - if: [{ eq: [kind, 2] }, true]
+              then:
+                - if: [{ eq: [rim, true] }, true]
+                  then:
+                    - return: 5
+                # Fragezeichen aus Punkten
+                - if: [{ and: [{ call: [<.in_field, in_y, 4, 4] }, { call: [<.in_field, in_x, 6, 9] }] }, true]
+                  then:
+                    - return: 5
+                - if: [{ and: [{ eq: [in_x, 9] }, { call: [<.in_field, in_y, 5, 6] }] }, true]
+                  then:
+                    - return: 5
+                - if: [{ and: [{ call: [<.in_field, in_x, 7, 8] }, { eq: [in_y, 7] }] }, true]
+                  then:
+                    - return: 5
+                - if: [{ and: [{ eq: [in_x, 7] }, { eq: [in_y, 8] }] }, true]
+                  then:
+                    - return: 5
+                - if: [{ and: [{ eq: [in_x, 7] }, { eq: [in_y, 10] }] }, true]
+                  then:
+                    - return: 5
+                - return: 4
+            - if: [{ eq: [rim, true] }, true]
+              then:
+                - if: [{ eq: [kind, 3] }, true]
+                  then:
+                    - return: 2
+                - return: 1
+            - decl: [tag, i32, { at: [<.tags, cell] }]
+            - if: [{ and: [{ call: [<.has_tag, tag, 1] }, { call: [<.in_field, in_x, 3, 5] }, { call: [<.in_field, in_y, 3, 5] }] }, true]
+              then:
+                - return: 6
+            - if: [{ and: [{ call: [<.has_tag, tag, 2] }, { call: [<.in_field, in_x, 10, 12] }, { call: [<.in_field, in_y, 3, 5] }] }, true]
+              then:
+                - return: 7
+            - if: [{ and: [{ call: [<.has_tag, tag, 4] }, { call: [<.in_field, in_x, 10, 12] }, { call: [<.in_field, in_y, 10, 12] }] }, true]
+              then:
+                - return: 8
+            - if: [{ and: [{ call: [<.has_tag, tag, 8] }, { call: [<.in_field, in_x, 3, 5] }, { call: [<.in_field, in_y, 10, 12] }] }, true]
+              then:
+                - return: 19
+            - if: [{ and: [{ eq: [kind, 3] }, { call: [<.in_field, in_x, 6, 9] }, { call: [<.in_field, in_y, 6, 9] }] }, true]
+              then:
+                - return: 9
+            - return: { at: [<.colors, cell] }
+
+      # ---- Ansicht: Zoom und Verschieben (Design-Pixel) ----
+
+      # Mittelpunkt der aktuellen Zone auf den Bildschirmpunkt (middle_x, middle_y).
+      - def:
+          name: center
+          access: public
+          args: [[middle_x, f32], [middle_y, f32]]
+          body:
+            - decl: [half, f32, { "/": [{ cast: [{ call: [<.image_edge] }, f32] }, 2.0] }]
+            - set: [<.pos_x, { -: [middle_x, { "*": [half, <.zoom] }] }]
+            - set: [<.pos_y, { -: [middle_y, { "*": [half, <.zoom] }] }]
+
+      # Zoom setzen, der Bildschirmpunkt (at_x, at_y) bleibt stehen.
+      - def:
+          name: zoom
+          access: public
+          args: [[new, f32], [at_x, f32], [at_y, f32]]
+          body:
+            - decl: [target, f32, { call: [math.max, <.zoom_min, { call: [math.min, <.zoom_max, new] }] }]
+            - decl: [map_x, f32, { "/": [{ -: [at_x, <.pos_x] }, <.zoom] }]
+            - decl: [map_y, f32, { "/": [{ -: [at_y, <.pos_y] }, <.zoom] }]
+            - set: [<.zoom, target]
+            - set: [<.pos_x, { -: [at_x, { "*": [map_x, target] }] }]
+            - set: [<.pos_y, { -: [at_y, { "*": [map_y, target] }] }]
+
+      - def:
+          name: push
+          access: public
+          args: [[d_x, f32], [d_y, f32]]
+          body:
+            - set: [<.pos_x, { +: [<.pos_x, d_x] }]
+            - set: [<.pos_y, { +: [<.pos_y, d_y] }]
+
+      # Rasterzelle unter dem Bildschirmpunkt, -1 = daneben.
+      - def:
+          name: cell_at
+          access: public
+          args: [[screen_x, f32], [screen_y, f32]]
+          return: i32
+          body:
+            - decl: [groesse, f32, { "*": [{ cast: [<.cell_px, f32] }, <.zoom] }]
+            - decl: [rel_x, f32, { -: [screen_x, <.pos_x] }]
+            - decl: [rel_y, f32, { -: [screen_y, <.pos_y] }]
+            - if: [{ or: [{ lt: [rel_x, 0.0] }, { lt: [rel_y, 0.0] }] }, true]
+              then:
+                - return: -1
+            - decl: [column, i32, { cast: [{ "/": [rel_x, groesse] }, i32] }]
+            - decl: [row, i32, { cast: [{ "/": [rel_y, groesse] }, i32] }]
+            - if: [{ or: [{ ge: [column, <.grid.edge] }, { ge: [row, <.grid.edge] }] }, true]
+              then:
+                - return: -1
+            - return: { +: [{ "*": [row, <.grid.edge] }, column] }
+
+      # Bildschirmmitte einer Zelle (fuer Tests und Klick-Treiber).
+      - def:
+          name: cell_middle_x
+          access: public
+          args: [[cell, i32]]
+          return: f32
+          body:
+            - decl: [column, i32, { "%": [cell, <.grid.edge] }]
+            - return: { +: [<.pos_x, { "*": [{ +: [{ cast: [{ "*": [column, <.cell_px] }, f32] }, 8.0] }, <.zoom] }] }
+
+      - def:
+          name: cell_middle_y
+          access: public
+          args: [[cell, i32]]
+          return: f32
+          body:
+            - decl: [row, i32, { "/": [cell, <.grid.edge] }]
+            - return: { +: [<.pos_y, { "*": [{ +: [{ cast: [{ "*": [row, <.cell_px] }, f32] }, 8.0] }, <.zoom] }] }
+
+      # RGBA-Bytes des ganzen Bilds, Zeilen von unten nach oben (spec/43_2 §5.1).
+      - def:
+          name: paint
+          access: public
+          args: [[target, buffer]]
+          body:
+            - decl: [edge, i32, { call: [<.image_edge] }]
+            - call: [target.alloc, { "*": [{ "*": [edge, edge] }, 4] }]
+            - decl: [line, i32, { -: [edge, 1] }]
+            - while:
+                condition: { ge: [line, 0] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, edge] }
+                      body:
+                        - decl: [value, i32, { call: [<.point, column, line] }]
+                        - decl: [opaque, u8, 255]
+                        - if: [{ eq: [value, 0] }, true]
+                          then:
+                            - set: [opaque, 0]
+                        - decl: [red, u8, { at: [<.pal_r, value] }]
+                        - decl: [green, u8, { at: [<.pal_g, value] }]
+                        - decl: [blue, u8, { at: [<.pal_b, value] }]
+                        - call: [target.write, red, u8]
+                        - call: [target.write, green, u8]
+                        - call: [target.write, blue, u8]
+                        - call: [target.write, opaque, u8]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [line, { -: [line, 1] }]

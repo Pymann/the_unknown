@@ -1,0 +1,175 @@
+# Unit-Test: Zonenplan von Claude gegen einen lokalen Mock der Messages API.
+#   nach nord  gueltiger Plan -> die Zone heisst wie im Plan, hat Haendler und Hoehle
+#   nach ost   kaputter Plan (auch nach der Reparatur) -> Zone aus dem Zufall
+# Waehrend Claude plant, wartet die Reise (wartet 2); das Conversation nimmt
+# dem Zonenplan das Ergebnis nicht weg.  Ausserdem: Portalreise hin und zurueck.
+
+- import: "src/client/story/game_story.aiml"
+- import: "src/client/world/zone_travel.aiml"
+
+- def:
+    name: answer_json
+    args: [[content, string]]
+    return: string
+    body:
+      - decl: [reply, BetaMessage]
+      - set: [reply.model, "claude-opus-5-5"]
+      - set: [reply.stop_reason, "end_turn"]
+      - decl: [block, BetaMessageContentItem]
+      - set: [block.type, "text"]
+      - set: [block.text, "${content}"]
+      - call: [reply.content.push, block]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - return: { call: [sys.serialize, reply, style] }
+
+- def:
+    name: mock_messages
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - decl: [content, string, req.body]
+      - decl: [plan, ZonePlan]
+      - set: [plan.name, "Glimmergrove"]
+      - set: [plan.description, "A grove where the leaves ring like glass."]
+      - set: [plan.terrain, "forest"]
+      - set: [plan.merchant, true]
+      - set: [plan.special_place, "cave"]
+      - call: [plan.enemy_kinds.push, "wolf"]
+      - if: [{ eq: [{ call: [content.contains, "to the east"] }, 1] }, true]
+        then:
+          - set: [plan.terrain, "lava"]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - set: [resp.status, 200]
+      - set: [resp.body, { call: [answer_json, { call: [sys.serialize, plan, style] }] }]
+      - call: [resp.send]
+
+- model:
+    name: Clock
+    fields:
+      - [now_ms, i32]
+
+# Takte (Conversation und Reise wie im Spiel), bis die Reise nicht mehr wartet.
+- def:
+    name: wait
+    args: [[story, ref<GameStory>], [travel, ref<ZoneTravel>], [scene, ref<WorldScene>], [clock, ref<Clock>]]
+    return: string
+    body:
+      - decl: [rounds, i32, 0]
+      - decl: [notice, string, ""]
+      - while:
+          condition: { and: [{ eq: [travel.waits, 2] }, { lt: [rounds, 600] }] }
+          body:
+            - call: [time.sleep_ms, 10]
+            - set: [clock.now_ms, { +: [clock.now_ms, 10] }]
+            - call: [story.conversation.tick, clock.now_ms]
+            - set: [notice, { call: [travel.tick, scene, 0.01] }]
+            - set: [rounds, { +: [rounds, 1] }]
+      - return: notice
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18935] }]
+      - call: [srv.route, "POST", "/v1/messages", mock_messages]
+      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 100]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.ai_service.target_set, "http://127.0.0.1:18935/v1/messages", 0]
+      - call: [story.ai_service.key_set, "sk-mock"]
+      - call: [storage.delete, "tu_ai_zone_plan_start_town_north"]
+      - call: [storage.delete, "tu_ai_zone_plan_start_town_east"]
+      - decl: [clock, Clock]
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+
+      # 1. Nord: Plan von Claude
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.laden, start, 0]
+      - decl: [travel, ptr<ZoneTravel>, { new: ZoneTravel }]
+      - call: [travel.setup]
+      - set: [travel.ai_service, story.ai_service]
+      - set: [travel.ai_da, true]
+      - call: [travel.remember, start]
+      - decl: [first, string, { call: [travel.break_open, scene, "north", 777] }]
+      - if: [{ neq: [travel.waits, 2] }, true]
+        then:
+          - print: ["FAIL travel does not wait for the plan (${first})"]
+          - return: 1
+      - decl: [end, string, { call: [wait, story, travel, scene, clock] }]
+      - decl: [zone, Zone, scene.fragment.zone]
+      - if: [{ or: [{ neq: [zone.name, "Glimmergrove"] }, { eq: [{ call: [zone.zone_tags.contains, "merchant"] }, false] }, { eq: [{ call: [zone.zone_tags.contains, "cave"] }, false] }] }, true]
+        then:
+          - decl: [tags, string, { call: [zone.zone_tags.join, ","] }]
+          - print: ["FAIL plan not built: ${zone.name} [${tags}] (${end}, source ${travel.plan_source})"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Ost: kaputter Plan, Zone aus dem Zufall
+      - decl: [scene_east, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene_east.laden, start, 0]
+      - call: [travel.break_open, scene_east, "east", 778]
+      - call: [wait, story, travel, scene_east, clock]
+      - if: [{ or: [{ eq: [scene_east.fragment.zone.name, "Glimmergrove"] }, { eq: [scene_east.fragment.zone.zone_id, "start_town"] }, { call: [scene_east.fragment.zone.zone_tags.contains, "ai"] }] }, true]
+        then:
+          - print: ["FAIL broken plan: ${scene_east.fragment.zone.name} (source ${travel.plan_source})"]
+          - set: [red, { +: [red, 1] }]
+
+      # 3. Portal: aus einer Zone mit Portal hin und wieder zurueck
+      - set: [travel.ai_da, false]
+      - set: [travel.generator.furnisher.portal_force, 1]
+      - decl: [with_portal, WorldFragment, { call: [travel.generator.generate, 9001, "start_town", "north"] }]
+      - call: [travel.remember, with_portal]
+      - decl: [scene_p, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene_p.laden, with_portal, 0]
+      - decl: [forth, string, { call: [travel.portal_travel, scene_p, 9002] }]
+      - decl: [far_id, string, scene_p.fragment.zone.zone_id]
+      - if: [{ or: [{ eq: [far_id, with_portal.zone.zone_id] }, { lt: [{ call: [travel.portal_index, scene_p.map] }, 0] }] }, true]
+        then:
+          - print: ["FAIL portal leads nowhere (${forth})"]
+          - set: [red, { +: [red, 1] }]
+      - call: [travel.portal_travel, scene_p, 9003]
+      - if: [{ neq: [scene_p.fragment.zone.zone_id, with_portal.zone.zone_id] }, true]
+        then:
+          - print: ["FAIL portal does not lead back"]
+          - set: [red, { +: [red, 1] }]
+      - call: [travel.portal_travel, scene_p, 9004]
+      - if: [{ neq: [scene_p.fragment.zone.zone_id, far_id] }, true]
+        then:
+          - print: ["FAIL second journey does not land in the same far zone"]
+          - set: [red, { +: [red, 1] }]
+
+      # 4. Tor: fuehrt in eine neue Ebene (1), das Gegentor zurueck in Ebene 0
+      - decl: [layers, ptr<Layers>, { new: Layers }]
+      - if: [{ neq: [{ call: [layers.from, scene_p.fragment.zone] }, 0] }, true]
+        then:
+          - print: ["FAIL portal changes the layer"]
+          - set: [red, { +: [red, 1] }]
+      - set: [travel.generator.furnisher.portal_force, 2]
+      - decl: [with_gate, WorldFragment, { call: [travel.generator.generate, 9101, "start_town", "east"] }]
+      - call: [travel.remember, with_gate]
+      - decl: [scene_t, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene_t.laden, with_gate, 0]
+      - decl: [gate_forth, string, { call: [travel.portal_travel, scene_t, 9102] }]
+      - decl: [gate_layer, i32, { call: [layers.from, scene_t.fragment.zone] }]
+      - decl: [counter_gate, MapObject, { at: [scene_t.map.objects, { call: [travel.portal_index, scene_t.map] }] }]
+      - if: [{ or: [{ neq: [gate_layer, 1] }, { neq: [counter_gate.kind, "gate"] }] }, true]
+        then:
+          - print: ["FAIL gate: layer ${gate_layer}, counterpart ${counter_gate.kind} (${gate_forth})"]
+          - set: [red, { +: [red, 1] }]
+      - call: [travel.portal_travel, scene_t, 9103]
+      - if: [{ neq: [scene_t.fragment.zone.zone_id, with_gate.zone.zone_id] }, true]
+        then:
+          - print: ["FAIL gate does not lead back"]
+          - set: [red, { +: [red, 1] }]
+
+      - call: [storage.delete, "tu_ai_zone_plan_start_town_north"]
+      - call: [storage.delete, "tu_ai_zone_plan_start_town_east"]
+      - call: [srv.stop]
+      - call: [srv_faden.join]
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - return: 1
+      - print: ["test_zone_plan_ai: PASS"]
+      - return: 0

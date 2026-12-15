@@ -1,0 +1,242 @@
+# Unit-Test: Conversation mit KI-Zuegen gegen einen lokalen Mock der Messages
+# API (kein Netz, kein echter Schluessel).  Maren gruesst, der Spieler fragt
+# nach (zweiter Zug von Claude), beim zweiten Conversation kommt der erste Zug
+# aus dem Cache und der Spieler nimmt die angebotene Quest an.  Ohne KI oder
+# ohne Antwort spricht Maren nach Vorlage.
+
+- import: "src/client/story/game_story.aiml"
+
+- def:
+    name: turn_json
+    args: [[second, bool]]
+    return: string
+    body:
+      - decl: [turn, DialogTurn]
+      - set: [turn.npc_id, "start_town_innkeeper"]
+      - set: [turn.action.kind, "none"]
+      - if: [{ eq: [second, true] }, true]
+        then:
+          - set: [turn.text, "The mist comes over the ford every evening."]
+          - decl: [end, DialogAnswer]
+          - set: [end.text, "Thanks."]
+          - set: [end.follow_up, "end"]
+          - call: [turn.answers.push, end]
+        else:
+          - set: [turn.text, "AI: Welcome! A barrel is stuck behind the counter."]
+          - set: [turn.action.kind, "quest_offer"]
+          - set: [turn.action.ref_id, "ai_start_town_innkeeper_0"]
+          - decl: [more, DialogAnswer]
+          - set: [more.text, "Tell me more about the mist."]
+          - set: [more.follow_up, "onward"]
+          - call: [turn.answers.push, more]
+          - decl: [assist, DialogAnswer]
+          - set: [assist.text, "I will help you."]
+          - set: [assist.follow_up, "quest_accept"]
+          - call: [turn.answers.push, assist]
+          - decl: [bye, DialogAnswer]
+          - set: [bye.text, "See you."]
+          - set: [bye.follow_up, "end"]
+          - call: [turn.answers.push, bye]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - return: { call: [sys.serialize, turn, style] }
+
+# Quest, die "Claude" erfindet: Pilze sammeln, dann zurueck zur Wirtin.
+- def:
+    name: quest_json
+    return: string
+    body:
+      - decl: [quest, Quest]
+      - set: [quest.quest_id, "anything"]
+      - set: [quest.title, "Mushrooms against the mist"]
+      - set: [quest.quest_giver_npc, "start_town_innkeeper"]
+      - set: [quest.occasion, "Maren needs mushrooms for her mist soup."]
+      - set: [quest.mode, "personal"]
+      - set: [quest.origin, "ai"]
+      - decl: [gather, QuestStep]
+      - set: [gather.kind, "gather"]
+      - set: [gather.target_id, "mushroom"]
+      - set: [gather.count, 3]
+      - set: [gather.hint, "Gather three mushrooms."]
+      - call: [quest.steps.push, gather]
+      - decl: [back, QuestStep]
+      - set: [back.kind, "talk_with"]
+      - set: [back.target_id, "start_town_innkeeper"]
+      - set: [back.count, 1]
+      - set: [back.hint, "Bring Maren the mushrooms."]
+      - call: [quest.steps.push, back]
+      - set: [quest.reward.gold, 20]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - return: { call: [sys.serialize, quest, style] }
+
+- def:
+    name: mock_messages
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - decl: [content, string, req.body]
+      - decl: [reply, BetaMessage]
+      - set: [reply.stop_reason, "end_turn"]
+      - decl: [block, BetaMessageContentItem]
+      - set: [block.type, "text"]
+      - set: [block.text, { call: [turn_json, { eq: [{ call: [content.contains, "Tell me more"] }, 1] }] }]
+      - if: [{ eq: [{ call: [content.contains, "Invent a new"] }, 1] }, true]
+        then:
+          - set: [block.text, { call: [quest_json] }]
+      - call: [reply.content.push, block]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - set: [resp.status, 200]
+      - set: [resp.body, { call: [sys.serialize, reply, style] }]
+      - call: [resp.send]
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- model:
+    name: Clock
+    fields:
+      - [now_ms, i32]
+
+# Takte, bis das Conversation etwas Neues zeigt (hoechstens 5 s).  true = neu.
+- def:
+    name: wait
+    args: [[story, ref<GameStory>], [clock, ref<Clock>]]
+    return: bool
+    body:
+      - decl: [rounds, i32, 0]
+      - while:
+          condition: { lt: [rounds, 500] }
+          body:
+            - set: [clock.now_ms, { +: [clock.now_ms, 10] }]
+            - if: [{ call: [story.conversation.tick, clock.now_ms] }, true]
+              then:
+                - return: true
+            - call: [time.sleep_ms, 10]
+            - set: [rounds, { +: [rounds, 1] }]
+      - return: false
+
+- def:
+    name: text_begins
+    args: [[story, ref<GameStory>], [start, string], [what, string]]
+    return: i32
+    body:
+      - decl: [ist, string, { call: [story.conversation.text] }]
+      - if: [{ eq: [{ call: [ist.starts_with, start] }, 0] }, true]
+        then:
+          - return: { call: [missing, "${what}: text '${ist}' does not start with '${start}'"] }
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18934] }]
+      - call: [srv.route, "POST", "/v1/messages", mock_messages]
+      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 100]
+
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.quest_book.clear]
+      - call: [storage.delete, "tu_ai_dialog_turn_start_town_innkeeper_"]
+      - call: [storage.delete, "tu_ai_quest_generate_ai_start_town_innkeeper_0"]
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - call: [story.facts.off_fragment, start]
+      - decl: [maren, Npc, { at: [start.npcs, 0] }]
+      - call: [story.ai_service.target_set, "http://127.0.0.1:18934/v1/messages", 0]
+      - decl: [clock, Clock]
+      - decl: [error, i32, 0]
+
+      # 1. Ohne Schluessel: Vorlage wie bisher.
+      - call: [story.conversation.address, maren]
+      - if: [{ eq: [story.conversation.ai_mode, true] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "AI mode without a key"] }] }]
+      - set: [story.conversation.runs, false]
+
+      # 2. Mit Schluessel: erst "...", dann der Zug von Claude mit drei Antworten.
+      - call: [story.ai_service.key_set, "sk-mock"]
+      - call: [story.conversation.address, maren]
+      - if: [{ or: [{ eq: [story.conversation.waits, false] }, { neq: [{ call: [story.conversation.text] }, "..."] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "no '...' while Claude writes"] }] }]
+      - if: [{ eq: [{ call: [wait, story, clock] }, false] }, true]
+        then:
+          - return: { call: [missing, "no AI turn after 5 s"] }
+      - set: [error, { +: [error, { call: [text_begins, story, "AI: Welcome", "first turn"] }] }]
+      # Vorher hat "Claude" eine Quest erfunden: id und Auftraggeber setzt das
+      # Spiel, sie ist die einzige, die Maren anbietet.
+      - if: [{ lt: [{ call: [story.conversation.quest_index, "ai_start_town_innkeeper_0"] }, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "AI quest not in the set"] }] }]
+      - if: [{ neq: [story.conversation.ai_profile.quest_ids.len, 1] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "Maren offers ${story.conversation.ai_profile.quest_ids.len} quests instead of only the AI quest"] }] }]
+      - decl: [answers, list<string>, { call: [story.conversation.answers] }]
+      - if: [{ neq: [answers.len, 3] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "first turn has ${answers.len} answers"] }] }]
+
+      # 3. "Erzaehl mehr" (weiter): zweiter Zug von Claude, dann Ende.
+      - call: [story.conversation.choose, 0]
+      - if: [{ eq: [{ call: [wait, story, clock] }, false] }, true]
+        then:
+          - return: { call: [missing, "no second AI turn"] }
+      - set: [error, { +: [error, { call: [text_begins, story, "The mist", "second turn"] }] }]
+      - call: [story.conversation.choose, 0]
+      - if: [{ eq: [story.conversation.runs, true] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "conversation not closed after 'end'"] }] }]
+
+      # 4. Zweites Conversation: erster Zug aus dem Cache, Quest annehmen.
+      - call: [story.conversation.address, maren]
+      - if: [{ eq: [{ call: [wait, story, clock] }, false] }, true]
+        then:
+          - return: { call: [missing, "no turn from the cache"] }
+      - set: [error, { +: [error, { call: [text_begins, story, "AI: Welcome", "Cache"] }] }]
+      - call: [story.conversation.choose, 1]
+      - if: [{ eq: [{ call: [story.quest_book.knows, "ai_start_town_innkeeper_0"] }, false] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "AI quest not accepted"] }] }]
+      - decl: [gather, list<string>, { call: [story.quest_book.current_targets, "gather"] }]
+      - if: [{ neq: [gather.len, 1] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "AI quest: no gather step active"] }] }]
+
+      # 5. KI aus: Vorlage.
+      - set: [story.ai_service.enabled, false]
+      - call: [story.conversation.address, maren]
+      - if: [{ eq: [story.conversation.ai_mode, true] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "AI off, still AI mode"] }] }]
+      - set: [story.conversation.runs, false]
+
+      # 6. Keine Antwort (Server weg): nach dem Fehler spricht Maren nach Vorlage.
+      - set: [story.ai_service.enabled, true]
+      - call: [storage.delete, "tu_ai_dialog_turn_start_town_innkeeper_"]
+      - call: [srv.stop]
+      - call: [srv_faden.join]
+      - call: [time.sleep_ms, 200]
+      - call: [story.conversation.address, maren]
+      - if: [{ eq: [{ call: [wait, story, clock] }, false] }, true]
+        then:
+          - return: { call: [missing, "without server no return to the template"] }
+      - if: [{ or: [{ eq: [story.conversation.ai_mode, true] }, { eq: [{ call: [story.conversation.text] }, "..."] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "without server: '${story.conversation.node.turn.text}'"] }] }]
+
+      - call: [storage.delete, "tu_ai_dialog_turn_start_town_innkeeper_"]
+      - call: [storage.delete, "tu_ai_quest_generate_ai_start_town_innkeeper_0"]
+      - call: [story.quest_book.clear]
+      - call: [story.ai_service.finish]
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - return: 1
+      - print: ["ok ai_conversation"]
+      - return: 0

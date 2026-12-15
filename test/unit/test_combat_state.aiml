@@ -1,0 +1,62 @@
+# Unit-Test Kampfzustand: Vorraete nach doc/spec/character_system.md (Treffer-
+# oder Kritisch-Vorrat leer = besiegt, Streifer leer = flieht) und die
+# Angriffsladung.
+
+- import: "src/shared/combat/combat_state.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [enemy, ptr<CombatSupplies>, { new: CombatSupplies }]
+      - call: [enemy.fill, 2, 2, 1]
+      - if: [{ neq: [{ call: [enemy.apply, 0] }, 0] }, true]
+        then:
+          - print: ["FAIL failure ends the combat"]
+          - return: 1
+      - call: [enemy.apply, 2]
+      - if: [{ or: [{ neq: [enemy.hit, 1] }, { neq: [enemy.end, 0] }] }, true]
+        then:
+          - print: ["FAIL one hit: ${enemy.hit}, end ${enemy.end}"]
+          - return: 1
+      - if: [{ neq: [{ call: [enemy.apply, 3] }, 1] }, true]
+        then:
+          - print: ["FAIL empty critical supply must defeat"]
+          - return: 1
+      # Nach dem Ende aendert sich nichts mehr
+      - call: [enemy.apply, 2]
+      - if: [{ neq: [enemy.hit, 1] }, true]
+        then:
+          - print: ["FAIL hit counted after combat end"]
+          - return: 1
+      # Flucht
+      - call: [enemy.fill, 2, 3, 3]
+      - call: [enemy.apply, 1]
+      - if: [{ neq: [{ call: [enemy.apply, 1] }, 2] }, true]
+        then:
+          - print: ["FAIL empty streaks must be flight"]
+          - return: 1
+      # Ladung
+      - decl: [charge, ptr<AttackCharge>, { new: AttackCharge }]
+      - if: [{ neq: [{ call: [charge.strike] }, 100] }, true]
+        then:
+          - print: ["FAIL full charge at the start"]
+          - return: 1
+      - call: [charge.tick]
+      - call: [charge.tick]
+      - if: [{ or: [{ neq: [charge.value, 4] }, { neq: [{ call: [charge.ready] }, 0] }] }, true]
+        then:
+          - print: ["FAIL Laden: ${charge.value}"]
+          - return: 1
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 100] }
+          body:
+            - call: [charge.tick]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ or: [{ neq: [charge.value, 100] }, { neq: [{ call: [charge.ready] }, 1] }] }, true]
+        then:
+          - print: ["FAIL charge over 100 or not ready: ${charge.value}"]
+          - return: 1
+      - print: ["PASS combat_state"]
+      - return: 0

@@ -1,0 +1,57 @@
+# Unit-Test fuer den FramePainter: Ecken, Kontur, Fase und Verlauf an festen
+# Pixeln, dazu die Groesse des RGBA-Puffers.  Kein Fenster, kein GL.
+
+- import: "src/client/ui/frame_painter.aiml"
+
+- def:
+    name: check
+    args: [[what, string], [ist, i64], [soll, i64]]
+    return: i32
+    body:
+      - if: [{ neq: [ist, soll] }, true]
+        then:
+          - print: ["FAIL ${what}: ${ist} instead of ${soll}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [painter, ptr<FramePainter>, { new: FramePainter }]
+      - call: [painter.setup, 0]
+      - decl: [error, i32, 0]
+      # Ecke abgeschnitten (transparent), Ecken-Diagonale ist Kontur
+      - set: [error, { +: [error, { call: [check, "Corner", { call: [painter.color, 0, 0, 40, 30] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "corner bottom right", { call: [painter.color, 39, 29, 40, 30] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "Diagonal", { call: [painter.color, 1, 1, 40, 30] }, painter.outline] }] }]
+      - set: [error, { +: [error, { call: [check, "outline top", { call: [painter.color, 20, 0, 40, 30] }, painter.outline] }] }]
+      - set: [error, { +: [error, { call: [check, "bevel top", { call: [painter.color, 20, 1, 40, 30] }, painter.bevel_bright] }] }]
+      - set: [error, { +: [error, { call: [check, "bevel bottom", { call: [painter.color, 20, 28, 40, 30] }, painter.bevel_dark] }] }]
+      - set: [error, { +: [error, { call: [check, "Frame", { call: [painter.color, 2, 15, 40, 30] }, painter.frame] }] }]
+      - set: [error, { +: [error, { call: [check, "outline inside", { call: [painter.color, 3, 15, 40, 30] }, painter.outline] }] }]
+      # Verlauf: oben die hellste, unten die dunkelste Stufe
+      - set: [error, { +: [error, { call: [check, "gradient top", { call: [painter.color, 4, 4, 40, 30] }, { at: [painter.levels, 0] }] }] }]
+      - set: [error, { +: [error, { call: [check, "gradient bottom", { call: [painter.color, 4, 25, 40, 30] }, { at: [painter.levels, 3] }] }] }]
+      # Bayer-Matrix: jede Schwelle 0..15 genau einmal
+      - decl: [sum, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 16] }
+          body:
+            - set: [sum, { +: [sum, { call: [painter.bayer, { "%": [idx, 4] }, { "/": [idx, 4] }] }] }]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [error, { +: [error, { call: [check, "Bayer-Sum", sum, 120] }] }]
+      # Puffer: Breite x Hoehe x 4 Byte
+      - decl: [pixel, buffer]
+      - call: [painter.paint, 40, 30, pixel]
+      - set: [error, { +: [error, { call: [check, "BufferSize", pixel.len, 4800] }] }]
+      # HUD-Stil ist durchscheinend
+      - call: [painter.setup, 1]
+      - decl: [hud_alpha, i64, { band: [{ call: [painter.color, 20, 15, 40, 30] }, 255] }]
+      - set: [error, { +: [error, { call: [check, "HUD-Alpha", hud_alpha, 224] }] }]
+      - if: [{ neq: [error, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS frame_painter"]
+      - return: 0

@@ -3,28 +3,28 @@
 # sieht nur, was sie braucht.  Client und Server bauen je eine Runtime:
 #
 #   - decl: [story, ptr<StoryRuntime>, { new: StoryRuntime }]
-#   - call: [story.fakten.aus_fragment, startort]
-#   - decl: [fehler, list<string>, { call: [story.validator.quest_pruefen, quest] }]
+#   - call: [story.fakten.off_fragment, startort]
+#   - decl: [fehler, list<string>, { call: [story.validator.quest_check, quest] }]
 #
-# Die Weltbibel liegt immer unter data/welt/ (im Browser vorgeladen), deshalb
+# Die Weltbibel liegt immer unter data/world/ (im Browser vorgeladen), deshalb
 # ist der Pfad fest und die Runtime laesst sich als Subgroup einbetten
-# (Subgroups nehmen keine params).  Der Client bettet sie in `SpielStory` ein.
+# (Subgroups nehmen keine params).  Der Client bettet sie in `GameStory` ein.
 
 - import: "src/shared/story/story_validator.aiml"
 
 - classgroup:
     name: StoryRuntime
     instances:
-      - class: StoryKataloge
-        instance: kataloge
+      - class: StoryCatalogs
+        instance: catalogs
         constructor: [standard_laden]
 
-      - class: FaktenBasis
-        instance: fakten
-        sees: [kataloge]
+      - class: FactBasis
+        instance: facts
+        sees: [catalogs]
 
       - class: StoryValidator
         instance: validator
-        sees: [kataloge, fakten]
+        sees: [catalogs, facts]
 
-    export: [kataloge, fakten, validator]
+    export: [catalogs, facts, validator]

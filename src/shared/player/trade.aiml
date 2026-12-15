@@ -1,0 +1,156 @@
+# TradeLogic: Kaufen und Verkaufen beim Haendler (Nikolai, 13.12.2026).
+#
+# Waren und Preise stehen unter `trade:` in der Weltbibel; die Logik ist
+# reine Rechnung auf dem Inventory (testbar ohne Fenster).  Verkaufen bringt
+# `sale_percent` des Listenpreises, mindestens 1 Gold; was nicht in der
+# Liste steht, nimmt der Haendler fuer 1 Gold.  Dazu die Goldmengen fuer
+# Beute und Hoehlentruhen.
+
+- import: "src/shared/player/inventory.aiml"
+
+- class:
+    name: TradeLogic
+    members:
+      - [goods,  list<string>, null, { access: public }]
+      - [prices, list<i32>, null, { access: public }]
+      - [sale_percent, i32, 50, { access: public }]
+      - [loot_min, i32, 2, { access: public }]
+      - [loot_max, i32, 6, { access: public }]
+      - [chest_min, i32, 15, { access: public }]
+      - [chest_max, i32, 40, { access: public }]
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: number
+          args: [[node, ref<yaml_node>], [idx, i32], [otherwise, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.item, node, idx] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: otherwise
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: laden
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "trade"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'trade' is missing"]
+                - return: null
+            - decl: [percent, string, { call: [yaml.scalar, { call: [yaml.get, section, "sale_percent"] }] }]
+            - if: [{ gt: [percent.len, 0] }, true]
+              then:
+                - set: [<.sale_percent, { call: [percent.parse_i32] }]
+            - decl: [lines, ref<yaml_node>, { call: [yaml.get, section, "goods"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, lines] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
+                  - decl: [ident, string, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - call: [<.goods.push, "${ident}"]
+                  - call: [<.prices.push, { call: [<.number, line, 1, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [loot, ref<yaml_node>, { call: [yaml.get, section, "loot_gold"] }]
+            - set: [<.loot_min, { call: [<.number, loot, 0, <.loot_min] }]
+            - set: [<.loot_max, { call: [<.number, loot, 1, <.loot_max] }]
+            - decl: [chest, ref<yaml_node>, { call: [yaml.get, section, "chest_gold"] }]
+            - set: [<.chest_min, { call: [<.number, chest, 0, <.chest_min] }]
+            - set: [<.chest_max, { call: [<.number, chest, 1, <.chest_max] }]
+
+      - def:
+          name: standard_laden
+          access: public
+          body:
+            - call: [<.laden, "data/world/world_bible.yaml"]
+
+      # Listenpreis, -1 = fuehrt der Haendler nicht.
+      - def:
+          name: price
+          access: public
+          args: [[ident, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, { call: [<.goods.index_of, ident] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: -1
+            - return: { at: [<.prices, idx] }
+
+      # Was der Haendler fuer einen Item zahlt.
+      - def:
+          name: purchase
+          access: public
+          args: [[ident, string]]
+          return: i32
+          body:
+            - decl: [list_of, i32, { call: [<.price, ident] }]
+            - if: [{ lt: [list_of, 0] }, true]
+              then:
+                - return: 1
+            - decl: [value, i32, { "/": [{ "*": [list_of, <.sale_percent] }, 100] }]
+            - if: [{ lt: [value, 1] }, true]
+              then:
+                - return: 1
+            - return: value
+
+      # Ware Nummer `idx` kaufen.  Rueckgabe "" = gekauft, sonst der Grund.
+      - def:
+          name: buy
+          access: public
+          args: [[inv, ref<Inventory>], [idx, i32], [thing, Item]]
+          return: string
+          body:
+            - if: [{ or: [{ lt: [idx, 0] }, { ge: [idx, <.goods.len] }] }, true]
+              then:
+                - return: "The merchant does not carry that."
+            - decl: [cost, i32, { at: [<.prices, idx] }]
+            - if: [{ lt: [inv.gold, cost] }, true]
+              then:
+                - return: "Not enough gold (${cost} needed)."
+            - decl: [full, string, { call: [inv.pick_up, thing] }]
+            - if: [{ gt: [full.len, 0] }, true]
+              then:
+                - return: full
+            - set: [inv.gold, { -: [inv.gold, cost] }]
+            - return: ""
+
+      # Item an Beutelplatz `slot` verkaufen.  Rueckgabe: erhaltenes
+      # Gold, -1 = da ist nichts.
+      - def:
+          name: sell
+          access: public
+          args: [[inv, ref<Inventory>], [slot, i32]]
+          return: i32
+          body:
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, inv.bag.len] }] }, true]
+              then:
+                - return: -1
+            - decl: [thing, Item, { at: [inv.bag, slot] }]
+            - decl: [proceeds, i32, { call: [<.purchase, thing.item_id] }]
+            - call: [inv.bag.remove, slot]
+            - set: [inv.gold, { +: [inv.gold, proceeds] }]
+            - return: proceeds
+
+      # Gold eines besiegten Gegners der Stufe `level`.
+      - def:
+          name: loot_gold
+          access: public
+          args: [[level, i32]]
+          return: i32
+          body:
+            - decl: [level_one, i32, { call: [math.max, level, 1] }]
+            - return: { "*": [level_one, { call: [math.random_int, <.loot_min, <.loot_max] }] }
+
+      - def:
+          name: chest_gold
+          access: public
+          return: i32
+          body:
+            - return: { call: [math.random_int, <.chest_min, <.chest_max] }

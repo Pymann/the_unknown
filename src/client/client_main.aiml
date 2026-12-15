@@ -1,69 +1,69 @@
 # the_unknown Client (Retro-UI, Demo-Daten).
 #
 #   aiml --asset-roots=assets src/client/client_main.aiml
-#   TU_HOCHFORMAT=1  startet 720x1280 statt 1280x720 (Telefon-Probe)
+#   TU_PORTRAIT=1  startet 720x1280 statt 1280x720 (Telefon-Probe)
 #   TU_FRAMES=<n>    beendet nach n Bildern (Rauchtest in run_tests.sh)
 #
 # Spaeter WASM (exodus, wasm32): engine.run uebergibt die Schleife dem Browser.
 # Die Verbindung zum Server (RPC beitreten, Zonen-Sync) folgt mit Schritt 5/6.
 
-- import: "src/client/demo_daten.aiml"
+- import: "src/client/demo_data.aiml"
 
 - class:
     name: ClientApp
     members:
-      - [spiel,  ptr<SpielUi>, null, { access: public }]
-      - [bilder, i32, 0, { access: public }]
-      - [grenze, i32, 0, { access: public }]
+      - [game,  ptr<GameUi>, null, { access: public }]
+      - [images, i32, 0, { access: public }]
+      - [limit, i32, 0, { access: public }]
 
 - decl: [g_app, ptr<ClientApp>, null, { singleton: true }]
 
 - def:
-    name: aktualisieren
+    name: update
     args: [[delta, f32]]
     body:
-      - set: [g_app.bilder, { +: [g_app.bilder, 1] }]
-      - if: [{ and: [{ gt: [g_app.grenze, 0] }, { ge: [g_app.bilder, g_app.grenze] }] }, true]
+      - set: [g_app.images, { +: [g_app.images, 1] }]
+      - if: [{ and: [{ gt: [g_app.limit, 0] }, { ge: [g_app.images, g_app.limit] }] }, true]
         then:
-          - call: [engine.quit, g_app.spiel.start.fenster]
+          - call: [engine.quit, g_app.game.start.window]
 
 - def:
-    name: zeichnen
+    name: draw
     body:
-      # Maus/Touch an die Szene geben (Hover, Klicks auf Knoepfe und Felder).
+      # Mouse/Touch an die Szene geben (Hover, Klicks auf Knoepfe und Felder).
       # In den UI-Tests macht das der ui_test-Treiber.
-      - decl: [maus_x, f32, { call: [input.mouse_pos_x] }]
-      - decl: [maus_y, f32, { call: [input.mouse_pos_y] }]
-      - decl: [gedrueckt, i32, { call: [input.mouse_pressed, 0] }]
-      - decl: [losgelassen, i32, { call: [input.mouse_released, 0] }]
-      - call: [engine.update_hover, maus_x, maus_y]
-      - call: [engine.update_drag, maus_x, maus_y, gedrueckt, losgelassen]
-      - call: [g_app.spiel.takt]
+      - decl: [mouse_x, f32, { call: [input.mouse_pos_x] }]
+      - decl: [mouse_y, f32, { call: [input.mouse_pos_y] }]
+      - decl: [pressed, i32, { call: [input.mouse_pressed, 0] }]
+      - decl: [released, i32, { call: [input.mouse_released, 0] }]
+      - call: [engine.update_hover, mouse_x, mouse_y]
+      - call: [engine.update_drag, mouse_x, mouse_y, pressed, released]
+      - call: [g_app.game.tick]
 
 - def:
     name: main
     return: i32
     body:
       - set: [g_app, { new: ClientApp }]
-      - decl: [umgebung, map<string:string>, { call: [sys.env] }]
-      - decl: [breite, i32, 1280]
-      - decl: [hoehe, i32, 720]
-      - if: [{ call: [umgebung.has, "TU_HOCHFORMAT"] }, true]
+      - decl: [surroundings, map<string:string>, { call: [sys.env] }]
+      - decl: [width, i32, 1280]
+      - decl: [height, i32, 720]
+      - if: [{ call: [surroundings.has, "TU_PORTRAIT"] }, true]
         then:
-          - set: [breite, 720]
-          - set: [hoehe, 1280]
-      - if: [{ call: [umgebung.has, "TU_FRAMES"] }, true]
+          - set: [width, 720]
+          - set: [height, 1280]
+      - if: [{ call: [surroundings.has, "TU_FRAMES"] }, true]
         then:
-          - decl: [roh, string, { call: [umgebung.get, "TU_FRAMES"] }]
-          - set: [g_app.grenze, { call: [roh.parse_i32] }]
-      - set: [g_app.spiel, { new: SpielUi }]
-      - if: [{ neq: [{ call: [g_app.spiel.oeffnen, breite, hoehe, "the_unknown"] }, 0] }, true]
+          - decl: [raw, string, { call: [surroundings.get, "TU_FRAMES"] }]
+          - set: [g_app.limit, { call: [raw.parse_i32] }]
+      - set: [g_app.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_app.game.open, width, height, "the_unknown"] }, 0] }, true]
         then:
           - return: 1
-      - decl: [demo, ptr<DemoDaten>, { new: DemoDaten }]
-      - call: [demo.fuellen, g_app.spiel]
-      - call: [g_app.spiel.erstellung_zeigen]
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_app.game]
+      - call: [g_app.game.creation_show]
       # Charaktere auf dem Geraet: Auswahl (sonst gleich die Erstellung).
-      - call: [g_app.spiel.start_waehlen]
-      - call: [engine.run, g_app.spiel.start.fenster, aktualisieren, zeichnen]
+      - call: [g_app.game.start_choose]
+      - call: [engine.run, g_app.game.start.window, update, draw]
       - return: 0
