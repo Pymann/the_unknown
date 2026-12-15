@@ -197,6 +197,31 @@ skill is the character's own.
 `data/schemas/skill.json` and the catalog must agree; the unit test compares
 the enums (school, use, role, element, source, attributes).
 
+## In play
+
+`SkillPlay` (`src/client/story/skill_play.aiml`) runs the skills in the
+game; `GameUi` only hands it the moments and shows its lines on the HUD:
+
+| Moment | What happens |
+|---|---|
+| any deed (`GameUi.deed`) | practice by focus; an insight waits to be written ("An insight stirs: Martial ...") |
+| enemy defeated (`loot`) | special enemies (`skills.essence_drops`: mist spirit, giant spider, highwayman) may leave an essence, which teaches at once; otherwise lore may turn up as in a chest |
+| chest opened (`special_tick`) | lore along the focus sliders (`LoreRules.find`) goes into the bag |
+| READ in the bag | `InventoryView` shows READ for lore items; studying starts the skill, used-up lore leaves the bag, a tome stays |
+| every frame (`tick`) | the next waiting skill is written: with the player's Claude key as AI job `skill_generate`, the answer checked again by the server (`skill_check` with the request), otherwise or on any error the template |
+| character sheet, SKILLS | `SkillSheet`: the six sliders with - and + (10 points, coupled), the known skills, how many are taking shape |
+
+Template skills (`skills.templates`, `SkillTemplates`): one per school and
+use (18), e.g. Bone Call (summoning, a skeleton), Heavy Blow (martial),
+Goat Step (transformation, climb).  Above tier 1 the amount grows with the
+budget of the tier, capped by the channel, and the name gets a numeral
+(Heavy Blow III).  The unit test checks all 90 (school, use, tier).
+
+The Claude client line (`AiClient`) is shared: a skill waits while a
+dialog or a zone plan is being written, and the conversation leaves
+`skill_generate` results to SkillPlay.  The state is saved with the
+character (`SaveState.skills`).
+
 ## Code
 
 | File | Content |
@@ -207,22 +232,22 @@ the enums (school, use, role, element, source, attributes).
 | `src/shared/skill/skill_validator.aiml` | `SkillValidator`: `skill_check`, `context_check`, `skill_fits` |
 | `src/shared/skill/skill_rules.aiml` | `SkillRules`: focus, deeds, insights, context, job, learn |
 | `src/shared/skill/lore_rules.aiml` | `LoreRules`, `LoreKind`, `LoreStudy`: lore items (find, essence, item, study, learned) |
-| `src/shared/skill/skill_kit.aiml` | classgroup `SkillKit`: catalog, validator, rules, lore |
+| `src/shared/skill/skill_templates.aiml` | `SkillTemplates`: template skills (no AI) |
+| `src/shared/skill/skill_kit.aiml` | classgroup `SkillKit`: catalog, validator, rules, lore, templates |
+| `src/client/story/skill_play.aiml` | `SkillPlay`: skills in the running game |
+| `src/client/ui/skill_sheet.aiml` | `SkillSheet`: focus sliders and skill list |
 | `src/shared/api/skill_api.aiml` | `SkillCheckReq` for GameApi `skill_check` |
-| `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml`, `test_lore_rules.aiml` | tests; `test_game_api.aiml` covers `skill_check` |
+| `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml`, `test_lore_rules.aiml`, `test_skill_templates.aiml`, `test_skill_play.aiml` | tests; `test/ui/test_game_ui.aiml` reads a tome and moves a slider; `test_game_api.aiml` covers `skill_check` |
 
 ## Open
 
-- **Wiring into play**: deeds call `SkillRules.deed` next to
-  `AttributeRules.deed`; an insight starts a `skill_generate` job; a skill
-  card and the six sliders in the character sheet; the skill bar in combat.
 - **Effects in play**: no channel acts yet.  First candidates: the combat
-  channels in `HitRoll`/`CombatField`, `climb`/`swim` on the map,
-  `trade.price` in `TradeLogic`, `gather.yield` in `QuestWorld`.
-- **Lore in play**: `find` on chests and defeated enemies, `essence` on
-  special enemies (which ones, and their school), "Read" in the inventory,
-  lore as merchant goods and quest rewards; teacher NPCs with a school.
-- **Template fallback** without a key: one simple skill per school and use.
+  channels in `HitRoll`/`CombatField`, a skill bar in combat, `climb`/`swim`
+  on the map, `trade.price` in `TradeLogic`, `gather.yield` in `QuestWorld`.
+- **More lore in the world**: tomes as merchant goods, lore as quest
+  rewards (the StoryValidator's item catalog), teacher NPCs with a school.
+- **Backstory**: the AI gets name and race as player text; a backstory
+  written at character creation would go the same way.
 - **New deeds** for mechanic skills: climbing, swimming, travelling, reading.
 - **Skill levels** as in DataCreatures (`fertigkeit_stufen`): practice per
   skill, a skill growing with use (Arcane Missile becomes a storm).

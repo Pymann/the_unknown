@@ -31,6 +31,7 @@
 - import: "src/shared/player/social_rules.aiml"
 - import: "src/client/ui/attribute_points.aiml"
 - import: "src/client/world/special_places.aiml"
+- import: "src/client/ui/skill_sheet.aiml"
 
 - class:
     name: GameUi
@@ -88,6 +89,9 @@
       - [social,     ptr<SocialRules>, null, { access: public }]
       # second step of character creation: 5 free points
       - [points,     ptr<AttributePoints>, null, { access: public }]
+      # skills: insights, lore items, the AI writing them; focus sliders (SKILLS)
+      - [skill_play,  ptr<SkillPlay>, null, { access: public }]
+      - [skill_sheet, ptr<SkillSheet>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -153,6 +157,12 @@
             - set: [<.points.start_value, <.attributes.base]
             - call: [<.points.build, <.painter, <.start.layout]
             - call: [<.quest_log.build, <.painter]
+            - set: [<.skill_play, { new: SkillPlay }]
+            - call: [<.skill_play.setup]
+            - set: [<.skill_play.ai_client, <.story.ai_client]
+            - set: [<.skill_play.link, <.story.link]
+            - set: [<.skill_sheet, { new: SkillSheet }]
+            - call: [<.skill_sheet.build, <.painter, <.skill_play]
             - call: [<.choice.build, <.painter, <.start.layout]
             - call: [<.combat.build]
             - call: [<.hud.action_set, <.symbols, <.hud.slot_attack, "sword"]
@@ -187,6 +197,19 @@
                 - return: null
             - decl: [risen, list<string>, { call: [<.attributes.deed, <.stats, action] }]
             - call: [<.risen_report, risen, "Practice pays off"]
+            - call: [<.skill_say, { call: [<.skill_play.deed, action, <.stats, <.hero.race] }]
+
+      # A line from the skills (insight, lore found, new skill) for the HUD;
+      # whatever changed is saved right away.
+      - def:
+          name: skill_say
+          access: public
+          args: [[text, string]]
+          body:
+            - if: [{ gt: [text.len, 0] }, true]
+              then:
+                - call: [<.hud.report, text]
+                - call: [<.progress_remember]
 
       - def:
           name: risen_report
@@ -434,6 +457,7 @@
             - set: [progress.facts, <.story.facts.facts]
             - set: [progress.has_stats, true]
             - set: [progress.stats, <.stats]
+            - set: [progress.skills, <.skill_play.state]
             - call: [<.store.progress_write, progress]
 
       # Beutel, Ausruestung und Fakten aus einem gelesenen Stand; ein alter
@@ -447,6 +471,7 @@
               then:
                 - set: [<.stats, progress.stats]
                 - call: [<.attributes.fill_missing, <.stats]
+            - call: [<.skill_play.adopt, progress.skills]
             - if: [{ eq: [progress.has_inventory, false] }, true]
               then:
                 - return: null
@@ -690,6 +715,7 @@
             - call: [<.menu.hide]
             - call: [<.map.hide]
             - call: [<.quest_log.hide]
+            - call: [<.skill_sheet.hide]
             - call: [<.dialog.hide]
             - call: [<.trade_window.hide]
             - set: [<.world.locked, 0]
@@ -701,7 +727,7 @@
                 - call: [<.progress_remember]
             - set: [<.open, -1]
 
-      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel.  Nochmal derselbe: schliessen.
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel, 7 Skills.  Nochmal derselbe: schliessen.
       - def:
           name: window_open
           access: public
@@ -740,6 +766,9 @@
               then:
                 - call: [<.social_apply]
                 - call: [<.trade_window.show, <.story.conversation.npc.name, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 300, 104] }]
+            - if: [{ eq: [button, 7] }, true]
+              then:
+                - call: [<.skill_sheet.show, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 330, 56] }]
 
       - def:
           name: dialog_x
@@ -859,6 +888,7 @@
                 - if: [{ eq: [full.len, 0] }, true]
                   then:
                     - call: [<.hud.report, "${foe.name} is defeated. +${gold} gold and a healing potion"]
+            - call: [<.skill_say, { call: [<.skill_play.loot, foe, <.inventory, <.stats, <.hero.race] }]
 
       - def:
           name: stat_show
@@ -1143,6 +1173,7 @@
                 - set: [<.inventory.gold, { +: [<.inventory.gold, gold] }]
                 - call: [<.inventory.pick_up, { call: [<.story.templates.item, "healing_potion"] }]
                 - call: [<.hud.report, "An old chest: ${gold} gold and a healing potion."]
+                - call: [<.skill_say, { call: [<.skill_play.chest, <.stats.level, "cave_chest", <.inventory, <.stats, <.hero.race] }]
                 - call: [<.save]
             - if: [{ eq: [kind, 2] }, true]
               then:
@@ -1333,12 +1364,28 @@
             - if: [{ eq: [<.hud.action_pressed, <.hud.slot_potion] }, true]
               then:
                 - call: [<.drink]
-            - if: [{ eq: [{ call: [<.inventory_window.tick, <.symbols] }, 1] }, true]
+            - decl: [bag_choice, i32, { call: [<.inventory_window.tick, <.symbols] }]
+            - if: [{ eq: [bag_choice, 1] }, true]
               then:
                 - call: [<.window_close]
-            - if: [{ eq: [{ call: [<.sheet.tick] }, 1] }, true]
+            - if: [{ eq: [bag_choice, 2] }, true]
+              then:
+                - call: [<.skill_say, { call: [<.skill_play.read, <.inventory, <.inventory_window.read_slot, <.stats, <.hero.race] }]
+                - call: [<.inventory_window.refresh, <.symbols]
+            - decl: [sheet_choice, i32, { call: [<.sheet.tick] }]
+            - if: [{ eq: [sheet_choice, 1] }, true]
               then:
                 - call: [<.window_close]
+            - if: [{ eq: [sheet_choice, 2] }, true]
+              then:
+                - call: [<.window_open, 7]
+            - decl: [skill_choice, i32, { call: [<.skill_sheet.tick] }]
+            - if: [{ eq: [skill_choice, 1] }, true]
+              then:
+                - call: [<.window_close]
+            - if: [{ eq: [skill_choice, 2] }, true]
+              then:
+                - call: [<.progress_remember]
             - decl: [menu_choice, i32, { call: [<.menu.tick] }]
             - if: [{ eq: [menu_choice, 1] }, true]
               then:
@@ -1350,6 +1397,8 @@
             - set: [<.travel.now_ms, <.ai_clock_ms]
             # Die Zeit des Servers (im selben Prozess) laeuft mit.
             - call: [<.story.link.pump, <.ai_clock_ms]
+            - set: [<.skill_play.hero_text, "${<.hero.name}, ${<.hero.race}"]
+            - call: [<.skill_say, { call: [<.skill_play.tick, <.ai_clock_ms] }]
             - decl: [trade_choice, i32, { call: [<.trade_window.tick] }]
             - if: [{ eq: [trade_choice, 1] }, true]
               then:
