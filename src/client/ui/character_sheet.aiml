@@ -16,7 +16,8 @@
     height: 330
     children:
       - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 330 }
-      - { name: sheet_name, type: label, pos_x: 12, pos_y: 8, width: 280, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: sheet_name, type: label, pos_x: 12, pos_y: 8, width: 200, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: button_skills, type: button, pos_x: 222, pos_y: 6, width: 82, height: 20, label: "SKILLS", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: button_close, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: title_race, type: label, pos_x: 12, pos_y: 31, width: 60, height: 12, label: "RACE", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
       - { name: value_race, type: label, pos_x: 72, pos_y: 28, width: 96, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
@@ -179,7 +180,8 @@
           body:
             - call: [<.panel.set_visible, 0]
 
-      # Rueckgabe 1 = schliessen.  Die Schluessel stehen im Menue (GameMenu).
+      # Rueckgabe 1 = schliessen, 2 = SKILLS (Regler und Skills, SkillSheet).
+      # Die Schluessel stehen im Menue (GameMenu).
       - def:
           name: tick
           access: public
@@ -191,4 +193,7 @@
             - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
               then:
                 - return: 1
+            - if: [{ call: [<.panel.child_clicked, "button_skills"] }, true]
+              then:
+                - return: 2
             - return: 0

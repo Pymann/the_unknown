@@ -1,0 +1,129 @@
+# Unit test SkillPlay (doc/spec/skills.md, "In play"): without a Claude key
+# every waiting skill is written from the template at once; deeds turn into
+# insights and skills; an essence teaches on pickup and is gone, a tome is
+# read from the bag, stays and teaches once; lore too deep stays in the bag;
+# the sliders are coupled; the state survives the save.
+
+- import: "src/client/story/game_story.aiml"
+- import: "src/client/story/skill_play.aiml"
+- import: "src/shared/player/save_state.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - decl: [play, ptr<SkillPlay>, { new: SkillPlay }]
+      - call: [play.setup]
+      - set: [play.ai_client, story.ai_client]
+      - set: [play.link, story.link]
+      - set: [play.hero_text, "Brom, dwarf"]
+      - decl: [inv, ptr<Inventory>, { new: Inventory }]
+      - call: [inv.setup]
+      - decl: [stats, CharacterStats]
+      - set: [stats.level, 4]
+      - set: [stats.strength, 3]
+
+      # deeds -> insight -> template skill (no key)
+      - call: [play.focus_set, "martial", 60]
+      - decl: [said, string, ""]
+      - decl: [count, i32, 0]
+      - while:
+          condition: { and: [{ eq: [said.len, 0] }, { lt: [count, 200] }] }
+          body:
+            - set: [said, { call: [play.deed, "hit", stats, "dwarf"] }]
+            - set: [count, { +: [count, 1] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "Martial"] }, false] }, { neq: [play.asks.len, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "insight after ${count} hits: '${said}'"] }] }]
+      - set: [said, { call: [play.tick, 100] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "New skill: Heavy Blow"] }, false] }, { neq: [play.state.skills.len, 1] }, { neq: [play.asks.len, 0] }, { neq: [play.last.source, "deed"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "template skill from the insight: '${said}'"] }] }]
+
+      # a special enemy leaves an essence sometimes; force one through the lore rules
+      - decl: [drop, Lore, { call: [play.kit.lore.essence, "mist_spirit", 2, "occult"] }]
+      - decl: [essence, Item, { call: [play.kit.lore.item, drop] }]
+      - decl: [study, LoreStudy, { call: [play.study, essence, stats, "dwarf"] }]
+      - set: [said, { call: [play.tick, 200] }]
+      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, false] }, { neq: [play.last.school, "occult"] }, { neq: [play.last.source_ref, "mist_spirit"] }, { neq: [play.state.skills.len, 2] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "essence: '${study.error}' '${said}'"] }] }]
+
+      # a tome in the bag: READ keeps it, teaches once
+      - decl: [tome_lore, Lore]
+      - set: [tome_lore.kind, "book"]
+      - set: [tome_lore.school, "transformation"]
+      - set: [tome_lore.use, "mechanic"]
+      - set: [tome_lore.tier, 1]
+      - set: [tome_lore.origin, "ruin_library"]
+      - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
+      - set: [said, { call: [play.read, inv, 0, stats, "dwarf"] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "You study"] }, false] }, { neq: [inv.bag.len, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "read tome: '${said}', bag ${inv.bag.len}"] }] }]
+      - set: [said, { call: [play.tick, 300] }]
+      - if: [{ eq: [{ call: [said.contains, "Goat Step"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "tome skill: '${said}'"] }] }]
+      - set: [said, { call: [play.read, inv, 0, stats, "dwarf"] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "already learned"] }, false] }, { neq: [play.asks.len, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "tome read twice: '${said}'"] }] }]
+      # a scroll is used up when read
+      - set: [tome_lore.kind, "scroll"]
+      - set: [tome_lore.school, "faith"]
+      - set: [tome_lore.use, "active"]
+      - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
+      - set: [said, { call: [play.read, inv, 1, stats, "dwarf"] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "crumbles"] }, false] }, { neq: [inv.bag.len, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "scroll: '${said}', bag ${inv.bag.len}"] }] }]
+      - set: [said, { call: [play.tick, 400] }]
+      # a rune too deep for level 4 stays in the bag
+      - set: [tome_lore.kind, "rune"]
+      - set: [tome_lore.tier, 4]
+      - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
+      - set: [said, { call: [play.read, inv, 1, stats, "dwarf"] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "too deep"] }, false] }, { neq: [inv.bag.len, 2] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "deep rune: '${said}'"] }] }]
+      # finds over many chests: some lore, all of it in the bag or learned
+      - decl: [found, i32, 0]
+      - set: [count, 0]
+      - while:
+          condition: { lt: [count, 300] }
+          body:
+            - decl: [line, string, { call: [play.chest, 4, "cave_chest", inv, stats, "dwarf"] }]
+            - if: [{ gt: [line.len, 0] }, true]
+              then:
+                - set: [found, { +: [found, 1] }]
+            - set: [count, { +: [count, 1] }]
+      - if: [{ or: [{ lt: [found, 3] }, { gt: [found, 80] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "lore in ${found} of 300 chests"] }] }]
+
+      # save round trip
+      - decl: [save, SaveState]
+      - set: [save.skills, play.state]
+      - decl: [back, SaveState, { call: [sys.deserialize, { call: [sys.serialize, save] }, "SaveState"] }]
+      - decl: [again, ptr<SkillPlay>, { new: SkillPlay }]
+      - call: [again.setup]
+      - call: [again.adopt, back.skills]
+      - if: [{ or: [{ lt: [again.state.skills.len, 4] }, { neq: [{ at: [again.state.focus, 2] }, 60] }, { lt: [again.state.taught.len, 3] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "save: ${again.state.skills.len} skills"] }] }]
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["skill play: all good"]
+      - return: red

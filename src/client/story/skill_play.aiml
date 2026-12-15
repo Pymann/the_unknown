@@ -1,0 +1,254 @@
+# SkillPlay: skills in the running game (doc/spec/skills.md, "In play").
+#
+#   deed       every deed may give an insight (focus-weighted practice)
+#   loot       a defeated enemy: essence (special enemies) or found lore
+#   chest      a chest may hold lore, along the focus sliders
+#   read       "READ" in the bag: a tome, scroll, rune ... starts learning
+#   tick       writes the waiting skills one by one: with the player's Claude
+#              key the AI writes it (AI kind skill_generate, the server checks
+#              it with the SkillValidator), without one the template
+#   focus_set  the six coupled sliders (character sheet, SKILLS)
+#
+# Every method returns a line for the HUD ("" = nothing to say).  The state
+# (`state`, CharacterSkills) is saved with the character (SaveState.skills).
+
+- import: "src/shared/skill/skill_kit.aiml"
+- import: "src/client/net/ai_client.aiml"
+- import: "src/shared/player/inventory.aiml"
+- import: "src/shared/combat/enemy.aiml"
+
+- class:
+    name: SkillPlay
+    members:
+      - [kit,       ptr<SkillKit>, null, { access: public }]
+      - [state,     CharacterSkills, null, { access: public }]
+      - [ai_client, ref<AiClient>,  null, { access: public }]
+      - [link,      ref<ServerLink>, null, { access: public }]
+      # skills waiting to be written, oldest first
+      - [asks,      list<SkillContext>, null, { access: public }]
+      # 1 while the AI writes `current`
+      - [busy,      i32, 0, { access: public }]
+      - [current,   SkillContext, null, { access: public }]
+      # the player's own words for the AI (<player_input>): name and race
+      - [hero_text, string, "", { access: public }]
+      # the last skill learned (tests, HUD)
+      - [last,      Skill, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - set: [<.kit, { new: SkillKit }]
+            - call: [<.kit.rules.ready, <.state]
+
+      # A saved state (SaveState.skills); an old save brings an empty one.
+      - def:
+          name: adopt
+          access: public
+          args: [[saved, CharacterSkills]]
+          body:
+            - set: [<.state, saved]
+            - call: [<.kit.rules.ready, <.state]
+
+      - def:
+          name: school_title
+          access: public
+          args: [[school, string]]
+          return: string
+          body:
+            - if: [{ eq: [school.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [head, string, { call: [school.substr, 0, 1] }]
+            - decl: [tail, string, { call: [school.substr, 1] }]
+            - return: "${{ call: [head.upper] }}${tail}"
+
+      # A deed was done.  An insight waits to be written.
+      - def:
+          name: deed
+          access: public
+          args: [[action, string], [stats, ref<CharacterStats>], [race, string]]
+          return: string
+          body:
+            - decl: [insight, string, { call: [<.kit.rules.deed, <.state, action] }]
+            - if: [{ eq: [insight.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [taken, string, { call: [<.kit.rules.insight_take, <.state] }]
+            - decl: [ctx, SkillContext, { call: [<.kit.rules.insight_context, <.state, stats, race, taken] }]
+            - call: [<.asks.push, ctx]
+            - return: "An insight stirs: ${{ call: [<.school_title, ctx.school] }} ..."
+
+      # Studying a lore item: the request waits, the item counts as read.
+      - def:
+          name: study
+          access: public
+          args: [[thing, Item], [stats, ref<CharacterStats>], [race, string]]
+          return: LoreStudy
+          body:
+            - decl: [out, LoreStudy, { call: [<.kit.lore.study, <.state, stats, race, thing] }]
+            - if: [{ eq: [out.error.len, 0] }, true]
+              then:
+                - call: [<.asks.push, out.context]
+                - call: [<.kit.lore.learned, <.state, thing]
+            - return: out
+
+      # A found lore item: an essence teaches at once, the rest goes into the bag.
+      - def:
+          name: take
+          args: [[thing, Item], [inv, ref<Inventory>], [stats, ref<CharacterStats>], [race, string]]
+          return: string
+          body:
+            - if: [{ call: [<.kit.lore.teaches_on_pickup, thing] }, true]
+              then:
+                - decl: [out, LoreStudy, { call: [<.study, thing, stats, race] }]
+                - if: [{ gt: [out.error.len, 0] }, true]
+                  then:
+                    - decl: [kept, string, { call: [inv.pick_up, thing] }]
+                    - return: "${thing.name}: ${out.error}"
+                - return: "${thing.name} seeps into you ..."
+            - decl: [full, string, { call: [inv.pick_up, thing] }]
+            - if: [{ gt: [full.len, 0] }, true]
+              then:
+                - return: "${thing.name} lies here, but the bag is full."
+            - return: "You found ${thing.name}."
+
+      # A chest or a defeated enemy at `level` (origin: enemy kind or place).
+      - def:
+          name: chest
+          access: public
+          args: [[level, i32], [origin, string], [inv, ref<Inventory>], [stats, ref<CharacterStats>], [race, string]]
+          return: string
+          body:
+            - decl: [rolls, list<i32>]
+            - call: [rolls.push, { call: [math.random_int, 0, 100000] }]
+            - call: [rolls.push, { call: [math.random_int, 0, 99] }]
+            - call: [rolls.push, { call: [math.random_int, 0, 1000] }]
+            - decl: [found, Lore, { call: [<.kit.lore.find, <.state, level, origin, rolls] }]
+            - if: [{ eq: [found.kind.len, 0] }, true]
+              then:
+                - return: ""
+            - return: { call: [<.take, { call: [<.kit.lore.item, found] }, inv, stats, race] }
+
+      # A defeated enemy: its essence if it is a special one, else maybe lore.
+      - def:
+          name: loot
+          access: public
+          args: [[foe, Enemy], [inv, ref<Inventory>], [stats, ref<CharacterStats>], [race, string]]
+          return: string
+          body:
+            - decl: [drop, Lore, { call: [<.kit.lore.essence_drop, foe.kind, foe.level, { call: [math.random_int, 0, 99] }] }]
+            - if: [{ gt: [drop.kind.len, 0] }, true]
+              then:
+                - return: { call: [<.take, { call: [<.kit.lore.item, drop] }, inv, stats, race] }
+            - return: { call: [<.chest, foe.level, foe.kind, inv, stats, race] }
+
+      # "READ" on bag slot `slot`: starts learning; used-up lore leaves the bag.
+      - def:
+          name: read
+          access: public
+          args: [[inv, ref<Inventory>], [slot, i32], [stats, ref<CharacterStats>], [race, string]]
+          return: string
+          body:
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, inv.bag.len] }] }, true]
+              then:
+                - return: ""
+            - decl: [thing, Item, { at: [inv.bag, slot] }]
+            - decl: [out, LoreStudy, { call: [<.study, thing, stats, race] }]
+            - if: [{ gt: [out.error.len, 0] }, true]
+              then:
+                - return: "${out.error}"
+            - if: [{ eq: [out.consumed, true] }, true]
+              then:
+                - call: [inv.bag.remove, slot]
+                - return: "${thing.name} crumbles as you take in its meaning ..."
+            - return: "You study ${thing.name} ..."
+
+      - def:
+          name: focus_set
+          access: public
+          args: [[school, string], [value, i32]]
+          return: bool
+          body:
+            - return: { call: [<.kit.rules.focus_set, <.state, school, value] }
+
+      # Keeps `skill` (an id of its own); on any error the template instead.
+      - def:
+          name: keep
+          args: [[skill, Skill]]
+          return: string
+          body:
+            - decl: [mine, Skill, skill]
+            - set: [mine.skill_id, "sk_${{ +: [<.state.skills.len, 1] }}_${mine.school}_${mine.tier}"]
+            - decl: [error, list<string>, { call: [<.kit.rules.learn, <.state, mine] }]
+            - if: [{ gt: [error.len, 0] }, true]
+              then:
+                - decl: [why, string, { call: [error.join, "; "] }]
+                - call: [log.warn, "[skills] ${mine.name} not kept: ${why}"]
+                - set: [mine, { call: [<.kit.templates.make, <.current] }]
+                - set: [mine.skill_id, "sk_${{ +: [<.state.skills.len, 1] }}_${mine.school}_${mine.tier}"]
+                - decl: [again, list<string>, { call: [<.kit.rules.learn, <.state, mine] }]
+                - if: [{ gt: [again.len, 0] }, true]
+                  then:
+                    - return: ""
+            - set: [<.last, mine]
+            - return: "New skill: ${mine.name}. ${mine.description}"
+
+      # The AI's answer: checked again by the server against the request.
+      - def:
+          name: answer
+          args: [[res, AiResult]]
+          return: string
+          body:
+            - decl: [sources, list<string>, ["ai", "cache"]]
+            - if: [{ eq: [{ call: [sources.contains, res.source] }, false] }, true]
+              then:
+                - return: { call: [<.keep, { call: [<.kit.templates.make, <.current] }] }
+            - decl: [skill, Skill, { call: [sys.deserialize, res.json, "Skill"] }]
+            - decl: [req, SkillCheckReq]
+            - set: [req.skill, skill]
+            - set: [req.context, <.current]
+            - decl: [verdict, CheckResp, { call: [<.link.skill_check, req] }]
+            - if: [{ gt: [verdict.error.len, 0] }, true]
+              then:
+                - decl: [why, string, { call: [verdict.error.join, "; "] }]
+                - call: [log.warn, "[skills] server rejected the AI skill: ${why}"]
+                - return: { call: [<.keep, { call: [<.kit.templates.make, <.current] }] }
+            - return: { call: [<.keep, skill] }
+
+      # Each frame: write the next waiting skill.
+      - def:
+          name: tick
+          access: public
+          args: [[now_ms, i32]]
+          return: string
+          body:
+            - if: [{ eq: [<.busy, 1] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.ai_client.done] }, false] }, true]
+                  then:
+                    - call: [<.ai_client.tick, now_ms]
+                    - return: ""
+                - if: [{ neq: [{ call: [<.ai_client.finished_kind] }, "skill_generate"] }, true]
+                  then:
+                    - return: ""
+                - set: [<.busy, 0]
+                - return: { call: [<.answer, { call: [<.ai_client.collect] }] }
+            - if: [{ eq: [<.asks.len, 0] }, true]
+              then:
+                - return: ""
+            # the AI is busy with something else: wait for it
+            - decl: [ready, bool, { call: [<.ai_client.ready] }]
+            - if: [{ and: [{ eq: [ready, true] }, { neq: [<.ai_client.state, 0] }] }, true]
+              then:
+                - return: ""
+            - set: [<.current, { at: [<.asks, 0] }]
+            - call: [<.asks.remove, 0]
+            - if: [{ eq: [ready, true] }, true]
+              then:
+                - decl: [job, AiJob, { call: [<.kit.rules.job, <.current, <.hero_text] }]
+                - if: [{ call: [<.ai_client.start, job, now_ms] }, true]
+                  then:
+                    - set: [<.busy, 1]
+                    - return: ""
+            - return: { call: [<.keep, { call: [<.kit.templates.make, <.current] }] }

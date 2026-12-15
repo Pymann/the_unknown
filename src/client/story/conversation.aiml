@@ -523,8 +523,9 @@
             - if: [{ eq: [{ call: [<.ai_client.done] }, false] }, true]
               then:
                 - return: false
-            # Ein Zonenplan gehoert der ZoneTravel.
-            - if: [{ eq: [{ call: [<.ai_client.finished_kind] }, "zone_plan"] }, true]
+            # Ein Zonenplan gehoert der ZoneTravel, ein Skill dem SkillPlay.
+            - decl: [foreign, list<string>, ["zone_plan", "skill_generate"]]
+            - if: [{ call: [foreign.contains, { call: [<.ai_client.finished_kind] }] }, true]
               then:
                 - return: false
             - decl: [res, AiResult, { call: [<.ai_client.collect] }]

@@ -301,3 +301,30 @@ skills:
   lore_find_focus: 20
   # tier of found lore: 1 + level / lore_level_per_tier (enemy or zone level)
   lore_level_per_tier: 3
+  # Special enemies that may leave an essence: [enemy kind, school, chance %]
+  essence_drops:
+    - [mist_spirit,  occult,         35]
+    - [giant_spider, transformation, 30]
+    - [highwayman,   martial,        10]
+  # Template skills, used when no AI is at hand (no key, AI off, refusal):
+  # one per school and use.  The name gets the tier as a numeral above 1.
+  # [school, use, name, role, channel, amount, seconds, target, cooldown, element, creature/form, description]
+  templates:
+    - [faith,          active,   Mending Prayer,   heal,      heal.supply,   1,   0, self,  20, light,  "",          "A quiet word, and a wound closes."]
+    - [faith,          passive,  Steady Faith,     none,      dodge.chance,  8,   0, self,   0, light,  "",          "Something unseen turns the worst blows aside."]
+    - [faith,          mechanic, Kind Word,        none,      persuasion,   10,   0, self,   0, none,   "",          "People listen when you speak."]
+    - [summoning,      active,   Bone Call,        summon,    summon.count,  1,  45, self,  60, shadow, skeleton,    "An old soldier climbs out of the ground to fight beside you."]
+    - [summoning,      passive,  Spirit Ward,      none,      hit.force,     8,   0, self,   0, shadow, "",          "Unseen helpers lean into your blows."]
+    - [summoning,      mechanic, Beast Tongue,     none,      speak_beasts,  1,   0, self,   0, none,   "",          "Animals answer when you speak to them."]
+    - [martial,        active,   Heavy Blow,       damage,    strike.force, 40,   0, enemy,  8, none,   "",          "All your weight in one swing."]
+    - [martial,        passive,  Iron Grip,        none,      hit.chance,    8,   0, self,   0, none,   "",          "Your hands remember every blade they held."]
+    - [martial,        mechanic, Long Stride,      none,      travel.speed, 15,   0, self,   0, none,   "",          "You walk farther before the light goes."]
+    - [elemental,      active,   Ember Lash,       damage,    strike.chance, 30,  0, enemy,  6, fire,   "",          "A whip of fire finds the gap in any guard."]
+    - [elemental,      passive,  Stormblood,       none,      hit.force,     8,   0, self,   0, storm,  "",          "Your blows crackle."]
+    - [elemental,      mechanic, Ember Sight,      none,      night_sight,   1,   0, self,   0, fire,   "",          "Darkness is only a dimmer kind of light to you."]
+    - [transformation, active,   Wolf Shape,       transform, transform,     1,  30, self,  90, none,   wolf,        "For a while you run on four legs."]
+    - [transformation, passive,  Thick Hide,       none,      dodge.chance,  8,   0, self,   0, earth,  "",          "Your skin has learned to be bark."]
+    - [transformation, mechanic, Goat Step,        none,      climb,         1,   0, self,   0, earth,  "",          "Rock is a road to you now."]
+    - [occult,         active,   Hex of Weakness,  debuff,    weaken.chance, 30, 15, enemy, 20, shadow, "",          "A word that makes the enemy's hand unsure."]
+    - [occult,         passive,  Dark Insight,     none,      hit.chance,    8,   0, self,   0, shadow, "",          "You see the opening before it is there."]
+    - [occult,         mechanic, Second Sight,     none,      see_hidden,    1,   0, self,   0, shadow, "",          "Hidden things show their edges to you."]

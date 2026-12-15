@@ -1,0 +1,74 @@
+# Unit test SkillTemplates (doc/spec/skills.md): every school and use has a
+# template, and at every tier it passes the SkillValidator and fits the
+# request it stands in for; essences drop only from special enemies.
+
+- import: "src/shared/skill/skill_kit.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [kit, ptr<SkillKit>, { new: SkillKit }]
+      - if: [{ gt: [kit.templates.error.len, 0] }, true]
+        then:
+          - return: { call: [missing, "templates: ${kit.templates.error}"] }
+      - decl: [cat, ref<SkillCatalog>, kit.skill_catalog]
+      - decl: [s_idx, i32, 0]
+      - while:
+          condition: { lt: [s_idx, cat.schools.len] }
+          body:
+            - decl: [u_idx, i32, 0]
+            - while:
+                condition: { lt: [u_idx, cat.uses.len] }
+                body:
+                  - decl: [tier, i32, 1]
+                  - while:
+                      condition: { le: [tier, 5] }
+                      body:
+                        - decl: [ctx, SkillContext]
+                        - set: [ctx.level, 30]
+                        - set: [ctx.school, { at: [cat.schools, s_idx] }]
+                        - set: [ctx.use, { at: [cat.uses, u_idx] }]
+                        - set: [ctx.tier, tier]
+                        - set: [ctx.source, "deed"]
+                        - set: [ctx.source_ref, "hit"]
+                        - decl: [skill, Skill, { call: [kit.templates.make, ctx] }]
+                        - decl: [error, list<string>, { call: [kit.skills.skill_fits, skill, ctx] }]
+                        - if: [{ gt: [error.len, 0] }, true]
+                          then:
+                            - decl: [why, string, { call: [error.join, " | "] }]
+                            - set: [red, { +: [red, { call: [missing, "${ctx.school} ${ctx.use} tier ${tier} '${skill.name}': ${why}"] }] }]
+                        - set: [tier, { +: [tier, 1] }]
+                  - set: [u_idx, { +: [u_idx, 1] }]
+            - set: [s_idx, { +: [s_idx, 1] }]
+      # names and growth
+      - decl: [ask, SkillContext]
+      - set: [ask.school, "martial"]
+      - set: [ask.use, "active"]
+      - set: [ask.tier, 3]
+      - set: [ask.source, "book"]
+      - decl: [blow, Skill, { call: [kit.templates.make, ask] }]
+      - decl: [first, SkillEffect, { at: [blow.effects, 0] }]
+      - if: [{ or: [{ neq: [blow.name, "Heavy Blow III"] }, { neq: [first.amount, 80] }, { neq: [blow.origin, "template"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "tier 3 template '${blow.name}' amount ${first.amount}"] }] }]
+      # essences: special enemies only, under their chance
+      - decl: [drop, Lore, { call: [kit.lore.essence_drop, "mist_spirit", 4, 10] }]
+      - decl: [no_drop, Lore, { call: [kit.lore.essence_drop, "mist_spirit", 4, 90] }]
+      - decl: [wolf_drop, Lore, { call: [kit.lore.essence_drop, "wolf", 4, 0] }]
+      - if: [{ or: [{ neq: [drop.kind, "essence"] }, { neq: [drop.school, "occult"] }, { neq: [drop.tier, 2] }, { neq: [drop.origin, "mist_spirit"] }, { gt: [no_drop.kind.len, 0] }, { gt: [wolf_drop.kind.len, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "essence drops"] }] }]
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["skill templates: all good"]
+      - return: red
