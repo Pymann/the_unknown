@@ -1,0 +1,46 @@
+# What a character knows and where they look (doc/spec/skills.md).
+#
+# CharacterSkills is stored with the character (SaveState.skills).  `focus`
+# holds the six sliders (school order of `skills.schools`, sum 100); they
+# can be moved at any time and steer which schools a deed teaches.
+# `practice` is one counter per school; `insights` are skills that are ready
+# to be written ("<school>:<use>", use may be empty).
+#
+# SkillContext is what the game hands the AI when a skill is to be written:
+# numbers and catalog values only.  The character's name and backstory are
+# player text and go into the job's `input` (<player_input>), never here.
+# Append new fields only at the END.
+
+- import: "src/shared/skill/skill.aiml"
+
+- model:
+    name: CharacterSkills
+    fields:
+      - [skills,   list<Skill>]
+      - [focus,    list<i32>]
+      - [practice, list<i32>]
+      - [insights, list<string>]
+
+- model:
+    name: AttributeValue
+    fields:
+      - [name,  string]
+      - [value, i32]
+
+- model:
+    name: SkillContext
+    fields:
+      - [race,       string]
+      - [level,      i32]
+      - [attributes, list<AttributeValue>]
+      # the six focus sliders, school order
+      - [focus,      list<i32>]
+      # names of the skills the character knows already (no duplicates)
+      - [known,      list<string>]
+      # the school the skill must belong to ("" = the model picks, along the focus)
+      - [school,     string]
+      # active, passive, mechanic ("" = the model picks)
+      - [use,        string]
+      - [tier,       i32]
+      - [source,     string]
+      - [source_ref, string]

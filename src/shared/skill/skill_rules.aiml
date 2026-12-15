@@ -1,0 +1,336 @@
+# SkillRules: how a character comes to skills (doc/spec/skills.md).
+#
+#   focus      six coupled sliders (sum 100): moving one moves the others
+#   deed       a deed gives practice to schools, weighted by the focus; a full
+#              school yields an insight ("<school>:<use>:<deed>")
+#   context    the SkillContext for the AI (numbers and catalog values only)
+#   job        the AiJob `skill_generate`; name and backstory go as <player_input>
+#   learn      a written skill (essence, book, teacher, deed, quest), checked
+#              by the SkillValidator before it is kept
+#
+# `skill_catalog` and `skills` (the validator) are wired by SkillKit (classgroup below) or by
+# the ServerCore.
+
+- import: "src/shared/skill/skill_validator.aiml"
+- import: "src/shared/player/stats.aiml"
+- import: "src/shared/api/ai_job.aiml"
+
+- class:
+    name: SkillRules
+    members:
+      - [skill_catalog, ref<SkillCatalog>,   null, { access: public }]
+      - [skills, ref<SkillValidator>, null, { access: public }]
+    methods:
+      # Focus and practice in school order; a new character looks everywhere
+      # alike (100 split evenly, the first schools get the rest).
+      - def:
+          name: ready
+          access: public
+          args: [[state, ref<CharacterSkills>]]
+          body:
+            - decl: [count, i32, <.skill_catalog.schools.len]
+            - if: [{ neq: [state.focus.len, count] }, true]
+              then:
+                - decl: [even, list<i32>]
+                - decl: [share, i32, { "/": [100, count] }]
+                - decl: [left, i32, { -: [100, { "*": [share, count] }] }]
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { lt: [idx, count] }
+                    body:
+                      - if: [{ lt: [idx, left] }, true]
+                        then:
+                          - call: [even.push, { +: [share, 1] }]
+                        else:
+                          - call: [even.push, share]
+                      - set: [idx, { +: [idx, 1] }]
+                - set: [state.focus, even]
+            - while:
+                condition: { lt: [state.practice.len, count] }
+                body:
+                  - call: [state.practice.push, 0]
+
+      # Moves the slider of `school` to `value` (0..100); the others share the
+      # rest in their current proportion (evenly if they were all 0), so the
+      # sum stays 100.  false for an unknown school.
+      - def:
+          name: focus_set
+          access: public
+          args: [[state, ref<CharacterSkills>], [school, string], [value, i32]]
+          return: bool
+          body:
+            - call: [<.ready, state]
+            - decl: [slot, i32, { call: [<.skill_catalog.schools.index_of, school] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then:
+                - return: false
+            - decl: [wanted, i32, { cast: [{ call: [math.max, 0, { call: [math.min, value, 100] }] }, i32] }]
+            - decl: [count, i32, state.focus.len]
+            - decl: [others, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - if: [{ neq: [idx, slot] }, true]
+                    then:
+                      - set: [others, { +: [others, { at: [state.focus, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [rest, i32, { -: [100, wanted] }]
+            - decl: [fresh, list<i32>]
+            - decl: [given, i32, wanted]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [part, i32, wanted]
+                  - if: [{ neq: [idx, slot] }, true]
+                    then:
+                      - if: [{ eq: [others, 0] }, true]
+                        then:
+                          - set: [part, { "/": [rest, { -: [count, 1] }] }]
+                        else:
+                          - set: [part, { "/": [{ "*": [rest, { at: [state.focus, idx] }] }, others] }]
+                      - set: [given, { +: [given, part] }]
+                  - call: [fresh.push, part]
+                  - set: [idx, { +: [idx, 1] }]
+            # rounding rest: one point each to the others, in order, that had a share
+            - set: [idx, 0]
+            - while:
+                condition: { and: [{ lt: [given, 100] }, { lt: [idx, { "*": [count, 2] }] }] }
+                body:
+                  - decl: [pos, i32, { "%": [idx, count] }]
+                  - decl: [had, i32, { at: [state.focus, pos] }]
+                  - if: [{ and: [{ neq: [pos, slot] }, { or: [{ eq: [others, 0] }, { gt: [had, 0] }] }] }, true]
+                    then:
+                      - idx: [fresh, pos, { +: [{ at: [fresh, pos] }, 1] }]
+                      - set: [given, { +: [given, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [state.focus, fresh]
+            - return: true
+
+      # Skills the character knows in `school` (plus insights waiting there).
+      - def:
+          name: known_in
+          access: public
+          args: [[state, ref<CharacterSkills>], [school, string]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, state.skills.len] }
+                body:
+                  - decl: [skill, Skill, { at: [state.skills, idx] }]
+                  - if: [{ eq: [skill.school, school] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, state.insights.len] }
+                body:
+                  - decl: [line, string, { at: [state.insights, idx] }]
+                  - if: [{ eq: [{ call: [line.starts_with, "${school}:"] }, 1] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      # A deed was done: practice for its school (or every school), weighted
+      # by the focus.  Returns the new insight ("<school>:<use>:<deed>") or "".
+      - def:
+          name: deed
+          access: public
+          args: [[state, ref<CharacterSkills>], [deed, string]]
+          return: string
+          body:
+            - call: [<.ready, state]
+            - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
+            - decl: [row, i32, { call: [cat.deed_names.index_of, deed] }]
+            - if: [{ lt: [row, 0] }, true]
+              then:
+                - return: ""
+            - decl: [school, string, { at: [cat.deed_schools, row] }]
+            - decl: [use, string, { at: [cat.deed_uses, row] }]
+            - decl: [found, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, cat.schools.len] }
+                body:
+                  - decl: [name, string, { at: [cat.schools, idx] }]
+                  - if: [{ or: [{ eq: [school.len, 0] }, { eq: [name, school] }] }, true]
+                    then:
+                      - decl: [gain, i32, { "/": [{ "*": [cat.deed_points, { +: [{ at: [state.focus, idx] }, cat.focus_floor] }] }, 100] }]
+                      - decl: [sum, i32, { +: [{ at: [state.practice, idx] }, gain] }]
+                      - decl: [need, i32, { "*": [cat.insight_need, { +: [1, { call: [<.known_in, state, name] }] }] }]
+                      - if: [{ ge: [sum, need] }, true]
+                        then:
+                          - set: [sum, { -: [sum, need] }]
+                          - set: [found, "${name}:${use}:${deed}"]
+                          - call: [state.insights.push, "${found}"]
+                      - idx: [state.practice, idx, sum]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: found
+
+      # Tier of a skill from an insight: grows with what the character knows
+      # in that school, never above what the level allows (at least 1).
+      - def:
+          name: insight_tier
+          access: public
+          args: [[state, ref<CharacterSkills>], [school, string], [level, i32]]
+          return: i32
+          body:
+            - decl: [tier, i32, { +: [1, { "/": [{ call: [<.known_in, state, school] }, 2] }] }]
+            - decl: [cap, i32, { cast: [{ call: [math.max, 1, { call: [<.skill_catalog.tier_cap, level] }] }, i32] }]
+            - return: { cast: [{ call: [math.min, tier, cap] }, i32] }
+
+      # What the AI gets: race, level, the 17 attributes, focus and known
+      # skill names, added to `ask` (which already says school, use, tier
+      # and source).  No player text.
+      - def:
+          name: context
+          access: public
+          args: [[state, ref<CharacterSkills>], [stats, ref<CharacterStats>], [race, string], [ask, SkillContext]]
+          return: SkillContext
+          body:
+            - call: [<.ready, state]
+            - decl: [ctx, SkillContext, ask]
+            - set: [ctx.race, "${race}"]
+            - set: [ctx.level, stats.level]
+            - decl: [none, list<AttributeValue>]
+            - set: [ctx.attributes, none]
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - decl: [pair, AttributeValue]
+                  - set: [pair.name, { at: [names, idx] }]
+                  - set: [pair.value, { call: [table.value, stats, pair.name] }]
+                  - call: [ctx.attributes.push, pair]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [focus, list<i32>, state.focus]
+            - set: [ctx.focus, focus]
+            - decl: [known, list<string>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, state.skills.len] }
+                body:
+                  - decl: [skill, Skill, { at: [state.skills, idx] }]
+                  - call: [known.push, "${skill.name}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [ctx.known, known]
+            - return: ctx
+
+      # The context for an insight "<school>:<use>:<deed>".
+      - def:
+          name: insight_context
+          access: public
+          args: [[state, ref<CharacterSkills>], [stats, ref<CharacterStats>], [race, string], [insight, string]]
+          return: SkillContext
+          body:
+            - decl: [parts, list<string>, { call: [insight.split, ":"] }]
+            - while:
+                condition: { lt: [parts.len, 3] }
+                body:
+                  - call: [parts.push, ""]
+            - decl: [ask, SkillContext]
+            - set: [ask.school, { at: [parts, 0] }]
+            - set: [ask.use, { at: [parts, 1] }]
+            - set: [ask.tier, { call: [<.insight_tier, state, ask.school, stats.level] }]
+            - set: [ask.source, "deed"]
+            - set: [ask.source_ref, { at: [parts, 2] }]
+            - return: { call: [<.context, state, stats, race, ask] }
+
+      # The AI job: context as JSON (data), the catalog rules as task, and the
+      # player's own words (name, backstory) as input, which the request wraps
+      # in <player_input>.  Not cached: every skill is the character's own.
+      - def:
+          name: job
+          access: public
+          args: [[ctx, SkillContext], [player_text, string]]
+          return: AiJob
+          body:
+            - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
+            - decl: [task, AiJob]
+            - set: [task.kind, "skill_generate"]
+            - set: [task.cache_key, ""]
+            - set: [task.context, { call: [sys.serialize, ctx] }]
+            - decl: [school_rule, string, "Pick the school that fits the character's focus and story."]
+            - if: [{ gt: [ctx.school.len, 0] }, true]
+              then:
+                - set: [school_rule, "The school is ${ctx.school}."]
+            - decl: [use_rule, string, "Pick active, passive or mechanic."]
+            - if: [{ gt: [ctx.use.len, 0] }, true]
+              then:
+                - set: [use_rule, "The use is ${ctx.use}."]
+            - decl: [budget, i32, { call: [cat.budget, ctx.tier, "active"] }]
+            - decl: [calm, i32, { call: [cat.budget, ctx.tier, "passive"] }]
+            - decl: [outside, i32, { call: [cat.budget, ctx.tier, "mechanic"] }]
+            - decl: [schools, string, { call: [cat.schools.join, ", "] }]
+            - decl: [creatures, string, { call: [cat.creatures.join, ", "] }]
+            - decl: [forms, string, { call: [cat.forms.join, ", "] }]
+            - decl: [elements, string, { call: [cat.elements.join, ", "] }]
+            - decl: [channels, string, { call: [cat.channel_text] }]
+            - set: [task.task, "Write one new skill for this character (context: race, level, attributes, focus sliders over the schools ${schools}, known skills). ${school_rule} ${use_rule} Tier ${ctx.tier}, source ${ctx.source} '${ctx.source_ref}'. The skill grows with 1 to ${cat.scales_max} attributes that suit the character. 1 to ${cat.effects_max} effects, each from these channels (amount in the given range; an effect costs amount/max in %, times 1.5 on group or area; a channel ending in .* takes an attribute name, e.g. attr.strength):\n${channels}Budget: ${budget} % for active, ${calm} % for passive, ${outside} % for mechanic skills. Active skills have a role matching one effect and a cooldown of ${cat.cooldown_min}..${cat.cooldown_max} s; passive skills role none, cooldown 0; mechanic skills role none, cooldown 0 (always on) or ${cat.mechanic_cooldown_min}..${cat.cooldown_max} s. A summon.count effect needs a creature (${creatures}), a transform effect a form (${forms}). Element one of ${elements}. Name not among the known skills. 'story' is one sentence on how the skill grew from this character's past."]
+            - set: [task.input, "${player_text}"]
+            - return: task
+
+      # Keeps a written skill: checked by the validator, not twice (id or name).
+      # Returns the messages, empty = learned.
+      - def:
+          name: learn
+          access: public
+          args: [[state, ref<CharacterSkills>], [skill, Skill]]
+          return: list<string>
+          body:
+            - call: [<.ready, state]
+            - decl: [error, list<string>, { call: [<.skills.skill_check, skill] }]
+            - decl: [lowered, string, { call: [skill.name.lower] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, state.skills.len] }
+                body:
+                  - decl: [have, Skill, { at: [state.skills, idx] }]
+                  - if: [{ or: [{ eq: [have.skill_id, skill.skill_id] }, { eq: [{ call: [have.name.lower] }, lowered] }] }, true]
+                    then:
+                      - call: [error.push, "The character already knows '${skill.name}'"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - call: [state.skills.push, skill]
+            - return: error
+
+      # Takes the oldest insight ("" if none).
+      - def:
+          name: insight_take
+          access: public
+          args: [[state, ref<CharacterSkills>]]
+          return: string
+          body:
+            - if: [{ eq: [state.insights.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [first, string, { at: [state.insights, 0] }]
+            - decl: [rest, list<string>, { call: [state.insights.slice, 1, state.insights.len] }]
+            - set: [state.insights, rest]
+            - return: first
+
+# Catalog, validator and rules wired together (client, tests).
+- classgroup:
+    name: SkillKit
+    instances:
+      - class: SkillCatalog
+        instance: skill_catalog
+        constructor: [load_default]
+
+      - class: SkillValidator
+        instance: skills
+        sees: [skill_catalog]
+
+      - class: SkillRules
+        instance: rules
+        sees: [skill_catalog, skills]
+
+    export: [skill_catalog, skills, rules]

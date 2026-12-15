@@ -30,6 +30,7 @@
       - [tiles,      ref<PixelLabGateway>,     null, { access: public }]
       - [facts,      ref<FactBasis>,           null, { access: public }]
       - [validator,  ref<StoryValidator>,      null, { access: public }]
+      - [skills,     ref<SkillValidator>,      null, { access: public }]
       - [next_id,    i32, 1, { access: public }]
       - [now_ms,     i32, 0, { access: public }]
     methods:
@@ -275,6 +276,21 @@
             - decl: [resp, CheckResp]
             - call: [<.facts_adopt, req.facts]
             - set: [resp.error, { call: [<.validator.quest_check, req.quest] }]
+            - return: resp
+
+      # A skill as the client got it: checked again here (CLAUDE.md).  With a
+      # context (tier > 0) it must also fit the request.
+      - def:
+          name: skill_check
+          args: [[req, SkillCheckReq]]
+          return: CheckResp
+          body:
+            - decl: [resp, CheckResp]
+            - if: [{ gt: [req.context.tier, 0] }, true]
+              then:
+                - set: [resp.error, { call: [<.skills.skill_fits, req.skill, req.context] }]
+              else:
+                - set: [resp.error, { call: [<.skills.skill_check, req.skill] }]
             - return: resp
 
       # ── Kachelsaetze ────────────────────────────────────────────────────

@@ -20,3 +20,11 @@ nach github.com/Pymann/aiml.
    `if: [underlay, true]` (unterlegen: bool) innerhalb von zwei `while`
    brachte den Compiler zum Absturz (ICmp-Assertion), ohne Zeilenangabe.
    Umgehung: `i32` und `{ eq: [underlay, 1] }`.
+5. **Falscher Argumenttyp an einer freien Funktion wird nicht abgewiesen**
+   (15.12.2026, v2.0.0.23).  `call: [deeds_until, winner, winner, "victory", 100]`
+   mit erstem Parameter `ref<SkillKit>` und `winner: CharacterSkills` kompiliert
+   und stuerzt zur Laufzeit mit SIGSEGV ab, statt beim Uebersetzen einen
+   Typfehler zu melden.  Gefunden in test/unit/test_skill_rules.aiml.
+6. **`if: [flag, true]` mit einer bool-Variablen** stuerzt weiterhin ab (wie 4.),
+   auch ohne verschachtelte Schleife (SkillValidator, 15.12.2026, v2.0.0.23).
+   Umgehung: `{ eq: [flag, true] }`.

@@ -12,6 +12,7 @@
 - import: "src/shared/player/item.aiml"
 - import: "src/shared/story/world_fact.aiml"
 - import: "src/shared/player/stats.aiml"
+- import: "src/shared/skill/skill_state.aiml"
 
 - model:
     name: SaveState
@@ -29,6 +30,9 @@
       - [has_stats,    bool]
       - [stats,       CharacterStats]
       - [gold,        i32]
+      # skills, focus sliders, practice, insights (doc/spec/skills.md);
+      # an older save reads as empty: SkillRules.ready fills focus and practice
+      - [skills,      CharacterSkills]
 
 - model:
     name: ZoneProgress

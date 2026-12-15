@@ -98,6 +98,7 @@ ai:
     - [quest_generate, claude-opus-5-5,  low,    6000, data/schemas/quest.json]
     - [dialog_turn,     claude-haiku-5-5, low,    1500, data/schemas/dialog_turn.json]
     - [zone_plan,     claude-opus-5-5,  low,    3000, data/schemas/zone_plan.json]
+    - [skill_generate, claude-opus-5-5, low,    3000, data/schemas/skill.json]
 
 # Combat (doc/spec/character_system.md): enemy kinds with base stats, the
 # behavior from a fixed catalog and limits for everything the AI delivers
@@ -173,3 +174,106 @@ trade:
   loot_gold: [2, 6]
   # gold in a cave chest: min..max
   chest_gold: [15, 40]
+
+# Skills (doc/spec/skills.md; SkillCatalog, SkillValidator, SkillRules in
+# src/shared/skill/).  No classes: every character can learn every skill.
+# The AI writes a skill as data from these catalogs; the validator holds it
+# to the channel ranges and the power budget of its tier.
+skills:
+  # the six schools, in the order of the focus sliders
+  schools: [faith, summoning, martial, elemental, transformation, occult]
+  #   active    used on purpose, in combat (has a cooldown)
+  #   passive   always on, in combat (no cooldown)
+  #   mechanic  outside combat: travel, gathering, trade, senses, ways
+  uses: [active, passive, mechanic]
+  # what an active skill is for; passive and mechanic skills carry "none"
+  roles: [damage, heal, buff, debuff, summon, transform, none]
+  # [target, cost in % of the effect, uses that may aim at it]
+  targets:
+    - [self,    100, [active, passive, mechanic]]
+    - [enemy,   100, [active]]
+    - [ally,    100, [active]]
+    - [group,   150, [active, passive]]
+    - [area,    150, [active]]
+  elements: [none, fire, frost, storm, earth, light, shadow, blood, poison]
+  # how a skill came to the character (Skill.source)
+  sources: [start, essence, book, teacher, deed, quest]
+  # what a summoning skill may call (Skill.creature)
+  creatures: [skeleton, ghoul, wolf_spirit, werewolf, imp, stone_golem, wisp, raven_swarm]
+  # what a transformation skill may turn into (Skill.form)
+  forms: [wolf, bear, bat, mist, stone_skin, raven, serpent]
+  # [channel, use, role, min, max, seconds_max, unit]
+  #   unit: percent | points | count | seconds | switch (amount 1)
+  #   "<x>.*" takes an attribute name as parameter: attr.strength
+  channels:
+    # active, combat (no damage numbers: chance, force and supplies)
+    - [strike.chance,  active, damage,    5,  60,   0, percent]
+    - [strike.force,   active, damage,    5,  80,   0, percent]
+    - [strike.extra,   active, damage,    1,   2,   0, count]
+    - [heal.supply,    active, heal,      1,   3,   0, count]
+    - [ward.chance,    active, buff,      5,  50,  60, percent]
+    - [buff.attr.*,    active, buff,      1,   5,  60, points]
+    - [weaken.chance,  active, debuff,    5,  50,  30, percent]
+    - [slow.tempo,     active, debuff,    5,  50,  30, percent]
+    - [stun,           active, debuff,    1,   1,   4, switch]
+    - [summon.count,   active, summon,    1,   3, 120, count]
+    - [transform,      active, transform, 1,   1, 180, switch]
+    # passive, combat, always on
+    - [attr.*,         passive, none,     1,   3,   0, points]
+    - [hit.chance,     passive, none,     2,  20,   0, percent]
+    - [hit.force,      passive, none,     2,  20,   0, percent]
+    - [dodge.chance,   passive, none,     2,  20,   0, percent]
+    - [supply.max,     passive, none,     1,   2,   0, count]
+    - [heal.after_victory, passive, none, 1,   2,   0, count]
+    # mechanic, outside combat
+    - [travel.speed,   mechanic, none,    5,  30,   0, percent]
+    - [gather.yield,   mechanic, none,   10, 100,   0, percent]
+    - [find.chance,    mechanic, none,   10, 100,   0, percent]
+    - [trade.price,    mechanic, none,    2,  15,   0, percent]
+    - [persuasion,     mechanic, none,    5,  20,   0, percent]
+    - [practice.attr.*, mechanic, none,  10,  50,   0, percent]
+    - [climb,          mechanic, none,    1,   1,   0, switch]
+    - [swim,           mechanic, none,    1,   1,   0, switch]
+    - [night_sight,    mechanic, none,    1,   1, 300, switch]
+    - [see_hidden,     mechanic, none,    1,   1, 120, switch]
+    - [speak_beasts,   mechanic, none,    1,   1, 300, switch]
+  # power budget per tier (1..5): sum over the effects of amount/max in %,
+  # times the target cost.  Passive skills are always on in combat and get
+  # passive_budget % of it; mechanic skills act outside combat and get
+  # mechanic_budget % (a switch like climb costs a full 100 %).
+  tier_budget: [100, 160, 230, 310, 400]
+  passive_budget: 60
+  mechanic_budget: 100
+  # character level from which a tier can be learned
+  tier_levels: [1, 4, 8, 13, 19]
+  limits:
+    name_max:        40
+    text_max:       280
+    story_max:      160
+    effects_max:      3
+    scales_max:       2      # attributes a skill grows with
+    cooldown_min:     2      # seconds, active skills
+    cooldown_max:   600
+    mechanic_cooldown_min: 30   # a mechanic skill with a cooldown is used on purpose
+  # Learning through deeds (the same deeds as `attributes.deeds`).  A deed
+  # gives `deed_points` practice to its school, weighted by the focus
+  # slider: points * (focus + focus_floor) / 100.  School "" = every school,
+  # each by its own focus.  Once a school's practice reaches
+  # insight_need * (1 + skills known in it), the character has an insight:
+  # a new skill of that school (and use, "" = any) is ready to be written.
+  deed_points: 10
+  focus_floor: 10
+  insight_need: 300
+  # [deed, school, use]
+  deeds:
+    - [hit,          martial,  active]
+    - [critical,     martial,  active]
+    - [full_charge,  "",       active]
+    - [struck,       martial,  passive]
+    - [victory,      "",       passive]
+    - [trade,        "",       mechanic]
+    - [talk,         faith,    mechanic]
+    - [quest_done,   "",       ""]
+    - [examine,      occult,   mechanic]
+    - [gather,       transformation, mechanic]
+    - [discover,     occult,   mechanic]

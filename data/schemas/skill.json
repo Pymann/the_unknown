@@ -1,0 +1,173 @@
+{
+ "type": "object",
+ "properties": {
+  "skill_id": {
+   "type": "string"
+  },
+  "name": {
+   "type": "string"
+  },
+  "description": {
+   "type": "string"
+  },
+  "school": {
+   "type": "string",
+   "enum": [
+    "faith",
+    "summoning",
+    "martial",
+    "elemental",
+    "transformation",
+    "occult"
+   ]
+  },
+  "use": {
+   "type": "string",
+   "enum": [
+    "active",
+    "passive",
+    "mechanic"
+   ]
+  },
+  "role": {
+   "type": "string",
+   "enum": [
+    "damage",
+    "heal",
+    "buff",
+    "debuff",
+    "summon",
+    "transform",
+    "none"
+   ]
+  },
+  "element": {
+   "type": "string",
+   "enum": [
+    "none",
+    "fire",
+    "frost",
+    "storm",
+    "earth",
+    "light",
+    "shadow",
+    "blood",
+    "poison"
+   ]
+  },
+  "tier": {
+   "type": "integer"
+  },
+  "cooldown_s": {
+   "type": "integer"
+  },
+  "scales_with": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "enum": [
+     "strength",
+     "dexterity",
+     "stamina",
+     "power",
+     "intelligence",
+     "focus",
+     "logic",
+     "semantics",
+     "control",
+     "charisma",
+     "attraction",
+     "heart",
+     "feeling",
+     "intuition",
+     "instinct",
+     "clairvoyance",
+     "will"
+    ]
+   }
+  },
+  "effects": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "channel": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer"
+     },
+     "seconds": {
+      "type": "integer"
+     },
+     "target": {
+      "type": "string",
+      "enum": [
+       "self",
+       "enemy",
+       "ally",
+       "group",
+       "area"
+      ]
+     }
+    },
+    "required": [
+     "channel",
+     "amount",
+     "seconds",
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "creature": {
+   "type": "string"
+  },
+  "form": {
+   "type": "string"
+  },
+  "source": {
+   "type": "string",
+   "enum": [
+    "start",
+    "essence",
+    "book",
+    "teacher",
+    "deed",
+    "quest"
+   ]
+  },
+  "source_ref": {
+   "type": "string"
+  },
+  "story": {
+   "type": "string"
+  },
+  "origin": {
+   "type": "string",
+   "enum": [
+    "ai"
+   ]
+  }
+ },
+ "additionalProperties": false,
+ "required": [
+  "skill_id",
+  "name",
+  "description",
+  "school",
+  "use",
+  "role",
+  "element",
+  "tier",
+  "cooldown_s",
+  "scales_with",
+  "effects",
+  "creature",
+  "form",
+  "source",
+  "source_ref",
+  "story",
+  "origin"
+ ]
+}

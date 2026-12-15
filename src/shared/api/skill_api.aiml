@@ -1,0 +1,12 @@
+# GameApi, skills: skill_check checks a skill (from the AI, a book, a
+# teacher or an essence) on the server before the character keeps it
+# (doc/spec/skills.md, doc/spec/rpc.md).  With a context (tier > 0) the skill
+# must also fit what was asked for; the answer is a CheckResp.
+
+- import: "src/shared/skill/skill_state.aiml"
+
+- model:
+    name: SkillCheckReq
+    fields:
+      - [skill,   Skill]
+      - [context, SkillContext]

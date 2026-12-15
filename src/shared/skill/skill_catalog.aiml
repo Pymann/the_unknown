@@ -1,0 +1,318 @@
+# SkillCatalog: catalogs and limits from `skills:` in the world bible
+# (doc/spec/skills.md).  The AI picks only from these lists; the
+# SkillValidator checks against them.  Client and server load the same file.
+
+- import: "src/shared/player/attribute_table.aiml"
+
+# One row of `skills.channels`.  A name ending in ".*" takes an attribute
+# name as parameter (attr.* -> attr.strength).
+- model:
+    name: SkillChannel
+    fields:
+      - [name,        string]
+      - [use,         string]
+      - [role,        string]
+      - [min,         i32]
+      - [max,         i32]
+      - [seconds_max, i32]
+      - [unit,        string]
+
+# One row of `skills.targets`: cost in % of the effect, uses allowed.
+- model:
+    name: SkillTarget
+    fields:
+      - [name, string]
+      - [cost, i32]
+      - [uses, list<string>]
+
+- class:
+    name: SkillCatalog
+    members:
+      - [schools,   list<string>, null, { access: public }]
+      - [uses,      list<string>, null, { access: public }]
+      - [roles,     list<string>, null, { access: public }]
+      - [elements,  list<string>, null, { access: public }]
+      - [sources,   list<string>, null, { access: public }]
+      - [creatures, list<string>, null, { access: public }]
+      - [forms,     list<string>, null, { access: public }]
+      - [targets,   list<SkillTarget>,  null, { access: public }]
+      - [channels,  list<SkillChannel>, null, { access: public }]
+      - [tier_budget, list<i32>, null, { access: public }]
+      - [tier_levels, list<i32>, null, { access: public }]
+      - [passive_budget, i32, 60, { access: public }]
+      - [mechanic_budget, i32, 100, { access: public }]
+      - [name_max,     i32, 40,  { access: public }]
+      - [text_max,     i32, 280, { access: public }]
+      - [story_max,    i32, 160, { access: public }]
+      - [effects_max,  i32, 3,   { access: public }]
+      - [scales_max,   i32, 2,   { access: public }]
+      - [cooldown_min, i32, 2,   { access: public }]
+      - [cooldown_max, i32, 600, { access: public }]
+      - [mechanic_cooldown_min, i32, 30, { access: public }]
+      # learning through deeds: parallel lists [deed, school, use]
+      - [deed_points,  i32, 10,  { access: public }]
+      - [focus_floor,  i32, 10,  { access: public }]
+      - [insight_need, i32, 300, { access: public }]
+      - [deed_names,   list<string>, null, { access: public }]
+      - [deed_schools, list<string>, null, { access: public }]
+      - [deed_uses,    list<string>, null, { access: public }]
+      # the 17 attribute names (AttributeTable)
+      - [attributes,   list<string>, null, { access: public }]
+      # "" = loaded, otherwise the reason
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: list_read
+          args: [[node, ref<yaml_node>], [target, list<string>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, node] }] }
+                body:
+                  - decl: [value, string, { call: [yaml.scalar, { call: [yaml.item, node, idx] }] }]
+                  - call: [target.push, "${value}"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: numbers_read
+          args: [[node, ref<yaml_node>], [target, list<i32>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, node] }] }
+                body:
+                  - decl: [value, string, { call: [yaml.scalar, { call: [yaml.item, node, idx] }] }]
+                  - call: [target.push, { call: [value.parse_i32] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: number_read
+          args: [[node, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, node, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: cell
+          args: [[line, ref<yaml_node>], [idx, i32]]
+          return: string
+          body:
+            - return: { call: [yaml.scalar, { call: [yaml.item, line, idx] }] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [sec, ref<yaml_node>, { call: [yaml.get, root, "skills"] }]
+            - if: [{ neq: [{ call: [yaml.kind, sec] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'skills' is missing"]
+                - return: null
+            - call: [<.list_read, { call: [yaml.get, sec, "schools"] }, <.schools]
+            - call: [<.list_read, { call: [yaml.get, sec, "uses"] }, <.uses]
+            - call: [<.list_read, { call: [yaml.get, sec, "roles"] }, <.roles]
+            - call: [<.list_read, { call: [yaml.get, sec, "elements"] }, <.elements]
+            - call: [<.list_read, { call: [yaml.get, sec, "sources"] }, <.sources]
+            - call: [<.list_read, { call: [yaml.get, sec, "creatures"] }, <.creatures]
+            - call: [<.list_read, { call: [yaml.get, sec, "forms"] }, <.forms]
+            - call: [<.numbers_read, { call: [yaml.get, sec, "tier_budget"] }, <.tier_budget]
+            - call: [<.numbers_read, { call: [yaml.get, sec, "tier_levels"] }, <.tier_levels]
+            - set: [<.passive_budget, { call: [<.number_read, sec, "passive_budget", <.passive_budget] }]
+            - set: [<.mechanic_budget, { call: [<.number_read, sec, "mechanic_budget", <.mechanic_budget] }]
+            - set: [<.deed_points, { call: [<.number_read, sec, "deed_points", <.deed_points] }]
+            - set: [<.focus_floor, { call: [<.number_read, sec, "focus_floor", <.focus_floor] }]
+            - set: [<.insight_need, { call: [<.number_read, sec, "insight_need", <.insight_need] }]
+            - decl: [lim, ref<yaml_node>, { call: [yaml.get, sec, "limits"] }]
+            - set: [<.name_max, { call: [<.number_read, lim, "name_max", <.name_max] }]
+            - set: [<.text_max, { call: [<.number_read, lim, "text_max", <.text_max] }]
+            - set: [<.story_max, { call: [<.number_read, lim, "story_max", <.story_max] }]
+            - set: [<.effects_max, { call: [<.number_read, lim, "effects_max", <.effects_max] }]
+            - set: [<.scales_max, { call: [<.number_read, lim, "scales_max", <.scales_max] }]
+            - set: [<.cooldown_min, { call: [<.number_read, lim, "cooldown_min", <.cooldown_min] }]
+            - set: [<.cooldown_max, { call: [<.number_read, lim, "cooldown_max", <.cooldown_max] }]
+            - set: [<.mechanic_cooldown_min, { call: [<.number_read, lim, "mechanic_cooldown_min", <.mechanic_cooldown_min] }]
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - set: [<.attributes, { call: [table.fields] }]
+            # targets: [name, cost, [uses]]
+            - decl: [t_rows, ref<yaml_node>, { call: [yaml.get, sec, "targets"] }]
+            - decl: [t_idx, i32, 0]
+            - while:
+                condition: { lt: [t_idx, { call: [yaml.len, t_rows] }] }
+                body:
+                  - decl: [t_line, ref<yaml_node>, { call: [yaml.item, t_rows, t_idx] }]
+                  - decl: [target, SkillTarget]
+                  - set: [target.name, { call: [<.cell, t_line, 0] }]
+                  - decl: [cost_text, string, { call: [<.cell, t_line, 1] }]
+                  - set: [target.cost, { call: [cost_text.parse_i32] }]
+                  - call: [<.list_read, { call: [yaml.item, t_line, 2] }, target.uses]
+                  - call: [<.targets.push, target]
+                  - set: [t_idx, { +: [t_idx, 1] }]
+            # channels: [name, use, role, min, max, seconds_max, unit]
+            - decl: [c_rows, ref<yaml_node>, { call: [yaml.get, sec, "channels"] }]
+            - decl: [c_idx, i32, 0]
+            - while:
+                condition: { lt: [c_idx, { call: [yaml.len, c_rows] }] }
+                body:
+                  - decl: [c_line, ref<yaml_node>, { call: [yaml.item, c_rows, c_idx] }]
+                  - decl: [chan, SkillChannel]
+                  - set: [chan.name, { call: [<.cell, c_line, 0] }]
+                  - set: [chan.use, { call: [<.cell, c_line, 1] }]
+                  - set: [chan.role, { call: [<.cell, c_line, 2] }]
+                  - decl: [low, string, { call: [<.cell, c_line, 3] }]
+                  - decl: [high, string, { call: [<.cell, c_line, 4] }]
+                  - decl: [secs, string, { call: [<.cell, c_line, 5] }]
+                  - set: [chan.min, { call: [low.parse_i32] }]
+                  - set: [chan.max, { call: [high.parse_i32] }]
+                  - set: [chan.seconds_max, { call: [secs.parse_i32] }]
+                  - set: [chan.unit, { call: [<.cell, c_line, 6] }]
+                  - if: [{ eq: [{ call: [<.uses.contains, chan.use] }, false] }, true]
+                    then:
+                      - set: [<.error, "${path}: channel '${chan.name}' has unknown use '${chan.use}'"]
+                  - if: [{ eq: [{ call: [<.roles.contains, chan.role] }, false] }, true]
+                    then:
+                      - set: [<.error, "${path}: channel '${chan.name}' has unknown role '${chan.role}'"]
+                  - if: [{ or: [{ lt: [chan.min, 1] }, { lt: [chan.max, chan.min] }] }, true]
+                    then:
+                      - set: [<.error, "${path}: channel '${chan.name}' has range ${chan.min}..${chan.max}"]
+                  - call: [<.channels.push, chan]
+                  - set: [c_idx, { +: [c_idx, 1] }]
+            # deeds: [deed, school, use]
+            - decl: [d_rows, ref<yaml_node>, { call: [yaml.get, sec, "deeds"] }]
+            - decl: [d_idx, i32, 0]
+            - while:
+                condition: { lt: [d_idx, { call: [yaml.len, d_rows] }] }
+                body:
+                  - decl: [d_line, ref<yaml_node>, { call: [yaml.item, d_rows, d_idx] }]
+                  - decl: [deed_school, string, { call: [<.cell, d_line, 1] }]
+                  - decl: [deed_use, string, { call: [<.cell, d_line, 2] }]
+                  - if: [{ and: [{ gt: [deed_school.len, 0] }, { eq: [{ call: [<.schools.contains, deed_school] }, false] }] }, true]
+                    then:
+                      - set: [<.error, "${path}: skill deed with unknown school '${deed_school}'"]
+                  - call: [<.deed_names.push, { call: [<.cell, d_line, 0] }]
+                  - call: [<.deed_schools.push, "${deed_school}"]
+                  - call: [<.deed_uses.push, "${deed_use}"]
+                  - set: [d_idx, { +: [d_idx, 1] }]
+            - if: [{ or: [{ neq: [<.tier_budget.len, <.tier_levels.len] }, { eq: [<.tier_budget.len, 0] }] }, true]
+              then:
+                - set: [<.error, "${path}: tier_budget and tier_levels differ in length"]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      # The catalog row for `name` (attr.strength finds attr.*); name "" if unknown
+      # or if the parameter is not an attribute.
+      - def:
+          name: channel
+          access: public
+          args: [[name, string]]
+          return: SkillChannel
+          body:
+            - decl: [none, SkillChannel]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.channels.len] }
+                body:
+                  - decl: [row, SkillChannel, { at: [<.channels, idx] }]
+                  - if: [{ eq: [row.name, name] }, true]
+                    then:
+                      - return: row
+                  - if: [{ eq: [{ call: [row.name.ends_with, ".*"] }, 1] }, true]
+                    then:
+                      - decl: [stem, string, { call: [row.name.substr, 0, { -: [row.name.len, 1] }] }]
+                      - if: [{ and: [{ gt: [name.len, stem.len] }, { eq: [{ call: [name.starts_with, stem] }, 1] }] }, true]
+                        then:
+                          - decl: [param, string, { call: [name.substr, stem.len] }]
+                          - if: [{ call: [<.attributes.contains, param] }, true]
+                            then:
+                              - return: row
+                  - set: [idx, { +: [idx, 1] }]
+            - return: none
+
+      # The target row for `name`; name "" if unknown.
+      - def:
+          name: target
+          access: public
+          args: [[name, string]]
+          return: SkillTarget
+          body:
+            - decl: [none, SkillTarget]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.targets.len] }
+                body:
+                  - decl: [row, SkillTarget, { at: [<.targets, idx] }]
+                  - if: [{ eq: [row.name, name] }, true]
+                    then:
+                      - return: row
+                  - set: [idx, { +: [idx, 1] }]
+            - return: none
+
+      # Highest tier a character of `level` may learn (0 below the first).
+      - def:
+          name: tier_cap
+          access: public
+          args: [[level, i32]]
+          return: i32
+          body:
+            - decl: [tier, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.tier_levels.len] }
+                body:
+                  - if: [{ ge: [level, { at: [<.tier_levels, idx] }] }, true]
+                    then:
+                      - set: [tier, { +: [idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: tier
+
+      # Budget (in % of channel maxima) for a skill of `tier` and `use`; 0 for a bad tier.
+      - def:
+          name: budget
+          access: public
+          args: [[tier, i32], [use, string]]
+          return: i32
+          body:
+            - if: [{ or: [{ lt: [tier, 1] }, { gt: [tier, <.tier_budget.len] }] }, true]
+              then:
+                - return: 0
+            - decl: [full, i32, { at: [<.tier_budget, { -: [tier, 1] }] }]
+            - decl: [share, i32, 100]
+            - decl: [calm, list<string>, ["passive", "mechanic"]]
+            - decl: [which, i32, { call: [calm.index_of, use] }]
+            - if: [{ eq: [which, 0] }, true]
+              then:
+                - set: [share, <.passive_budget]
+            - if: [{ eq: [which, 1] }, true]
+              then:
+                - set: [share, <.mechanic_budget]
+            - return: { "/": [{ "*": [full, share] }, 100] }
+
+      # The channel list as lines for the AI task (one per channel).
+      - def:
+          name: channel_text
+          access: public
+          return: string
+          body:
+            - decl: [text, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.channels.len] }
+                body:
+                  - decl: [row, SkillChannel, { at: [<.channels, idx] }]
+                  - decl: [secs, string, ""]
+                  - if: [{ gt: [row.seconds_max, 0] }, true]
+                    then:
+                      - set: [secs, ", up to ${row.seconds_max} s"]
+                  - set: [text, "${text}- ${row.name}: ${row.use}, role ${row.role}, ${row.min}..${row.max} ${row.unit}${secs}\n"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: text
