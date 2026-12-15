@@ -43,6 +43,7 @@ importiert `aion_backend.aiml`; im Client (auch WASM) gibt es kein AionDB.
 | `tilesets` | terrain | `TileSentence` | PixelLabGateway | `tu_sentence_<terrain>` |
 | `ai_cache` | `<kind>_<cache_key>`, mit Gedaechtnis `<kind>_<cache_key>_<crc32>` | JSON der Art (z. B. `DialogTurn`) | AiService | `tu_ai_<kind>_<key>` |
 | `chronicles` | character_id | `ChronicleBook` | ChronicleKeeper | `tu_chronicles_<id>` |
+| `character_facts` | character_id | `FactList` | CharacterRepository (geschrieben bei `ai_submit`) | `tu_character_facts_<id>` |
 | `ai_usage` | kind | `UsageTally` (Tokens je Art) | TokenLedger (AiService) | `tu_ai_usage_<kind>` |
 
 Die Geraete-Schluessel sind genau die, die der Client vor der Trennung selbst
@@ -63,8 +64,9 @@ Praefix (`tu_`, `tu_s2_` ...).
 
 ## Offen
 
-- Fakten des Charakters als eigene Sammlung (heute im `SaveState` und je
-  Pruefung vom Client mitgeschickt).
+- Fakten des Charakters: liegen jetzt auch in `character_facts` (bei
+  `ai_submit` geprueft und gespeichert); `quest_check` und das Uebernehmen
+  von Claims passieren aber noch im Client (doc/spec/ai_workflow.md, Stufe 2b).
 - Konten und Login: bewusst noch nicht.  Dann bekommt `characters` einen
   Besitzer, und `character_index` gilt je Konto.
 - Geteilte Welt im Client: die Zonen eines Charakters (`character_zones`)

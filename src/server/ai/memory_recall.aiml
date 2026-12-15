@@ -21,6 +21,8 @@
       - [focus,   list<string>]
       # Zeichen fuer das ganze Gedaechtnis; 0 = keins
       - [budget,  i32]
+      # Stichwoerter aus Eingabe und Verlauf (KeywordSieve), klein geschrieben
+      - [words,   list<string>]
 
 - class:
     name: MemoryRecall
@@ -55,6 +57,33 @@
               then:
                 - return: false
             - return: { eq: [{ call: [focus.contains, subject] }, 1] }
+
+      # Stichwort-Treffer gehen vor: +100 fuer den ersten, +10 je weiteren,
+      # hoechstens +120.  Was der Spieler gerade anspricht, ist der klarste
+      # Hinweis darauf, was Claude wissen muss.
+      - def:
+          name: word_bonus
+          args: [[words, list<string>], [line, string]]
+          return: i32
+          body:
+            - if: [{ eq: [words.len, 0] }, true]
+              then:
+                - return: 0
+            - decl: [low, string, { call: [line.lower] }]
+            - decl: [bonus, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { and: [{ lt: [idx, words.len] }, { lt: [bonus, 120] }] }
+                body:
+                  - if: [{ eq: [{ call: [low.contains, { at: [words, idx] }] }, 1] }, true]
+                    then:
+                      - if: [{ eq: [bonus, 0] }, true]
+                        then:
+                          - set: [bonus, 100]
+                        else:
+                          - set: [bonus, { +: [bonus, 10] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: bonus
 
       - def:
           name: candidate
@@ -95,6 +124,7 @@
                   - if: [{ eq: [fact.zone_id.len, 0] }, true]
                     then:
                       - set: [score, { +: [score, 5] }]
+                  - set: [score, { +: [score, { call: [<.word_bonus, query.words, "${fact.subject_id} ${fact.value}"] }] }]
                   # Fakten aus anderen Zonen ohne Bezug zum Auftrag bleiben draussen
                   - if: [{ gt: [score, 0] }, true]
                     then:
@@ -135,6 +165,7 @@
                         then:
                           - set: [score, { +: [score, 15] }]
                       # Aktualitaet: der juengste +30, je juengerem Eintrag 1 weniger
+                      - set: [score, { +: [score, { call: [<.word_bonus, query.words, "${entry.text}"] }] }]
                       - decl: [age, i32, { -: [{ -: [book.next_no, entry.entry_no] }, 1] }]
                       - decl: [fresh, i32, { -: [30, age] }]
                       - if: [{ gt: [fresh, 0] }, true]

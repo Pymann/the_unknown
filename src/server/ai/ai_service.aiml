@@ -37,6 +37,7 @@
 - import: "src/server/store/data_store.aiml"
 - import: "src/server/ai/chronicle_keeper.aiml"
 - import: "src/server/ai/memory_recall.aiml"
+- import: "src/server/ai/keyword_sieve.aiml"
 - import: "src/server/ai/canon_builder.aiml"
 - import: "src/server/ai/token_ledger.aiml"
 
@@ -73,6 +74,7 @@
       # Chronik je Charakter (ServerCore verdrahtet; null = ohne Gedaechtnis)
       - [chronicle, ref<ChronicleKeeper>, null, { access: public }]
       - [recall, ptr<MemoryRecall>, null]
+      - [sieve, ptr<KeywordSieve>, null]
       - [ledger, ptr<TokenLedger>, null, { access: public }]
       # Ton der Welt (Weltbibel) und der daraus gebaute Kanon (beim ersten Abruf)
       - [tone, string, "", { access: public }]
@@ -143,6 +145,7 @@
             - set: [<.cli, { new: ClaudeClient }]
             - set: [<.line, { new: AiLine }]
             - set: [<.recall, { new: MemoryRecall }]
+            - set: [<.sieve, { new: KeywordSieve }]
             - set: [<.ledger, { new: TokenLedger }]
             - call: [<.load, "data/world/world_bible.yaml"]
 
@@ -288,6 +291,7 @@
             - set: [query.zone_id, "${<.job.zone_id}"]
             - set: [query.focus, <.job.focus]
             - set: [query.budget, budget]
+            - set: [query.words, { call: [<.sieve.words, "${<.job.history} ${<.job.input}"] }]
             - set: [<.memory, { call: [<.recall.render, book, <.validator.facts.facts, query] }]
 
       - def:

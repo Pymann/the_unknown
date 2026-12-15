@@ -29,6 +29,10 @@
       - [last, AiStatusResp, null, { access: public }]
       # wessen Chronik der Server erinnert (setzt das Spiel mit dem Slot)
       - [character_id, string, "", { access: public }]
+      # Pruefsumme der zuletzt geschickten Fakten und fuer wen: unveraendert
+      # schickt der Client keine, der Server nimmt seinen Stand
+      - [facts_sum, i32, 0]
+      - [facts_for, string, ""]
     methods:
       # Schluessel des Spielers ("" = keine KI).  Wird nie geloggt.
       - def:
@@ -82,8 +86,13 @@
             - decl: [req, AiSubmitReq]
             - decl: [copy, AiJob, job]
             - set: [req.job, copy]
-            - set: [req.facts, <.facts.facts]
             - set: [req.character_id, "${<.character_id}"]
+            - decl: [stand, FactList]
+            - set: [stand.facts, <.facts.facts]
+            - decl: [sum, i32, { call: [hash.crc32, { call: [sys.serialize, stand] }] }]
+            - if: [{ or: [{ eq: [<.character_id.len, 0] }, { neq: [sum, <.facts_sum] }, { neq: [<.facts_for, <.character_id] }] }, true]
+              then:
+                - set: [req.facts, <.facts.facts]
             - if: [{ call: [<.ready] }, true]
               then:
                 - set: [req.api_key, "${<.key}"]
@@ -92,6 +101,11 @@
               then:
                 - return: false
             - call: [<.adopt, resp]
+            # erst nach Annahme gilt der Stand als geschickt
+            - if: [{ eq: [resp.facts_stored, true] }, true]
+              then:
+                - set: [<.facts_sum, sum]
+                - set: [<.facts_for, "${<.character_id}"]
             - return: true
 
       # Jeden Takt: Server weiterschieben, Stand abfragen.

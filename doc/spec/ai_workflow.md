@@ -160,7 +160,16 @@ Eingabe: das Buch, die Fakten, eine `RecallQuery` (Zone, Fokus-Ids wie
 | Gewicht | +10 je Stufe |
 | Aktualitaet (Chronik) | +30, minus 1 je juengerem Eintrag, nicht unter 0 |
 | Fakt ohne Zone (weltweit) | +5 |
-| Zaehler im Fokus oder Anzahl ab 3 | +20 (+40 im Fokus) |
+| Zaehler im Fokus oder Anzahl ab 3 | +35 (+40 im Fokus) |
+| Stichwort aus Eingabe oder Verlauf steht in der Zeile (Fakt: Subjekt und Wert) | +100 fuer das erste, +10 je weiteres, hoechstens +120 |
+
+Stichwoerter liefert der `KeywordSieve`: Kleinbuchstaben, Satzzeichen weg,
+Woerter ab 4 Zeichen ohne Fuellwoerter, hoechstens 12, aus den letzten 600
+Zeichen von Verlauf und Eingabe.  Ein Treffer geht vor Fokus und
+Aktualitaet: "what about the old tower?" holt den Fakt zum Turm auch aus
+einer fremden Zone und den alten Eintrag "Climbed the burnt tower".
+Wiederholte Eintraege (gleiche Art, gleicher Text) kommen nur einmal; das
+Zaehlen uebernimmt der Zaehler.
 
 Die besten Zeilen kommen hinein, bis das Budget erreicht ist.  Ausgegeben
 wird nach festen Regeln (Fakten nach Art und Subjekt, Chronik nach Nummer,
@@ -217,14 +226,17 @@ nicht als Ersatz):
   scheitern;
 - ein Embedding-Anbieter, den der Server mit eigenem Schluessel nutzen darf.
 
-Bis dahin deckt eine einfache Stichwort-Ueberlappung (Stufe 2) den
-Grossteil solcher Faelle billiger ab.
+Bis dahin deckt die Stichwort-Ueberlappung (Stufe 2, `KeywordSieve`) den
+Grossteil solcher Faelle billiger ab.  Sie findet "Muehle" nicht ueber
+"Mahlwerk"; genau solche Luecken waeren das Signal fuer Embeddings.
 
 ## 7. Schnittstellen
 
 | Wo | Was |
 | --- | --- |
 | `AiSubmitReq.character_id` (neu, am Ende) | wessen Chronik erinnert wird; leer = ohne Gedaechtnis |
+| `AiSubmitReq.facts` | Faktenstand; leer bei bekannter `character_id` = der Server nimmt den gespeicherten (`character_facts`) |
+| `AiStatusResp.facts_stored` (neu, am Ende) | der Server hat den geschickten Stand gespeichert; der Client schickt ihn erst wieder, wenn sich seine Pruefsumme aendert |
 | `AiJob.focus` (neu, am Ende) | Fokus-Ids (npc_id, quest_id ...) fuer `MemoryRecall` |
 | `AiJob.history` (neu, am Ende) | Gespraechsverlauf, landet hinter der Szene |
 | `AiKind.memory_chars`, `AiKind.scene_cache` (neu, am Ende) | Budget und Szenen-Cache je Art |
@@ -237,7 +249,8 @@ Grossteil solcher Faelle billiger ab.
 | Stufe | Inhalt | Stand |
 | --- | --- | --- |
 | 1 | Kanon ueber 512 Tokens, Szenen-Cache fuer Dialoge, Verlauf nach hinten, Chronik + Zaehler, `MemoryRecall` mit Budget, Cache-Schluessel mit Pruefsumme, Token-Buch, Client meldet Quest-Abschluss, Gespraechsende, neue Zonen | **diese Umsetzung** |
-| 2 | Stichwort-Ueberlappung der Spielereingabe mit Chronik-Texten als weiterer Punkte-Beitrag; Fakten des Charakters auf den Server (Sammlung), dann entfaellt das Mitschicken | naechster Schritt |
+| 2 | Stichwort-Ueberlappung von Eingabe und Verlauf mit Chronik und Fakten (`KeywordSieve`); Fakten des Charakters auf dem Server (`character_facts`, geprueft mit `fact_list_check`), der Client schickt sie nur noch bei Aenderung | **umgesetzt** |
+| 2b | Fakten ganz auf dem Server: `quest_check` und die Uebernahme von Claims (`FactBasis.adopt`) laufen dort, der Client liest den Stand nur noch | offen |
 | 3 | Nachschlage-Werkzeug `recall_more(subject_id)` fuer Opus-Arten: Claude darf einmal je Auftrag mehr Gedaechtnis anfordern (tool_choice auto, hoechstens 1 Runde) | wenn das Token-Buch zeigt, dass Budgets zu knapp sind |
 | 4 | Weltchronik und Legenden (Ideen-Dokument W07/W08) als Batch-Auftrag mit halbem Preis, sobald der Server einen eigenen Schluessel hat | spaeter |
 
