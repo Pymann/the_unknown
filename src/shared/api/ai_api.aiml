@@ -35,3 +35,6 @@
       - [state,           i32]
       - [without_threads, bool]
       - [result,          AiResult]
+      # ai_submit: der Server hat den geschickten Faktenstand fuer den
+      # Charakter gespeichert; bis er sich aendert, muss er nicht mehr mit
+      - [facts_stored,    bool]

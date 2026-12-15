@@ -8,9 +8,12 @@
 #   4. MemoryRecall: Fokus schlaegt Alter, Budget haelt, feste Ordnung,
 #      "<" maskiert, Fakten fremder Zonen bleiben draussen, gleiche Lage =
 #      gleicher Text.
+#   5. KeywordSieve + Stichwort-Punkte: "the old tower" holt einen Fakt aus
+#      einer fremden Zone und einen alten Eintrag ohne Fokus.
 
 - import: "src/server/ai/chronicle_keeper.aiml"
 - import: "src/server/ai/memory_recall.aiml"
+- import: "src/server/ai/keyword_sieve.aiml"
 
 - def:
     name: missing
@@ -215,6 +218,37 @@
       - if: [{ gt: [again.len, 0] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "budget 0 still recalls"] }] }]
+
+      # 5. Stichwoerter
+      - decl: [sieve, ptr<KeywordSieve>, { new: KeywordSieve }]
+      - decl: [words, list<string>, { call: [sieve.words, "Hello! What about the OLD tower, there?"] }]
+      - decl: [joined, string, { call: [words.join, ","] }]
+      - if: [{ neq: [joined, "tower"] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "keywords '${joined}' instead of 'tower'"] }] }]
+      - decl: [tower_book, ChronicleBook]
+      - set: [tower_book.next_no, 1]
+      - decl: [far, ChronicleEntry, { call: [entry_of, "deed", "ash_hills", "Climbed the burnt tower in the ash hills."] }]
+      - set: [far.zone_id, "ash_hills"]
+      - call: [rules.add, tower_book, far]
+      - set: [count, 0]
+      - while:
+          condition: { lt: [count, 30] }
+          body:
+            - call: [rules.add, tower_book, { call: [entry_of, "met_npc", "x${count}", "Met someone new ${count}."] }]
+            - set: [count, { +: [count, 1] }]
+      - decl: [plain, RecallQuery]
+      - set: [plain.zone_id, "start_town"]
+      - set: [plain.budget, 250]
+      - decl: [before, string, { call: [recall.render, tower_book, facts, plain] }]
+      - if: [{ or: [{ eq: [{ call: [before.contains, "burnt tower"] }, 1] }, { eq: [{ call: [before.contains, "far_tower"] }, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "tower recalled without keyword:\n${before}"] }] }]
+      - set: [plain.words, words]
+      - decl: [after, string, { call: [recall.render, tower_book, facts, plain] }]
+      - if: [{ or: [{ eq: [{ call: [after.contains, "burnt tower"] }, 0] }, { eq: [{ call: [after.contains, "far_tower"] }, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "keyword did not recall the tower:\n${after}"] }] }]
 
       - if: [{ eq: [red, 0] }, true]
         then:

@@ -270,6 +270,69 @@
           body:
             - set: [<.facts.facts, facts]
 
+      # Fehlerliste fuer einen Faktenstand, den ein Client schickt: Arten aus
+      # der Weltbibel, Laengen, kein (Art, Subjekt) mit zwei Werten.
+      - def:
+          name: fact_list_check
+          access: public
+          args: [[facts, list<WorldFact>]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - if: [{ gt: [facts.len, 2000] }, true]
+              then:
+                - call: [error.push, "More than 2000 facts"]
+                - return: error
+            - decl: [seen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, facts.len] }
+                body:
+                  - decl: [fact, WorldFact, { at: [facts, idx] }]
+                  - if: [{ eq: [{ call: [<.validator.catalogs.fact_kinds.contains, fact.kind] }, 0] }, true]
+                    then:
+                      - call: [error.push, "Fact ${idx}: unknown kind '${fact.kind}'"]
+                  - if: [{ or: [{ eq: [fact.subject_id.len, 0] }, { gt: [fact.subject_id.len, 64] }, { gt: [fact.zone_id.len, 64] }, { gt: [fact.value.len, 160] }] }, true]
+                    then:
+                      - call: [error.push, "Fact ${idx}: subject, zone or value too long or empty"]
+                  - decl: [pair, string, "${fact.kind}|${fact.subject_id}"]
+                  - if: [{ eq: [{ call: [seen.contains, pair] }, 1] }, true]
+                    then:
+                      - call: [error.push, "Fact ${idx}: ${pair} twice"]
+                  - call: [seen.push, pair]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: error
+
+      # Faktenstand fuer einen KI-Auftrag (doc/spec/ai_workflow.md §7):
+      # schickt der Client Fakten, gelten sie und werden (wenn gueltig) fuer
+      # den Charakter gespeichert; schickt er keine, gilt der gespeicherte.
+      - def:
+          name: facts_for
+          args: [[character_id, string], [facts, list<WorldFact>]]
+          return: bool
+          body:
+            - if: [{ eq: [character_id.len, 0] }, true]
+              then:
+                - call: [<.facts_adopt, facts]
+                - return: false
+            - if: [{ gt: [character_id.len, 40] }, true]
+              then:
+                - call: [<.facts_adopt, facts]
+                - return: false
+            - if: [{ eq: [facts.len, 0] }, true]
+              then:
+                - call: [<.facts_adopt, { call: [<.characters.facts_read, character_id] }]
+                - return: false
+            - call: [<.facts_adopt, facts]
+            - decl: [error, list<string>, { call: [<.fact_list_check, facts] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - call: [<.characters.facts_write, character_id, facts]
+                - return: true
+            - decl: [first, string, { at: [error, 0] }]
+            - call: [log.warn, "[server] facts of ${character_id} not stored: ${first}"]
+            - return: false
+
       - def:
           name: quest_check
           args: [[req, QuestCheckReq]]
@@ -378,12 +441,14 @@
             - if: [{ neq: [<.claude.state, 0] }, true]
               then:
                 - return: { call: [<.ai_status, false] }
-            - call: [<.facts_adopt, req.facts]
+            - decl: [stored, bool, { call: [<.facts_for, req.character_id, req.facts] }]
             - call: [<.claude.key_set, req.api_key]
             - set: [<.claude.character_id, "${req.character_id}"]
             - decl: [job, AiJob, req.job]
             - decl: [started, bool, { call: [<.claude.start, job, <.now_ms] }]
-            - return: { call: [<.ai_status, started] }
+            - decl: [resp, AiStatusResp, { call: [<.ai_status, started] }]
+            - set: [resp.facts_stored, stored]
+            - return: resp
 
       - def:
           name: ai_poll

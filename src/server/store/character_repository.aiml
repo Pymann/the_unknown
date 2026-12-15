@@ -4,6 +4,7 @@
 #   character_zones/<id>   ZoneProgress      (die Zonen, die er kennt)
 #   quest_books/<id>       QuestBookProgress (Quests und ihr Fortschritt)
 #   character_index/slots  SlotListOf        (alle Charaktere, aeltester zuerst)
+#   character_facts/<id>   FactList          (Faktenstand, gegen den KI-Antworten geprueft werden)
 #
 # Eine character_id ist heute der alte Geraete-Praefix ("tu_", "tu_s2_" ...),
 # damit Staende von vor der Trennung lesbar bleiben.  Ein Stand ohne Liste
@@ -15,6 +16,7 @@
 - import: "src/server/store/data_store.aiml"
 - import: "src/shared/player/save_state.aiml"
 - import: "src/shared/story/quest_book_state.aiml"
+- import: "src/shared/api/chronicle_api.aiml"
 
 - model:
     name: SlotListOf
@@ -149,6 +151,7 @@
             - call: [<.data.remove, "characters", character_id]
             - call: [<.data.remove, "character_zones", character_id]
             - call: [<.data.remove, "quest_books", character_id]
+            - call: [<.data.remove, "character_facts", character_id]
             - decl: [list_of, SlotListOf]
             - decl: [known, list<string>, { call: [<.ids] }]
             - decl: [idx, i32, 0]
@@ -161,3 +164,26 @@
                       - call: [list_of.prefixes.push, "${one}"]
                   - set: [idx, { +: [idx, 1] }]
             - call: [<.data.write, "character_index", "slots", { call: [sys.serialize, list_of] }]
+
+      # Faktenstand des Charakters (leer, wenn keiner gespeichert ist).
+      - def:
+          name: facts_read
+          access: public
+          args: [[character_id, string]]
+          return: list<WorldFact>
+          body:
+            - decl: [raw, string, { call: [<.data.read, "character_facts", character_id] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then:
+                - return: []
+            - decl: [stored, FactList, { call: [sys.deserialize, raw, "FactList"] }]
+            - return: stored.facts
+
+      - def:
+          name: facts_write
+          access: public
+          args: [[character_id, string], [facts, list<WorldFact>]]
+          body:
+            - decl: [stored, FactList]
+            - set: [stored.facts, facts]
+            - call: [<.data.write, "character_facts", character_id, { call: [sys.serialize, stored] }]

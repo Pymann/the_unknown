@@ -1,14 +1,23 @@
 # GameApi, Chronik: der Client meldet, was der Charakter erlebt hat
 # (chronicle_note), und kann sie lesen (chronicle_load).  Der Server prueft
-# jede Meldung mit den ChronicleRules (doc/spec/ai_workflow.md §4).
+# jede Meldung mit den ChronicleRules (doc/spec/ai_workflow.md §4).  FactList:
+# der Faktenstand eines Charakters auf dem Server.
 
 - import: "src/shared/story/chronicle.aiml"
+- import: "src/shared/story/world_fact.aiml"
 
 - model:
     name: ChronicleNoteReq
     fields:
       - [character_id, string]
       - [entry,        ChronicleEntry]
+
+# Faktenstand eines Charakters, wie ihn der Server haelt (Sammlung
+# character_facts, doc/spec/server_storage.md).
+- model:
+    name: FactList
+    fields:
+      - [facts, list<WorldFact>]
 
 - model:
     name: ChronicleResp

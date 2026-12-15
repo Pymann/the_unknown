@@ -10,7 +10,9 @@
 #      Der Mock prueft das und antwortet "Welcome ok" oder mit dem Befund.
 #   4. Token-Buch: die Usage der Antwort steht unter ai_usage/dialog_turn.
 #   5. Cache-Schluessel: gleiche Lage -> Cache; neues Erlebnis -> neuer Abruf.
-#   6. character_erase loescht die Chronik.
+#   6. Fakten auf dem Server: nach dem ersten Auftrag gespeichert, danach
+#      schickt der Client keine mehr; ungueltige werden nicht gespeichert.
+#   7. character_erase loescht Chronik und Fakten.
 
 - import: "src/client/story/game_story.aiml"
 
@@ -230,12 +232,44 @@
         then:
           - set: [error, { +: [error, { call: [missing, "ledger calls ${sum.calls} instead of 2"] }] }]
 
-      # 6. Loeschen
+      # 6. Fakten auf dem Server
+      - decl: [kept, list<WorldFact>, { call: [story.link.server.characters.facts_read, "tu_wf_"] }]
+      - if: [{ eq: [kept.len, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "facts not stored on the server"] }] }]
+      - decl: [sub, AiSubmitReq]
+      - set: [sub.character_id, "tu_wf_"]
+      - set: [sub.job, job]
+      - set: [sub.job.cache_key, "wf_facts"]
+      - decl: [sent, AiStatusResp, { call: [story.link.server.api.ai_submit, sub] }]
+      - decl: [role, string, { call: [story.link.server.facts.value, "npc_role", "start_town_innkeeper"] }]
+      - if: [{ eq: [role.len, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "submit without facts did not use the stored ones"] }] }]
+      - decl: [take, AiPollReq]
+      - set: [take.take, true]
+      - decl: [taken, AiStatusResp, { call: [story.link.server.api.ai_poll, take] }]
+      - decl: [bad_facts, list<WorldFact>]
+      - decl: [bogus, WorldFact]
+      - set: [bogus.kind, "dragon_count"]
+      - set: [bogus.subject_id, "world"]
+      - set: [bogus.value, "7"]
+      - call: [bad_facts.push, bogus]
+      - decl: [bad_error, list<string>, { call: [story.link.server.api.fact_list_check, bad_facts] }]
+      - if: [{ eq: [bad_error.len, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "unknown fact kind accepted"] }] }]
+
+      # 7. Loeschen
       - decl: [gone, CheckResp, { call: [story.link.character_erase, ref] }]
       - set: [loaded, { call: [story.link.chronicle_load, ref] }]
       - if: [{ gt: [loaded.book.entries.len, 0] }, true]
         then:
           - set: [error, { +: [error, { call: [missing, "character_erase left the chronicle"] }] }]
+      - set: [kept, { call: [story.link.server.characters.facts_read, "tu_wf_"] }]
+      - if: [{ gt: [kept.len, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "character_erase left the facts"] }] }]
 
       - call: [story.ai_client.finish]
       - call: [srv.stop]

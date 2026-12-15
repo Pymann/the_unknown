@@ -80,9 +80,11 @@ abgeholt ist (CLAUDE.md).  Ueber eine echte Leitung nur mit TLS.
 ## Faktenstand
 
 Der StoryValidator prueft Quests und KI-Antworten gegen die Fakten des
-Charakters.  Bis die Fakten auf dem Server leben (naechster Schritt), schickt
-der Client seinen Stand mit `ai_submit` und `quest_check` mit; der Server
-uebernimmt ihn nur fuer diese Pruefung.
+Charakters.  `quest_check` schickt den Stand des Clients mit.  Bei
+`ai_submit` mit `character_id` speichert der Server einen gueltigen Stand
+in `character_facts` und meldet `facts_stored`; danach schickt der Client
+Fakten nur, wenn sich ihre Pruefsumme aendert, und der Server nimmt sonst
+den gespeicherten.
 
 ## fragment_submit
 

@@ -1,0 +1,57 @@
+# KeywordSieve (Server): Stichwoerter aus dem, was der Spieler gerade sagt
+# und was im Gespraech zuletzt fiel (doc/spec/ai_workflow.md §4.3, Stufe 2).
+# Kein Embedding: Kleinbuchstaben, Satzzeichen weg, Woerter ab 4 Zeichen
+# ohne Fuellwoerter, jedes nur einmal, hoechstens `max_words`.  MemoryRecall
+# gibt Zeilen, die ein Stichwort enthalten, Punkte dazu; so findet "the old
+# mill" den Chronik-Eintrag ueber die Muehle, auch wenn der Fokus ein anderer ist.
+#
+#   - decl: [words, list<string>, { call: [sieve.words, text] }]
+
+- class:
+    name: KeywordSieve
+    members:
+      - [stop, list<string>, []]
+      - [max_words, i32, 12, { access: public }]
+      # nur so viele Zeichen vom Ende des Textes (das Juengste zaehlt)
+      - [max_chars, i32, 600, { access: public }]
+    methods:
+      - def:
+          name: stop_words
+          body:
+            - if: [{ gt: [<.stop.len, 0] }, true]
+              then:
+                - return: null
+            - set: [<.stop, ["about", "after", "again", "also", "been", "before", "being", "come", "could", "does", "done", "down", "each", "even", "every", "from", "give", "good", "have", "hello", "here", "into", "just", "know", "like", "look", "make", "many", "more", "most", "much", "must", "need", "never", "only", "other", "over", "please", "really", "said", "same", "says", "should", "some", "still", "such", "sure", "take", "tell", "than", "thank", "thanks", "that", "their", "them", "then", "there", "these", "they", "thing", "this", "those", "through", "very", "want", "well", "were", "what", "when", "where", "which", "while", "will", "with", "would", "your", "yours", "player", "character"]]
+
+      - def:
+          name: words
+          access: public
+          args: [[text, string]]
+          return: list<string>
+          body:
+            - call: [<.stop_words]
+            - decl: [out, list<string>]
+            - decl: [clean, string, { call: [text.lower] }]
+            - if: [{ gt: [clean.len, <.max_chars] }, true]
+              then:
+                - set: [clean, { call: [clean.substr, { -: [clean.len, <.max_chars] }] }]
+            - decl: [marks, list<string>, [".", ",", ";", ":", "!", "?", "\"", "'", "(", ")", "-", "_", "/", "\n", "\t", "<", ">", "&"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, marks.len] }
+                body:
+                  - set: [clean, { call: [clean.replace, { at: [marks, idx] }, " "] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [parts, list<string>, { call: [clean.split, " "] }]
+            - set: [idx, 0]
+            - while:
+                condition: { and: [{ lt: [idx, parts.len] }, { lt: [out.len, <.max_words] }] }
+                body:
+                  - decl: [word, string, { at: [parts, idx] }]
+                  - if: [{ ge: [word.len, 4] }, true]
+                    then:
+                      - if: [{ and: [{ eq: [{ call: [<.stop.contains, word] }, 0] }, { eq: [{ call: [out.contains, word] }, 0] }] }, true]
+                        then:
+                          - call: [out.push, "${word}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out
