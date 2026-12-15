@@ -1,0 +1,45 @@
+# Unit test AttributePoints (character creation, second step) without a
+# window: 5 points to spend, no sixth, nothing below the start value, taking
+# one back frees it, apply writes 1 + spent into the stats.
+
+- import: "src/client/ui/attribute_points.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [pts, ptr<AttributePoints>, { new: AttributePoints }]
+      - call: [pts.reset]
+      - if: [{ or: [{ neq: [{ call: [pts.left_over] }, 5] }, { neq: [pts.spent.len, 17] }] }, true]
+        then:
+          - print: ["FAIL fresh: 5 points, 17 slots"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ call: [pts.change, 3, -1] }, { call: [pts.change, 17, 1] }, { call: [pts.change, -1, 1] }] }, true]
+        then:
+          - print: ["FAIL below start value or unknown slot accepted"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [count, i32, 0]
+      - while:
+          condition: { lt: [count, 5] }
+          body:
+            - if: [{ eq: [{ call: [pts.change, 9, 1] }, false] }, true]
+              then:
+                - print: ["FAIL point ${count} refused"]
+                - set: [red, { +: [red, 1] }]
+            - set: [count, { +: [count, 1] }]
+      - if: [{ or: [{ call: [pts.change, 0, 1] }, { neq: [{ call: [pts.left_over] }, 0] }] }, true]
+        then:
+          - print: ["FAIL a sixth point"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ eq: [{ call: [pts.change, 9, -1] }, false] }, { eq: [{ call: [pts.change, 0, 1] }, false] }] }, true]
+        then:
+          - print: ["FAIL taking back and spending again"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [stats, CharacterStats]
+      - call: [pts.apply, stats]
+      - if: [{ or: [{ neq: [stats.charisma, 5] }, { neq: [stats.strength, 2] }, { neq: [stats.will, 1] }] }, true]
+        then:
+          - print: ["FAIL apply: charisma ${stats.charisma} strength ${stats.strength} will ${stats.will}"]
+          - set: [red, { +: [red, 1] }]
+      - return: red

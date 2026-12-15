@@ -29,6 +29,7 @@
 - import: "src/client/ui/trade_window.aiml"
 - import: "src/shared/player/attribute_table.aiml"
 - import: "src/shared/player/social_rules.aiml"
+- import: "src/client/ui/attribute_points.aiml"
 - import: "src/client/world/special_places.aiml"
 
 - class:
@@ -82,9 +83,11 @@
       # NPC, neben dem der Held zuletzt stand (Gruss), und angetippter NPC
       - [npc_greeted, string, "", { access: public }]
       - [npc_target,   string, "", { access: public }]
-      # attributes: start values, race bonuses, effects among people
+      # attributes: start values, growth through deeds, effects among people
       - [attributes, ptr<AttributeRules>, null, { access: public }]
       - [social,     ptr<SocialRules>, null, { access: public }]
+      # second step of character creation: 5 free points
+      - [points,     ptr<AttributePoints>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -144,6 +147,10 @@
             - call: [<.attributes.load_default]
             - set: [<.social, { new: SocialRules }]
             - call: [<.social.load_default]
+            - set: [<.points, { new: AttributePoints }]
+            - set: [<.points.budget, <.attributes.free_points]
+            - set: [<.points.start_value, <.attributes.base]
+            - call: [<.points.build, <.painter, <.start.layout]
             - call: [<.quest_log.build, <.painter]
             - call: [<.choice.build, <.painter, <.start.layout]
             - call: [<.combat.build]
@@ -166,6 +173,41 @@
                 - set: [<.trade.sell_percent, { call: [<.social.sell_percent, <.stats] }]
             - set: [<.story.conversation.social_line, { call: [<.social.context_line, <.stats] }]
             - set: [<.story.conversation.reward_share, { call: [<.social.percent, { call: [<.social.persuasion, <.stats] }, <.social.npc, <.social.reward_spread] }]
+
+      # A deed trains attributes (AttributeRules, `deeds:` in the world
+      # bible); what rose is reported.
+      - def:
+          name: deed
+          access: public
+          args: [[action, string]]
+          body:
+            - if: [{ eq: [<.attributes, null] }, true]
+              then:
+                - return: null
+            - decl: [risen, list<string>, { call: [<.attributes.deed, <.stats, action] }]
+            - call: [<.risen_report, risen, "Practice pays off"]
+
+      - def:
+          name: risen_report
+          access: public
+          args: [[risen, list<string>], [cause, string]]
+          body:
+            - if: [{ eq: [risen.len, 0] }, true]
+              then:
+                - return: null
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [parts, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, risen.len] }
+                body:
+                  - decl: [field, string, { at: [risen, idx] }]
+                  - decl: [title, string, { call: [table.title, field] }]
+                  - decl: [amount, i32, { call: [table.value, <.stats, field] }]
+                  - call: [parts.push, "${title} ${amount}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [joined, string, { call: [parts.join, ", "] }]
+            - call: [<.hud.report, "${cause}: ${joined}."]
 
       - def:
           name: trade_build
@@ -289,7 +331,9 @@
             - decl: [req, JoinReq, { call: [<.creation.join] }]
             - set: [<.hero.name, req.name]
             - set: [<.hero.race, req.race]
-            - call: [<.attributes.start, <.stats, req.race]
+            - call: [<.attributes.start, <.stats]
+            - call: [<.points.apply, <.stats]
+            - call: [<.points.hide]
             - call: [<.creation.hide]
             - call: [<.key_adopt]
             - if: [{ gt: [<.creation.claude_key.len, 0] }, true]
@@ -401,7 +445,7 @@
             - if: [{ eq: [progress.has_stats, true] }, true]
               then:
                 - set: [<.stats, progress.stats]
-                - call: [<.attributes.fill_missing, <.stats, <.hero.race]
+                - call: [<.attributes.fill_missing, <.stats]
             - if: [{ eq: [progress.has_inventory, false] }, true]
               then:
                 - return: null
@@ -744,8 +788,15 @@
             - set: [<.last_roll, kind]
             - decl: [foe, Enemy, <.field.was_hit]
             - call: [<.combat.hit_show, kind, { call: [<.up_screen_x, <.field.hit_x] }, { call: [<.up_screen_y, <.field.hit_y] }]
+            - if: [{ gt: [kind, 0] }, true]
+              then:
+                - call: [<.deed, "hit"]
+            - if: [{ eq: [kind, 3] }, true]
+              then:
+                - call: [<.deed, "critical"]
             - if: [{ eq: [<.field.end, 1] }, true]
               then:
+                - call: [<.deed, "victory"]
                 - call: [<.hud.report, "${foe.name} is defeated."]
                 - decl: [level, i32, { call: [<.hero_combat.grant_reward, <.stats, foe.level] }]
                 - if: [{ gt: [level, 0] }, true]
@@ -771,6 +822,9 @@
             - decl: [power, i32, { call: [<.charge.strike] }]
             - if: [{ call: [<.field.hero_hits, <.world, { call: [<.hero_combat.side, <.stats] }, power] }, true]
               then:
+                - if: [{ ge: [power, 100] }, true]
+                  then:
+                    - call: [<.deed, "full_charge"]
                 - call: [<.blow_show, <.field.exit]
               else:
                 - set: [<.last_roll, 0]
@@ -831,6 +885,7 @@
                   - if: [{ gt: [kind, 0] }, true]
                     then:
                       - set: [<.hero_flash, 0.25]
+                      - call: [<.deed, "struck"]
                   - if: [{ eq: [{ call: [<.hero_combat.was_hit, <.stats, kind] }, 1] }, true]
                     then:
                       - call: [<.faint]
@@ -921,6 +976,7 @@
             - set: [<.story.conversation.now_ms, <.ai_clock_ms]
             - set: [<.story.conversation.room, { call: [<.room_text] }]
             - call: [<.social_apply]
+            - call: [<.deed, "talk"]
             - call: [<.grant_reward, { call: [<.story.conversation.address, npc] }]
             - call: [<.conversation_show]
 
@@ -971,6 +1027,13 @@
             - if: [{ eq: [all, true] }, true]
               then:
                 - set: [quests, { call: [<.story.quest_book.active] }]
+              else:
+                - decl: [q_idx, i32, 0]
+                - while:
+                    condition: { lt: [q_idx, quests.len] }
+                    body:
+                      - call: [<.deed, "quest_accept"]
+                      - set: [q_idx, { +: [q_idx, 1] }]
             - if: [{ or: [{ eq: [quests.len, 0] }, { eq: [{ call: [<.world.has_map] }, false] }] }, true]
               then:
                 - return: null
@@ -1071,6 +1134,9 @@
           access: public
           body:
             - decl: [kind, i32, { call: [<.special.tick, <.world] }]
+            - if: [{ gt: [kind, 0] }, true]
+              then:
+                - call: [<.deed, "discover"]
             - if: [{ eq: [kind, 1] }, true]
               then:
                 - decl: [gold, i32, { call: [<.trade.chest_gold] }]
@@ -1128,6 +1194,8 @@
           access: public
           args: [[kind, string], [target_id, string]]
           body:
+            # examine and gather are deeds too (other kinds train nothing)
+            - call: [<.deed, kind]
             - call: [<.grant_reward, { call: [<.story.quest_book.event, kind, target_id] }]
             - call: [<.quest_notices]
             - call: [<.story.quest_book.write]
@@ -1153,6 +1221,19 @@
                     then:
                       - set: [<.inventory.gold, { +: [<.inventory.gold, quest.reward.gold] }]
                       - call: [<.story.quest_book.notices.push, "+${quest.reward.gold} Gold"]
+                  # attributes: +1 per entry of attribute_ids, then practice
+                  - decl: [a_idx, i32, 0]
+                  - while:
+                      condition: { lt: [a_idx, quest.reward.attribute_ids.len] }
+                      body:
+                        - decl: [field, string, { at: [quest.reward.attribute_ids, a_idx] }]
+                        - if: [{ call: [<.attributes.grant, <.stats, field, 1] }, true]
+                          then:
+                            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+                            - decl: [title, string, { call: [table.title, field] }]
+                            - call: [<.story.quest_book.notices.push, "+1 ${title}"]
+                        - set: [a_idx, { +: [a_idx, 1] }]
+                  - call: [<.deed, "quest_done"]
                   - set: [q_idx, { +: [q_idx, 1] }]
             - if: [{ gt: [done.len, 0] }, true]
               then:
@@ -1210,9 +1291,15 @@
             - if: [{ eq: [<.state, 0] }, true]
               then:
                 - call: [<.choice_tick]
-                - if: [{ eq: [{ call: [<.creation.tick] }, 1] }, true]
+                # creation, then the free attribute points, then the game
+                - if: [{ eq: [{ call: [<.points.tick] }, 1] }, true]
                   then:
                     - call: [<.game_begin]
+                  else:
+                    - if: [{ and: [{ eq: [{ call: [<.creation.tick] }, 1] }, { eq: [{ call: [<.points.panel.get_visible] }, 0] }] }, true]
+                      then:
+                        - call: [<.creation.hide]
+                        - call: [<.points.show]
               else:
                 - call: [<.game_tick]
             - call: [<.start.draw]
@@ -1267,6 +1354,7 @@
                 - call: [<.window_close]
             - if: [{ eq: [trade_choice, 2] }, true]
               then:
+                - call: [<.deed, "trade"]
                 - call: [<.progress_remember]
             - if: [{ neq: [<.inventory.gold, <.gold_shown] }, true]
               then:

@@ -1,8 +1,10 @@
 # AttributeTable: the 17 character attributes taken over from DataCreatures
 # (doc/spec/character_attributes.md) -- which there are, in which order the
 # sheet shows them, what they are called, and reading/writing one by name.
-# AttributeRules: start values and race bonuses from the world bible
-# (`attributes:` in data/world/world_bible.yaml).
+# AttributeRules: start values and growth from the world bible
+# (`attributes:` in data/world/world_bible.yaml).  Every race starts the
+# same; attributes grow almost only through deeds (practice) and quest
+# rewards, not through levels.
 #
 # What the attributes DO lives elsewhere: strength, dexterity and stamina in
 # the combat formula (HitRoll), the rest in SocialRules.
@@ -186,17 +188,20 @@
 - class:
     name: AttributeRules
     members:
-      # every attribute at character creation (before the race bonus)
-      - [base,   i32, 5, { access: public }]
-      # end of the bars on the character sheet
+      # every attribute at creation, all races alike
+      - [base,   i32, 1, { access: public }]
+      # points the player spends freely at creation (AttributePoints)
+      - [free_points, i32, 5, { access: public }]
+      # highest value an attribute can reach (end of the sheet's bars)
       - [top,    i32, 20, { access: public }]
       # what ordinary folk bring along (merchants, quest givers), until
       # NPCs carry values of their own
-      - [npc,    i32, 6, { access: public }]
-      # race bonuses, one entry per (race, attribute): three parallel lists
-      - [bonus_race,  list<string>, null, { access: public }]
-      - [bonus_field, list<string>, null, { access: public }]
-      - [bonus_delta, list<i32>, null, { access: public }]
+      - [npc,    i32, 2, { access: public }]
+      # practice needed for +1 = practice_per_point * current value
+      - [practice_per_point, i32, 4, { access: public }]
+      # deeds: one entry per (deed, attribute) it trains, parallel lists
+      - [deed_names,  list<string>, null, { access: public }]
+      - [deed_fields, list<string>, null, { access: public }]
       - [error,  string, "", { access: public }]
     methods:
       - def:
@@ -225,28 +230,28 @@
                 - return: null
             - set: [<.base, { call: [<.number, { call: [yaml.get, section, "base"] }, <.base] }]
             - set: [<.top, { call: [<.number, { call: [yaml.get, section, "max"] }, <.top] }]
+            - set: [<.free_points, { call: [<.number, { call: [yaml.get, section, "free_points"] }, <.free_points] }]
             - set: [<.npc, { call: [<.number, { call: [yaml.get, section, "npc"] }, <.npc] }]
-            - decl: [races, ref<yaml_node>, { call: [yaml.get, section, "races"] }]
-            - decl: [r_idx, i32, 0]
+            - set: [<.practice_per_point, { call: [<.number, { call: [yaml.get, section, "practice_per_point"] }, <.practice_per_point] }]
+            - decl: [deeds, ref<yaml_node>, { call: [yaml.get, section, "deeds"] }]
+            - decl: [d_idx, i32, 0]
             - while:
-                condition: { lt: [r_idx, { call: [yaml.len, races] }] }
+                condition: { lt: [d_idx, { call: [yaml.len, deeds] }] }
                 body:
-                  - decl: [race, string, { call: [yaml.key, races, r_idx] }]
-                  - decl: [pairs, ref<yaml_node>, { call: [yaml.value, races, r_idx] }]
-                  - decl: [p_idx, i32, 0]
+                  - decl: [deed, string, { call: [yaml.key, deeds, d_idx] }]
+                  - decl: [trained, ref<yaml_node>, { call: [yaml.value, deeds, d_idx] }]
+                  - decl: [f_idx, i32, 0]
                   - while:
-                      condition: { lt: [p_idx, { call: [yaml.len, pairs] }] }
+                      condition: { lt: [f_idx, { call: [yaml.len, trained] }] }
                       body:
-                        - decl: [pair, ref<yaml_node>, { call: [yaml.item, pairs, p_idx] }]
-                        - decl: [field, string, { call: [yaml.scalar, { call: [yaml.item, pair, 0] }] }]
+                        - decl: [field, string, { call: [yaml.scalar, { call: [yaml.item, trained, f_idx] }] }]
                         - if: [{ eq: [{ call: [table.known, field] }, false] }, true]
                           then:
-                            - set: [<.error, "${path}: race '${race}' names unknown attribute '${field}'"]
-                        - call: [<.bonus_race.push, "${race}"]
-                        - call: [<.bonus_field.push, "${field}"]
-                        - call: [<.bonus_delta.push, { call: [<.number, { call: [yaml.item, pair, 1] }, 0] }]
-                        - set: [p_idx, { +: [p_idx, 1] }]
-                  - set: [r_idx, { +: [r_idx, 1] }]
+                            - set: [<.error, "${path}: deed '${deed}' trains unknown attribute '${field}'"]
+                        - call: [<.deed_names.push, "${deed}"]
+                        - call: [<.deed_fields.push, "${field}"]
+                        - set: [f_idx, { +: [f_idx, 1] }]
+                  - set: [d_idx, { +: [d_idx, 1] }]
 
       - def:
           name: load_default
@@ -254,41 +259,31 @@
           body:
             - call: [<.load, "data/world/world_bible.yaml"]
 
+      # The attributes deed `deed` trains (empty for an unknown deed).
       - def:
-          name: at_least_one
-          args: [[amount, i32]]
-          return: i32
-          body:
-            - if: [{ lt: [amount, 1] }, true]
-              then:
-                - return: 1
-            - return: amount
-
-      # Bonus of `race` on `field` (0 if none).
-      - def:
-          name: bonus
+          name: trains
           access: public
-          args: [[race, string], [field, string]]
-          return: i32
+          args: [[deed, string]]
+          return: list<string>
           body:
-            - decl: [sum, i32, 0]
+            - decl: [fields, list<string>]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, <.bonus_race.len] }
+                condition: { lt: [idx, <.deed_names.len] }
                 body:
-                  - if: [{ and: [{ eq: [{ at: [<.bonus_race, idx] }, race] }, { eq: [{ at: [<.bonus_field, idx] }, field] }] }, true]
+                  - if: [{ eq: [{ at: [<.deed_names, idx] }, deed] }, true]
                     then:
-                      - set: [sum, { +: [sum, { at: [<.bonus_delta, idx] }] }]
+                      - call: [fields.push, { at: [<.deed_fields, idx] }]
                   - set: [idx, { +: [idx, 1] }]
-            - return: sum
+            - return: fields
 
-      # A new character: the 14 attributes beyond the body three start at
-      # `base`; then the race bonus goes onto all 17 (the body three keep
-      # their start values from the game setup).  Never below 1.
+      # A new character, whatever their race: all 17 attributes start at
+      # `base`; the free points of character creation come on top
+      # (AttributePoints).  Practice starts empty.
       - def:
           name: start
           access: public
-          args: [[stats, ref<CharacterStats>], [race, string]]
+          args: [[stats, ref<CharacterStats>]]
           body:
             - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
             - decl: [names, list<string>, { call: [table.fields] }]
@@ -296,24 +291,33 @@
             - while:
                 condition: { lt: [idx, names.len] }
                 body:
-                  - decl: [field, string, { at: [names, idx] }]
-                  - decl: [amount, i32, { call: [table.value, stats, field] }]
-                  - if: [{ ge: [idx, { call: [table.body_count] }] }, true]
-                    then:
-                      - set: [amount, <.base]
-                  - set: [amount, { call: [<.at_least_one, { +: [amount, { call: [<.bonus, race, field] }] }] }]
-                  - call: [table.put, stats, field, amount]
+                  - call: [table.put, stats, { at: [names, idx] }, <.base]
                   - set: [idx, { +: [idx, 1] }]
+            - decl: [empty, list<i32>]
+            - set: [stats.practice, empty]
+            - call: [<.practice_ready, stats]
+
+      # One practice counter per attribute, in table order.
+      - def:
+          name: practice_ready
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          body:
+            - while:
+                condition: { lt: [stats.practice.len, 17] }
+                body:
+                  - call: [stats.practice.push, 0]
 
       # Saves from before the 17 attributes carry 0 in the 14 new ones:
-      # give them start values (with race bonus).  Body values stay.
-      # Returns true if something was filled in.
+      # give them `base`.  Body values stay.  Returns true if something was
+      # filled in.
       - def:
           name: fill_missing
           access: public
-          args: [[stats, ref<CharacterStats>], [race, string]]
+          args: [[stats, ref<CharacterStats>]]
           return: bool
           body:
+            - call: [<.practice_ready, stats]
             - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
             - decl: [names, list<string>, { call: [table.fields] }]
             - decl: [idx, i32, { call: [table.body_count] }]
@@ -324,11 +328,91 @@
                     then:
                       - return: false
                   - set: [idx, { +: [idx, 1] }]
-            - set: [idx, { call: [table.body_count] }]
+            - call: [<.newer_fill, stats]
+            - return: true
+
+      - def:
+          name: newer_fill
+          args: [[stats, ref<CharacterStats>]]
+          body:
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [idx, i32, { call: [table.body_count] }]
             - while:
                 condition: { lt: [idx, names.len] }
                 body:
-                  - decl: [field, string, { at: [names, idx] }]
-                  - call: [table.put, stats, field, { call: [<.at_least_one, { +: [<.base, { call: [<.bonus, race, field] }] }] }]
+                  - call: [table.put, stats, { at: [names, idx] }, <.base]
                   - set: [idx, { +: [idx, 1] }]
+
+      # Practice `points` on `field`.  Once the counter reaches
+      # practice_per_point * current value, the attribute rises by 1 and the
+      # rest carries over.  Nothing grows past `top`.  Returns true on a rise.
+      - def:
+          name: practise
+          access: public
+          args: [[stats, ref<CharacterStats>], [field, string], [points, i32]]
+          return: bool
+          body:
+            - call: [<.practice_ready, stats]
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [slot, i32, { call: [names.index_of, field] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then:
+                - return: false
+            - decl: [amount, i32, { call: [table.value, stats, field] }]
+            - if: [{ ge: [amount, <.top] }, true]
+              then:
+                - return: false
+            - decl: [sum, i32, { +: [{ at: [stats.practice, slot] }, points] }]
+            - decl: [need, i32, { "*": [<.practice_per_point, amount] }]
+            - if: [{ lt: [need, 1] }, true]
+              then:
+                - set: [need, 1]
+            - if: [{ lt: [sum, need] }, true]
+              then:
+                - idx: [stats.practice, slot, sum]
+                - return: false
+            - idx: [stats.practice, slot, { -: [sum, need] }]
+            - call: [table.put, stats, field, { +: [amount, 1] }]
+            - return: true
+
+      # A deed was done: one practice point on every attribute it trains.
+      # Returns the attributes that rose.
+      - def:
+          name: deed
+          access: public
+          args: [[stats, ref<CharacterStats>], [deed, string]]
+          return: list<string>
+          body:
+            - decl: [risen, list<string>]
+            - decl: [fields, list<string>, { call: [<.trains, deed] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, fields.len] }
+                body:
+                  - decl: [field, string, { at: [fields, idx] }]
+                  - if: [{ call: [<.practise, stats, field, 1] }, true]
+                    then:
+                      - call: [risen.push, "${field}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: risen
+
+      # Quest reward: +`amount` straight onto `field`, at most up to `top`.
+      # Returns false for an unknown attribute.
+      - def:
+          name: grant
+          access: public
+          args: [[stats, ref<CharacterStats>], [field, string], [amount, i32]]
+          return: bool
+          body:
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - if: [{ eq: [{ call: [table.known, field] }, false] }, true]
+              then:
+                - return: false
+            - decl: [raised, i32, { +: [{ call: [table.value, stats, field] }, amount] }]
+            - if: [{ gt: [raised, <.top] }, true]
+              then:
+                - set: [raised, <.top]
+            - call: [table.put, stats, field, raised]
             - return: true

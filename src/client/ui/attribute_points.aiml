@@ -1,0 +1,248 @@
+# AttributePoints: the second step of character creation.  Every one of
+# the 17 attributes starts at 1, whatever the race; the player spends
+# `free` points (5) with + and -.  Everything else grows through deeds and
+# quests (AttributeRules, doc/spec/character_attributes.md).
+
+- import: "src/shared/player/attribute_table.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/ui_layout.aiml"
+
+- prefab:
+    name: PointsPanel
+    width: 344
+    height: 330
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 330 }
+      - { name: points_title, type: label, pos_x: 0, pos_y: 10, width: 344, height: 16, anchor: center, label: "WHO ARE YOU?", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: points_text, type: label, pos_x: 12, pos_y: 28, width: 320, height: 32, valign: top, label: "Every attribute starts at 1. Spend 5 points; the rest grows through deeds and quests.", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: free_text, type: label, pos_x: 0, pos_y: 66, width: 344, height: 12, anchor: center, label: "5 POINTS LEFT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: name_strength, type: label, pos_x: 10, pos_y: 86, width: 82, height: 16, label: "Strength", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_strength, type: button, pos_x: 96, pos_y: 86, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_strength, type: label, pos_x: 120, pos_y: 90, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_strength, type: button, pos_x: 142, pos_y: 86, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_dexterity, type: label, pos_x: 10, pos_y: 104, width: 82, height: 16, label: "Dexterity", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_dexterity, type: button, pos_x: 96, pos_y: 104, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_dexterity, type: label, pos_x: 120, pos_y: 108, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_dexterity, type: button, pos_x: 142, pos_y: 104, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_stamina, type: label, pos_x: 10, pos_y: 122, width: 82, height: 16, label: "Stamina", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_stamina, type: button, pos_x: 96, pos_y: 122, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_stamina, type: label, pos_x: 120, pos_y: 126, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_stamina, type: button, pos_x: 142, pos_y: 122, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_power, type: label, pos_x: 10, pos_y: 140, width: 82, height: 16, label: "Power", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_power, type: button, pos_x: 96, pos_y: 140, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_power, type: label, pos_x: 120, pos_y: 144, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_power, type: button, pos_x: 142, pos_y: 140, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_intelligence, type: label, pos_x: 10, pos_y: 158, width: 82, height: 16, label: "Intelligence", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_intelligence, type: button, pos_x: 96, pos_y: 158, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_intelligence, type: label, pos_x: 120, pos_y: 162, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_intelligence, type: button, pos_x: 142, pos_y: 158, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_focus, type: label, pos_x: 10, pos_y: 176, width: 82, height: 16, label: "Focus", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_focus, type: button, pos_x: 96, pos_y: 176, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_focus, type: label, pos_x: 120, pos_y: 180, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_focus, type: button, pos_x: 142, pos_y: 176, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_logic, type: label, pos_x: 10, pos_y: 194, width: 82, height: 16, label: "Logic", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_logic, type: button, pos_x: 96, pos_y: 194, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_logic, type: label, pos_x: 120, pos_y: 198, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_logic, type: button, pos_x: 142, pos_y: 194, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_semantics, type: label, pos_x: 10, pos_y: 212, width: 82, height: 16, label: "Semantics", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_semantics, type: button, pos_x: 96, pos_y: 212, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_semantics, type: label, pos_x: 120, pos_y: 216, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_semantics, type: button, pos_x: 142, pos_y: 212, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_control, type: label, pos_x: 10, pos_y: 230, width: 82, height: 16, label: "Control", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_control, type: button, pos_x: 96, pos_y: 230, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_control, type: label, pos_x: 120, pos_y: 234, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_control, type: button, pos_x: 142, pos_y: 230, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_charisma, type: label, pos_x: 176, pos_y: 86, width: 82, height: 16, label: "Charisma", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_charisma, type: button, pos_x: 262, pos_y: 86, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_charisma, type: label, pos_x: 286, pos_y: 90, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_charisma, type: button, pos_x: 308, pos_y: 86, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_attraction, type: label, pos_x: 176, pos_y: 104, width: 82, height: 16, label: "Attraction", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_attraction, type: button, pos_x: 262, pos_y: 104, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_attraction, type: label, pos_x: 286, pos_y: 108, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_attraction, type: button, pos_x: 308, pos_y: 104, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_heart, type: label, pos_x: 176, pos_y: 122, width: 82, height: 16, label: "Heart", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_heart, type: button, pos_x: 262, pos_y: 122, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_heart, type: label, pos_x: 286, pos_y: 126, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_heart, type: button, pos_x: 308, pos_y: 122, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_feeling, type: label, pos_x: 176, pos_y: 140, width: 82, height: 16, label: "Feeling", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_feeling, type: button, pos_x: 262, pos_y: 140, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_feeling, type: label, pos_x: 286, pos_y: 144, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_feeling, type: button, pos_x: 308, pos_y: 140, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_intuition, type: label, pos_x: 176, pos_y: 158, width: 82, height: 16, label: "Intuition", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_intuition, type: button, pos_x: 262, pos_y: 158, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_intuition, type: label, pos_x: 286, pos_y: 162, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_intuition, type: button, pos_x: 308, pos_y: 158, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_instinct, type: label, pos_x: 176, pos_y: 176, width: 82, height: 16, label: "Instinct", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_instinct, type: button, pos_x: 262, pos_y: 176, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_instinct, type: label, pos_x: 286, pos_y: 180, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_instinct, type: button, pos_x: 308, pos_y: 176, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_clairvoyance, type: label, pos_x: 176, pos_y: 194, width: 82, height: 16, label: "Clairvoyance", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_clairvoyance, type: button, pos_x: 262, pos_y: 194, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_clairvoyance, type: label, pos_x: 286, pos_y: 198, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_clairvoyance, type: button, pos_x: 308, pos_y: 194, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: name_will, type: label, pos_x: 176, pos_y: 212, width: 82, height: 16, label: "Will", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_will, type: button, pos_x: 262, pos_y: 212, width: 22, height: 16, label: "-", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: number_will, type: label, pos_x: 286, pos_y: 216, width: 20, height: 10, anchor: center, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: plus_will, type: button, pos_x: 308, pos_y: 212, width: 22, height: 16, label: "+", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: points_error, type: label, pos_x: 12, pos_y: 270, width: 320, height: 14, anchor: center, label: "", color: 0xFF6B5BFF, font: "pixelify", font_size: 16 }
+      - { name: button_begin, type: button, pos_x: 82, pos_y: 288, width: 180, height: 32, label: "BEGIN", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+
+- class:
+    name: AttributePoints
+    members:
+      - [panel,  prefab_instance, null, { access: public }]
+      # spent points per attribute, in AttributeTable order
+      - [spent,  list<i32>, null, { access: public }]
+      - [budget, i32, 5, { access: public }]
+      - [start_value, i32, 1, { access: public }]
+      - [done,   i32, 0, { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>], [layout, ref<UiLayout>]]
+          body:
+            - set: [<.panel, { call: [engine.instantiate, "PointsPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 330] }]
+            - call: [<.panel.set_pos, { call: [layout.middle_x, 344] }, { call: [layout.middle_y, 330] }]
+            - call: [<.panel.set_z, 10]
+            - call: [<.panel.set_visible, 0]
+            - call: [<.reset]
+
+      # Start over: nothing spent.
+      - def:
+          name: reset
+          access: public
+          body:
+            - call: [<.spent.clear]
+            - while:
+                condition: { lt: [<.spent.len, 17] }
+                body:
+                  - call: [<.spent.push, 0]
+            - set: [<.done, 0]
+            - call: [<.present]
+
+      - def:
+          name: left_over
+          access: public
+          return: i32
+          body:
+            - decl: [sum, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.spent.len] }
+                body:
+                  - set: [sum, { +: [sum, { at: [<.spent, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { -: [<.budget, sum] }
+
+      # One point more (step 1) or less (step -1) on attribute number `slot`.
+      # Returns false if that is not possible.
+      - def:
+          name: change
+          access: public
+          args: [[slot, i32], [step, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.spent.len] }] }, true]
+              then:
+                - return: false
+            - decl: [amount, i32, { +: [{ at: [<.spent, slot] }, step] }]
+            - if: [{ lt: [amount, 0] }, true]
+              then:
+                - return: false
+            - if: [{ and: [{ gt: [step, 0] }, { le: [{ call: [<.left_over] }, 0] }] }, true]
+              then:
+                - return: false
+            - idx: [<.spent, slot, amount]
+            - call: [<.present]
+            - return: true
+
+      - def:
+          name: present
+          access: public
+          body:
+            - if: [{ eq: [<.panel, null] }, true]
+              then:
+                - return: null
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - decl: [field, string, { at: [names, idx] }]
+                  - decl: [shown, i32, { +: [<.start_value, { at: [<.spent, idx] }] }]
+                  - call: [<.panel.set_text, "number_${field}", "${shown}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.panel.set_text, "points_error", ""]
+            - decl: [left, i32, { call: [<.left_over] }]
+            - if: [{ eq: [left, 1] }, true]
+              then:
+                - call: [<.panel.set_text, "free_text", "1 POINT LEFT"]
+              else:
+                - call: [<.panel.set_text, "free_text", "${left} POINTS LEFT"]
+
+      # Write start values plus spent points into `stats`.
+      - def:
+          name: apply
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          body:
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - call: [table.put, stats, { at: [names, idx] }, { +: [<.start_value, { at: [<.spent, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: show
+          access: public
+          body:
+            - call: [<.reset]
+            - call: [<.panel.set_text, "points_error", ""]
+            - call: [<.panel.set_text, "points_text", "Every attribute starts at ${<.start_value}. Spend ${<.budget} points; the rest grows through deeds and quests."]
+            - call: [<.panel.set_visible, 1]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      # One frame: + and - buttons, BEGIN.  Returns 1 once all points are
+      # spent and the player begins.
+      - def:
+          name: tick
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: 0
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - decl: [field, string, { at: [names, idx] }]
+                  - if: [{ call: [<.panel.child_clicked, "plus_${field}"] }, true]
+                    then:
+                      - call: [<.change, idx, 1]
+                  - if: [{ call: [<.panel.child_clicked, "minus_${field}"] }, true]
+                    then:
+                      - call: [<.change, idx, -1]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ call: [<.panel.child_clicked, "button_begin"] }, true]
+              then:
+                - if: [{ gt: [{ call: [<.left_over] }, 0] }, true]
+                  then:
+                    - call: [<.panel.set_text, "points_error", "Spend all points first."]
+                  else:
+                    - set: [<.done, 1]
+            - return: <.done

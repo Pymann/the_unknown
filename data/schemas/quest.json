@@ -74,13 +74,39 @@
     },
     "reputation_value": {
      "type": "integer"
+    },
+    "attribute_ids": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "strength",
+       "dexterity",
+       "stamina",
+       "power",
+       "intelligence",
+       "focus",
+       "logic",
+       "semantics",
+       "control",
+       "charisma",
+       "attraction",
+       "heart",
+       "feeling",
+       "intuition",
+       "instinct",
+       "clairvoyance",
+       "will"
+      ]
+     }
     }
    },
    "required": [
     "gold",
     "item_ids",
     "reputation_faction",
-    "reputation_value"
+    "reputation_value",
+    "attribute_ids"
    ],
    "additionalProperties": false
   },

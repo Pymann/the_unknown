@@ -83,6 +83,7 @@ story:
     gold_max:       200
     item_max: 2
     reputation_max:        20
+    attribute_max:  1      # attributes a quest reward may raise (+1 each)
     deadline_max_min:  10080
 
 # AI jobs (AiService, src/client/ai/ai_service.aiml).  Per kind: model,
@@ -107,11 +108,12 @@ combat:
   #   flees_at_weakness    like wanders, flees when hardly any supply is left
   behavior: [wanders, guarded, flees_at_weakness]
   # [kind, name, level, strength, dexterity, stamina, streaks, hit, critical, behavior, tempo]
+  # Attributes on the hero's scale: they start at 1 (+5 free points), see `attributes:`.
   enemy_stats:
-    - [wolf,         Wolf,         1, 5, 7, 4, 3, 2, 1, wanders,              72]
-    - [highwayman,  Highwayman,  2, 6, 5, 6, 3, 3, 2, guarded,              60]
-    - [mist_spirit,   Mist Spirit, 2, 4, 6, 5, 4, 2, 2, flees_at_weakness, 50]
-    - [giant_spider, Giant Spider, 3, 7, 4, 6, 2, 3, 2, guarded,              56]
+    - [wolf,         Wolf,         1, 1, 2, 1, 3, 2, 1, wanders,              72]
+    - [highwayman,  Highwayman,  2, 2, 1, 2, 3, 3, 2, guarded,              60]
+    - [mist_spirit,   Mist Spirit, 2, 1, 2, 1, 4, 2, 2, flees_at_weakness, 50]
+    - [giant_spider, Giant Spider, 3, 3, 1, 2, 2, 3, 2, guarded,              56]
   limits:
     level_max:        10
     attribute_max:     30
@@ -129,15 +131,27 @@ combat:
 # SocialRules).  17 attributes after DataCreatures; strength, dexterity and
 # stamina count against enemies, the rest against people.
 attributes:
-  base: 5          # every attribute beyond the body three at creation
-  max: 20          # end of the bars on the character sheet
-  npc: 6           # what ordinary folk bring along, until NPCs have own values
-  # race bonuses: [attribute, delta], added at creation
-  races:
-    human:    [[charisma, 2], [will, 1], [heart, 1], [stamina, 1]]
-    elf:      [[intuition, 2], [clairvoyance, 2], [semantics, 1], [attraction, 1], [strength, -1]]
-    dwarf:    [[stamina, 2], [control, 2], [will, 1], [strength, 1], [attraction, -1]]
-    mistborn: [[instinct, 2], [feeling, 2], [clairvoyance, 1], [dexterity, 1], [charisma, -1]]
+  base: 1          # every attribute at creation, all races alike
+  free_points: 5   # spent freely by the player at creation (AttributePoints)
+  max: 20          # highest value, end of the bars on the character sheet
+  npc: 2           # what ordinary folk bring along, until NPCs have own values
+  # Attributes grow through deeds (and quest rewards), not through levels:
+  # every deed gives one practice point to each attribute it trains; the
+  # attribute rises by 1 once its practice reaches practice_per_point * value.
+  practice_per_point: 4
+  deeds:
+    hit:          [strength, dexterity]   # landing a blow
+    critical:     [power]                 # a critical blow
+    full_charge:  [control]               # striking with a full charge
+    struck:       [stamina]               # taking a hit and standing
+    victory:      [will]                  # defeating an enemy
+    trade:        [charisma, logic]       # buying or selling
+    talk:         [heart, feeling]        # starting a conversation
+    quest_accept: [semantics, attraction] # taking on a quest
+    quest_done:   [will, intelligence]    # finishing a quest
+    examine:      [intuition, focus]      # examining a quest thing
+    gather:       [instinct]              # gathering herbs, mushrooms, berries
+    discover:     [clairvoyance]          # finding a chest or a portal
   # damping of 2^d for prices and quest rewards (0.5: about 71 % .. 141 %)
   price_spread: 0.5
   reward_spread: 0.5

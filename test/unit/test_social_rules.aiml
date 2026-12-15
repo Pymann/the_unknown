@@ -31,7 +31,7 @@
       - decl: [red, i32, 0]
       - decl: [social, ptr<SocialRules>, { new: SocialRules }]
       - call: [social.load_default]
-      - if: [{ or: [{ gt: [social.error.len, 0] }, { neq: [social.npc, 6] }, { neq: [social.price_spread, 0.5] }] }, true]
+      - if: [{ or: [{ gt: [social.error.len, 0] }, { neq: [social.npc, 2] }, { neq: [social.price_spread, 0.5] }] }, true]
         then:
           - print: ["FAIL load: ${social.error} npc ${social.npc} spread ${social.price_spread}"]
           - set: [red, { +: [red, 1] }]
@@ -42,17 +42,17 @@
           - set: [red, { +: [red, 1] }]
 
       # ordinary folk: plain prices, neutral, rewards as written
-      - decl: [plain, CharacterStats, { call: [folk, 6] }]
+      - decl: [plain, CharacterStats, { call: [folk, 2] }]
       - if: [{ or: [{ neq: [{ call: [social.buy_percent, plain] }, 100] }, { neq: [{ call: [social.sell_percent, plain] }, 100] }, { neq: [{ call: [social.mood, plain] }, "neutral"] }, { neq: [{ call: [social.reward_gold, plain, 40, 200] }, 40] }] }, true]
         then:
           - print: ["FAIL ordinary folk"]
           - set: [red, { +: [red, 1] }]
 
       # charismatic hero: cheaper, better sales, warm, more gold (capped)
-      - decl: [bright, CharacterStats, { call: [folk, 6] }]
-      - set: [bright.charisma, 14]
-      - set: [bright.heart, 10]
-      - set: [bright.will, 10]
+      - decl: [bright, CharacterStats, { call: [folk, 2] }]
+      - set: [bright.charisma, 6]
+      - set: [bright.heart, 4]
+      - set: [bright.will, 4]
       - decl: [buy, i32, { call: [social.buy_percent, bright] }]
       - decl: [sell, i32, { call: [social.sell_percent, bright] }]
       - if: [{ or: [{ ge: [buy, 95] }, { lt: [buy, 71] }, { le: [sell, 105] }, { gt: [sell, 141] }] }, true]
@@ -71,7 +71,7 @@
           - set: [red, { +: [red, 1] }]
 
       # off-putting hero: dearer, cold or wary, less gold
-      - decl: [grim, CharacterStats, { call: [folk, 2] }]
+      - decl: [grim, CharacterStats, { call: [folk, 1] }]
       - set: [word, { call: [social.mood, grim] }]
       - if: [{ or: [{ le: [{ call: [social.buy_percent, grim] }, 105] }, { ge: [{ call: [social.sell_percent, grim] }, 95] }, { ge: [{ call: [social.reward_gold, grim, 40, 200] }, 40] }, { and: [{ neq: [word, "cold"] }, { neq: [word, "wary"] }] }] }, true]
         then:
@@ -80,7 +80,7 @@
 
       # the context line carries numbers and the fixed word only
       - decl: [line, string, { call: [social.context_line, bright] }]
-      - if: [{ or: [{ eq: [{ call: [line.contains, "charisma 14"] }, false] }, { eq: [{ call: [line.contains, { call: [social.mood, bright] }] }, false] }] }, true]
+      - if: [{ or: [{ eq: [{ call: [line.contains, "charisma 6"] }, false] }, { eq: [{ call: [line.contains, { call: [social.mood, bright] }] }, false] }] }, true]
         then:
           - print: ["FAIL context line: ${line}"]
           - set: [red, { +: [red, 1] }]

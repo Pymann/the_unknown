@@ -1,6 +1,8 @@
 # Unit test AttributeTable and AttributeRules: 17 attributes in display
-# order with names, read and write by name, race bonuses from the world
-# bible, start values for a new character, old saves get filled in.
+# order with names, read and write by name; every character starts at 1
+# whatever the race; deeds train attributes through practice (threshold
+# grows with the value, nothing past max); quest rewards raise directly;
+# old saves get filled in.
 
 - import: "src/shared/player/attribute_table.aiml"
 
@@ -39,7 +41,7 @@
             - decl: [field, string, { at: [names, idx] }]
             - if: [{ neq: [{ call: [table.value, stats, field] }, { +: [idx, 1] }] }, true]
               then:
-                - print: ["FAIL value ${field}: ${stats.charisma}"]
+                - print: ["FAIL value ${field}"]
                 - set: [red, { +: [red, 1] }]
             - set: [idx, { +: [idx, 1] }]
       - if: [{ or: [{ neq: [stats.charisma, 10] }, { neq: [stats.will, 17] }, { call: [table.put, stats, "luck", 3] }, { neq: [{ call: [table.value, stats, "luck"] }, 0] }] }, true]
@@ -47,53 +49,92 @@
           - print: ["FAIL fields mixed up or unknown name accepted"]
           - set: [red, { +: [red, 1] }]
 
-      # race bonuses from the world bible
+      # rules from the world bible
       - decl: [rules, ptr<AttributeRules>, { new: AttributeRules }]
       - call: [rules.load_default]
       - if: [{ gt: [rules.error.len, 0] }, true]
         then:
           - print: ["FAIL load: ${rules.error}"]
           - return: 1
-      - if: [{ or: [{ neq: [rules.base, 5] }, { neq: [rules.top, 20] }, { neq: [rules.npc, 6] }] }, true]
+      - if: [{ or: [{ neq: [rules.base, 1] }, { neq: [rules.free_points, 5] }, { neq: [rules.top, 20] }, { neq: [rules.npc, 2] }, { neq: [rules.practice_per_point, 4] }] }, true]
         then:
-          - print: ["FAIL base ${rules.base}, max ${rules.top}, npc ${rules.npc}"]
+          - print: ["FAIL base ${rules.base}, free ${rules.free_points}, max ${rules.top}, npc ${rules.npc}"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ or: [{ neq: [{ call: [rules.bonus, "human", "charisma"] }, 2] }, { neq: [{ call: [rules.bonus, "elf", "strength"] }, -1] }, { neq: [{ call: [rules.bonus, "dwarf", "charisma"] }, 0] }, { neq: [{ call: [rules.bonus, "ghost", "will"] }, 0] }] }, true]
+      - decl: [trained, list<string>, { call: [rules.trains, "trade"] }]
+      - decl: [nothing, list<string>, { call: [rules.trains, "juggling"] }]
+      - if: [{ or: [{ neq: [trained.len, 2] }, { eq: [{ call: [trained.contains, "charisma"] }, false] }, { neq: [nothing.len, 0] }] }, true]
         then:
-          - print: ["FAIL race bonuses"]
+          - print: ["FAIL deeds: trade trains ${trained.len}"]
           - set: [red, { +: [red, 1] }]
 
-      # a new human: body values stay (plus bonus), the rest from base
+      # a new character: everything at 1, practice empty
       - decl: [hero, CharacterStats]
       - set: [hero.strength, 6]
-      - set: [hero.dexterity, 5]
-      - set: [hero.stamina, 7]
-      - call: [rules.start, hero, "human"]
-      - if: [{ or: [{ neq: [hero.strength, 6] }, { neq: [hero.stamina, 8] }, { neq: [hero.charisma, 7] }, { neq: [hero.will, 6] }, { neq: [hero.logic, 5] }, { neq: [hero.clairvoyance, 5] }] }, true]
+      - call: [rules.start, hero]
+      - if: [{ or: [{ neq: [hero.strength, 1] }, { neq: [hero.charisma, 1] }, { neq: [hero.will, 1] }, { neq: [hero.practice.len, 17] }] }, true]
         then:
-          - print: ["FAIL human start: str ${hero.strength} sta ${hero.stamina} cha ${hero.charisma} will ${hero.will} logic ${hero.logic}"]
+          - print: ["FAIL start: str ${hero.strength} cha ${hero.charisma} practice ${hero.practice.len}"]
           - set: [red, { +: [red, 1] }]
-      - decl: [elf, CharacterStats]
-      - set: [elf.strength, 1]
-      - call: [rules.start, elf, "elf"]
-      - if: [{ or: [{ neq: [elf.strength, 1] }, { neq: [elf.clairvoyance, 7] }, { neq: [elf.charisma, 5] }] }, true]
+
+      # practice: at value 1 four trades give +1 charisma and logic, at 2 eight
+      - decl: [count, i32, 0]
+      - decl: [risen, list<string>]
+      - while:
+          condition: { lt: [count, 3] }
+          body:
+            - set: [risen, { call: [rules.deed, hero, "trade"] }]
+            - if: [{ gt: [risen.len, 0] }, true]
+              then:
+                - print: ["FAIL rose too early after ${count} trades"]
+                - set: [red, { +: [red, 1] }]
+            - set: [count, { +: [count, 1] }]
+      - set: [risen, { call: [rules.deed, hero, "trade"] }]
+      - if: [{ or: [{ neq: [risen.len, 2] }, { neq: [hero.charisma, 2] }, { neq: [hero.logic, 2] }, { neq: [hero.heart, 1] }] }, true]
         then:
-          - print: ["FAIL elf start: str ${elf.strength} (never below 1), clair ${elf.clairvoyance}"]
+          - print: ["FAIL 4th trade: ${risen.len} risen, charisma ${hero.charisma}"]
+          - set: [red, { +: [red, 1] }]
+      - set: [count, 0]
+      - while:
+          condition: { lt: [count, 7] }
+          body:
+            - call: [rules.deed, hero, "trade"]
+            - set: [count, { +: [count, 1] }]
+      - if: [{ neq: [hero.charisma, 2] }, true]
+        then:
+          - print: ["FAIL value 2 needs 8 practice, rose after 7"]
+          - set: [red, { +: [red, 1] }]
+      - call: [rules.deed, hero, "trade"]
+      - if: [{ neq: [hero.charisma, 3] }, true]
+        then:
+          - print: ["FAIL charisma ${hero.charisma} after 8 more trades"]
+          - set: [red, { +: [red, 1] }]
+
+      # quest reward and the ceiling
+      - if: [{ or: [{ eq: [{ call: [rules.grant, hero, "will", 1] }, false] }, { neq: [hero.will, 2] }, { call: [rules.grant, hero, "luck", 1] }] }, true]
+        then:
+          - print: ["FAIL grant: will ${hero.will}"]
+          - set: [red, { +: [red, 1] }]
+      - set: [hero.instinct, 19]
+      - call: [rules.grant, hero, "instinct", 5]
+      - set: [hero.focus, 20]
+      - if: [{ or: [{ neq: [hero.instinct, 20] }, { call: [rules.practise, hero, "focus", 500] }, { neq: [hero.focus, 20] }] }, true]
+        then:
+          - print: ["FAIL ceiling: instinct ${hero.instinct}, focus ${hero.focus}"]
           - set: [red, { +: [red, 1] }]
 
       # an old save: the 14 new attributes are 0 -> filled, body stays
       - decl: [old, CharacterStats]
       - set: [old.strength, 9]
-      - if: [{ eq: [{ call: [rules.fill_missing, old, "dwarf"] }, false] }, true]
+      - if: [{ eq: [{ call: [rules.fill_missing, old] }, false] }, true]
         then:
           - print: ["FAIL old save not filled"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ or: [{ neq: [old.strength, 9] }, { neq: [old.control, 7] }, { neq: [old.attraction, 4] }, { neq: [old.focus, 5] }] }, true]
+      - if: [{ or: [{ neq: [old.strength, 9] }, { neq: [old.control, 1] }, { neq: [old.practice.len, 17] }] }, true]
         then:
-          - print: ["FAIL fill values: str ${old.strength} control ${old.control} attraction ${old.attraction}"]
+          - print: ["FAIL fill values: str ${old.strength} control ${old.control}"]
           - set: [red, { +: [red, 1] }]
       - set: [old.focus, 11]
-      - if: [{ or: [{ call: [rules.fill_missing, old, "dwarf"] }, { neq: [old.focus, 11] }] }, true]
+      - if: [{ or: [{ call: [rules.fill_missing, old] }, { neq: [old.focus, 11] }] }, true]
         then:
           - print: ["FAIL fill_missing touched a filled character"]
           - set: [red, { +: [red, 1] }]

@@ -143,6 +143,58 @@
         - return: 0
 
 
+# 1b. Free attribute points: everything starts at 1, 5 to spend; BEGIN
+# with points left does nothing.
+- def:
+    name: points_spend
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [game, ref<GameUi>]]
+    return: i32
+    body:
+      - decl: [points, prefab_instance, game.points.panel]
+      - call: [drv.expect_visible, points, "button_begin", 1]
+      - call: [drv.click, points, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 0] }, true]
+        then:
+          - print: ["FAIL began with points left"]
+          - return: 1
+      - call: [drv.click, points, "plus_strength"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.click, points, "plus_strength"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.click, points, "plus_charisma"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.click, points, "plus_charisma"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.click, points, "plus_will"]
+      - call: [drv.wait_frames, 3]
+      # a sixth point is refused, taking one back frees it again
+      - call: [drv.click, points, "plus_will"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.click, points, "minus_will"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.click, points, "plus_will"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.points.left_over] }, 0] }, true]
+        then:
+          - print: ["FAIL points left after spending 5"]
+          - return: 1
+      - call: [photo, drv, "01b_points"]
+      - call: [drv.click, points, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - if: [{ or: [{ neq: [game.stats.strength, 3] }, { neq: [game.stats.charisma, 3] }, { neq: [game.stats.will, 2] }, { neq: [game.stats.logic, 1] }] }, true]
+        then:
+          - print: ["FAIL start attributes: str ${game.stats.strength} cha ${game.stats.charisma} will ${game.stats.will}"]
+          - return: 1
+      - return: 0
+
+
 - def:
     name: main
     return: i32
@@ -177,9 +229,8 @@
       - call: [photo, drv, "01_creation"]
       - call: [drv.click, panel, "button_start"]
       - call: [drv.wait_frames, 2]
-      - if: [{ neq: [game.state, 1] }, true]
+      - if: [{ neq: [{ call: [points_spend, drv, game] }, 0] }, true]
         then:
-          - print: ["FAIL did not switch into the game"]
           - return: 1
       - if: [{ neq: [game.hero.race, "elf"] }, true]
         then:

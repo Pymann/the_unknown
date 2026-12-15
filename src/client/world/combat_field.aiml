@@ -638,9 +638,10 @@
                 - return: true
             - return: false
 
-      # Erfahrung fuer einen besiegten Enemy (10 je Stufe des Gegners).
-      # Rueckgabe: neue Stufe oder 0.  Je Stufe +1 auf jedes Attribut und
-      # jeden Vorrat, die Vorraete sind danach voll.
+      # Experience for a defeated enemy (10 per enemy level).  Returns the
+      # new level or 0.  Each level gives +1 on every supply, which are full
+      # afterwards; attributes do not grow with levels, only through deeds
+      # and quests (AttributeRules).
       - def:
           name: grant_reward
           access: public
@@ -662,9 +663,6 @@
                   - set: [stats.experience, { -: [stats.experience, stats.experience_next] }]
                   - set: [stats.experience_next, { "/": [{ "*": [stats.experience_next, 3] }, 2] }]
                   - set: [stats.level, { +: [stats.level, 1] }]
-                  - set: [stats.strength, { +: [stats.strength, 1] }]
-                  - set: [stats.dexterity, { +: [stats.dexterity, 1] }]
-                  - set: [stats.stamina, { +: [stats.stamina, 1] }]
                   - set: [stats.streaks_max, { +: [stats.streaks_max, 1] }]
                   - set: [stats.hit_max, { +: [stats.hit_max, 1] }]
                   - set: [stats.critical_max, { +: [stats.critical_max, 1] }]
