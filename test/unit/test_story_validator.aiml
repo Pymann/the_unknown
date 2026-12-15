@@ -95,7 +95,7 @@
         then:
           - print: ["FAIL fact place_type of the inn is missing"]
           - return: 1
-      - if: [{ eq: [{ call: [story.facts.ist_npc, "start_town_innkeeper"] }, false] }, true]
+      - if: [{ eq: [{ call: [story.facts.is_npc, "start_town_innkeeper"] }, false] }, true]
         then:
           - print: ["FAIL Maren is not a fact"]
           - return: 1
@@ -192,9 +192,9 @@
       - call: [story.facts.adopt, list_of, "ai"]
       - decl: [second_one, list<Claim>]
       - call: [second_one.push, { call: [keep, "npc_profession", "start_town_innkeeper", "sorceress", true] }]
-      - decl: [ger, Claim, { call: [keep, "npc_profession", "start_town_innkeeper", "witch", false] }]
-      - set: [ger.rumor, true]
-      - call: [second_one.push, ger]
+      - decl: [rumor_claim, Claim, { call: [keep, "npc_profession", "start_town_innkeeper", "witch", false] }]
+      - set: [rumor_claim.rumor, true]
+      - call: [second_one.push, rumor_claim]
       - call: [second_one.push, { call: [keep, "relation", "mistford_ash_heights", "war", true] }]
       - set: [error, list<string>]
       - call: [story.validator.claim_check, error, second_one, empty]

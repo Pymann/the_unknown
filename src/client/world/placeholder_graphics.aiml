@@ -16,7 +16,7 @@
     implements: [MapGraphics]
     members:
       - [cache,    ptr<PlaceholderCache>, null, { access: public }]
-      - [groessen, ptr<ImageGraphics>, null, { access: public }]
+      - [sized_images, ptr<ImageGraphics>, null, { access: public }]
       - [hero_image, i32, 1, { access: public }]
       # 0: nur Namen liefern, nichts malen (Unit-Tests ohne GL-Kontext).
       - [with_gl,   i32, 1, { access: public }]
@@ -24,14 +24,14 @@
       - def:
           name: ready
           access: public
-          args: [[trunk, string], [group, string], [name, string], [mask, i32], [groesse, list<i32>]]
+          args: [[trunk, string], [group, string], [name, string], [mask, i32], [extent, list<i32>]]
           return: string
           body:
             - if: [{ eq: [<.cache, null] }, true]
               then:
                 - set: [<.cache, { new: PlaceholderCache }]
             - set: [<.cache.with_gl, <.with_gl]
-            - return: { call: [<.cache.ready, trunk, group, name, mask, groesse] }
+            - return: { call: [<.cache.ready, trunk, group, name, mask, extent] }
 
       # Eigene Kachelsaetze (PixelLab) gibt es hier nicht: alles Schwarz-Weiss.
       - def:
@@ -61,10 +61,10 @@
           args: [[kind, string]]
           return: i32
           body:
-            - if: [{ eq: [<.groessen, null] }, true]
+            - if: [{ eq: [<.sized_images, null] }, true]
               then:
-                - set: [<.groessen, { new: ImageGraphics }]
-            - return: { call: [<.groessen.object_width, kind] }
+                - set: [<.sized_images, { new: ImageGraphics }]
+            - return: { call: [<.sized_images.object_width, kind] }
 
       - def:
           name: object_height
@@ -72,10 +72,10 @@
           args: [[kind, string]]
           return: i32
           body:
-            - if: [{ eq: [<.groessen, null] }, true]
+            - if: [{ eq: [<.sized_images, null] }, true]
               then:
-                - set: [<.groessen, { new: ImageGraphics }]
-            - return: { call: [<.groessen.object_height, kind] }
+                - set: [<.sized_images, { new: ImageGraphics }]
+            - return: { call: [<.sized_images.object_height, kind] }
 
       - def:
           name: object

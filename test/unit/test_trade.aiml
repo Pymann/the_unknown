@@ -10,7 +10,7 @@
     body:
       - decl: [red, i32, 0]
       - decl: [trade, ptr<TradeLogic>, { new: TradeLogic }]
-      - call: [trade.standard_laden]
+      - call: [trade.load_default]
       - if: [{ or: [{ gt: [trade.error.len, 0] }, { lt: [trade.goods.len, 5] }] }, true]
         then:
           - print: ["FAIL goods not loaded: ${trade.error}"]

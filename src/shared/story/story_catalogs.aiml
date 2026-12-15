@@ -62,30 +62,30 @@
 
       # Liest `story:` (und `catalogs.directions`) aus der Weltbibel.
       - def:
-          name: laden
+          name: load
           access: public
           args: [[path, string]]
           body:
             - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
             - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
-            - decl: [sto, ref<yaml_node>, { call: [yaml.get, root, "story"] }]
-            - if: [{ neq: [{ call: [yaml.kind, sto] }, yaml.mapping] }, true]
+            - decl: [story_node, ref<yaml_node>, { call: [yaml.get, root, "story"] }]
+            - if: [{ neq: [{ call: [yaml.kind, story_node] }, yaml.mapping] }, true]
               then:
                 - set: [<.error, "${path}: section 'story' is missing"]
                 - return: null
-            - call: [<.list_of_read, { call: [yaml.get, sto, "step_kinds"] }, <.step_kinds]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "quest_modes"] }, <.quest_modes]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "dialog_follow"] }, <.dialog_follow]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "dialog_actions"] }, <.dialog_actions]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "need_kinds"] }, <.need_kinds]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "positions"] }, <.positions]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "enemy_kinds"] }, <.enemy_kinds]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "items"] }, <.items]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "step_kinds"] }, <.step_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "quest_modes"] }, <.quest_modes]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "dialog_follow"] }, <.dialog_follow]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "dialog_actions"] }, <.dialog_actions]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "need_kinds"] }, <.need_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "positions"] }, <.positions]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "enemy_kinds"] }, <.enemy_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "items"] }, <.items]
             - call: [<.list_of_read, { call: [yaml.get, { call: [yaml.get, root, "catalogs"] }, "directions"] }, <.directions]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "thing_kinds"] }, <.thing_kinds]
-            - call: [<.list_of_read, { call: [yaml.get, sto, "gather_kinds"] }, <.gather_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "thing_kinds"] }, <.thing_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, story_node, "gather_kinds"] }, <.gather_kinds]
             - call: [<.list_of_read, { call: [yaml.get, { call: [yaml.get, root, "catalogs"] }, "object_kinds"] }, <.object_kinds]
-            - decl: [kinds, ref<yaml_node>, { call: [yaml.get, sto, "fact_kinds"] }]
+            - decl: [kinds, ref<yaml_node>, { call: [yaml.get, story_node, "fact_kinds"] }]
             - decl: [count, i32, { call: [yaml.len, kinds] }]
             - decl: [idx, i32, 0]
             - while:
@@ -99,7 +99,7 @@
                   - call: [<.fact_durable.push, "${best}"]
                   - call: [<.fact_new_ok.push, { call: [<.yes_value, new] }]
                   - set: [idx, { +: [idx, 1] }]
-            - decl: [lim, ref<yaml_node>, { call: [yaml.get, sto, "limits"] }]
+            - decl: [lim, ref<yaml_node>, { call: [yaml.get, story_node, "limits"] }]
             - set: [<.title_max, { call: [<.number_read, lim, "title_max", <.title_max] }]
             - set: [<.text_max, { call: [<.number_read, lim, "text_max", <.text_max] }]
             - set: [<.answer_max, { call: [<.number_read, lim, "answer_max", <.answer_max] }]
@@ -122,10 +122,10 @@
 
       # Die Weltbibel des Spiels (Client und Server, im Browser vorgeladen).
       - def:
-          name: standard_laden
+          name: load_default
           access: public
           body:
-            - call: [<.laden, "data/world/world_bible.yaml"]
+            - call: [<.load, "data/world/world_bible.yaml"]
 
       # Bestaendigkeit einer Fakt-Art ("fest", "langsam", "fluechtig"), "" = unbekannt.
       - def:

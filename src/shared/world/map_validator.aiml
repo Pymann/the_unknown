@@ -81,8 +81,8 @@
                   - if: [{ eq: [{ call: [<.object_kinds.contains, obj.kind] }, false] }, true]
                     then:
                       - call: [error.push, "${name}: kind '${obj.kind}' is not in the catalog"]
-                  - decl: [drauf, bool, { and: [{ ge: [obj.pos_x, 0] }, { ge: [obj.pos_y, 0] }, { ge: [obj.width, 1] }, { ge: [obj.height, 1] }, { le: [{ +: [obj.pos_x, obj.width] }, map.width] }, { le: [{ +: [obj.pos_y, obj.height] }, map.height] }] }]
-                  - if: [{ eq: [drauf, false] }, true]
+                  - decl: [on_map, bool, { and: [{ ge: [obj.pos_x, 0] }, { ge: [obj.pos_y, 0] }, { ge: [obj.width, 1] }, { ge: [obj.height, 1] }, { le: [{ +: [obj.pos_x, obj.width] }, map.width] }, { le: [{ +: [obj.pos_y, obj.height] }, map.height] }] }]
+                  - if: [{ eq: [on_map, false] }, true]
                     then:
                       - call: [error.push, "${name} is not entirely on the map"]
                     else:
@@ -305,18 +305,18 @@
                   - while:
                       condition: { and: [{ lt: [column, { -: [map.width, 1] }] }, { lt: [reported, 3] }] }
                       body:
-                        - decl: [vier, list<string>]
-                        - call: [vier.push, { call: [<.layer_from, { call: [top.substr, column, 1] }] }]
-                        - call: [vier.push, { call: [<.layer_from, { call: [top.substr, { +: [column, 1] }, 1] }] }]
-                        - call: [vier.push, { call: [<.layer_from, { call: [bottom.substr, column, 1] }] }]
-                        - call: [vier.push, { call: [<.layer_from, { call: [bottom.substr, { +: [column, 1] }, 1] }] }]
+                        - decl: [four_layers, list<string>]
+                        - call: [four_layers.push, { call: [<.layer_from, { call: [top.substr, column, 1] }] }]
+                        - call: [four_layers.push, { call: [<.layer_from, { call: [top.substr, { +: [column, 1] }, 1] }] }]
+                        - call: [four_layers.push, { call: [<.layer_from, { call: [bottom.substr, column, 1] }] }]
+                        - call: [four_layers.push, { call: [<.layer_from, { call: [bottom.substr, { +: [column, 1] }, 1] }] }]
                         - decl: [first, string, ""]
                         - decl: [second_one, string, ""]
                         - decl: [v_idx, i32, 0]
                         - while:
                             condition: { lt: [v_idx, 4] }
                             body:
-                              - decl: [layer, string, { at: [vier, v_idx] }]
+                              - decl: [layer, string, { at: [four_layers, v_idx] }]
                               - if: [{ gt: [layer.len, 0] }, true]
                                 then:
                                   - if: [{ eq: [first.len, 0] }, true]

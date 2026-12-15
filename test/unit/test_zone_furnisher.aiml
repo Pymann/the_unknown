@@ -20,7 +20,7 @@
       - decl: [red, i32, 0]
       - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
       - set: [generator.enemy_catalog, { new: EnemyCatalog }]
-      - call: [generator.enemy_catalog.standard_laden]
+      - call: [generator.enemy_catalog.load_default]
       - decl: [merchant, i32, 0]
       - decl: [caves, i32, 0]
       - decl: [portals, i32, 0]

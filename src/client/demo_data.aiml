@@ -62,7 +62,7 @@
             # Zonen: Nebelfurt, noerdlich davon der Nebelwald (bekannt), sonst Nebel
             - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
             - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
-            - call: [game.world_laden, ask]
+            - call: [game.world_load, ask]
             - decl: [start, Zone, ask.zone]
             - call: [start.exits.clear]
             - call: [start.exits.push, { call: [<.exit, "north", "mist_forest"] }]

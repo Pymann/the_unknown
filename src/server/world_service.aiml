@@ -32,7 +32,7 @@
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
-          name: bible_laden
+          name: bible_load
           args: [[path, string]]
           return: i32
           body:
@@ -73,7 +73,7 @@
           args: [[bible_path, string], [start_path, string]]
           return: i32
           body:
-            - if: [{ neq: [{ call: [<.bible_laden, bible_path] }, 0] }, true]
+            - if: [{ neq: [{ call: [<.bible_load, bible_path] }, 0] }, true]
               then:
                 - return: 1
             - decl: [text, string, { call: [io.read_file, start_path] }]

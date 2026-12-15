@@ -45,10 +45,10 @@
 
 - def:
     name: differs
-    args: [[ist, string], [soll, string]]
+    args: [[actual, string], [wanted, string]]
     return: bool
     body:
-      - return: { neq: [ist, soll] }
+      - return: { neq: [actual, wanted] }
 
 - def:
     name: main
@@ -56,7 +56,7 @@
     body:
       - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18931] }]
       - call: [srv.route, "POST", "/v1/messages", mock_messages]
-      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - decl: [srv_thread, thread_handle, { call: [srv.start_async] }]
       - call: [time.sleep_ms, 100]
 
       - decl: [cli, ptr<ClaudeClient>, { new: ClaudeClient }]
@@ -106,7 +106,7 @@
 
       - call: [line.wait]
       - call: [srv.stop]
-      - call: [srv_faden.join]
+      - call: [srv_thread.join]
       - if: [{ gt: [error, 0] }, true]
         then:
           - return: 1

@@ -16,13 +16,13 @@
 # 0 = Conversation steht auf Knoten `soll`, sonst 1 mit Meldung.
 - def:
     name: node_check
-    args: [[story, ref<GameStory>], [soll, string], [what, string]]
+    args: [[story, ref<GameStory>], [wanted, string], [what, string]]
     return: i32
     body:
-      - decl: [ist, string, "${story.conversation.node.node_id}"]
-      - if: [{ neq: [ist, soll] }, true]
+      - decl: [actual, string, "${story.conversation.node.node_id}"]
+      - if: [{ neq: [actual, wanted] }, true]
         then:
-          - return: { call: [missing, "${what}: node '${ist}' instead of '${soll}'"] }
+          - return: { call: [missing, "${what}: node '${actual}' instead of '${wanted}'"] }
       - return: 0
 
 - def:

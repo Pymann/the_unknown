@@ -17,7 +17,7 @@
     instances:
       - class: StoryCatalogs
         instance: catalogs
-        constructor: [standard_laden]
+        constructor: [load_default]
 
       - class: FactBasis
         instance: facts

@@ -172,15 +172,15 @@
       - call: [game.save]
       - call: [game.world.spots, 12, 3, "south"]
       - decl: [zone_prior, i32, game.travel.fragments.len]
-      - if: [{ neq: [{ call: [game.save_state_laden] }, 1] }, true]
+      - if: [{ neq: [{ call: [game.save_state_load] }, 1] }, true]
         then:
           - print: ["FAIL save state not loaded"]
           - return: 1
-      - decl: [lade_x, i32, { call: [game.world.hero.column] }]
-      - decl: [lade_y, i32, { call: [game.world.hero.row] }]
-      - if: [{ or: [{ neq: [lade_x, 3] }, { neq: [lade_y, 10] }, { neq: [game.travel.fragments.len, zone_prior] }, { neq: [game.hero.name, "Jorun"] }] }, true]
+      - decl: [loaded_x, i32, { call: [game.world.hero.column] }]
+      - decl: [loaded_y, i32, { call: [game.world.hero.row] }]
+      - if: [{ or: [{ neq: [loaded_x, 3] }, { neq: [loaded_y, 10] }, { neq: [game.travel.fragments.len, zone_prior] }, { neq: [game.hero.name, "Jorun"] }] }, true]
         then:
-          - print: ["FAIL loaded: hero at ${lade_x},${lade_y}, ${game.travel.fragments.len} zones, name ${game.hero.name}"]
+          - print: ["FAIL loaded: hero at ${loaded_x},${loaded_y}, ${game.travel.fragments.len} zones, name ${game.hero.name}"]
           - return: 1
       # Neustart: die Auswahl zeigt Jorun; Tippen spielt weiter.
       - set: [game.state, 0]

@@ -57,7 +57,7 @@
                 - set: [<.generator, { new: ZoneGenerator }]
                 # Neue Zonen bekommen Enemy aus dem Katalog der Weltbibel.
                 - set: [<.generator.enemy_catalog, { new: EnemyCatalog }]
-                - call: [<.generator.enemy_catalog.standard_laden]
+                - call: [<.generator.enemy_catalog.load_default]
                 - set: [<.service, { new: PixelLabService }]
 
       - def:
@@ -329,7 +329,7 @@
               then:
                 - return: ""
             - decl: [portal, MapObject, { at: [here.map.objects, p_idx] }]
-            - decl: [ist_gate, bool, { eq: [portal.kind, "gate"] }]
+            - decl: [is_gate, bool, { eq: [portal.kind, "gate"] }]
             - decl: [known, i32, -1]
             - if: [{ gt: [portal.door_target_place_id.len, 0] }, true]
               then:
@@ -346,7 +346,7 @@
                 # (eine ueber der hoechsten bekannten), Gegentor dort.
                 - decl: [layer, i32, { call: [<.layers.from, here.zone] }]
                 - set: [<.generator.furnisher.portal_force, 1]
-                - if: [{ eq: [ist_gate, true] }, true]
+                - if: [{ eq: [is_gate, true] }, true]
                   then:
                     - set: [layer, { +: [{ call: [<.highest_layer] }, 1] }]
                     - set: [<.generator.furnisher.portal_force, 2]
@@ -366,7 +366,7 @@
             - call: [<.remember, here]
             - call: [<.remember, target]
             - set: [<.new_zone, 1]
-            - call: [world.laden, target, world.with_graphics]
+            - call: [world.load, target, world.with_graphics]
             - decl: [on_idx, i32, { call: [<.portal_index, target.map] }]
             - if: [{ ge: [on_idx, 0] }, true]
               then:
@@ -374,7 +374,7 @@
                 - decl: [slot, list<i32>, { call: [world.free_near, arrival_portal.pos_x, { +: [arrival_portal.pos_y, 1] }] }]
                 - call: [world.spots, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
             - call: [world.show, world.visible]
-            - if: [{ eq: [ist_gate, true] }, true]
+            - if: [{ eq: [is_gate, true] }, true]
               then:
                 - decl: [number, i32, { +: [{ call: [<.layers.from, target.zone] }, 1] }]
                 - return: "The gate leads you into layer ${number}: ${target.zone.name}."
@@ -408,7 +408,7 @@
           body:
             - call: [<.remember, ask]
             - set: [<.new_zone, 1]
-            - call: [world.laden, ask, world.with_graphics]
+            - call: [world.load, ask, world.with_graphics]
             - call: [world.am_rim_spots, { call: [<.generator.opposite, direction] }]
             - call: [world.show, world.visible]
             - return: "You reach ${ask.zone.name}."

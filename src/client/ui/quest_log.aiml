@@ -71,7 +71,7 @@
           body:
             - decl: [active, string, ""]
             - decl: [done, string, ""]
-            - decl: [stati, list<string>, ["active", "done"]]
+            - decl: [status_names, list<string>, ["active", "done"]]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, book.quests.len] }
@@ -79,7 +79,7 @@
                   - decl: [quest, Quest, { at: [book.quests, idx] }]
                   - decl: [progress, QuestProgress, { at: [book.states, idx] }]
                   - decl: [title, string, { call: [<.clean, quest.title] }]
-                  - decl: [kind, i32, { call: [stati.index_of, progress.status] }]
+                  - decl: [kind, i32, { call: [status_names.index_of, progress.status] }]
                   - if: [{ eq: [kind, 0] }, true]
                     then:
                       - decl: [who, string, { call: [<.npc_name, npcs, quest.quest_giver_npc] }]

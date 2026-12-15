@@ -51,7 +51,7 @@
     methods:
       # Liest `ai:` aus der Weltbibel, die Schemas und die Regeln.
       - def:
-          name: laden
+          name: load
           access: public
           args: [[path, string]]
           body:
@@ -94,12 +94,12 @@
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
-          name: standard_laden
+          name: load_default
           access: public
           body:
             - set: [<.cli, { new: ClaudeClient }]
             - set: [<.line, { new: AiLine }]
-            - call: [<.laden, "data/world/world_bible.yaml"]
+            - call: [<.load, "data/world/world_bible.yaml"]
 
       # Schluessel des Spielers ("" = keine KI).  Wird nie gespeichert oder geloggt.
       - def:

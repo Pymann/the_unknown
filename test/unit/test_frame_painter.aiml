@@ -5,12 +5,12 @@
 
 - def:
     name: check
-    args: [[what, string], [ist, i64], [soll, i64]]
+    args: [[what, string], [actual, i64], [wanted, i64]]
     return: i32
     body:
-      - if: [{ neq: [ist, soll] }, true]
+      - if: [{ neq: [actual, wanted] }, true]
         then:
-          - print: ["FAIL ${what}: ${ist} instead of ${soll}"]
+          - print: ["FAIL ${what}: ${actual} instead of ${wanted}"]
           - return: 1
       - return: 0
 

@@ -354,12 +354,12 @@
             - if: [{ eq: [{ call: [<.done_written] }, 1] }, true]
               then:
                 # blinkendes Weiter-Zeichen: es kommt noch eine Seite, oder ohne Antworten
-                - decl: [blinkt, i32, 0]
+                - decl: [blink, i32, 0]
                 - decl: [more, bool, { or: [{ eq: [{ call: [<.last_side] }, false] }, { eq: [<.options.len, 0] }] }]
                 - if: [{ and: [more, { lt: [{ "%": [<.ticks, 40] }, 24] }] }, true]
                   then:
-                    - set: [blinkt, 1]
-                - call: [<.window.set_child_visible, "onward_char", blinkt]
+                    - set: [blink, 1]
+                - call: [<.window.set_child_visible, "onward_char", blink]
             # X oben rechts schliesst immer (Nikolai: wie wird man einen Dialog los?)
             - if: [{ call: [<.window.child_clicked, "button_close"] }, true]
               then:

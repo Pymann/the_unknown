@@ -32,7 +32,7 @@
             - return: { call: [text.parse_i32] }
 
       - def:
-          name: laden
+          name: load
           access: public
           args: [[path, string]]
           body:
@@ -65,10 +65,10 @@
             - set: [<.chest_max, { call: [<.number, chest, 1, <.chest_max] }]
 
       - def:
-          name: standard_laden
+          name: load_default
           access: public
           body:
-            - call: [<.laden, "data/world/world_bible.yaml"]
+            - call: [<.load, "data/world/world_bible.yaml"]
 
       # Listenpreis, -1 = fuehrt der Haendler nicht.
       - def:

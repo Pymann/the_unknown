@@ -49,7 +49,7 @@
       - [charge,     ptr<AttackCharge>, null, { access: public }]
       - [field,       ptr<CombatField>, null, { access: public }]
       - [hero_combat, ptr<HeroCombat>, null, { access: public }]
-      - [hero_blitz, f32, 0.0, { access: public }]
+      - [hero_flash, f32, 0.0, { access: public }]
       - [quest_world, ptr<QuestWorld>, null, { access: public }]
       - [inventory,   ptr<Inventory>, null, { access: public }]
       - [hero,       Character, null, { access: public }]
@@ -78,7 +78,7 @@
       - [trade_answer, i32, -1, { access: public }]
       - [gold_shown, i32, -1, { access: public }]
       # NPC, neben dem der Held zuletzt stand (Gruss), und angetippter NPC
-      - [npc_gegruesst, string, "", { access: public }]
+      - [npc_greeted, string, "", { access: public }]
       - [npc_target,   string, "", { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
@@ -101,7 +101,7 @@
           body:
             - set: [<.painter, { new: FramePainter }]
             - set: [<.symbols, { new: PixelSymbols }]
-            - call: [<.symbols.laden, { call: [io.read_asset, "symbols"] }]
+            - call: [<.symbols.load, { call: [io.read_asset, "symbols"] }]
             - set: [<.inventory, { new: Inventory }]
             - call: [<.inventory.setup]
             - set: [<.creation, { new: CharacterCreation }]
@@ -147,7 +147,7 @@
           access: public
           body:
             - set: [<.trade, { new: TradeLogic }]
-            - call: [<.trade.standard_laden]
+            - call: [<.trade.load_default]
             - set: [<.trade_window, { new: TradeWindow }]
             - call: [<.trade_window.build, <.painter]
             - set: [<.trade_window.trade, <.trade]
@@ -164,11 +164,11 @@
 
       # Begehbare Karte der Zone (WorldFragment mit `map`); sichtbar ab Spielbeginn.
       - def:
-          name: world_laden
+          name: world_load
           access: public
           args: [[ask, WorldFragment]]
           body:
-            - call: [<.world.laden, ask, 1]
+            - call: [<.world.load, ask, 1]
             - call: [<.world.show, <.state]
             - call: [<.travel.remember, ask]
             - call: [<.story.facts.off_fragment, ask]
@@ -250,7 +250,7 @@
             - if: [{ lt: [chosen, <.slots.len] }, true]
               then:
                 - call: [<.slot_activate, { at: [<.slots, chosen] }]
-                - if: [{ eq: [{ call: [<.save_state_laden] }, 1] }, true]
+                - if: [{ eq: [{ call: [<.save_state_load] }, 1] }, true]
                   then:
                     - return: null
             - call: [<.slot_activate, { call: [<.store.slot_new] }]
@@ -283,7 +283,7 @@
       # Position.  Rueckgabe 1 = geladen, das Spiel laeuft weiter; 0 = keiner
       # da, die Charaktererstellung bleibt.  Nach creation_show aufrufen.
       - def:
-          name: save_state_laden
+          name: save_state_load
           access: public
           return: i32
           body:
@@ -315,7 +315,7 @@
             - if: [{ lt: [here, 0] }, true]
               then:
                 - return: 0
-            - call: [<.world.laden, { at: [<.travel.fragments, here] }, 1]
+            - call: [<.world.load, { at: [<.travel.fragments, here] }, 1]
             - decl: [slot, list<i32>, { call: [<.world.free_near, progress.column, progress.row] }]
             - decl: [facing, string, "${progress.facing}"]
             - if: [{ eq: [facing.len, 0] }, true]
@@ -802,7 +802,7 @@
                   - call: [<.combat.hit_show, kind, head_x, head_y]
                   - if: [{ gt: [kind, 0] }, true]
                     then:
-                      - set: [<.hero_blitz, 0.25]
+                      - set: [<.hero_flash, 0.25]
                   - if: [{ eq: [{ call: [<.hero_combat.was_hit, <.stats, kind] }, 1] }, true]
                     then:
                       - call: [<.faint]
@@ -818,9 +818,9 @@
                   - set: [idx, { +: [idx, 1] }]
             - if: [{ neq: [<.world.view.hero, null] }, true]
               then:
-                - if: [{ gt: [<.hero_blitz, 0.0] }, true]
+                - if: [{ gt: [<.hero_flash, 0.0] }, true]
                   then:
-                    - set: [<.hero_blitz, { -: [<.hero_blitz, delta] }]
+                    - set: [<.hero_flash, { -: [<.hero_flash, delta] }]
                     - call: [<.world.view.hero.set_color, "tile_image", 0xFF5040FF]
                   else:
                     - call: [<.world.view.hero.set_color, "tile_image", 0xFFFFFFFF]
@@ -1075,13 +1075,13 @@
             - if: [{ and: [{ gt: [<.npc_target.len, 0] }, { eq: [near, <.npc_target] }] }, true]
               then:
                 - set: [<.npc_target, ""]
-                - set: [<.npc_gegruesst, "${near}"]
+                - set: [<.npc_greeted, "${near}"]
                 - call: [<.window_open, 3]
                 - return: null
-            - if: [{ eq: [near, <.npc_gegruesst] }, true]
+            - if: [{ eq: [near, <.npc_greeted] }, true]
               then:
                 - return: null
-            - set: [<.npc_gegruesst, "${near}"]
+            - set: [<.npc_greeted, "${near}"]
             - if: [{ eq: [near.len, 0] }, true]
               then:
                 - return: null

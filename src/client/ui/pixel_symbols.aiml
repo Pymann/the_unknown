@@ -75,7 +75,7 @@
 
       # Liest alle Symbole aus YAML-Text.  Rueckgabe: Anzahl angenommener Symbole.
       - def:
-          name: laden
+          name: load
           access: public
           args: [[text, string]]
           return: i32

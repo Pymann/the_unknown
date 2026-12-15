@@ -74,7 +74,7 @@
       - decl: [red, i32, 0]
       - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18935] }]
       - call: [srv.route, "POST", "/v1/messages", mock_messages]
-      - decl: [srv_faden, thread_handle, { call: [srv.start_async] }]
+      - decl: [srv_thread, thread_handle, { call: [srv.start_async] }]
       - call: [time.sleep_ms, 100]
       - decl: [story, ptr<GameStory>, { new: GameStory }]
       - call: [story.ai_service.target_set, "http://127.0.0.1:18935/v1/messages", 0]
@@ -87,7 +87,7 @@
 
       # 1. Nord: Plan von Claude
       - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
-      - call: [scene.laden, start, 0]
+      - call: [scene.load, start, 0]
       - decl: [travel, ptr<ZoneTravel>, { new: ZoneTravel }]
       - call: [travel.setup]
       - set: [travel.ai_service, story.ai_service]
@@ -108,7 +108,7 @@
 
       # 2. Ost: kaputter Plan, Zone aus dem Zufall
       - decl: [scene_east, ptr<WorldScene>, { new: WorldScene }]
-      - call: [scene_east.laden, start, 0]
+      - call: [scene_east.load, start, 0]
       - call: [travel.break_open, scene_east, "east", 778]
       - call: [wait, story, travel, scene_east, clock]
       - if: [{ or: [{ eq: [scene_east.fragment.zone.name, "Glimmergrove"] }, { eq: [scene_east.fragment.zone.zone_id, "start_town"] }, { call: [scene_east.fragment.zone.zone_tags.contains, "ai"] }] }, true]
@@ -122,7 +122,7 @@
       - decl: [with_portal, WorldFragment, { call: [travel.generator.generate, 9001, "start_town", "north"] }]
       - call: [travel.remember, with_portal]
       - decl: [scene_p, ptr<WorldScene>, { new: WorldScene }]
-      - call: [scene_p.laden, with_portal, 0]
+      - call: [scene_p.load, with_portal, 0]
       - decl: [forth, string, { call: [travel.portal_travel, scene_p, 9002] }]
       - decl: [far_id, string, scene_p.fragment.zone.zone_id]
       - if: [{ or: [{ eq: [far_id, with_portal.zone.zone_id] }, { lt: [{ call: [travel.portal_index, scene_p.map] }, 0] }] }, true]
@@ -150,7 +150,7 @@
       - decl: [with_gate, WorldFragment, { call: [travel.generator.generate, 9101, "start_town", "east"] }]
       - call: [travel.remember, with_gate]
       - decl: [scene_t, ptr<WorldScene>, { new: WorldScene }]
-      - call: [scene_t.laden, with_gate, 0]
+      - call: [scene_t.load, with_gate, 0]
       - decl: [gate_forth, string, { call: [travel.portal_travel, scene_t, 9102] }]
       - decl: [gate_layer, i32, { call: [layers.from, scene_t.fragment.zone] }]
       - decl: [counter_gate, MapObject, { at: [scene_t.map.objects, { call: [travel.portal_index, scene_t.map] }] }]
@@ -167,7 +167,7 @@
       - call: [storage.delete, "tu_ai_zone_plan_start_town_north"]
       - call: [storage.delete, "tu_ai_zone_plan_start_town_east"]
       - call: [srv.stop]
-      - call: [srv_faden.join]
+      - call: [srv_thread.join]
       - if: [{ gt: [red, 0] }, true]
         then:
           - return: 1

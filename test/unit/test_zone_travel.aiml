@@ -35,7 +35,7 @@
       - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
       - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
       - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
-      - call: [scene.laden, ask, 0]
+      - call: [scene.load, ask, 0]
       - decl: [travel, ptr<ZoneTravel>, { new: ZoneTravel }]
       - call: [travel.remember, ask]
 

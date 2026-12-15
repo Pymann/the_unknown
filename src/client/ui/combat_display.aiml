@@ -53,7 +53,7 @@
       - [old,     list<i32>, null, { access: public }]
       - [plaque,  prefab_instance, null, { access: public }]
       - [image,      prefab_instance, null, { access: public }]
-      - [lebensdauer, i32, 45, { access: public }]
+      - [lifetime, i32, 45, { access: public }]
       - [active,     i32, 0, { access: public }]
     methods:
       - def:
@@ -214,7 +214,7 @@
                     then:
                       - decl: [number, prefab_instance, { at: [<.numbers, idx] }]
                       - set: [years, { +: [years, 1] }]
-                      - if: [{ ge: [years, <.lebensdauer] }, true]
+                      - if: [{ ge: [years, <.lifetime] }, true]
                         then:
                           - call: [number.set_visible, 0]
                           - idx: [<.old, idx, -1]
@@ -222,7 +222,7 @@
                         else:
                           - idx: [<.old, idx, years]
                           - call: [number.set_pos, { call: [number.get_x] }, { -: [{ call: [number.get_y] }, 0.5] }]
-                          - decl: [rest, i32, { -: [<.lebensdauer, years] }]
+                          - decl: [rest, i32, { -: [<.lifetime, years] }]
                           - if: [{ lt: [rest, 15] }, true]
                             then:
                               - call: [number.set_alpha, { "/": [{ cast: [rest, f32] }, 15.0] }]

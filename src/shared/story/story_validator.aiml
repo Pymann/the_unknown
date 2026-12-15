@@ -83,10 +83,10 @@
             - decl: [number, i32, { call: [kinds.index_of, step.kind] }]
             - if: [{ eq: [number, 0] }, true]
               then:
-                - return: { call: [<.facts.ist_place, step.target_id] }
+                - return: { call: [<.facts.is_place, step.target_id] }
             - if: [{ eq: [number, 1] }, true]
               then:
-                - return: { call: [<.facts.ist_npc, step.target_id] }
+                - return: { call: [<.facts.is_npc, step.target_id] }
             - if: [{ eq: [number, 2] }, true]
               then:
                 - return: { call: [<.catalogs.enemy_kinds.contains, step.target_id] }
@@ -99,10 +99,10 @@
             - if: [{ eq: [number, 5] }, true]
               then:
                 - return: { call: [<.catalogs.gather_kinds.contains, step.target_id] }
-            - if: [{ call: [<.facts.ist_npc, step.target_id] }, true]
+            - if: [{ call: [<.facts.is_npc, step.target_id] }, true]
               then:
                 - return: true
-            - if: [{ call: [<.facts.ist_place, step.target_id] }, true]
+            - if: [{ call: [<.facts.is_place, step.target_id] }, true]
               then:
                 - return: true
             - return: { call: [<.catalogs.items.contains, step.target_id] }
@@ -125,7 +125,7 @@
             - if: [{ eq: [good, false] }, true]
               then:
                 - call: [error.push, "Need '${need.need_id}': position '${need.position}' is not <direction>:<near|far>"]
-            - if: [{ eq: [{ call: [<.facts.ist_place, need.ref_zone] }, false] }, true]
+            - if: [{ eq: [{ call: [<.facts.is_place, need.ref_zone] }, false] }, true]
               then:
                 - call: [error.push, "Need '${need.need_id}': reference zone '${need.ref_zone}' does not exist"]
 
@@ -148,7 +148,7 @@
                   - if: [{ call: [ids.contains, need.need_id] }, true]
                     then:
                       - call: [error.push, "${name} is duplicated"]
-                  - if: [{ or: [{ call: [<.facts.ist_npc, need.need_id] }, { call: [<.facts.ist_place, need.need_id] }] }, true]
+                  - if: [{ or: [{ call: [<.facts.is_npc, need.need_id] }, { call: [<.facts.is_place, need.need_id] }] }, true]
                     then:
                       - call: [error.push, "${name}: this id already exists in the world"]
                   - call: [ids.push, need.need_id]
@@ -195,7 +195,7 @@
                 - call: [error.push, "quest_id is missing or too long"]
             - call: [<.text_check, error, "Title", quest.title, <.catalogs.title_max]
             - call: [<.text_check, error, "Occasion", quest.occasion, <.catalogs.text_max]
-            - if: [{ eq: [{ call: [<.facts.ist_npc, quest.quest_giver_npc] }, false] }, true]
+            - if: [{ eq: [{ call: [<.facts.is_npc, quest.quest_giver_npc] }, false] }, true]
               then:
                 - call: [error.push, "Quest giver '${quest.quest_giver_npc}' does not exist"]
             - call: [<.in_catalog, error, "Mode", quest.mode, <.catalogs.quest_modes]
@@ -247,7 +247,7 @@
           return: list<string>
           body:
             - decl: [error, list<string>]
-            - if: [{ eq: [{ call: [<.facts.ist_npc, profile.npc_id] }, false] }, true]
+            - if: [{ eq: [{ call: [<.facts.is_npc, profile.npc_id] }, false] }, true]
               then:
                 - call: [error.push, "NPC '${profile.npc_id}' does not exist"]
             - call: [<.text_check, error, "SpeechStyle", profile.speech_style, <.catalogs.hint_max]

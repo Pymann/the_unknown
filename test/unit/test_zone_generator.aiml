@@ -70,7 +70,7 @@
           - print: ["FAIL without catalog no enemies"]
           - set: [failures, { +: [failures, 1] }]
       - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
-      - call: [cat.standard_laden]
+      - call: [cat.load_default]
       - set: [generator.enemy_catalog, cat]
       - decl: [checker, ptr<EnemyValidator>, { new: EnemyValidator }]
       - set: [checker.catalog, generator.enemy_catalog]

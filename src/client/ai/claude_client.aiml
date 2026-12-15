@@ -61,13 +61,13 @@
 
       - def:
           name: textblock
-          args: [[content, string], [cachen, bool]]
+          args: [[content, string], [cache_it, bool]]
           return: ClaudeText
           body:
             - decl: [block, ClaudeText]
             - set: [block.kind, "text"]
             - set: [block.text, "${content}"]
-            - if: [{ eq: [cachen, true] }, true]
+            - if: [{ eq: [cache_it, true] }, true]
               then:
                 - set: [block.cache_control.kind, "ephemeral"]
             - return: block

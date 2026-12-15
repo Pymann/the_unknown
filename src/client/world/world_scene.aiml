@@ -378,7 +378,7 @@
       # Fragment laden und den Helden auf die Zonenkarte stellen, moeglichst
       # nahe der Mitte.  with_graphics 0: ohne Fenster (Unit-Tests).
       - def:
-          name: laden
+          name: load
           access: public
           args: [[ask, WorldFragment], [graphics, i32]]
           body:
@@ -561,15 +561,15 @@
             - if: [{ lt: [best, 0] }, true]
               then:
                 - return:
-            - decl: [blicke, list<string>, ["south", "west", "north", "east"]]
+            - decl: [views, list<string>, ["south", "west", "north", "east"]]
             - decl: [inside, list<i32>, { call: [<.edge_field, side, best, 1] }]
             - decl: [i_value, i32, { at: [<.grid, { +: [{ "*": [{ at: [inside, 1] }, <.map.width] }, { at: [inside, 0] }] }] }]
             - if: [{ eq: [i_value, 0] }, true]
               then:
-                - call: [<.spots, { at: [inside, 0] }, { at: [inside, 1] }, { at: [blicke, side] }]
+                - call: [<.spots, { at: [inside, 0] }, { at: [inside, 1] }, { at: [views, side] }]
               else:
                 - decl: [rim, list<i32>, { call: [<.edge_field, side, best, 0] }]
-                - call: [<.spots, { at: [rim, 0] }, { at: [rim, 1] }, { at: [blicke, side] }]
+                - call: [<.spots, { at: [rim, 0] }, { at: [rim, 1] }, { at: [views, side] }]
             # Kein Sperr-Merker: wer ankommt, drueckt in die Gegenrichtung.
             - set: [<.exit_reported, ""]
 
