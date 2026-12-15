@@ -1,0 +1,334 @@
+# AttributeTable: the 17 character attributes taken over from DataCreatures
+# (doc/spec/character_attributes.md) -- which there are, in which order the
+# sheet shows them, what they are called, and reading/writing one by name.
+# AttributeRules: start values and race bonuses from the world bible
+# (`attributes:` in data/world/world_bible.yaml).
+#
+# What the attributes DO lives elsewhere: strength, dexterity and stamina in
+# the combat formula (HitRoll), the rest in SocialRules.
+
+- import: "src/shared/player/stats.aiml"
+
+- class:
+    name: AttributeTable
+    methods:
+      # Display order: body, mind, social, insight.
+      - def:
+          name: fields
+          access: public
+          return: list<string>
+          body:
+            - return: ["strength", "dexterity", "stamina", "power", "intelligence", "focus", "logic", "semantics", "control", "charisma", "attraction", "heart", "feeling", "intuition", "instinct", "clairvoyance", "will"]
+
+      - def:
+          name: titles
+          access: public
+          return: list<string>
+          body:
+            - return: ["Strength", "Dexterity", "Stamina", "Power", "Intelligence", "Focus", "Logic", "Semantics", "Control", "Charisma", "Attraction", "Heart", "Feeling", "Intuition", "Instinct", "Clairvoyance", "Will"]
+
+      # The first `body_count` fields count against enemies, the rest
+      # against people.
+      - def:
+          name: body_count
+          access: public
+          return: i32
+          body:
+            - return: 3
+
+      - def:
+          name: title
+          access: public
+          args: [[field, string]]
+          return: string
+          body:
+            - decl: [names, list<string>, { call: [<.fields] }]
+            - decl: [idx, i32, { call: [names.index_of, field] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: field
+            - decl: [shown, list<string>, { call: [<.titles] }]
+            - return: { at: [shown, idx] }
+
+      - def:
+          name: known
+          access: public
+          args: [[field, string]]
+          return: bool
+          body:
+            - decl: [names, list<string>, { call: [<.fields] }]
+            - return: { call: [names.contains, field] }
+
+      # Value of attribute `field`; 0 for an unknown name.
+      - def:
+          name: value
+          access: public
+          args: [[stats, ref<CharacterStats>], [field, string]]
+          return: i32
+          body:
+            - decl: [names, list<string>, { call: [<.fields] }]
+            - decl: [slot, i32, { call: [names.index_of, field] }]
+            - if: [{ eq: [slot, 0] }, true]
+              then:
+                - return: stats.strength
+            - if: [{ eq: [slot, 1] }, true]
+              then:
+                - return: stats.dexterity
+            - if: [{ eq: [slot, 2] }, true]
+              then:
+                - return: stats.stamina
+            - if: [{ eq: [slot, 3] }, true]
+              then:
+                - return: stats.power
+            - if: [{ eq: [slot, 4] }, true]
+              then:
+                - return: stats.intelligence
+            - if: [{ eq: [slot, 5] }, true]
+              then:
+                - return: stats.focus
+            - if: [{ eq: [slot, 6] }, true]
+              then:
+                - return: stats.logic
+            - if: [{ eq: [slot, 7] }, true]
+              then:
+                - return: stats.semantics
+            - if: [{ eq: [slot, 8] }, true]
+              then:
+                - return: stats.control
+            - if: [{ eq: [slot, 9] }, true]
+              then:
+                - return: stats.charisma
+            - if: [{ eq: [slot, 10] }, true]
+              then:
+                - return: stats.attraction
+            - if: [{ eq: [slot, 11] }, true]
+              then:
+                - return: stats.heart
+            - if: [{ eq: [slot, 12] }, true]
+              then:
+                - return: stats.feeling
+            - if: [{ eq: [slot, 13] }, true]
+              then:
+                - return: stats.intuition
+            - if: [{ eq: [slot, 14] }, true]
+              then:
+                - return: stats.instinct
+            - if: [{ eq: [slot, 15] }, true]
+              then:
+                - return: stats.clairvoyance
+            - if: [{ eq: [slot, 16] }, true]
+              then:
+                - return: stats.will
+            - return: 0
+
+      # Set attribute `field`; false for an unknown name.
+      - def:
+          name: put
+          access: public
+          args: [[stats, ref<CharacterStats>], [field, string], [amount, i32]]
+          return: bool
+          body:
+            - decl: [names, list<string>, { call: [<.fields] }]
+            - decl: [slot, i32, { call: [names.index_of, field] }]
+            - if: [{ eq: [slot, 0] }, true]
+              then:
+                - set: [stats.strength, amount]
+            - if: [{ eq: [slot, 1] }, true]
+              then:
+                - set: [stats.dexterity, amount]
+            - if: [{ eq: [slot, 2] }, true]
+              then:
+                - set: [stats.stamina, amount]
+            - if: [{ eq: [slot, 3] }, true]
+              then:
+                - set: [stats.power, amount]
+            - if: [{ eq: [slot, 4] }, true]
+              then:
+                - set: [stats.intelligence, amount]
+            - if: [{ eq: [slot, 5] }, true]
+              then:
+                - set: [stats.focus, amount]
+            - if: [{ eq: [slot, 6] }, true]
+              then:
+                - set: [stats.logic, amount]
+            - if: [{ eq: [slot, 7] }, true]
+              then:
+                - set: [stats.semantics, amount]
+            - if: [{ eq: [slot, 8] }, true]
+              then:
+                - set: [stats.control, amount]
+            - if: [{ eq: [slot, 9] }, true]
+              then:
+                - set: [stats.charisma, amount]
+            - if: [{ eq: [slot, 10] }, true]
+              then:
+                - set: [stats.attraction, amount]
+            - if: [{ eq: [slot, 11] }, true]
+              then:
+                - set: [stats.heart, amount]
+            - if: [{ eq: [slot, 12] }, true]
+              then:
+                - set: [stats.feeling, amount]
+            - if: [{ eq: [slot, 13] }, true]
+              then:
+                - set: [stats.intuition, amount]
+            - if: [{ eq: [slot, 14] }, true]
+              then:
+                - set: [stats.instinct, amount]
+            - if: [{ eq: [slot, 15] }, true]
+              then:
+                - set: [stats.clairvoyance, amount]
+            - if: [{ eq: [slot, 16] }, true]
+              then:
+                - set: [stats.will, amount]
+            - return: { ge: [slot, 0] }
+
+- class:
+    name: AttributeRules
+    members:
+      # every attribute at character creation (before the race bonus)
+      - [base,   i32, 5, { access: public }]
+      # end of the bars on the character sheet
+      - [top,    i32, 20, { access: public }]
+      # what ordinary folk bring along (merchants, quest givers), until
+      # NPCs carry values of their own
+      - [npc,    i32, 6, { access: public }]
+      # race bonuses, one entry per (race, attribute): three parallel lists
+      - [bonus_race,  list<string>, null, { access: public }]
+      - [bonus_field, list<string>, null, { access: public }]
+      - [bonus_delta, list<i32>, null, { access: public }]
+      - [error,  string, "", { access: public }]
+    methods:
+      - def:
+          name: number
+          args: [[node, ref<yaml_node>], [otherwise, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, node] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: otherwise
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "attributes"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'attributes' is missing"]
+                - return: null
+            - set: [<.base, { call: [<.number, { call: [yaml.get, section, "base"] }, <.base] }]
+            - set: [<.top, { call: [<.number, { call: [yaml.get, section, "max"] }, <.top] }]
+            - set: [<.npc, { call: [<.number, { call: [yaml.get, section, "npc"] }, <.npc] }]
+            - decl: [races, ref<yaml_node>, { call: [yaml.get, section, "races"] }]
+            - decl: [r_idx, i32, 0]
+            - while:
+                condition: { lt: [r_idx, { call: [yaml.len, races] }] }
+                body:
+                  - decl: [race, string, { call: [yaml.key, races, r_idx] }]
+                  - decl: [pairs, ref<yaml_node>, { call: [yaml.value, races, r_idx] }]
+                  - decl: [p_idx, i32, 0]
+                  - while:
+                      condition: { lt: [p_idx, { call: [yaml.len, pairs] }] }
+                      body:
+                        - decl: [pair, ref<yaml_node>, { call: [yaml.item, pairs, p_idx] }]
+                        - decl: [field, string, { call: [yaml.scalar, { call: [yaml.item, pair, 0] }] }]
+                        - if: [{ eq: [{ call: [table.known, field] }, false] }, true]
+                          then:
+                            - set: [<.error, "${path}: race '${race}' names unknown attribute '${field}'"]
+                        - call: [<.bonus_race.push, "${race}"]
+                        - call: [<.bonus_field.push, "${field}"]
+                        - call: [<.bonus_delta.push, { call: [<.number, { call: [yaml.item, pair, 1] }, 0] }]
+                        - set: [p_idx, { +: [p_idx, 1] }]
+                  - set: [r_idx, { +: [r_idx, 1] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: at_least_one
+          args: [[amount, i32]]
+          return: i32
+          body:
+            - if: [{ lt: [amount, 1] }, true]
+              then:
+                - return: 1
+            - return: amount
+
+      # Bonus of `race` on `field` (0 if none).
+      - def:
+          name: bonus
+          access: public
+          args: [[race, string], [field, string]]
+          return: i32
+          body:
+            - decl: [sum, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.bonus_race.len] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [<.bonus_race, idx] }, race] }, { eq: [{ at: [<.bonus_field, idx] }, field] }] }, true]
+                    then:
+                      - set: [sum, { +: [sum, { at: [<.bonus_delta, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: sum
+
+      # A new character: the 14 attributes beyond the body three start at
+      # `base`; then the race bonus goes onto all 17 (the body three keep
+      # their start values from the game setup).  Never below 1.
+      - def:
+          name: start
+          access: public
+          args: [[stats, ref<CharacterStats>], [race, string]]
+          body:
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - decl: [field, string, { at: [names, idx] }]
+                  - decl: [amount, i32, { call: [table.value, stats, field] }]
+                  - if: [{ ge: [idx, { call: [table.body_count] }] }, true]
+                    then:
+                      - set: [amount, <.base]
+                  - set: [amount, { call: [<.at_least_one, { +: [amount, { call: [<.bonus, race, field] }] }] }]
+                  - call: [table.put, stats, field, amount]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Saves from before the 17 attributes carry 0 in the 14 new ones:
+      # give them start values (with race bonus).  Body values stay.
+      # Returns true if something was filled in.
+      - def:
+          name: fill_missing
+          access: public
+          args: [[stats, ref<CharacterStats>], [race, string]]
+          return: bool
+          body:
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [names, list<string>, { call: [table.fields] }]
+            - decl: [idx, i32, { call: [table.body_count] }]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - if: [{ gt: [{ call: [table.value, stats, { at: [names, idx] }] }, 0] }, true]
+                    then:
+                      - return: false
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, { call: [table.body_count] }]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - decl: [field, string, { at: [names, idx] }]
+                  - call: [table.put, stats, field, { call: [<.at_least_one, { +: [<.base, { call: [<.bonus, race, field] }] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true

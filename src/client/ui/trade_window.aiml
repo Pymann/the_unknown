@@ -71,7 +71,7 @@
               then:
                 - return: ""
             - decl: [thing, Item, { at: [<.things, idx] }]
-            - decl: [cost, i32, { at: [<.trade.prices, idx] }]
+            - decl: [cost, i32, { call: [<.trade.cost, idx] }]
             - return: "${thing.name}  ${cost} G"
 
       - def:

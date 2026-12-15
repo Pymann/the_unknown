@@ -27,6 +27,8 @@
 - import: "src/client/ui/control_pad.aiml"
 - import: "src/client/story/game_story.aiml"
 - import: "src/client/ui/trade_window.aiml"
+- import: "src/shared/player/attribute_table.aiml"
+- import: "src/shared/player/social_rules.aiml"
 - import: "src/client/world/special_places.aiml"
 
 - class:
@@ -80,6 +82,9 @@
       # NPC, neben dem der Held zuletzt stand (Gruss), und angetippter NPC
       - [npc_greeted, string, "", { access: public }]
       - [npc_target,   string, "", { access: public }]
+      # attributes: start values, race bonuses, effects among people
+      - [attributes, ptr<AttributeRules>, null, { access: public }]
+      - [social,     ptr<SocialRules>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -135,6 +140,10 @@
             - call: [<.dialog.build, <.painter]
             - call: [<.map.build]
             - call: [<.trade_build]
+            - set: [<.attributes, { new: AttributeRules }]
+            - call: [<.attributes.load_default]
+            - set: [<.social, { new: SocialRules }]
+            - call: [<.social.load_default]
             - call: [<.quest_log.build, <.painter]
             - call: [<.choice.build, <.painter, <.start.layout]
             - call: [<.combat.build]
@@ -142,6 +151,22 @@
             - call: [<.hud.action_set, <.symbols, <.hud.slot_potion, "potion"]
 
       # Haendler-Waren aus der Weltbibel, Sonderorte, KI-Zonenplaene.
+      # The hero's attributes among people: prices at the merchant, how NPCs
+      # take them in AI dialogs, quest reward gold (SocialRules).
+      - def:
+          name: social_apply
+          access: public
+          body:
+            - if: [{ eq: [<.social, null] }, true]
+              then:
+                - return: null
+            - if: [{ neq: [<.trade, null] }, true]
+              then:
+                - set: [<.trade.buy_percent, { call: [<.social.buy_percent, <.stats] }]
+                - set: [<.trade.sell_percent, { call: [<.social.sell_percent, <.stats] }]
+            - set: [<.story.conversation.social_line, { call: [<.social.context_line, <.stats] }]
+            - set: [<.story.conversation.reward_share, { call: [<.social.percent, { call: [<.social.persuasion, <.stats] }, <.social.npc, <.social.reward_spread] }]
+
       - def:
           name: trade_build
           access: public
@@ -264,6 +289,7 @@
             - decl: [req, JoinReq, { call: [<.creation.join] }]
             - set: [<.hero.name, req.name]
             - set: [<.hero.race, req.race]
+            - call: [<.attributes.start, <.stats, req.race]
             - call: [<.creation.hide]
             - call: [<.key_adopt]
             - if: [{ gt: [<.creation.claude_key.len, 0] }, true]
@@ -375,6 +401,7 @@
             - if: [{ eq: [progress.has_stats, true] }, true]
               then:
                 - set: [<.stats, progress.stats]
+                - call: [<.attributes.fill_missing, <.stats, <.hero.race]
             - if: [{ eq: [progress.has_inventory, false] }, true]
               then:
                 - return: null
@@ -650,7 +677,7 @@
             - if: [{ eq: [button, 1] }, true]
               then:
                 - call: [<.sheet.fill, <.hero, <.stats]
-                - call: [<.sheet.show, { call: [lay.window_x, 300, 58] }, { call: [lay.window_y, 270, 56] }]
+                - call: [<.sheet.show, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 330, 56] }]
             - if: [{ eq: [button, 2] }, true]
               then:
                 - call: [<.map.show, { call: [<.map_zones] }, <.hero.zone_id, lay]
@@ -667,6 +694,7 @@
                 - call: [<.menu.show, { call: [lay.window_x, 300, 58] }, { call: [lay.window_y, 252, 56] }]
             - if: [{ eq: [button, 6] }, true]
               then:
+                - call: [<.social_apply]
                 - call: [<.trade_window.show, <.story.conversation.npc.name, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 300, 104] }]
 
       - def:
@@ -892,6 +920,7 @@
                 - return: null
             - set: [<.story.conversation.now_ms, <.ai_clock_ms]
             - set: [<.story.conversation.room, { call: [<.room_text] }]
+            - call: [<.social_apply]
             - call: [<.grant_reward, { call: [<.story.conversation.address, npc] }]
             - call: [<.conversation_show]
 

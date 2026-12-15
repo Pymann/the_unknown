@@ -19,6 +19,10 @@
       - [chest_min, i32, 15, { access: public }]
       - [chest_max, i32, 40, { access: public }]
       - [error, string, "", { access: public }]
+      # haggling (SocialRules): what the hero pays in % of the list price,
+      # and what a merchant pays them in % of the usual sale value
+      - [buy_percent,  i32, 100, { access: public }]
+      - [sell_percent, i32, 100, { access: public }]
     methods:
       - def:
           name: number
@@ -83,6 +87,23 @@
                 - return: -1
             - return: { at: [<.prices, idx] }
 
+      # What ware number `idx` costs the hero after haggling (at least 1),
+      # -1 = no such ware.
+      - def:
+          name: cost
+          access: public
+          args: [[idx, i32]]
+          return: i32
+          body:
+            - if: [{ or: [{ lt: [idx, 0] }, { ge: [idx, <.goods.len] }] }, true]
+              then:
+                - return: -1
+            - decl: [amount, i32, { "/": [{ +: [{ "*": [{ at: [<.prices, idx] }, <.buy_percent] }, 50] }, 100] }]
+            - if: [{ lt: [amount, 1] }, true]
+              then:
+                - return: 1
+            - return: amount
+
       # Was der Haendler fuer einen Item zahlt.
       - def:
           name: purchase
@@ -94,7 +115,7 @@
             - if: [{ lt: [list_of, 0] }, true]
               then:
                 - return: 1
-            - decl: [value, i32, { "/": [{ "*": [list_of, <.sale_percent] }, 100] }]
+            - decl: [value, i32, { "/": [{ "*": [{ "*": [list_of, <.sale_percent] }, <.sell_percent] }, 10000] }]
             - if: [{ lt: [value, 1] }, true]
               then:
                 - return: 1
@@ -110,7 +131,7 @@
             - if: [{ or: [{ lt: [idx, 0] }, { ge: [idx, <.goods.len] }] }, true]
               then:
                 - return: "The merchant does not carry that."
-            - decl: [cost, i32, { at: [<.prices, idx] }]
+            - decl: [cost, i32, { call: [<.cost, idx] }]
             - if: [{ lt: [inv.gold, cost] }, true]
               then:
                 - return: "Not enough gold (${cost} needed)."

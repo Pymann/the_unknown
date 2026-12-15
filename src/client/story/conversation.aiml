@@ -57,6 +57,10 @@
       - [new_quests, list<Quest>, null, { access: public }]
       # true = Claude schreibt gerade eine Quest fuer diesen NPC (vor dem Dialog)
       - [quest_phase, bool, false, { access: public }]
+      # How people take the hero (SocialRules.context_line, set by the game)
+      - [social_line, string, "", { access: public }]
+      # Quest reward gold in % after persuasion (SocialRules), 100 = as written
+      - [reward_share, i32, 100, { access: public }]
     methods:
       - def:
           name: node_index
@@ -264,9 +268,13 @@
       # Kontext fuer Claude: wer spricht, wo, was wahr ist, was er anbieten darf.
       - def:
           name: ai_context
+          access: public
           return: string
           body:
             - decl: [text, string, "NPC: ${<.npc.name} (npc_id ${<.npc.npc_id}), role ${<.npc.role}, nature: ${<.npc.nature}\nZone: ${<.npc.zone_id}, place: ${<.npc.place_id}\nSpeech style: ${<.ai_profile.speech_style}\nGoal: ${<.ai_profile.target}"]
+            - if: [{ gt: [<.social_line.len, 0] }, true]
+              then:
+                - set: [text, "${text}\n${<.social_line}"]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.ai_profile.knowledge.len] }
@@ -510,6 +518,12 @@
                 - decl: [first, string, { at: [<.last_error, 0] }]
                 - call: [log.warn, "[story] quest '${quest_id}' rejected: ${first}"]
                 - return: null
+            # persuasion: checked first as written, then scaled, never past gold_max
+            - decl: [gold, i32, { "/": [{ +: [{ "*": [quest.reward.gold, <.reward_share] }, 50] }, 100] }]
+            - if: [{ gt: [gold, <.validator.catalogs.gold_max] }, true]
+              then:
+                - set: [gold, <.validator.catalogs.gold_max]
+            - set: [quest.reward.gold, gold]
             - if: [{ call: [<.quest_book.accept, quest] }, true]
               then:
                 - call: [<.new_quests.push, quest]
