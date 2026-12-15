@@ -1,0 +1,100 @@
+# Kampfzustand fuer den Echtzeitkampf (Action-RPG, Mechanik nach Nikolais
+# Wunsch angelehnt an klassische Action-JRPGs; Optik ist eigen).
+#
+# Ausgang eines Schlags (doc/spec/character_system.md): 0 kein Treffer,
+# 1 Streifer (schwach), 2 normal, 3 kritisch (stark).  Jeder Treffer verbraucht
+# einen Vorrat seiner Art.  Leerer Treffer- oder Kritisch-Vorrat: besiegt.
+# Leerer Streifer-Vorrat: der Enemy flieht, ohne Reward.
+#
+# AttackCharge: nach jedem Schlag leer, laedt pro Takt nach.  Wer vor dem
+# vollen Laden schlaegt, schlaegt schwaecher; wie stark das die Chance senkt,
+# entscheidet die Kampfformel (offen, siehe Spec), hier nur der Anteil 0..100.
+
+- class:
+    name: CombatSupplies
+    members:
+      - [streaks,     i32, 0, { access: public }]
+      - [streaks_max, i32, 0, { access: public }]
+      - [hit,      i32, 0, { access: public }]
+      - [hit_max,  i32, 0, { access: public }]
+      - [critical,     i32, 0, { access: public }]
+      - [critical_max, i32, 0, { access: public }]
+      - [end,         i32, 0, { access: public }]
+    methods:
+      - def:
+          name: fill
+          access: public
+          args: [[num_streaks, i32], [num_hit, i32], [num_critical, i32]]
+          body:
+            - set: [<.streaks, num_streaks]
+            - set: [<.streaks_max, num_streaks]
+            - set: [<.hit, num_hit]
+            - set: [<.hit_max, num_hit]
+            - set: [<.critical, num_critical]
+            - set: [<.critical_max, num_critical]
+            - set: [<.end, 0]
+
+      # Rueckgabe und `end`: 0 laeuft, 1 besiegt, 2 geflohen.
+      - def:
+          name: apply
+          access: public
+          args: [[kind, i32]]
+          return: i32
+          body:
+            - if: [{ neq: [<.end, 0] }, true]
+              then:
+                - return: <.end
+            - if: [{ and: [{ eq: [kind, 1] }, { gt: [<.streaks, 0] }] }, true]
+              then:
+                - set: [<.streaks, { -: [<.streaks, 1] }]
+                - if: [{ eq: [<.streaks, 0] }, true]
+                  then:
+                    - set: [<.end, 2]
+            - if: [{ and: [{ eq: [kind, 2] }, { gt: [<.hit, 0] }] }, true]
+              then:
+                - set: [<.hit, { -: [<.hit, 1] }]
+                - if: [{ eq: [<.hit, 0] }, true]
+                  then:
+                    - set: [<.end, 1]
+            - if: [{ and: [{ eq: [kind, 3] }, { gt: [<.critical, 0] }] }, true]
+              then:
+                - set: [<.critical, { -: [<.critical, 1] }]
+                - if: [{ eq: [<.critical, 0] }, true]
+                  then:
+                    - set: [<.end, 1]
+            - return: <.end
+
+- class:
+    name: AttackCharge
+    members:
+      - [value,  i32, 100, { access: public }]
+      - [tempo, i32, 2, { access: public }]
+    methods:
+      - def:
+          name: tick
+          access: public
+          body:
+            - set: [<.value, { +: [<.value, <.tempo] }]
+            - if: [{ gt: [<.value, 100] }, true]
+              then:
+                - set: [<.value, 100]
+
+      # Schlag: liefert die Ladung (0..100) und leert sie.
+      - def:
+          name: strike
+          access: public
+          return: i32
+          body:
+            - decl: [war, i32, <.value]
+            - set: [<.value, 0]
+            - return: war
+
+      - def:
+          name: ready
+          access: public
+          return: i32
+          body:
+            - if: [{ ge: [<.value, 100] }, true]
+              then:
+                - return: 1
+            - return: 0

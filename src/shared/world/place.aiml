@@ -1,0 +1,31 @@
+# Place und NPC: was in einer Zone steht und wer dort lebt.
+#
+# `place_type` und `role` kommen aus einem festen Katalog (data/world/world_bible.yaml),
+# das Modell waehlt daraus und erfindet keine neuen Typen.  So bleibt alles, was
+# die KI erzeugt, an Spielregeln gebunden.
+#
+# `inside` ist die Kachelkarte eines Innenraums (Herberge, Schmiede ...), in den
+# eine Tuer auf der Zonenkarte fuehrt.  breite 0 = kein Innenraum.  Der Ausgang
+# liegt immer am unteren Rand (doc/spec/map_collision.md).
+
+- import: "src/shared/world/tile_map.aiml"
+
+- model:
+    name: Place
+    fields:
+      - [place_id,       string]
+      - [zone_id,      string]
+      - [name,         string]
+      - [place_type,      string]
+      - [description, string]
+      - [inside,        TileMap]
+
+- model:
+    name: Npc
+    fields:
+      - [npc_id,       string]
+      - [zone_id,      string]
+      - [place_id,       string]
+      - [name,         string]
+      - [role,        string]
+      - [nature,        string]

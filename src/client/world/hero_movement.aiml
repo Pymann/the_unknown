@@ -1,0 +1,115 @@
+# HeroMovement: wo der Held auf der Kachelkarte steht und wie er laeuft.
+#
+# Reine Logik ohne Grafik und ohne Tasten, damit sie ohne Display testbar ist.
+# Position ist der Fusspunkt in Karten-Pixeln (Kachel = 32 px).  Kollision
+# prueft ein kleines Fussrechteck (20 x 8 px) gegen das Raster aus
+# MapCollision: 1 blockiert, 0 frei, 2 Tuer (betretbar, loest aus).
+# Waagrecht und senkrecht werden getrennt geprueft, so gleitet der Held an
+# Waenden entlang, statt haengen zu bleiben.
+
+- import: "src/shared/world/tile_map.aiml"
+
+- class:
+    name: HeroMovement
+    members:
+      - [pos_x,    f32, 0.0, { access: public }]
+      - [pos_y,    f32, 0.0, { access: public }]
+      - [facing,    string, "south", { access: public }]
+      - [tempo,    f32, 88.0, { access: public }]
+      - [half_b,   f32, 9.0, { access: public }]
+      - [foot_h,   f32, 7.0, { access: public }]
+      - [collision, ptr<MapCollision>, null, { access: public }]
+    methods:
+      # Auf die Mitte einer Kachel stellen (Fuesse knapp ueber der Unterkante).
+      - def:
+          name: up_tile
+          access: public
+          args: [[column, i32], [row, i32], [direction, string]]
+          body:
+            - set: [<.pos_x, { +: [{ cast: [{ "*": [column, 32] }, f32] }, 16.0] }]
+            - set: [<.pos_y, { +: [{ cast: [{ "*": [row, 32] }, f32] }, 24.0] }]
+            - set: [<.facing, "${direction}"]
+
+      - def:
+          name: column
+          access: public
+          return: i32
+          body:
+            - return: { cast: [{ call: [math.floor, { "/": [<.pos_x, 32.0] }] }, i32] }
+
+      - def:
+          name: row
+          access: public
+          return: i32
+          body:
+            - return: { cast: [{ call: [math.floor, { "/": [{ -: [<.pos_y, 1.0] }, 32.0] }] }, i32] }
+
+      # Passt das Fussrechteck mit Fusspunkt (fx, fy) auf die Karte?
+      - def:
+          name: free
+          access: public
+          args: [[map, TileMap], [race, list<i32>], [foot_x, f32], [foot_y, f32]]
+          return: bool
+          body:
+            - if: [{ eq: [<.collision, null] }, true]
+              then:
+                - set: [<.collision, { new: MapCollision }]
+            - decl: [left,  i32, { cast: [{ call: [math.floor, { "/": [{ -: [foot_x, <.half_b] }, 32.0] }] }, i32] }]
+            - decl: [right, i32, { cast: [{ call: [math.floor, { "/": [{ +: [foot_x, <.half_b] }, 32.0] }] }, i32] }]
+            - decl: [top,   i32, { cast: [{ call: [math.floor, { "/": [{ -: [foot_y, <.foot_h] }, 32.0] }] }, i32] }]
+            - decl: [bottom,  i32, { cast: [{ call: [math.floor, { "/": [{ -: [foot_y, 1.0] }, 32.0] }] }, i32] }]
+            - if: [{ eq: [{ call: [<.collision.enterable, map, race, left, top] }, false] }, true]
+              then:
+                - return: false
+            - if: [{ eq: [{ call: [<.collision.enterable, map, race, right, top] }, false] }, true]
+              then:
+                - return: false
+            - if: [{ eq: [{ call: [<.collision.enterable, map, race, left, bottom] }, false] }, true]
+              then:
+                - return: false
+            - return: { call: [<.collision.enterable, map, race, right, bottom] }
+
+      # Ein Schritt.  rx, ry in -1..1 (Tasten oder Tippen); delta in Sekunden.
+      # Rueckgabe: true, wenn der Held sich bewegt hat.
+      - def:
+          name: step
+          access: public
+          args: [[map, TileMap], [race, list<i32>], [rich_x, f32], [rich_y, f32], [delta, f32]]
+          return: bool
+          body:
+            - if: [{ and: [{ eq: [rich_x, 0.0] }, { eq: [rich_y, 0.0] }] }, true]
+              then:
+                - return: false
+            # Blickrichtung: die staerkere Achse gewinnt.
+            - decl: [amount_x, f32, { call: [math.abs, rich_x] }]
+            - decl: [amount_y, f32, { call: [math.abs, rich_y] }]
+            - if: [{ gt: [amount_x, amount_y] }, true]
+              then:
+                - if: [{ gt: [rich_x, 0.0] }, true]
+                  then:
+                    - set: [<.facing, "east"]
+                  else:
+                    - set: [<.facing, "west"]
+              else:
+                - if: [{ gt: [rich_y, 0.0] }, true]
+                  then:
+                    - set: [<.facing, "south"]
+                  else:
+                    - set: [<.facing, "north"]
+            # Schraeg nicht schneller als gerade.
+            - decl: [length, f32, { call: [math.sqrt, { +: [{ "*": [rich_x, rich_x] }, { "*": [rich_y, rich_y] }] }] }]
+            - decl: [path, f32, { "*": [<.tempo, delta] }]
+            - decl: [step_x, f32, { "/": [{ "*": [rich_x, path] }, length] }]
+            - decl: [step_y, f32, { "/": [{ "*": [rich_y, path] }, length] }]
+            - decl: [moved, bool, false]
+            - decl: [new_x, f32, { +: [<.pos_x, step_x] }]
+            - if: [{ and: [{ neq: [step_x, 0.0] }, { call: [<.free, map, race, new_x, <.pos_y] }] }, true]
+              then:
+                - set: [<.pos_x, new_x]
+                - set: [moved, true]
+            - decl: [new_y, f32, { +: [<.pos_y, step_y] }]
+            - if: [{ and: [{ neq: [step_y, 0.0] }, { call: [<.free, map, race, <.pos_x, new_y] }] }, true]
+              then:
+                - set: [<.pos_y, new_y]
+                - set: [moved, true]
+            - return: moved

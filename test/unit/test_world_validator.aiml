@@ -1,0 +1,82 @@
+# Unit-Test fuer den Welt-Validator: der handgeschriebene Startort muss
+# angenommen werden, ein kaputtes Fragment muss genau die erwarteten Fehler
+# liefern.  Kein Netz, keine Datenbank.
+
+- import: "src/server/world_validator.aiml"
+
+- def:
+    name: new_validator
+    return: ptr<WorldValidator>
+    body:
+      - decl: [val, ptr<WorldValidator>, { new: WorldValidator }]
+      - call: [val.terrains.push, "riverbank"]
+      - call: [val.terrains.push, "forest"]
+      - call: [val.place_types.push, "square"]
+      - call: [val.place_types.push, "inn"]
+      - call: [val.roles.push, "host"]
+      - call: [val.directions.push, "north"]
+      - call: [val.directions.push, "east"]
+      - call: [val.directions.push, "south"]
+      - call: [val.directions.push, "west"]
+      - call: [val.object_kinds.push, "house"]
+      - call: [val.object_kinds.push, "tree"]
+      - call: [val.object_kinds.push, "fence"]
+      - call: [val.object_kinds.push, "well"]
+      - call: [val.object_kinds.push, "bar_counter"]
+      - call: [val.object_kinds.push, "table"]
+      - call: [val.object_kinds.push, "barrel"]
+      - return: val
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [val, ptr<WorldValidator>, { call: [new_validator] }]
+
+      # 1. Startort aus der Datei: muss ohne Fehler durchgehen.
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - if: [{ neq: [start.zone.zone_id, "start_town"] }, true]
+        then:
+          - print: ["FAIL start_town.json not read: zone_id='${start.zone.zone_id}'"]
+          - return: 1
+      - if: [{ neq: [start.zone.exits.len, 2] }, true]
+        then:
+          - print: ["FAIL start_town.json: ${start.zone.exits.len} exits instead of 2"]
+          - return: 1
+      - decl: [ok_error, list<string>, { call: [val.check, start] }]
+      - if: [{ neq: [ok_error.len, 0] }, true]
+        then:
+          - decl: [first, string, { at: [ok_error, 0] }]
+          - print: ["FAIL start town rejected: ${ok_error.len} errors, first: ${first}"]
+          - return: 1
+
+      # 2. Kaputtes Fragment: fremdes Terrain, doppelter Ausgang, NPC an unbekanntem Place.
+      - decl: [broken, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - set: [broken.zone.terrain, "lava"]
+      - decl: [double, ZoneExit]
+      - set: [double.direction, "north"]
+      - set: [double.label, "Another path"]
+      - call: [broken.zone.exits.push, double]
+      - decl: [foreign, Npc]
+      - set: [foreign.npc_id, "stranger"]
+      - set: [foreign.zone_id, "start_town"]
+      - set: [foreign.place_id, "does_not_exist"]
+      - set: [foreign.name, "Nobody"]
+      - set: [foreign.role, "host"]
+      - call: [broken.npcs.push, foreign]
+      - decl: [error, list<string>, { call: [val.check, broken] }]
+      - if: [{ neq: [error.len, 3] }, true]
+        then:
+          - print: ["FAIL broken fragment: ${error.len} errors instead of 3"]
+          - decl: [idx, i32, 0]
+          - while:
+              condition: { lt: [idx, error.len] }
+              body:
+                - decl: [line, string, { at: [error, idx] }]
+                - print: ["  - ${line}"]
+                - set: [idx, { +: [idx, 1] }]
+          - return: 1
+
+      - print: ["PASS test_world_validator"]
+      - return: 0

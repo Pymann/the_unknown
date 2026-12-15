@@ -1,0 +1,24 @@
+# Anfrage an die Claude Messages API (POST /v1/messages), als Models, die
+# sys.serialize mit JsonStyle bare + skip_empty in das JSON der API schreibt.
+# Leere Felder fallen weg (kein cache_control, keine fallbacks bei Haiku).
+# Das JSON-Schema der strukturierten Ausgabe ist beliebiges JSON; es wird nach
+# dem Schreiben anstelle des Platzhalters eingesetzt (ClaudeClient).
+# Aussen heissen die Felder wie in der API; "type" ueber Alias (spec/15).
+
+- model:
+    name: ClaudeCache
+    fields:
+      - [kind, string, "", { alias: "type" }]
+
+- model:
+    name: ClaudeText
+    fields:
+      - [kind,           string, "", { alias: "type" }]
+      - [text,          string]
+      - [cache_control, ClaudeCache]
+
+- model:
+    name: ClaudeMessage
+    fields:
+      - [role,    string]
+      - [content, list<ClaudeText>]

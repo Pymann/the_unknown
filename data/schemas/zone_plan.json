@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "terrain": {
+      "type": "string",
+      "enum": [
+        "forest",
+        "hills",
+        "swamp"
+      ]
+    },
+    "merchant": {
+      "type": "boolean"
+    },
+    "special_place": {
+      "type": "string",
+      "enum": [
+        "none",
+        "cave",
+        "portal"
+      ]
+    },
+    "npcs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "wanderer",
+              "guard",
+              "scholar",
+              "hermit",
+              "craftsman"
+            ]
+          },
+          "nature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "nature"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "enemy_kinds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "wolf",
+          "highwayman",
+          "mist_spirit",
+          "giant_spider"
+        ]
+      }
+    }
+  },
+  "required": [
+    "name",
+    "description",
+    "terrain",
+    "merchant",
+    "special_place",
+    "npcs",
+    "enemy_kinds"
+  ],
+  "additionalProperties": false
+}

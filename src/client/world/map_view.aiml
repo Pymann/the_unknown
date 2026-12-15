@@ -1,0 +1,395 @@
+# MapView: zeichnet eine Kachelkarte mit Objekten und dem Helden.
+#
+# Woher die Bilder kommen, entscheidet die austauschbare MapGraphics
+# (map_graphics.aiml): Standard ist PlaceholderGraphics (Schwarz-Weiss, zur
+# Laufzeit gemalt); TU_GRAPHICS=bilder nimmt ImageGraphics mit diesen Dateien
+# (assets/map/, erzeugt mit PixelLab, 32-px-Kacheln):
+#   kachel_<satz>_<maske>  Wang-Kacheln je Boden-Satz (weg, wasser, wald,
+#                          fels, innen); maske = Ecken NW 8, NE 4, SW 2, SE 1,
+#                          gesetztes Bit = besonderer Boden, sonst Grass/Dielen.
+#   objekt_<art>           ein Bild je Objektart, unten mittig auf der
+#                          Grundflaeche.
+#   held_<blick>           der Held in vier Richtungen (68 x 68).
+#
+# Gezeichnet wird im Doppelraster: eine Bildkachel sitzt auf der Ecke von vier
+# Kartenkacheln und waehlt ihre Wang-Kachel nach deren Boden.  Die Grafik ist
+# nur Haut; was begehbar ist, steht in den Daten (MapCollision).
+
+- import: "src/shared/world/tile_map.aiml"
+- import: "src/client/world/placeholder_graphics.aiml"
+
+- prefab:
+    name: MapTile
+    width: 32
+    height: 32
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 32 }
+
+- prefab:
+    name: MapImage32x32
+    width: 32
+    height: 32
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 32 }
+
+- prefab:
+    name: MapImage48x64
+    width: 48
+    height: 64
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 48, height: 64 }
+
+- prefab:
+    name: MapImage96x32
+    width: 96
+    height: 32
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 32 }
+
+- prefab:
+    name: MapImage128x32
+    width: 128
+    height: 32
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 32 }
+
+- prefab:
+    name: MapImage128x96
+    width: 128
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 96 }
+
+- prefab:
+    name: MapHero
+    width: 68
+    height: 68
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 68, height: 68 }
+
+- class:
+    name: MapView
+    members:
+      - [layers,     map<string:string>, null, { access: public }]
+      - [order, list<string>, null, { access: public }]
+      - [tiles,    list<prefab_instance>, null, { access: public }]
+      - [tile_x,   list<f32>, null, { access: public }]
+      - [tile_y,   list<f32>, null, { access: public }]
+      - [objects,    list<prefab_instance>, null, { access: public }]
+      - [object_x,   list<f32>, null, { access: public }]
+      - [object_y,   list<f32>, null, { access: public }]
+      - [object_foot, list<f32>, null, { access: public }]
+      - [hero,       prefab_instance, null, { access: public }]
+      - [map_b,    f32, 0.0, { access: public }]
+      - [map_h,    f32, 0.0, { access: public }]
+      - [camera_x,   f32, 0.0, { access: public }]
+      - [camera_y,   f32, 0.0, { access: public }]
+      - [visible,   i32, 0, { access: public }]
+      - [hero_facing, string, "", { access: public }]
+      - [graphics,     ptr<MapGraphics>, null, { access: public }]
+      - [graphics_name, string, "", { access: public }]
+      # Umgebung als Member statt als lokale Map: im Browser (WASM) stuerzt das
+      # Freigeben einer sys.env-Map ab (aiml_map_free, "memory access out of
+      # bounds", aiml v2.0.0.16/17) und der Bildschirm bleibt schwarz.
+      - [surroundings,   map<string:string>, null]
+    methods:
+      # "bilder" = ImageGraphics (Dateien), sonst PlaceholderGraphics.  Wirkt beim
+      # naechsten `build`.
+      - def:
+          name: graphics_choose
+          access: public
+          args: [[name, string]]
+          body:
+            - if: [{ eq: [name, "images"] }, true]
+              then:
+                - set: [<.graphics, { new: ImageGraphics }]
+                - set: [<.graphics_name, "images"]
+              else:
+                - set: [<.graphics, { new: PlaceholderGraphics }]
+                - set: [<.graphics_name, "placeholder"]
+            - set: [<.hero_facing, ""]
+
+      - def:
+          name: setup
+          access: public
+          body:
+            - call: [<.layers.set, "=", "path"]
+            - call: [<.layers.set, ":", "path"]
+            - call: [<.layers.set, "~", "water"]
+            - call: [<.layers.set, "^", "forest"]
+            - call: [<.layers.set, "#", "rock"]
+            - call: [<.layers.set, "|", "inside"]
+            # Spaeter gezeichnete Layers liegen oben: der Weg ueber dem Wasser (Furt).
+            - set: [<.order, ["water", "forest", "rock", "inside", "path"]]
+            - if: [{ eq: [<.graphics_name.len, 0] }, true]
+              then:
+                - set: [<.surroundings, { call: [sys.env] }]
+                - decl: [choice, string, { call: [<.surroundings.get, "TU_GRAPHICS", "placeholder"] }]
+                - call: [<.graphics_choose, "${choice}"]
+
+      - def:
+          name: texture
+          access: public
+          args: [[trunk, string]]
+          return: gl_texture
+          body:
+            - decl: [tex, gl_texture, { call: [gl.tex, trunk] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - return: tex
+
+      # Boden-Zeichen an (spalte, reihe), am Rand nach innen geklemmt.
+      - def:
+          name: ground_at
+          access: public
+          args: [[map, TileMap], [column, i32], [row, i32]]
+          return: string
+          body:
+            - decl: [s_x, i32, { call: [math.max, 0, { call: [math.min, column, { -: [map.width, 1] }] }] }]
+            - decl: [s_y, i32, { call: [math.max, 0, { call: [math.min, row, { -: [map.height, 1] }] }] }]
+            - decl: [line, string, { at: [map.ground, s_y] }]
+            - return: { call: [line.substr, s_x, 1] }
+
+      - def:
+          name: layer_from
+          access: public
+          args: [[char, string]]
+          return: string
+          body:
+            - return: { call: [<.layers.get, char, ""] }
+
+      # Bildname einer Kachel (die Grafik entscheidet, auch ueber eigene Saetze).
+      - def:
+          name: tile_trunk
+          access: public
+          args: [[map, TileMap], [layer, string], [mask, i32]]
+          return: string
+          body:
+            - return: { call: [<.graphics.tile, map.sentence_layer, map.sentence_trunk, layer, mask] }
+
+      - def:
+          name: tile_set
+          access: public
+          args: [[trunk, string], [map_x, f32], [map_y, f32], [depth, i32]]
+          body:
+            - decl: [inst, prefab_instance, { call: [engine.instantiate, "MapTile"] }]
+            - call: [inst.set_texture, "tile_image", { call: [<.texture, trunk] }]
+            - call: [inst.set_z, depth]
+            - call: [inst.set_visible, <.visible]
+            - call: [<.tiles.push, inst]
+            - call: [<.tile_x.push, map_x]
+            - call: [<.tile_y.push, map_y]
+
+      - def:
+          name: clear
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.tiles.len] }
+                body:
+                  - call: [engine.destroy, { at: [<.tiles, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.objects.len] }
+                body:
+                  - call: [engine.destroy, { at: [<.objects, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.tiles.clear]
+            - call: [<.tile_x.clear]
+            - call: [<.tile_y.clear]
+            - call: [<.objects.clear]
+            - call: [<.object_x.clear]
+            - call: [<.object_y.clear]
+            - call: [<.object_foot.clear]
+
+      # Alle Bildinstanzen fuer `map` neu anlegen.
+      - def:
+          name: build
+          access: public
+          args: [[map, TileMap]]
+          body:
+            - if: [{ eq: [<.order.len, 0] }, true]
+              then:
+                - call: [<.setup]
+            - call: [<.clear]
+            - set: [<.map_b, { cast: [{ "*": [map.width, 32] }, f32] }]
+            - set: [<.map_h, { cast: [{ "*": [map.height, 32] }, f32] }]
+            # Grundboden: Dielen, wenn die Karte Dielen hat, sonst Gras.
+            - decl: [inside, i32, 0]
+            - decl: [r_idx, i32, 0]
+            - while:
+                condition: { lt: [r_idx, map.ground.len] }
+                body:
+                  - decl: [line, string, { at: [map.ground, r_idx] }]
+                  - if: [{ eq: [{ call: [line.contains, "_"] }, 1] }, true]
+                    then:
+                      - set: [inside, 1]
+                  - set: [r_idx, { +: [r_idx, 1] }]
+            - decl: [base, string, { call: [<.graphics.base, inside] }]
+            - decl: [underlay, i32, { call: [<.graphics.base_underlay] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { le: [row, map.height] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { le: [column, map.width] }
+                      body:
+                        - decl: [corner_nw, string, { call: [<.layer_from, { call: [<.ground_at, map, { -: [column, 1] }, { -: [row, 1] }] }] }]
+                        - decl: [corner_no, string, { call: [<.layer_from, { call: [<.ground_at, map, column, { -: [row, 1] }] }] }]
+                        - decl: [corner_sw, string, { call: [<.layer_from, { call: [<.ground_at, map, { -: [column, 1] }, row] }] }]
+                        - decl: [corner_so, string, { call: [<.layer_from, { call: [<.ground_at, map, column, row] }] }]
+                        - decl: [image_x, f32, { cast: [{ -: [{ "*": [column, 32] }, 16] }, f32] }]
+                        - decl: [image_y, f32, { cast: [{ -: [{ "*": [row, 32] }, 16] }, f32] }]
+                        - decl: [painted, bool, false]
+                        - if: [{ eq: [underlay, 1] }, true]
+                          then:
+                            - call: [<.tile_set, base, image_x, image_y, 1]
+                            - set: [painted, true]
+                        - decl: [e_idx, i32, 0]
+                        - while:
+                            condition: { lt: [e_idx, <.order.len] }
+                            body:
+                              - decl: [layer, string, { at: [<.order, e_idx] }]
+                              - decl: [mask, i32, 0]
+                              - if: [{ eq: [corner_nw, layer] }, true]
+                                then:
+                                  - set: [mask, { +: [mask, 8] }]
+                              - if: [{ eq: [corner_no, layer] }, true]
+                                then:
+                                  - set: [mask, { +: [mask, 4] }]
+                              - if: [{ eq: [corner_sw, layer] }, true]
+                                then:
+                                  - set: [mask, { +: [mask, 2] }]
+                              - if: [{ eq: [corner_so, layer] }, true]
+                                then:
+                                  - set: [mask, { +: [mask, 1] }]
+                              - if: [{ gt: [mask, 0] }, true]
+                                then:
+                                  - call: [<.tile_set, { call: [<.tile_trunk, map, layer, mask] }, image_x, image_y, 2]
+                                  - set: [painted, true]
+                              - set: [e_idx, { +: [e_idx, 1] }]
+                        - if: [{ eq: [painted, false] }, true]
+                          then:
+                            - call: [<.tile_set, base, image_x, image_y, 1]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            # Objekte: Bild unten mittig auf der Grundflaeche.
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - decl: [width, i32, { call: [<.graphics.object_width, obj.kind] }]
+                  - decl: [height, i32, { call: [<.graphics.object_height, obj.kind] }]
+                  - decl: [inst, prefab_instance, { call: [engine.instantiate, "MapImage${width}x${height}"] }]
+                  - call: [inst.set_texture, "tile_image", { call: [<.texture, { call: [<.graphics.object, obj.kind] }] }]
+                  - call: [inst.set_z, 3]
+                  - call: [inst.set_visible, <.visible]
+                  - decl: [foot, i32, { "*": [{ +: [obj.pos_y, obj.height] }, 32] }]
+                  - call: [<.objects.push, inst]
+                  - call: [<.object_x.push, { cast: [{ +: [{ "*": [obj.pos_x, 32] }, { "/": [{ -: [{ "*": [obj.width, 32] }, width] }, 2] }] }, f32] }]
+                  - call: [<.object_y.push, { cast: [{ -: [foot, height] }, f32] }]
+                  - call: [<.object_foot.push, { cast: [foot, f32] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - if: [{ eq: [<.hero, null] }, true]
+              then:
+                - set: [<.hero, { call: [engine.instantiate, "MapHero"] }]
+                - set: [<.hero_facing, ""]
+            - call: [<.hero.set_z, 4]
+            - call: [<.hero.set_visible, <.visible]
+
+      # Figur (NPC) auf Kachel (spalte, reihe), Fuesse unten mittig wie beim
+      # Helden.  Liegt bei den Objekten: Tiefe nach Fusslinie, `clear` raeumt sie.
+      - def:
+          name: figure_set
+          access: public
+          args: [[column, i32], [row, i32], [trunk, string]]
+          body:
+            - decl: [inst, prefab_instance, { call: [engine.instantiate, "MapHero"] }]
+            - call: [inst.set_texture, "tile_image", { call: [<.texture, trunk] }]
+            - call: [inst.set_z, 3]
+            - call: [inst.set_visible, <.visible]
+            - decl: [foot_x, i32, { +: [{ "*": [column, 32] }, 16] }]
+            - decl: [foot_y, i32, { +: [{ "*": [row, 32] }, 28] }]
+            - call: [<.objects.push, inst]
+            - call: [<.object_x.push, { cast: [{ -: [foot_x, 34] }, f32] }]
+            - call: [<.object_y.push, { cast: [{ -: [foot_y, 56] }, f32] }]
+            - call: [<.object_foot.push, { cast: [foot_y, f32] }]
+
+      - def:
+          name: show
+          access: public
+          args: [[view, i32]]
+          body:
+            - set: [<.visible, view]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.tiles.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.tiles, idx] }]
+                  - call: [inst.set_visible, view]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.objects.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.objects, idx] }]
+                  - call: [inst.set_visible, view]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ neq: [<.hero, null] }, true]
+              then:
+                - call: [<.hero.set_visible, view]
+
+      # Kamera auf den Helden (Fusspunkt hero_x, hero_y) und alles setzen.
+      # Ist die Karte kleiner als die Sicht, steht sie mittig.
+      - def:
+          name: camera
+          access: public
+          args: [[hero_x, f32], [hero_y, f32], [facing, string], [view_b, f32], [view_h, f32]]
+          body:
+            - decl: [cam_x, f32, { "/": [{ -: [<.map_b, view_b] }, 2.0] }]
+            - if: [{ gt: [<.map_b, view_b] }, true]
+              then:
+                - set: [cam_x, { call: [math.max, 0.0, { call: [math.min, { -: [hero_x, { "/": [view_b, 2.0] }] }, { -: [<.map_b, view_b] }] }] }]
+            - decl: [cam_y, f32, { "/": [{ -: [<.map_h, view_h] }, 2.0] }]
+            - if: [{ gt: [<.map_h, view_h] }, true]
+              then:
+                - set: [cam_y, { call: [math.max, 0.0, { call: [math.min, { -: [hero_y, { "/": [view_h, 2.0] }] }, { -: [<.map_h, view_h] }] }] }]
+            - set: [<.camera_x, { call: [math.floor, cam_x] }]
+            - set: [<.camera_y, { call: [math.floor, cam_y] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.tiles.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.tiles, idx] }]
+                  - call: [inst.set_pos, { -: [{ at: [<.tile_x, idx] }, <.camera_x] }, { -: [{ at: [<.tile_y, idx] }, <.camera_y] }]
+                  - set: [idx, { +: [idx, 1] }]
+            # Objekte vor oder hinter dem Helden, je nach Fusslinie.
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.objects.len] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.objects, idx] }]
+                  - call: [inst.set_pos, { -: [{ at: [<.object_x, idx] }, <.camera_x] }, { -: [{ at: [<.object_y, idx] }, <.camera_y] }]
+                  - if: [{ gt: [{ at: [<.object_foot, idx] }, hero_y] }, true]
+                    then:
+                      - call: [inst.set_z, 5]
+                    else:
+                      - call: [inst.set_z, 3]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ neq: [<.hero, null] }, true]
+              then:
+                - if: [{ neq: [facing, <.hero_facing] }, true]
+                  then:
+                    - call: [<.hero.set_texture, "tile_image", { call: [<.texture, { call: [<.graphics.hero, facing] }] }]
+                    - set: [<.hero_facing, "${facing}"]
+                - call: [<.hero.set_pos, { call: [math.floor, { -: [{ -: [hero_x, 34.0] }, <.camera_x] }] }, { call: [math.floor, { -: [{ -: [hero_y, 56.0] }, <.camera_y] }] }]

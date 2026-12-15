@@ -1,0 +1,189 @@
+# FramePainter: malt die Pixel-Rahmen der Retro-UI zur Laufzeit.
+#
+# Jedes Fenster bekommt eine Textur genau in seiner Design-Groesse (1 Texel =
+# 1 Design-Pixel).  Die Engine skaliert ganzzahlig (doc/spec/ui_style.md), und die
+# Textur wird mit NEAREST gefiltert, damit die Pixel scharf bleiben.  So gibt es
+# keine Rahmen-Bilddateien, und jedes Fenster kann jede Groesse haben, ohne dass
+# ein gedehnter Rahmen breite Kanten bekommt.
+#
+# Aufbau von aussen nach innen (d = Abstand zum Rand):
+#   Ecke  : abgeschnitten (Abstand zur Ecke < 3), transparent
+#   d = 0 : Kontur, Nachtschwarz
+#   d = 1 : Fase (top/left hell, bottom/right dunkel)
+#   d = 2 : Rahmenfarbe des Stils
+#   d = 3 : Kontur innen
+#   innen : Verlauf in 4 Stufen, geordnet gerastert (Bayer 4x4)
+#
+# Farben sind 0xRRGGBBAA in i64, damit kein Vorzeichen stoert.
+
+- class:
+    name: FramePainter
+    members:
+      - [style,       i32,       0, { access: public }]
+      - [levels,     list<i64>, null, { access: public }]
+      - [outline,     i64,       0, { access: public }]
+      - [bevel_bright,  i64,       0, { access: public }]
+      - [bevel_dark, i64,      0, { access: public }]
+      - [frame,     i64,       0, { access: public }]
+    methods:
+      # Stil: 0 = Fenster (blau, deckend), 1 = HUD (dunkel, leicht durchscheinend),
+      # 2 = Pergament (Namensschild, Hinweise), 3 = Knopf (Holz, fuer Flaechen-Knoepfe).
+      - def:
+          name: setup
+          access: public
+          args: [[new_style, i32]]
+          body:
+            - set: [<.style, new_style]
+            - call: [<.levels.clear]
+            - set: [<.outline, 0x0B0B1AFF]
+            - set: [<.bevel_bright, 0xFFF4D0FF]
+            - set: [<.bevel_dark, 0x9C8C5CFF]
+            - set: [<.frame, 0xE8D9A8FF]
+            - if: [{ eq: [new_style, 1] }, true]
+              then:
+                - set: [<.outline, 0x05060CF0]
+                - set: [<.bevel_bright, 0x8A93C0F0]
+                - set: [<.bevel_dark, 0x3A4068F0]
+                - set: [<.frame, 0x5C6699F0]
+                - call: [<.levels.push, 0x1E2238E0]
+                - call: [<.levels.push, 0x181B2EE0]
+                - call: [<.levels.push, 0x131525E0]
+                - call: [<.levels.push, 0x0E101CE0]
+                - return:
+            - if: [{ eq: [new_style, 2] }, true]
+              then:
+                - set: [<.frame, 0x8A6A3AFF]
+                - set: [<.bevel_bright, 0xC8A060FF]
+                - set: [<.bevel_dark, 0x5A4020FF]
+                - call: [<.levels.push, 0xF2E6C0FF]
+                - call: [<.levels.push, 0xE8D9A8FF]
+                - call: [<.levels.push, 0xDCCB94FF]
+                - call: [<.levels.push, 0xCDBA80FF]
+                - return:
+            - if: [{ eq: [new_style, 3] }, true]
+              then:
+                - set: [<.frame, 0xC89A50FF]
+                - set: [<.bevel_bright, 0xFFE0A0FF]
+                - set: [<.bevel_dark, 0x6A4A20FF]
+                - call: [<.levels.push, 0x7A5226FF]
+                - call: [<.levels.push, 0x6A4620FF]
+                - call: [<.levels.push, 0x5A3A1AFF]
+                - call: [<.levels.push, 0x4A3016FF]
+                - return:
+            - call: [<.levels.push, 0x2B3C8CFF]
+            - call: [<.levels.push, 0x223075FF]
+            - call: [<.levels.push, 0x1A255FFF]
+            - call: [<.levels.push, 0x121A4AFF]
+
+      # Schwelle der Bayer-Matrix 4x4 an (pos_x, pos_y), 0..15.
+      - def:
+          name: bayer
+          access: public
+          args: [[pos_x, i32], [pos_y, i32]]
+          return: i32
+          body:
+            - decl: [bit_x0, i32, { band: [pos_x, 1] }]
+            - decl: [bit_x1, i32, { band: [{ shr: [pos_x, 1] }, 1] }]
+            - decl: [bit_y0, i32, { band: [pos_y, 1] }]
+            - decl: [bit_y1, i32, { band: [{ shr: [pos_y, 1] }, 1] }]
+            - decl: [value, i32, { shl: [{ bxor: [bit_x0, bit_y0] }, 3] }]
+            - set: [value, { bor: [value, { shl: [bit_y0, 2] }] }]
+            - set: [value, { bor: [value, { shl: [{ bxor: [bit_x1, bit_y1] }, 1] }] }]
+            - set: [value, { bor: [value, bit_y1] }]
+            - return: value
+
+      # Farbe (0xRRGGBBAA) des Pixels (pos_x, pos_y) in einem Rahmen der Groesse breite x hoehe.
+      - def:
+          name: color
+          access: public
+          args: [[pos_x, i32], [pos_y, i32], [width, i32], [height, i32]]
+          return: i64
+          body:
+            - decl: [right, i32, { -: [{ -: [width, 1] }, pos_x] }]
+            - decl: [bottom, i32, { -: [{ -: [height, 1] }, pos_y] }]
+            - decl: [rim_x, i32, { call: [math.min, pos_x, right] }]
+            - decl: [rim_y, i32, { call: [math.min, pos_y, bottom] }]
+            # abgeschnittene Ecken: das Pixel-Aequivalent einer Rundung
+            - if: [{ lt: [{ +: [rim_x, rim_y] }, 2] }, true]
+              then:
+                - return: 0
+            - if: [{ eq: [{ +: [rim_x, rim_y] }, 2] }, true]
+              then:
+                - return: <.outline
+            - decl: [gap, i32, { call: [math.min, rim_x, rim_y] }]
+            - if: [{ eq: [gap, 0] }, true]
+              then:
+                - return: <.outline
+            - if: [{ eq: [gap, 1] }, true]
+              then:
+                - if: [{ or: [{ eq: [pos_y, 1] }, { eq: [pos_x, 1] }] }, true]
+                  then:
+                    - return: <.bevel_bright
+                - return: <.bevel_dark
+            - if: [{ eq: [gap, 2] }, true]
+              then:
+                - return: <.frame
+            - if: [{ eq: [gap, 3] }, true]
+              then:
+                - return: <.outline
+            # Innenflaeche: Verlauf von oben nach unten, gerastert
+            - decl: [inside_h, i32, { -: [height, 8] }]
+            - if: [{ lt: [inside_h, 1] }, true]
+              then:
+                - set: [inside_h, 1]
+            - decl: [level_num, i32, <.levels.len]
+            - decl: [pos, i32, { "/": [{ "*": [{ -: [pos_y, 4] }, { "*": [{ -: [level_num, 1] }, 16] }] }, inside_h] }]
+            - decl: [idx, i32, { "/": [pos, 16] }]
+            - decl: [rest, i32, { "%": [pos, 16] }]
+            - if: [{ lt: [{ call: [<.bayer, { "%": [pos_x, 4] }, { "%": [pos_y, 4] }] }, rest] }, true]
+              then:
+                - set: [idx, { +: [idx, 1] }]
+            - if: [{ ge: [idx, level_num] }, true]
+              then:
+                - set: [idx, { -: [level_num, 1] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - set: [idx, 0]
+            - return: { at: [<.levels, idx] }
+
+      # RGBA-Bytes des ganzen Rahmens.  Die Zeilen liegen von unten nach oben im
+      # Puffer, wie `gl.create_texture` sie fuer die 2D-Pfade erwartet
+      # (spec/43_2 §5.1: V = 0 ist die untere Zeile).
+      - def:
+          name: paint
+          access: public
+          args: [[width, i32], [height, i32], [target, buffer]]
+          body:
+            - call: [target.alloc, { "*": [{ "*": [width, height] }, 4] }]
+            - decl: [line, i32, { -: [height, 1] }]
+            - while:
+                condition: { ge: [line, 0] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, width] }
+                      body:
+                        - decl: [rgba, i64, { call: [<.color, column, line, width, height] }]
+                        - decl: [red, u8, { cast: [{ band: [{ shr: [rgba, 24] }, 255] }, i32] }]
+                        - decl: [green, u8, { cast: [{ band: [{ shr: [rgba, 16] }, 255] }, i32] }]
+                        - decl: [blue, u8, { cast: [{ band: [{ shr: [rgba, 8] }, 255] }, i32] }]
+                        - decl: [alpha, u8, { cast: [{ band: [rgba, 255] }, i32] }]
+                        - call: [target.write, red, u8]
+                        - call: [target.write, green, u8]
+                        - call: [target.write, blue, u8]
+                        - call: [target.write, alpha, u8]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [line, { -: [line, 1] }]
+
+      # Fertige Textur, NEAREST gefiltert.  Braucht einen GL-Kontext.
+      - def:
+          name: texture
+          access: public
+          args: [[width, i32], [height, i32]]
+          return: gl_texture
+          body:
+            - decl: [pixel, buffer]
+            - call: [<.paint, width, height, pixel]
+            - decl: [tex, gl_texture, { call: [gl.create_texture, width, height, pixel] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - return: tex

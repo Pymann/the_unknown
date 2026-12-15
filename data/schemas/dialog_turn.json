@@ -1,0 +1,150 @@
+{
+ "type": "object",
+ "properties": {
+  "npc_id": {
+   "type": "string"
+  },
+  "text": {
+   "type": "string"
+  },
+  "answers": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "follow_up": {
+      "type": "string",
+      "enum": [
+       "onward",
+       "quest_accept",
+       "reject",
+       "end"
+      ]
+     }
+    },
+    "required": [
+     "text",
+     "follow_up"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "action": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "none",
+      "quest_offer",
+      "item_give",
+      "step_fulfilled"
+     ]
+    },
+    "ref_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "ref_id"
+   ],
+   "additionalProperties": false
+  },
+  "claims": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "place_exists",
+       "place_type",
+       "npc_role",
+       "npc_place",
+       "npc_people",
+       "npc_profession",
+       "guild_seat",
+       "member_from",
+       "position",
+       "related_with",
+       "relation",
+       "ruler",
+       "npc_status",
+       "weather",
+       "possession",
+       "harvest"
+      ]
+     },
+     "subject_id": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "zone_id": {
+      "type": "string"
+     },
+     "new": {
+      "type": "boolean"
+     },
+     "rumor": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "subject_id",
+     "value",
+     "zone_id",
+     "new",
+     "rumor"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "things": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "barrel",
+       "crate",
+       "chest",
+       "table",
+       "rock"
+      ]
+     },
+     "near": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "near",
+     "description"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "npc_id",
+  "text",
+  "answers",
+  "action",
+  "claims",
+  "things"
+ ],
+ "additionalProperties": false
+}

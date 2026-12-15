@@ -1,0 +1,518 @@
+# ZoneGenerator: baut aus einem Seed eine neue Zone mit Kachelkarte.
+#
+# Grundriss im Code (deterministisch, gleicher Seed = gleiche Zone):
+# Gras, ein paar Flecken des Zonen-Bodens (Wald, Fels oder Wasser), Wege von
+# jedem Ausgang zur Mitte, Baeume.  Die Grafik des Zonen-Bodens kann danach
+# PixelLab malen (src/client/world/pixellab_service.aiml); ohne Schluessel
+# bleiben die mitgelieferten Kacheln.  Jede Zone geht durch den
+# MapValidator; faellt sie durch, wird mit dem naechsten Seed neu gebaut.
+#
+# Mit einem ZonePlan von Claude (`plan_set`, vorher vom ZonePlanChecker
+# geprueft) kommen Name, Beschreibung, Boden und Gegnerarten aus dem Plan;
+# der Grundriss bleibt Sache dieses Generators.  Danach stellt der
+# ZoneFurnisher Haendler, Bewohner, Hoehle oder Portal.
+
+- import: "src/shared/world/map_validator.aiml"
+- import: "src/shared/combat/enemy_catalog.aiml"
+- import: "src/shared/world/zone_furnisher.aiml"
+
+- class:
+    name: ZoneGenerator
+    members:
+      - [state,  i32, 1, { access: public }]
+      - [width,   i32, 20, { access: public }]
+      - [height,    i32, 15, { access: public }]
+      - [directions, list<string>, null, { access: public }]
+      - [last_error, list<string>, null, { access: public }]
+      # Ohne Katalog bleibt die Zone ohne Enemy (Tests, Server ohne Kampf).
+      - [enemy_catalog, ptr<EnemyCatalog>, null, { access: public }]
+      - [furnisher, ptr<ZoneFurnisher>, null, { access: public }]
+      # Plan fuer die naechste Zone (gilt fuer genau ein `generate`).
+      - [plan,     ZonePlan, null, { access: public }]
+      - [plan_ready,  bool, false, { access: public }]
+    methods:
+      # Minimal-Standard-Generator (Park/Miller, Schrage-Zerlegung), ganz in
+      # i32, damit derselbe Seed nativ und in WASM dieselbe Zone ergibt
+      # (math.random ist nicht seedbar; i64 verhaelt sich in wasm32 anders).
+      - def:
+          name: chance
+          access: public
+          args: [[limit, i32]]
+          return: i32
+          body:
+            - decl: [high, i32, { "/": [<.state, 127773] }]
+            - decl: [deep, i32, { "%": [<.state, 127773] }]
+            - decl: [new, i32, { -: [{ "*": [16807, deep] }, { "*": [2836, high] }] }]
+            - if: [{ le: [new, 0] }, true]
+              then:
+                - set: [new, { +: [new, 2147483647] }]
+            - set: [<.state, new]
+            - return: { "%": [{ "/": [new, 256] }, limit] }
+
+      # Seed in den Zustand (1 .. 2147483646) bringen.
+      - def:
+          name: saeen
+          access: public
+          args: [[seed, i32]]
+          body:
+            - decl: [small, i32, { "%": [seed, 2147483646] }]
+            - if: [{ lt: [small, 0] }, true]
+              then:
+                - set: [small, { -: [0, small] }]
+            - set: [<.state, { +: [small, 1] }]
+
+      - def:
+          name: opposite
+          access: public
+          args: [[direction, string]]
+          return: string
+          body:
+            - decl: [all, list<string>, ["north", "east", "south", "west"]]
+            - decl: [against, list<string>, ["south", "west", "north", "east"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 4] }
+                body:
+                  - if: [{ eq: [{ at: [all, idx] }, direction] }, true]
+                    then:
+                      - return: { at: [against, idx] }
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      # Zeichen an (spalte, reihe) in `lines` setzen.
+      - def:
+          name: set
+          access: public
+          args: [[lines, list<string>], [column, i32], [row, i32], [char, string]]
+          body:
+            - if: [{ or: [{ lt: [column, 0] }, { lt: [row, 0] }, { ge: [column, <.width] }, { ge: [row, <.height] }] }, true]
+              then:
+                - return:
+            - decl: [old, string, { at: [lines, row] }]
+            - decl: [new, string, "${{ call: [old.substr, 0, column] }}${char}${{ call: [old.substr, { +: [column, 1] }] }}"]
+            - idx: [lines, row, new]
+
+      - def:
+          name: char_at
+          access: public
+          args: [[lines, list<string>], [column, i32], [row, i32]]
+          return: string
+          body:
+            - decl: [line, string, { at: [lines, row] }]
+            - return: { call: [line.substr, column, 1] }
+
+      # Randpunkt eines Ausgangs (Mitte der Seite, etwas verschoben) als [x, y].
+      - def:
+          name: edge_point
+          access: public
+          args: [[direction, string]]
+          return: list<i32>
+          body:
+            - decl: [offset, i32, { -: [{ call: [<.chance, 5] }, 2] }]
+            - decl: [middle_x, i32, { +: [{ "/": [<.width, 2] }, offset] }]
+            - decl: [middle_y, i32, { +: [{ "/": [<.height, 2] }, offset] }]
+            # nord, ost, sued, west
+            - decl: [stat_x, list<i32>, [middle_x, { -: [<.width, 1] }, middle_x, 0]]
+            - decl: [stat_y, list<i32>, [0, middle_y, { -: [<.height, 1] }, middle_y]]
+            - decl: [all, list<string>, ["north", "east", "south", "west"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - if: [{ eq: [{ at: [all, idx] }, direction] }, true]
+                    then:
+                      - return: [{ at: [stat_x, idx] }, { at: [stat_y, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: [{ at: [stat_x, 3] }, { at: [stat_y, 3] }]
+
+      # Weg von (x, y) zur Mitte: erst waagrecht, dann senkrecht.
+      - def:
+          name: path_put
+          access: public
+          args: [[lines, list<string>], [start_x, i32], [start_y, i32]]
+          body:
+            - decl: [target_x, i32, { "/": [<.width, 2] }]
+            - decl: [target_y, i32, { "/": [<.height, 2] }]
+            - decl: [pos_x, i32, start_x]
+            - decl: [pos_y, i32, start_y]
+            - call: [<.set, lines, pos_x, pos_y, "="]
+            - while:
+                condition: { neq: [pos_y, target_y] }
+                body:
+                  - if: [{ lt: [pos_y, target_y] }, true]
+                    then:
+                      - set: [pos_y, { +: [pos_y, 1] }]
+                    else:
+                      - set: [pos_y, { -: [pos_y, 1] }]
+                  - call: [<.set, lines, pos_x, pos_y, "="]
+            - while:
+                condition: { neq: [pos_x, target_x] }
+                body:
+                  - if: [{ lt: [pos_x, target_x] }, true]
+                    then:
+                      - set: [pos_x, { +: [pos_x, 1] }]
+                    else:
+                      - set: [pos_x, { -: [pos_x, 1] }]
+                  - call: [<.set, lines, pos_x, pos_y, "="]
+
+      # Gras zwischen Weg und Zonen-Boden: jede Bodenkachel, die einen Weg
+      # beruehrt (auch schraeg), wird Gras.  Sonst treffen zwei Kachelsaetze
+      # in einem 2x2-Fenster aufeinander und einer schneidet den anderen ab
+      # (MapValidator.transition_check).
+      - def:
+          name: path_cut_out
+          access: public
+          args: [[lines, list<string>]]
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, <.height] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, <.width] }
+                      body:
+                        - decl: [here, string, { call: [<.char_at, lines, column, row] }]
+                        - decl: [base_char, string, ".="]
+                        - if: [{ eq: [{ call: [base_char.contains, here] }, 0] }, true]
+                          then:
+                            - decl: [am_path, bool, false]
+                            - decl: [d_y, i32, -1]
+                            - while:
+                                condition: { le: [d_y, 1] }
+                                body:
+                                  - decl: [d_x, i32, -1]
+                                  - while:
+                                      condition: { le: [d_x, 1] }
+                                      body:
+                                        - decl: [n_x, i32, { +: [column, d_x] }]
+                                        - decl: [n_y, i32, { +: [row, d_y] }]
+                                        - if: [{ and: [{ ge: [n_x, 0] }, { ge: [n_y, 0] }, { lt: [n_x, <.width] }, { lt: [n_y, <.height] }] }, true]
+                                          then:
+                                            - if: [{ eq: [{ call: [<.char_at, lines, n_x, n_y] }, "="] }, true]
+                                              then:
+                                                - set: [am_path, true]
+                                        - set: [d_x, { +: [d_x, 1] }]
+                                  - set: [d_y, { +: [d_y, 1] }]
+                            - if: [{ eq: [am_path, true] }, true]
+                              then:
+                                - call: [<.set, lines, column, row, "."]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      # Duenne Auslaeufer weg: eine Bodenkachel mit weniger als zwei
+      # gleichen Nachbarn (top/bottom/left/right; der Kartenrand zaehlt
+      # mit) wird Gras.  Einzelne Spitzen sehen in Wang-Kacheln wie Fransen aus.
+      - def:
+          name: smooth
+          access: public
+          args: [[lines, list<string>]]
+          return: i32
+          body:
+            - decl: [changed, i32, 0]
+            - decl: [step_x, list<i32>, [0, 1, 0, -1]]
+            - decl: [step_y, list<i32>, [-1, 0, 1, 0]]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, <.height] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, <.width] }
+                      body:
+                        - decl: [here, string, { call: [<.char_at, lines, column, row] }]
+                        - decl: [base_char, string, ".="]
+                        - if: [{ eq: [{ call: [base_char.contains, here] }, 0] }, true]
+                          then:
+                            - decl: [same, i32, 0]
+                            - decl: [r_idx, i32, 0]
+                            - while:
+                                condition: { lt: [r_idx, 4] }
+                                body:
+                                  - decl: [n_x, i32, { +: [column, { at: [step_x, r_idx] }] }]
+                                  - decl: [n_y, i32, { +: [row, { at: [step_y, r_idx] }] }]
+                                  - if: [{ or: [{ lt: [n_x, 0] }, { lt: [n_y, 0] }, { ge: [n_x, <.width] }, { ge: [n_y, <.height] }] }, true]
+                                    then:
+                                      - set: [same, { +: [same, 1] }]
+                                    else:
+                                      - if: [{ eq: [{ call: [<.char_at, lines, n_x, n_y] }, here] }, true]
+                                        then:
+                                          - set: [same, { +: [same, 1] }]
+                                  - set: [r_idx, { +: [r_idx, 1] }]
+                            - if: [{ lt: [same, 2] }, true]
+                              then:
+                                - call: [<.set, lines, column, row, "."]
+                                - set: [changed, { +: [changed, 1] }]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: changed
+
+      # Ein Versuch mit dem aktuellen Zufallszustand.
+      - def:
+          name: build
+          access: public
+          args: [[seed, i32], [back_zone, string], [arrival, string]]
+          return: WorldFragment
+          body:
+            - decl: [ask, WorldFragment]
+            - decl: [kinds, list<string>, ["forest", "hills", "swamp"]]
+            - decl: [grounds, list<string>, ["^", "#", "~"]]
+            - decl: [choice, i32, { call: [<.chance, 3] }]
+            - if: [{ eq: [<.plan_ready, true] }, true]
+              then:
+                - set: [choice, { call: [kinds.index_of, <.plan.terrain] }]
+                - if: [{ lt: [choice, 0] }, true]
+                  then:
+                    - set: [choice, 0]
+            - decl: [ground, string, { at: [grounds, choice] }]
+            - decl: [front, list<string>, ["Mist", "Grey", "Thorn", "Moss", "Still", "Ash"]]
+            # je drei Endungen pro Bodenart, hintereinander
+            - decl: [endings, list<string>, ["wood", "holt", "grove", "heights", "knolls", "ridge", "hollow", "moor", "fen"]]
+            - set: [ask.zone.zone_id, "zone_${seed}"]
+            - decl: [front_word, string, { at: [front, { call: [<.chance, 6] }] }]
+            - decl: [end_idx, i32, { +: [{ "*": [choice, 3] }, { call: [<.chance, 3] }] }]
+            - decl: [end_word, string, { at: [endings, end_idx] }]
+            - set: [ask.zone.name, "${front_word}${end_word}"]
+            - set: [ask.zone.realm_id, "first_land"]
+            - set: [ask.zone.terrain, { at: [kinds, choice] }]
+            - set: [ask.zone.description, "A region that has only just stepped out of the mist."]
+            - if: [{ eq: [<.plan_ready, true] }, true]
+              then:
+                - set: [ask.zone.name, "${<.plan.name}"]
+                - set: [ask.zone.description, "${<.plan.description}"]
+                - call: [ask.zone.zone_tags.push, "ai"]
+            - call: [ask.zone.zone_tags.push, "generated"]
+            # Boden: Gras, dann Flecken
+            - decl: [lines, list<string>]
+            - decl: [grass, string, ""]
+            - decl: [column, i32, 0]
+            - while:
+                condition: { lt: [column, <.width] }
+                body:
+                  - set: [grass, "${grass}."]
+                  - set: [column, { +: [column, 1] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, <.height] }
+                body:
+                  - call: [lines.push, grass]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [flecken, i32, { +: [4, { call: [<.chance, 3] }] }]
+            - decl: [f_idx, i32, 0]
+            - while:
+                condition: { lt: [f_idx, flecken] }
+                body:
+                  - decl: [middle_x, i32, { call: [<.chance, <.width] }]
+                  - decl: [middle_y, i32, { call: [<.chance, <.height] }]
+                  - decl: [radius, i32, { +: [1, { call: [<.chance, 3] }] }]
+                  - decl: [d_y, i32, { -: [0, radius] }]
+                  - while:
+                      condition: { le: [d_y, radius] }
+                      body:
+                        - decl: [d_x, i32, { -: [0, radius] }]
+                        - while:
+                            condition: { le: [d_x, radius] }
+                            body:
+                              - if: [{ le: [{ +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }, { +: [{ "*": [radius, radius] }, 1] }] }, true]
+                                then:
+                                  - call: [<.set, lines, { +: [middle_x, d_x] }, { +: [middle_y, d_y] }, ground]
+                              - set: [d_x, { +: [d_x, 1] }]
+                        - set: [d_y, { +: [d_y, 1] }]
+                  - set: [f_idx, { +: [f_idx, 1] }]
+            # Ausgaenge: zurueck (Pflicht) und ein bis zwei weitere.
+            - decl: [directions, list<string>]
+            - call: [directions.push, "${arrival}"]
+            - decl: [all, list<string>, ["north", "east", "south", "west"]]
+            - decl: [further, i32, { +: [1, { call: [<.chance, 2] }] }]
+            - decl: [attempt, i32, 0]
+            - while:
+                condition: { and: [{ lt: [{ -: [directions.len, 1] }, further] }, { lt: [attempt, 12] }] }
+                body:
+                  - decl: [candidate, string, { at: [all, { call: [<.chance, 4] }] }]
+                  - if: [{ eq: [{ call: [directions.contains, candidate] }, false] }, true]
+                    then:
+                      - call: [directions.push, candidate]
+                  - set: [attempt, { +: [attempt, 1] }]
+            - decl: [a_idx, i32, 0]
+            - while:
+                condition: { lt: [a_idx, directions.len] }
+                body:
+                  - decl: [direction, string, { at: [directions, a_idx] }]
+                  - decl: [point, list<i32>, { call: [<.edge_point, direction] }]
+                  - call: [<.path_put, lines, { at: [point, 0] }, { at: [point, 1] }]
+                  - decl: [off, ZoneExit]
+                  - set: [off.direction, "${direction}"]
+                  - set: [off.label, "Path to the ${direction}"]
+                  - if: [{ eq: [a_idx, 0] }, true]
+                    then:
+                      - set: [off.target_zone_id, "${back_zone}"]
+                  - call: [ask.zone.exits.push, off]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            - call: [<.path_cut_out, lines]
+            - decl: [round, i32, 0]
+            - while:
+                condition: { and: [{ lt: [round, 6] }, { gt: [{ call: [<.smooth, lines] }, 0] }] }
+                body:
+                  - set: [round, { +: [round, 1] }]
+            # Baeume auf Gras, nicht direkt am Weg.
+            - decl: [trees, i32, { +: [4, { call: [<.chance, 5] }] }]
+            - decl: [b_idx, i32, 0]
+            - decl: [b_attempt, i32, 0]
+            - while:
+                condition: { and: [{ lt: [b_idx, trees] }, { lt: [b_attempt, 60] }] }
+                body:
+                  - set: [b_attempt, { +: [b_attempt, 1] }]
+                  - decl: [tree_x, i32, { +: [1, { call: [<.chance, { -: [<.width, 2] }] }] }]
+                  - decl: [tree_y, i32, { +: [1, { call: [<.chance, { -: [<.height, 2] }] }] }]
+                  - decl: [free, bool, true]
+                  - decl: [u_y, i32, -1]
+                  - while:
+                      condition: { le: [u_y, 1] }
+                      body:
+                        - decl: [u_x, i32, -1]
+                        - while:
+                            condition: { le: [u_x, 1] }
+                            body:
+                              - if: [{ neq: [{ call: [<.char_at, lines, { +: [tree_x, u_x] }, { +: [tree_y, u_y] }] }, "."] }, true]
+                                then:
+                                  - set: [free, false]
+                              - set: [u_x, { +: [u_x, 1] }]
+                        - set: [u_y, { +: [u_y, 1] }]
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, ask.map.objects.len] }
+                      body:
+                        - decl: [other, MapObject, { at: [ask.map.objects, o_idx] }]
+                        - if: [{ and: [{ eq: [other.pos_x, tree_x] }, { eq: [other.pos_y, tree_y] }] }, true]
+                          then:
+                            - set: [free, false]
+                        - set: [o_idx, { +: [o_idx, 1] }]
+                  - if: [{ eq: [free, true] }, true]
+                    then:
+                      - decl: [tree, MapObject]
+                      - set: [tree.object_id, "tree_${b_idx}"]
+                      - set: [tree.kind, "tree"]
+                      - set: [tree.pos_x, tree_x]
+                      - set: [tree.pos_y, tree_y]
+                      - set: [tree.width, 1]
+                      - set: [tree.height, 1]
+                      - call: [ask.map.objects.push, tree]
+                      - set: [b_idx, { +: [b_idx, 1] }]
+            - set: [ask.map.width, <.width]
+            - set: [ask.map.height, <.height]
+            - set: [ask.map.ground, lines]
+            - return: ask
+
+      # Zone fuer den Ausgang, durch den man aus `back_zone` kommt: man
+      # betritt sie von der Gegenseite.  Bis zu 10 Versuche, bis der
+      # MapValidator nichts mehr findet.
+      # Plan fuer die naechste Zone setzen (nur gepruefte Plaene).
+      - def:
+          name: plan_set
+          access: public
+          args: [[new, ZonePlan]]
+          body:
+            - set: [<.plan, new]
+            - set: [<.plan_ready, true]
+
+      - def:
+          name: generate
+          access: public
+          args: [[seed, i32], [back_zone, string], [out_direction, string]]
+          return: WorldFragment
+          body:
+            - decl: [arrival, string, { call: [<.opposite, out_direction] }]
+            - decl: [checker, ptr<MapValidator>, { new: MapValidator }]
+            - set: [checker.object_kinds, ["tree", "stall", "rock", "cave", "portal", "gate"]]
+            - if: [{ eq: [<.enemy_catalog, null] }, true]
+              then:
+                - set: [<.enemy_catalog, { new: EnemyCatalog }]
+            - if: [{ eq: [<.furnisher, null] }, true]
+              then:
+                - set: [<.furnisher, { new: ZoneFurnisher }]
+            - decl: [cat, ref<EnemyCatalog>, <.enemy_catalog]
+            - decl: [with_enemies, bool, { gt: [cat.kinds.len, 0] }]
+            - decl: [attempt, i32, 0]
+            - decl: [ask, WorldFragment]
+            - while:
+                condition: { lt: [attempt, 10] }
+                body:
+                  - call: [<.saeen, { +: [seed, attempt] }]
+                  - set: [ask, { call: [<.build, { +: [seed, attempt] }, back_zone, arrival] }]
+                  - set: [<.furnisher.plan, <.plan]
+                  - set: [<.furnisher.plan_ready, <.plan_ready]
+                  - set: [<.furnisher.cat, cat]
+                  - call: [<.furnisher.furnish, ask, with_enemies, { +: [seed, attempt] }]
+                  - decl: [place_ids, list<string>]
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, ask.places.len] }
+                      body:
+                        - decl: [place, Place, { at: [ask.places, o_idx] }]
+                        - call: [place_ids.push, "${place.place_id}"]
+                        - set: [o_idx, { +: [o_idx, 1] }]
+                  - decl: [error, list<string>]
+                  - call: [checker.check, error, ask.map, ask.zone.exits, place_ids]
+                  - set: [<.last_error, error]
+                  - if: [{ eq: [error.len, 0] }, true]
+                    then:
+                      - set: [attempt, 99]
+                    else:
+                      - set: [attempt, { +: [attempt, 1] }]
+            - call: [<.enemy_set, ask]
+            - set: [<.plan_ready, false]
+            - set: [<.furnisher.portal_force, 0]
+            - return: ask
+
+      # Steht ein Kartenobjekt auf Kachel (spalte, reihe)?
+      - def:
+          name: object_at
+          access: public
+          args: [[map, TileMap], [column, i32], [row, i32]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ and: [{ ge: [column, obj.pos_x] }, { lt: [column, { +: [obj.pos_x, obj.width] }] }, { ge: [row, obj.pos_y] }, { lt: [row, { +: [obj.pos_y, obj.height] }] }] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # Ein bis drei Enemy auf Gras, abseits der Raender (dort kommt man an).
+      # Deterministisch wie der Rest der Zone.
+      - def:
+          name: enemy_set
+          access: public
+          args: [[ask, ref<WorldFragment>]]
+          body:
+            - if: [{ eq: [<.enemy_catalog, null] }, true]
+              then:
+                - return: null
+            - decl: [cat, ptr<EnemyCatalog>, <.enemy_catalog]
+            - if: [{ eq: [cat.kinds.len, 0] }, true]
+              then:
+                - return: null
+            # Draussen ein bis drei; Hoehlenbewohner zaehlen nicht mit.
+            - decl: [count, i32, { +: [ask.enemy.len, { +: [1, { call: [<.chance, 3] }] }] }]
+            - set: [count, { call: [math.min, count, cat.per_zone] }]
+            - decl: [attempts, i32, 0]
+            - while:
+                condition: { and: [{ lt: [ask.enemy.len, count] }, { lt: [attempts, 60] }] }
+                body:
+                  - set: [attempts, { +: [attempts, 1] }]
+                  - decl: [column, i32, { +: [3, { call: [<.chance, { -: [<.width, 6] }] }] }]
+                  - decl: [row, i32, { +: [3, { call: [<.chance, { -: [<.height, 6] }] }] }]
+                  - decl: [line, string, { at: [ask.map.ground, row] }]
+                  - decl: [char, string, { call: [line.substr, column, 1] }]
+                  - if: [{ and: [{ eq: [char, "."] }, { eq: [{ call: [<.object_at, ask.map, column, row] }, false] }] }, true]
+                    then:
+                      - decl: [kind, string, { at: [cat.kinds, { call: [<.chance, cat.kinds.len] }] }]
+                      - if: [{ and: [{ eq: [<.plan_ready, true] }, { gt: [<.plan.enemy_kinds.len, 0] }] }, true]
+                        then:
+                          - set: [kind, { at: [<.plan.enemy_kinds, { call: [<.chance, <.plan.enemy_kinds.len] }] }]
+                      - decl: [new, Enemy, { call: [cat.generate, kind, "${ask.zone.zone_id}_${kind}_${ask.enemy.len}", column, row] }]
+                      - call: [ask.enemy.push, new]

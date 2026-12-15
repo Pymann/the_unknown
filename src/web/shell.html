@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -12,53 +12,53 @@
 <body>
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
   <script>
-    // Leinwand 1:1 zur CSS-Groesse (ohne DPR), wie in DataCreatures.
+    // Canvas 1:1 to the CSS size (no DPR), as in DataCreatures.
     (function () {
       var c = document.getElementById('canvas');
-      function passen() { c.width = window.innerWidth; c.height = window.innerHeight; }
-      passen(); window.addEventListener('resize', passen);
+      function fit() { c.width = window.innerWidth; c.height = window.innerHeight; }
+      fit(); window.addEventListener('resize', fit);
     })();
-    // Android-App (android/): Tastatur ueber die App zeigen, sobald das
-    // versteckte Eingabefeld der Runtime (#aiml_kbd) den Fokus bekommt, und
-    // lange druecken = Zwischenablage einfuegen.  Im Browser ohne Wirkung.
+    // Android app (android/): show the keyboard through the app as soon as
+    // the runtime's hidden input field (#aiml_kbd) gets focus, and long
+    // press = paste the clipboard.  No effect in the browser.
     (function () {
-      var app = window.AndroidTastatur;
+      var app = window.AndroidKeyboard;
       if (!app) return;
-      function feld(e) { return e.target && e.target.id === 'aiml_kbd'; }
-      document.addEventListener('focusin', function (e) { if (feld(e)) app.zeigen(); });
+      function isField(e) { return e.target && e.target.id === 'aiml_kbd'; }
+      document.addEventListener('focusin', function (e) { if (isField(e)) app.show(); });
       document.addEventListener('focusout', function (e) {
-        if (!feld(e)) return;
+        if (!isField(e)) return;
         setTimeout(function () {
           var el = document.getElementById('aiml_kbd');
-          if (!el || document.activeElement !== el) app.verbergen();
+          if (!el || document.activeElement !== el) app.hide();
         }, 150);
       });
-      var uhr = null;
-      function abbrechen() { if (uhr) { clearTimeout(uhr); uhr = null; } }
+      var timer = null;
+      function cancel() { if (timer) { clearTimeout(timer); timer = null; } }
       window.addEventListener('touchstart', function () {
-        abbrechen();
-        uhr = setTimeout(function () {
-          uhr = null;
+        cancel();
+        timer = setTimeout(function () {
+          timer = null;
           var el = document.getElementById('aiml_kbd');
           if (!el || document.activeElement !== el) return;
-          var text = app.zwischenablage();
+          var text = app.clipboard();
           if (text && Module.cwrap) {
             Module.cwrap('aiml_input_web_text', null, ['string'])(text.trim());
             if (navigator.vibrate) navigator.vibrate(30);
           }
         }, 700);
       }, { capture: true, passive: true });
-      // Nach jedem Antippen: steht der Fokus (wieder) im Eingabefeld, Tastatur
-      // zeigen (auch wenn sie vorher mit Zurueck weggewischt wurde).
+      // After every tap: if focus is (again) in the input field, show the
+      // keyboard (even if it was swiped away with Back before).
       window.addEventListener('touchend', function () {
-        abbrechen();
+        cancel();
         setTimeout(function () {
           var el = document.getElementById('aiml_kbd');
-          if (el && document.activeElement === el) app.zeigen();
+          if (el && document.activeElement === el) app.show();
         }, 120);
       }, { capture: true, passive: true });
-      window.addEventListener('touchmove', abbrechen, { capture: true, passive: true });
-      window.addEventListener('touchcancel', abbrechen, { capture: true, passive: true });
+      window.addEventListener('touchmove', cancel, { capture: true, passive: true });
+      window.addEventListener('touchcancel', cancel, { capture: true, passive: true });
     })();
     var Module = { canvas: document.getElementById('canvas'),
                    print: function (t) { console.log(t); },

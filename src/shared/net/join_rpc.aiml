@@ -1,0 +1,12 @@
+# RPC `join`: Spieler waehlt Name und Rasse und erscheint im Startort.
+# Anfrage: JoinReq (src/shared/player/character.aiml).
+
+- import: "src/shared/player/character.aiml"
+
+- model:
+    name: JoinResp
+    fields:
+      - [success,    i32]
+      - [notice,   string]
+      - [character, Character]
+      - [zone_json, string]

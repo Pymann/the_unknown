@@ -1,0 +1,146 @@
+# Unit-Test fuer Laufen, Kollision und Tueren (ohne Fenster): Startort laden,
+# gegen Wasser laufen, durch die Tuer der Herberge hinein und unten wieder
+# hinaus.
+
+- import: "src/client/world/world_scene.aiml"
+
+- def:
+    name: walk
+    args: [[scene, ref<WorldScene>], [rich_x, f32], [rich_y, f32], [steps, i32]]
+    return: string
+    body:
+      - decl: [last, string, ""]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, steps] }
+          body:
+            - decl: [notice, string, { call: [scene.step, rich_x, rich_y, 0.05] }]
+            - if: [{ gt: [notice.len, 0] }, true]
+              then:
+                - set: [last, notice]
+            - set: [idx, { +: [idx, 1] }]
+      - return: last
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.laden, ask, 0]
+      - decl: [red, i32, 0]
+
+      # 1. Start auf freier Kachel.
+      - decl: [start_pos, i32, { +: [{ "*": [{ call: [scene.hero.row] }, 20] }, { call: [scene.hero.column] }] }]
+      - if: [{ neq: [{ at: [scene.grid, start_pos] }, 0] }, true]
+        then:
+          - print: ["FAIL start on a blocked tile"]
+          - set: [red, { +: [red, 1] }]
+
+      # Draussen steht niemand (die Wirtin ist in der Herberge).
+      - if: [{ neq: [scene.npc_number, 0] }, true]
+        then:
+          - print: ["FAIL ${scene.npc_number} NPCs outside instead of 0"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Nach Osten gegen den Fluss (Spalte 15 ist Wasser): bleibt davor.
+      - call: [scene.spots, 13, 3, "south"]
+      - call: [walk, scene, 1.0, 0.0, 40]
+      - decl: [column_now, i32, { call: [scene.hero.column] }]
+      - if: [{ neq: [column_now, 14] }, true]
+        then:
+          - print: ["FAIL hero stands in column ${column_now} instead of 14 in front of the water"]
+          - set: [red, { +: [red, 1] }]
+
+      # 3. Vor die Herberge (Tuer auf 4,5) und nach Norden hinein.
+      - call: [scene.spots, 4, 6, "north"]
+      - decl: [inward, string, { call: [walk, scene, 0.0, -1.0, 10] }]
+      - if: [{ neq: [{ call: [scene.place_id] }, "start_town_inn"] }, true]
+        then:
+          - print: ["FAIL not in the inn (notice '${inward}')"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          # Die Wirtin steht im Raum und blockiert ihre Kachel.
+          - if: [{ neq: [scene.npc_number, 1] }, true]
+            then:
+              - print: ["FAIL ${scene.npc_number} NPCs in the inn instead of 1"]
+              - set: [red, { +: [red, 1] }]
+          - if: [{ neq: [scene.map.width, 10] }, true]
+            then:
+              - print: ["FAIL interior map not set"]
+              - set: [red, { +: [red, 1] }]
+          # Drinnen: Wand oben haelt auf (Reihe 0 ist Wand).
+          - call: [walk, scene, 0.0, -1.0, 60]
+          - if: [{ lt: [{ call: [scene.hero.row] }, 1] }, true]
+            then:
+              - print: ["FAIL hero walks into the wall"]
+              - set: [red, { +: [red, 1] }]
+          # Ding aus einem Dialog: Fass neben die Theke (darueber ist Wand),
+          # gespeichert im Innenraum des Orts; ein zweites Mal nichts.
+          - decl: [prior, i32, scene.map.objects.len]
+          - if: [{ eq: [{ call: [scene.thing_spots, "thing_test_barrel", "barrel", "bar_counter"] }, false] }, true]
+            then:
+              - print: ["FAIL barrel not placed"]
+              - set: [red, { +: [red, 1] }]
+            else:
+              - decl: [barrel, MapObject, { at: [scene.map.objects, prior] }]
+              - if: [{ or: [{ neq: [barrel.pos_x, 2] }, { neq: [barrel.pos_y, 1] }] }, true]
+                then:
+                  - print: ["FAIL barrel at ${barrel.pos_x},${barrel.pos_y} instead of 2,1"]
+                  - set: [red, { +: [red, 1] }]
+              - decl: [inn, Place, { at: [scene.fragment.places, scene.place_idx] }]
+              - if: [{ neq: [inn.inside.objects.len, { +: [prior, 1] }] }, true]
+                then:
+                  - print: ["FAIL barrel not in the fragment"]
+                  - set: [red, { +: [red, 1] }]
+              - if: [{ call: [scene.thing_spots, "thing_test_barrel", "barrel", "bar_counter"] }, true]
+                then:
+                  - print: ["FAIL barrel placed twice"]
+                  - set: [red, { +: [red, 1] }]
+          # 4. Nach Sueden zum Ausgang: wieder draussen vor der Tuer.
+          - decl: [out, string, { call: [walk, scene, 0.0, 1.0, 80] }]
+          - if: [{ neq: [{ call: [scene.place_id] }, ""] }, true]
+            then:
+              - print: ["FAIL did not get out"]
+              - set: [red, { +: [red, 1] }]
+          - decl: [row_now, i32, { call: [scene.hero.row] }]
+          - if: [{ or: [{ neq: [scene.map.width, 20] }, { lt: [row_now, 6] }] }, true]
+            then:
+              - print: ["FAIL outside wrong: map ${scene.map.width}, row ${row_now} (notice '${out}')"]
+              - set: [red, { +: [red, 1] }]
+
+      # 5. Tippen: Ziel auf (12, 10) setzen, Held laeuft hin und haelt an.
+      - call: [scene.spots, 9, 10, "south"]
+      - call: [scene.target_set, 400.0, 344.0]
+      - decl: [rounds, i32, 0]
+      - while:
+          condition: { and: [{ eq: [scene.target_active, 1] }, { lt: [rounds, 200] }] }
+          body:
+            - call: [scene.target_step, 0.05]
+            - set: [rounds, { +: [rounds, 1] }]
+      - decl: [target_column, i32, { call: [scene.hero.column] }]
+      - if: [{ or: [{ eq: [scene.target_active, 1] }, { neq: [target_column, 12] }] }, true]
+        then:
+          - print: ["FAIL tap target: column ${target_column}, active ${scene.target_active}"]
+          - set: [red, { +: [red, 1] }]
+      # 6. Ziel im Fluss: Held stoesst an, Ziel erlischt.
+      - call: [scene.spots, 13, 9, "east"]
+      - call: [scene.target_set, 520.0, 312.0]
+      - set: [rounds, 0]
+      - while:
+          condition: { and: [{ eq: [scene.target_active, 1] }, { lt: [rounds, 200] }] }
+          body:
+            - call: [scene.target_step, 0.05]
+            - set: [rounds, { +: [rounds, 1] }]
+      - if: [{ eq: [scene.target_active, 1] }, true]
+        then:
+          - print: ["FAIL target in the water stays active"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - print: ["FAIL test_world_scene: ${red} case(s) red"]
+          - return: 1
+      - print: ["PASS test_world_scene"]
+      - return: 0

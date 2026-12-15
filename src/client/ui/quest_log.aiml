@@ -3,48 +3,48 @@
 # Oben die aktiven Quests mit Auftraggeber, Anlass und dem naechsten Schritt
 # (mit Zaehler, wenn er mehrfach zaehlt), darunter die erledigten.  Der Text
 # steht in einer `textbox`: sie bricht auf die Breite um und laesst sich
-# scrollen (Rad, Leiste).  Den Inhalt baut `inhalt` ohne GL; er hat einen
+# scrollen (Rad, Leiste).  Den Inhalt baut `content` ohne GL; er hat einen
 # eigenen Unit-Test.  Quest-Texte sind Daten: "|" bricht in einer textbox
 # eine Zeile um und wird deshalb zu "/".
 
-- import: "src/client/ui/rahmen_maler.aiml"
-- import: "src/client/story/quest_buch.aiml"
-- import: "src/shared/welt/ort.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/story/quest_book.aiml"
+- import: "src/shared/world/place.aiml"
 
 - prefab:
-    name: QuestTafel
+    name: QuestPanel
     width: 320
     height: 300
     children:
-      - { name: fenster_grund, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 300 }
-      - { name: titel_text, type: label, pos_x: 12, pos_y: 10, width: 200, height: 10, label: "QUESTS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: knopf_zu, type: button, pos_x: 286, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 300 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 200, height: 10, label: "QUESTS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 286, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: quest_text, type: textbox, pos_x: 12, pos_y: 32, width: 296, height: 256,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
 
 - class:
     name: QuestLog
     members:
-      - [tafel, prefab_instance, null, { access: public }]
+      - [panel, prefab_instance, null, { access: public }]
     methods:
       - def:
-          name: aufbauen
+          name: build
           access: public
-          args: [[maler, ref<RahmenMaler>]]
+          args: [[painter, ref<FramePainter>]]
           body:
-            - set: [<.tafel, { call: [engine.instantiate, "QuestTafel"] }]
-            - call: [maler.einrichten, 0]
-            - call: [<.tafel.set_texture, "fenster_grund", { call: [maler.textur, 320, 300] }]
-            - call: [<.tafel.set_z, 50]
-            - call: [<.tafel.set_input_blocking, 1]
-            - call: [<.verbergen]
+            - set: [<.panel, { call: [engine.instantiate, "QuestPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 320, 300] }]
+            - call: [<.panel.set_z, 50]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.hide]
 
       - def:
-          name: sauber
-          args: [[roh, string]]
+          name: clean
+          args: [[raw, string]]
           return: string
           body:
-            - return: { call: [roh.replace, "|", "/"] }
+            - return: { call: [raw.replace, "|", "/"] }
 
       - def:
           name: npc_name
@@ -64,81 +64,81 @@
 
       # Text des Fensters.  `npcs` liefert die Namen der Auftraggeber.
       - def:
-          name: inhalt
+          name: content
           access: public
-          args: [[buch, ref<QuestBuch>], [npcs, list<Npc>]]
+          args: [[book, ref<QuestBook>], [npcs, list<Npc>]]
           return: string
           body:
-            - decl: [aktiv, string, ""]
-            - decl: [erledigt, string, ""]
-            - decl: [stati, list<string>, ["aktiv", "erledigt"]]
+            - decl: [active, string, ""]
+            - decl: [done, string, ""]
+            - decl: [stati, list<string>, ["active", "done"]]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, buch.quests.len] }
+                condition: { lt: [idx, book.quests.len] }
                 body:
-                  - decl: [quest, Quest, { at: [buch.quests, idx] }]
-                  - decl: [stand, QuestStand, { at: [buch.staende, idx] }]
-                  - decl: [titel, string, { call: [<.sauber, quest.titel] }]
-                  - decl: [art, i32, { call: [stati.index_of, stand.status] }]
-                  - if: [{ eq: [art, 0] }, true]
+                  - decl: [quest, Quest, { at: [book.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [book.states, idx] }]
+                  - decl: [title, string, { call: [<.clean, quest.title] }]
+                  - decl: [kind, i32, { call: [stati.index_of, progress.status] }]
+                  - if: [{ eq: [kind, 0] }, true]
                     then:
-                      - decl: [wer, string, { call: [<.npc_name, npcs, quest.auftraggeber_npc] }]
-                      - decl: [anlass, string, { call: [<.sauber, quest.anlass] }]
-                      - set: [aktiv, "${aktiv}* ${titel}\n  von ${wer}\n  ${anlass}\n"]
-                      - if: [{ lt: [stand.schritt_idx, quest.schritte.len] }, true]
+                      - decl: [who, string, { call: [<.npc_name, npcs, quest.quest_giver_npc] }]
+                      - decl: [occasion, string, { call: [<.clean, quest.occasion] }]
+                      - set: [active, "${active}* ${title}\n  from ${who}\n  ${occasion}\n"]
+                      - if: [{ lt: [progress.step_idx, quest.steps.len] }, true]
                         then:
-                          - decl: [schritt, QuestSchritt, { at: [quest.schritte, stand.schritt_idx] }]
-                          - decl: [hinweis, string, { call: [<.sauber, schritt.hinweis] }]
-                          - decl: [nummer, i32, { +: [stand.schritt_idx, 1] }]
-                          - set: [aktiv, "${aktiv}  > Schritt ${nummer}/${quest.schritte.len}: ${hinweis}"]
-                          - if: [{ gt: [schritt.anzahl, 1] }, true]
+                          - decl: [step, QuestStep, { at: [quest.steps, progress.step_idx] }]
+                          - decl: [hint, string, { call: [<.clean, step.hint] }]
+                          - decl: [number, i32, { +: [progress.step_idx, 1] }]
+                          - set: [active, "${active}  > Step ${number}/${quest.steps.len}: ${hint}"]
+                          - if: [{ gt: [step.count, 1] }, true]
                             then:
-                              - set: [aktiv, "${aktiv} (${stand.zaehler}/${schritt.anzahl})"]
-                          - set: [aktiv, "${aktiv}\n"]
-                      - set: [aktiv, "${aktiv}\n"]
-                  - if: [{ eq: [art, 1] }, true]
+                              - set: [active, "${active} (${progress.counter}/${step.count})"]
+                          - set: [active, "${active}\n"]
+                      - set: [active, "${active}\n"]
+                  - if: [{ eq: [kind, 1] }, true]
                     then:
-                      - set: [erledigt, "${erledigt}+ ${titel}\n"]
+                      - set: [done, "${done}+ ${title}\n"]
                   - set: [idx, { +: [idx, 1] }]
-            - if: [{ and: [{ eq: [aktiv.len, 0] }, { eq: [erledigt.len, 0] }] }, true]
+            - if: [{ and: [{ eq: [active.len, 0] }, { eq: [done.len, 0] }] }, true]
               then:
-                - return: "Noch keine Aufgaben.\n\nSprich mit den Leuten (Reden). Wer Hilfe braucht, bietet dir eine Quest an."
-            - decl: [text, string, "AKTIV\n"]
-            - if: [{ eq: [aktiv.len, 0] }, true]
+                - return: "No tasks yet.\n\nTalk to people (Talk). Whoever needs help will offer you a quest."
+            - decl: [text, string, "ACTIVE\n"]
+            - if: [{ eq: [active.len, 0] }, true]
               then:
-                - set: [text, "${text}keine\n\n"]
+                - set: [text, "${text}none\n\n"]
               else:
-                - set: [text, "${text}${aktiv}"]
-            - if: [{ gt: [erledigt.len, 0] }, true]
+                - set: [text, "${text}${active}"]
+            - if: [{ gt: [done.len, 0] }, true]
               then:
-                - set: [text, "${text}ERLEDIGT\n${erledigt}"]
+                - set: [text, "${text}DONE\n${done}"]
             - return: text
 
       - def:
-          name: zeigen
+          name: show
           access: public
-          args: [[buch, ref<QuestBuch>], [npcs, list<Npc>], [pos_x, f32], [pos_y, f32]]
+          args: [[book, ref<QuestBook>], [npcs, list<Npc>], [pos_x, f32], [pos_y, f32]]
           body:
-            - call: [<.tafel.set_text, "quest_text", { call: [<.inhalt, buch, npcs] }]
-            - call: [<.tafel.set_pos, pos_x, pos_y]
-            - call: [<.tafel.set_visible, 1]
+            - call: [<.panel.set_text, "quest_text", { call: [<.content, book, npcs] }]
+            - call: [<.panel.set_pos, pos_x, pos_y]
+            - call: [<.panel.set_visible, 1]
 
       - def:
-          name: verbergen
+          name: hide
           access: public
           body:
-            - call: [<.tafel.set_visible, 0]
+            - call: [<.panel.set_visible, 0]
 
       # Rueckgabe 1 = schliessen.
       - def:
-          name: takt
+          name: tick
           access: public
           return: i32
           body:
-            - if: [{ eq: [{ call: [<.tafel.get_visible] }, 0] }, true]
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
               then:
                 - return: 0
-            - if: [{ call: [<.tafel.child_clicked, "knopf_zu"] }, true]
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
               then:
                 - return: 1
             - return: 0

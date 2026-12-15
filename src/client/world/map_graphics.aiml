@@ -1,0 +1,160 @@
+# MapGraphics: austauschbare Haut der Karte.
+#
+# MapView fragt nur nach Textur-Namen (gl.tex) und Bildgroessen; woher
+# die Bilder kommen, entscheidet die Grafik:
+#
+#   ImageGraphics         Bilddateien aus assets/map/ (PixelLab), dazu von
+#                      PixelLab gemalte Kachelsaetze neuer Zonen.
+#   PlaceholderGraphics  Schwarz-Weiss, zur Laufzeit gemalt (PlaceholderPainter);
+#                      der Held bleibt das Sprite aus assets/map/, sonst
+#                      ein Strichmaennchen.
+#
+# Eine neue Grafik (z. B. echte Bilder aus einer anderen Quelle) implementiert
+# MapGraphics und wird in MapView.graphics_choose eingetragen.
+#
+# Boden-Kacheln: Wang-Maske NW 8, NE 4, SW 2, SE 1 (MapView).  Liefert
+# `base_underlay` 1, legt die Ansicht unter jede Bodenkachel den Grundboden
+# (die Kacheln der Grafik sind dann ausserhalb der Maske durchsichtig).
+
+- import: "src/client/world/placeholder_painter.aiml"
+
+- interface:
+    name: MapGraphics
+    methods:
+      - [tile,           string, [[sentence_layer, string], [sentence_trunk, string], [layer, string], [mask, i32]]]
+      - [base,            string, [[inside, i32]]]
+      - [base_underlay, i32,    []]
+      - [object,           string, [[kind, string]]]
+      - [object_width,    i32,    [[kind, string]]]
+      - [object_height,     i32,    [[kind, string]]]
+      - [hero,             string, [[facing, string]]]
+      - [npc,              string, [[role, string]]]
+      - [enemy,           string, [[kind, string]]]
+
+# Bilddateien (bisheriges Aussehen).
+- class:
+    name: ImageGraphics
+    implements: [MapGraphics]
+    members:
+      - [image_b, map<string:i32>, null, { access: public }]
+      - [image_h, map<string:i32>, null, { access: public }]
+      - [cache,  ptr<PlaceholderCache>, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - call: [<.image_b.set, "house", 128]
+            - call: [<.image_h.set, "house", 96]
+            - call: [<.image_b.set, "tree", 48]
+            - call: [<.image_h.set, "tree", 64]
+            - call: [<.image_b.set, "fence", 128]
+            - call: [<.image_h.set, "fence", 32]
+            - call: [<.image_b.set, "bar_counter", 96]
+            - call: [<.image_h.set, "bar_counter", 32]
+            - call: [<.image_b.set, "stall", 64]
+            - call: [<.image_h.set, "stall", 48]
+            - call: [<.image_b.set, "cave", 64]
+            - call: [<.image_h.set, "cave", 64]
+            - call: [<.image_b.set, "portal", 32]
+            - call: [<.image_h.set, "portal", 48]
+            - call: [<.image_b.set, "gate", 32]
+            - call: [<.image_h.set, "gate", 48]
+
+      # Eigener Satz der Karte (PixelLab), wenn geladen, sonst Standard.
+      - def:
+          name: tile
+          access: public
+          args: [[sentence_layer, string], [sentence_trunk, string], [layer, string], [mask, i32]]
+          return: string
+          body:
+            - if: [{ and: [{ gt: [sentence_trunk.len, 0] }, { eq: [sentence_layer, layer] }] }, true]
+              then:
+                - decl: [own, string, "${sentence_trunk}_${mask}"]
+                - if: [{ eq: [{ call: [gl.has_texture, own] }, 1] }, true]
+                  then:
+                    - return: own
+            - return: "tile_${layer}_${mask}"
+
+      - def:
+          name: base
+          access: public
+          args: [[inside, i32]]
+          return: string
+          body:
+            - if: [{ eq: [inside, 1] }, true]
+              then:
+                - return: "tile_inside_0"
+            - return: "tile_path_0"
+
+      - def: { name: base_underlay, access: public, return: i32, body: [{ return: 0 }] }
+
+      - def:
+          name: object
+          access: public
+          args: [[kind, string]]
+          return: string
+          body:
+            # Sammeldinge, Stand, Fels, Hoehle, Portal, Truhe: noch keine Bilddatei.
+            - decl: [without_image, list<string>, ["mushroom", "herb", "berry", "stall", "rock", "cave", "portal", "gate", "chest", "crate"]]
+            - if: [{ call: [without_image.contains, kind] }, true]
+              then:
+                - if: [{ eq: [<.cache, null] }, true]
+                  then:
+                    - set: [<.cache, { new: PlaceholderCache }]
+                - return: { call: [<.cache.ready, "pl_object_${kind}", "object", kind, 0, [32, 32]] }
+            - return: "object_${kind}"
+
+      - def:
+          name: object_width
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [<.image_b.len, 0] }, true]
+              then:
+                - call: [<.setup]
+            - return: { call: [<.image_b.get, kind, 32] }
+
+      - def:
+          name: object_height
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [<.image_h.len, 0] }, true]
+              then:
+                - call: [<.setup]
+            - return: { call: [<.image_h.get, kind, 32] }
+
+      - def:
+          name: hero
+          access: public
+          args: [[facing, string]]
+          return: string
+          body:
+            - return: "hero_${facing}"
+
+      # Fuer NPCs gibt es noch keine Bilder: auch hier der Smiley.
+      - def:
+          name: npc
+          access: public
+          args: [[role, string]]
+          return: string
+          body:
+            - if: [{ eq: [<.cache, null] }, true]
+              then:
+                - set: [<.cache, { new: PlaceholderCache }]
+            - return: { call: [<.cache.ready, "pl_npc", "npc", "smiley", 0, [68, 68]] }
+
+      # Auch fuer Enemy gibt es noch keine Bilder: der Platzhalter.
+      - def:
+          name: enemy
+          access: public
+          args: [[kind, string]]
+          return: string
+          body:
+            - if: [{ eq: [<.cache, null] }, true]
+              then:
+                - set: [<.cache, { new: PlaceholderCache }]
+            - return: { call: [<.cache.ready, "pl_enemy", "enemy", "enemy", 0, [68, 68]] }

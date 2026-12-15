@@ -9,7 +9,7 @@
 # Bildschirmfotos landen in logs/ui/.
 #
 # Kein Netz, kein KI-Schluessel noetig.  Live-Aufrufe an Claude/OpenAI
-# laufen nur von Hand (siehe doc/spec/plan_durchstich.md, Schritt 3).
+# laufen nur von Hand (siehe doc/spec/plan_vertical_slice.md, Schritt 3).
 set -uo pipefail
 cd "$(dirname "$0")"
 AIML="${AIML:-aiml}"
@@ -63,8 +63,8 @@ else
     fi
   }
   for t in test/ui/test_*.aiml; do ui_lauf "$t" - "$t"; done
-  ui_lauf "test/ui/test_spiel_ui.aiml (Hochformat)" TU_HOCHFORMAT=1 test/ui/test_spiel_ui.aiml
-  ui_lauf "test/ui/test_welt_laufen.aiml (Bilddateien)" TU_GRAFIK=bilder test/ui/test_welt_laufen.aiml
+  ui_lauf "test/ui/test_game_ui.aiml (portrait)" TU_PORTRAIT=1 test/ui/test_game_ui.aiml
+  ui_lauf "test/ui/test_world_walk.aiml (image files)" TU_GRAPHICS=images test/ui/test_world_walk.aiml
   ui_lauf "client (Rauchtest, 30 Bilder)" TU_FRAMES=30 src/client/client_main.aiml
 fi
 

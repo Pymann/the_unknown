@@ -1,0 +1,110 @@
+# Unit-Test fuer den ZoneGenerator: viele Seeds muessen gueltige Zonen
+# ergeben (MapValidator ohne Fehler), der erste Ausgang fuehrt zurueck,
+# gleicher Seed ergibt dieselbe Karte.  Mit Enemy-Katalog: 1 bis 3 gueltige
+# Enemy auf Gras.
+
+- import: "src/shared/world/zone_generator.aiml"
+- import: "src/shared/combat/enemy_catalog.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [failures, i32, 0]
+      - decl: [seed, i32, 1]
+      - decl: [circular, list<string>, ["north", "east", "south", "west"]]
+      - while:
+          condition: { le: [seed, 40] }
+          body:
+            - decl: [out, string, { at: [circular, { "%": [seed, 4] }] }]
+            - decl: [ask, WorldFragment, { call: [generator.generate, { "*": [seed, 7919] }, "start_town", out] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [generator.last_error, 0] }]
+                - print: ["FAIL seed ${seed}: ${first}"]
+                - set: [failures, { +: [failures, 1] }]
+            - decl: [back, ZoneExit, { at: [ask.zone.exits, 0] }]
+            - if: [{ neq: [back.target_zone_id, "start_town"] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: first exit leads to '${back.target_zone_id}'"]
+                - set: [failures, { +: [failures, 1] }]
+            - decl: [against, string, { call: [generator.opposite, out] }]
+            - if: [{ neq: [back.direction, against] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: way back lies to the ${back.direction}, expected ${against}"]
+                - set: [failures, { +: [failures, 1] }]
+            - if: [{ lt: [ask.zone.exits.len, 2] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: only ${ask.zone.exits.len} exit"]
+                - set: [failures, { +: [failures, 1] }]
+            - set: [seed, { +: [seed, 1] }]
+      # Gleicher Seed, gleiche Karte.
+      - decl: [one, WorldFragment, { call: [generator.generate, 4242, "start_town", "east"] }]
+      - decl: [two, WorldFragment, { call: [generator.generate, 4242, "start_town", "east"] }]
+      - decl: [row, i32, 0]
+      - while:
+          condition: { lt: [row, one.map.height] }
+          body:
+            - decl: [z_one, string, { at: [one.map.ground, row] }]
+            - decl: [z_two, string, { at: [two.map.ground, row] }]
+            - if: [{ neq: [z_one, z_two] }, true]
+              then:
+                - print: ["FAIL same seed, different row ${row}"]
+                - set: [failures, { +: [failures, 1] }]
+            - set: [row, { +: [row, 1] }]
+      - if: [{ neq: [one.zone.name, two.zone.name] }, true]
+        then:
+          - print: ["FAIL same seed, different name"]
+          - set: [failures, { +: [failures, 1] }]
+      - decl: [line, i32, 0]
+      - while:
+          condition: { lt: [line, one.map.height] }
+          body:
+            - decl: [text, string, { at: [one.map.ground, line] }]
+            - print: [text]
+            - set: [line, { +: [line, 1] }]
+      - print: ["${one.zone.name} (${one.zone.terrain}), ${one.zone.exits.len} exits"]
+      - if: [{ neq: [one.enemy.len, 0] }, true]
+        then:
+          - print: ["FAIL without catalog no enemies"]
+          - set: [failures, { +: [failures, 1] }]
+      - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
+      - call: [cat.standard_laden]
+      - set: [generator.enemy_catalog, cat]
+      - decl: [checker, ptr<EnemyValidator>, { new: EnemyValidator }]
+      - set: [checker.catalog, generator.enemy_catalog]
+      - decl: [g_seed, i32, 1]
+      - while:
+          condition: { lt: [g_seed, 15] }
+          body:
+            - decl: [with, WorldFragment, { call: [generator.generate, { "*": [g_seed, 104729] }, "start_town", "north"] }]
+            - decl: [g_error, list<string>]
+            - call: [checker.check, g_error, with.enemy]
+            - decl: [outside, i32, 0]
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, with.enemy.len] }
+                body:
+                  - decl: [foe, Enemy, { at: [with.enemy, g_idx] }]
+                  # Hoehlenbewohner stehen im Innenraum (place_id gesetzt).
+                  - if: [{ eq: [foe.place_id.len, 0] }, true]
+                    then:
+                      - set: [outside, { +: [outside, 1] }]
+                      - decl: [line_g, string, { at: [with.map.ground, foe.row] }]
+                      - if: [{ neq: [{ call: [line_g.substr, foe.column, 1] }, "."] }, true]
+                        then:
+                          - print: ["FAIL enemy ${foe.enemy_id} does not stand on grass"]
+                          - set: [failures, { +: [failures, 1] }]
+                  - set: [g_idx, { +: [g_idx, 1] }]
+            - if: [{ or: [{ lt: [outside, 1] }, { gt: [outside, 3] }, { gt: [g_error.len, 0] }] }, true]
+              then:
+                - print: ["FAIL seed ${g_seed}: ${outside} enemies outside, ${g_error.len} errors"]
+                - set: [failures, { +: [failures, 1] }]
+            - set: [g_seed, { +: [g_seed, 1] }]
+      - if: [{ gt: [failures, 0] }, true]
+        then:
+          - print: ["test_zone_generator: ${failures} errors"]
+          - return: 1
+      - print: ["test_zone_generator: PASS"]
+      - return: 0

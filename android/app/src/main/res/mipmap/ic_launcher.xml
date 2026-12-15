@@ -2,5 +2,5 @@
 <!-- Android 7 (ohne adaptive Symbole): Grund und Fragezeichen uebereinander. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_grund"/>
-    <item android:drawable="@drawable/ic_launcher_vorne"/>
+    <item android:drawable="@drawable/ic_launcher_front"/>
 </layer-list>

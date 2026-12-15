@@ -4,167 +4,167 @@
   "quest_id": {
    "type": "string"
   },
-  "titel": {
+  "title": {
    "type": "string"
   },
-  "auftraggeber_npc": {
+  "quest_giver_npc": {
    "type": "string"
   },
-  "anlass": {
+  "occasion": {
    "type": "string"
   },
-  "modus": {
+  "mode": {
    "type": "string",
    "enum": [
-    "persoenlich",
-    "welt",
-    "fraktion"
+    "personal",
+    "world",
+    "faction"
    ]
   },
-  "schritte": {
+  "steps": {
    "type": "array",
    "items": {
     "type": "object",
     "properties": {
-     "art": {
+     "kind": {
       "type": "string",
       "enum": [
-       "gehe_zu",
-       "sprich_mit",
-       "besiege",
-       "bringe",
-       "finde",
-       "untersuche",
-       "sammle"
+       "go_to",
+       "talk_with",
+       "defeat",
+       "bring",
+       "find",
+       "examine",
+       "gather"
       ]
      },
-     "ziel_id": {
+     "target_id": {
       "type": "string"
      },
-     "anzahl": {
+     "count": {
       "type": "integer"
      },
-     "hinweis": {
+     "hint": {
       "type": "string"
      }
     },
     "required": [
-     "art",
-     "ziel_id",
-     "anzahl",
-     "hinweis"
+     "kind",
+     "target_id",
+     "count",
+     "hint"
     ],
     "additionalProperties": false
    }
   },
-  "belohnung": {
+  "reward": {
    "type": "object",
    "properties": {
     "gold": {
      "type": "integer"
     },
-    "gegenstand_ids": {
+    "item_ids": {
      "type": "array",
      "items": {
       "type": "string"
      }
     },
-    "ruf_fraktion": {
+    "reputation_faction": {
      "type": "string"
     },
-    "ruf_wert": {
+    "reputation_value": {
      "type": "integer"
     }
    },
    "required": [
     "gold",
-    "gegenstand_ids",
-    "ruf_fraktion",
-    "ruf_wert"
+    "item_ids",
+    "reputation_faction",
+    "reputation_value"
    ],
    "additionalProperties": false
   },
-  "frist_min": {
+  "deadline_min": {
    "type": "integer"
   },
-  "herkunft": {
+  "origin": {
    "type": "string",
    "enum": [
-    "ki"
+    "ai"
    ]
   },
-  "bedarfe": {
+  "needs": {
    "type": "array",
    "items": {
     "type": "object",
     "properties": {
-     "bedarf_id": {
+     "need_id": {
       "type": "string"
      },
      "quest_id": {
       "type": "string"
      },
-     "art": {
+     "kind": {
       "type": "string",
       "enum": [
        "npc",
-       "gegenstand",
-       "ort",
-       "gegner"
+       "item",
+       "place",
+       "enemy"
       ]
      },
-     "beschreibung": {
+     "description": {
       "type": "string"
      },
-     "steckbrief": {
+     "profile_card": {
       "type": "array",
       "items": {
        "type": "object",
        "properties": {
-        "art": {
+        "kind": {
          "type": "string",
          "enum": [
-          "ort_existiert",
-          "ort_typ",
-          "npc_rolle",
-          "npc_ort",
-          "npc_volk",
-          "npc_beruf",
-          "gilde_sitz",
-          "mitglied_von",
-          "lage",
-          "verwandt_mit",
-          "beziehung",
-          "herrscher",
+          "place_exists",
+          "place_type",
+          "npc_role",
+          "npc_place",
+          "npc_people",
+          "npc_profession",
+          "guild_seat",
+          "member_from",
+          "position",
+          "related_with",
+          "relation",
+          "ruler",
           "npc_status",
-          "wetter",
-          "besitz",
-          "ernte"
+          "weather",
+          "possession",
+          "harvest"
          ]
         },
-        "subjekt_id": {
+        "subject_id": {
          "type": "string"
         },
-        "wert": {
+        "value": {
          "type": "string"
         },
         "zone_id": {
          "type": "string"
         },
-        "neu": {
+        "new": {
          "type": "boolean"
         },
-        "geruecht": {
+        "rumor": {
          "type": "boolean"
         }
        },
        "required": [
-        "art",
-        "subjekt_id",
-        "wert",
+        "kind",
+        "subject_id",
+        "value",
         "zone_id",
-        "neu",
-        "geruecht"
+        "new",
+        "rumor"
        ],
        "additionalProperties": false
       }
@@ -172,82 +172,82 @@
      "terrain": {
       "type": "string"
      },
-     "bezug_zone": {
+     "ref_zone": {
       "type": "string"
      },
-     "lage": {
+     "position": {
       "type": "string"
      },
      "status": {
       "type": "string",
       "enum": [
-       "offen"
+       "open"
       ]
      }
     },
     "required": [
-     "bedarf_id",
+     "need_id",
      "quest_id",
-     "art",
-     "beschreibung",
-     "steckbrief",
+     "kind",
+     "description",
+     "profile_card",
      "terrain",
-     "bezug_zone",
-     "lage",
+     "ref_zone",
+     "position",
      "status"
     ],
     "additionalProperties": false
    }
   },
-  "behauptungen": {
+  "claims": {
    "type": "array",
    "items": {
     "type": "object",
     "properties": {
-     "art": {
+     "kind": {
       "type": "string",
       "enum": [
-       "ort_existiert",
-       "ort_typ",
-       "npc_rolle",
-       "npc_ort",
-       "npc_volk",
-       "npc_beruf",
-       "gilde_sitz",
-       "mitglied_von",
-       "lage",
-       "verwandt_mit",
-       "beziehung",
-       "herrscher",
+       "place_exists",
+       "place_type",
+       "npc_role",
+       "npc_place",
+       "npc_people",
+       "npc_profession",
+       "guild_seat",
+       "member_from",
+       "position",
+       "related_with",
+       "relation",
+       "ruler",
        "npc_status",
-       "wetter",
-       "besitz",
-       "ernte"
+       "weather",
+       "possession",
+       "harvest"
       ]
      },
-     "subjekt_id": {
+     "subject_id": {
       "type": "string"
      },
-     "wert": {
+     "value": {
       "type": "string"
      },
      "zone_id": {
       "type": "string"
      },
-     "neu": {
+     "new": {
       "type": "boolean"
      },
-     "geruecht": {
+     "rumor": {
       "type": "boolean"
      }
     },
     "required": [
-     "art",
-     "subjekt_id",
-     "wert",
+     "kind",
+     "subject_id",
+     "value",
      "zone_id",
-     "neu",
-     "geruecht"
+     "new",
+     "rumor"
     ],
     "additionalProperties": false
    }
@@ -255,16 +255,16 @@
  },
  "required": [
   "quest_id",
-  "titel",
-  "auftraggeber_npc",
-  "anlass",
-  "modus",
-  "schritte",
-  "belohnung",
-  "frist_min",
-  "herkunft",
-  "bedarfe",
-  "behauptungen"
+  "title",
+  "quest_giver_npc",
+  "occasion",
+  "mode",
+  "steps",
+  "reward",
+  "deadline_min",
+  "origin",
+  "needs",
+  "claims"
  ],
  "additionalProperties": false
 }

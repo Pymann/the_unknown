@@ -1,0 +1,31 @@
+# NpcProfile: wie ein NPC spricht und was er weiss.  Entsteht einmal (Vorlage
+# oder KI) und wird danach nur gelesen; seine `claims` werden beim
+# Annehmen feste Fakten (Beruf, Herkunft ...).
+#
+# QuestProgress: Fortschritt eines Spielers in einer Quest (gehoert in den
+# SaveState, spaeter auf den Server).
+# Neue Felder nur am ENDE anhaengen.
+
+- import: "src/shared/story/world_fact.aiml"
+
+- model:
+    name: NpcProfile
+    fields:
+      - [npc_id,       string]
+      - [speech_style,  string]
+      - [knowledge,       list<string>]
+      - [secret,    string]
+      - [target,         string]
+      - [quest_ids,    list<string>]
+      - [claims, list<Claim>]
+      # Fakt-Arten, bei denen dieser NPC bewusst die Unwahrheit sagt
+      - [lies_about,  list<string>]
+
+- model:
+    name: QuestProgress
+    fields:
+      - [quest_id,   string]
+      - [step_idx, i32]
+      - [counter,    i32]
+      # angeboten, aktiv, erledigt, gescheitert
+      - [status,     string]

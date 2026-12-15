@@ -1,0 +1,152 @@
+# Unit-Test ZoneFurnisher und ZonePlan: ueber viele Seeds entstehen
+# Haendler, Hoehlen und Portale, jede Zone besteht den MapValidator, die
+# Hoehle hat einen Innenraum mit Truhe und Ausgang; gleicher Seed = gleiche
+# Ausstattung.  Ein gepruefter Plan bestimmt Name, Boden, Haendler, Sonderort
+# und Bewohner; der Pruefer lehnt kaputte Plaene ab.
+
+- import: "src/shared/world/zone_generator.aiml"
+
+- def:
+    name: tag_da
+    args: [[ask, WorldFragment], [tag, string]]
+    return: bool
+    body:
+      - return: { call: [ask.zone.zone_tags.contains, tag] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [generator.enemy_catalog, { new: EnemyCatalog }]
+      - call: [generator.enemy_catalog.standard_laden]
+      - decl: [merchant, i32, 0]
+      - decl: [caves, i32, 0]
+      - decl: [portals, i32, 0]
+      - decl: [seed, i32, 1]
+      - while:
+          condition: { lt: [seed, 41] }
+          body:
+            - decl: [ask, WorldFragment, { call: [generator.generate, { "*": [seed, 7919] }, "start_town", "east"] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [generator.last_error, 0] }]
+                - print: ["FAIL Seed ${seed}: ${first}"]
+                - set: [red, { +: [red, 1] }]
+            - if: [{ gt: [ask.npcs.len, 2] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: ${ask.npcs.len} NPCs (at most 2)"]
+                - set: [red, { +: [red, 1] }]
+            - if: [{ call: [tag_da, ask, "merchant"] }, true]
+              then:
+                - set: [merchant, { +: [merchant, 1] }]
+                - decl: [h_idx, i32, 0]
+                - decl: [found, bool, false]
+                - while:
+                    condition: { lt: [h_idx, ask.npcs.len] }
+                    body:
+                      - decl: [npc, Npc, { at: [ask.npcs, h_idx] }]
+                      - if: [{ eq: [npc.role, "merchant"] }, true]
+                        then:
+                          - set: [found, true]
+                      - set: [h_idx, { +: [h_idx, 1] }]
+                - if: [{ eq: [found, false] }, true]
+                  then:
+                    - print: ["FAIL seed ${seed}: merchant tag without merchant"]
+                    - set: [red, { +: [red, 1] }]
+            - if: [{ call: [tag_da, ask, "cave"] }, true]
+              then:
+                - set: [caves, { +: [caves, 1] }]
+                - decl: [o_idx, i32, 0]
+                - while:
+                    condition: { lt: [o_idx, ask.places.len] }
+                    body:
+                      - decl: [place, Place, { at: [ask.places, o_idx] }]
+                      - if: [{ eq: [place.place_type, "cave_entrance"] }, true]
+                        then:
+                          - decl: [bottom, string, { at: [place.inside.ground, 9] }]
+                          - if: [{ or: [{ neq: [place.inside.width, 14] }, { neq: [place.inside.objects.len, 1] }, { neq: [{ call: [bottom.substr, 6, 2] }, "__"] }] }, true]
+                            then:
+                              - print: ["FAIL seed ${seed}: cave without chest or exit"]
+                              - set: [red, { +: [red, 1] }]
+                      - set: [o_idx, { +: [o_idx, 1] }]
+            - if: [{ call: [tag_da, ask, "portal"] }, true]
+              then:
+                - set: [portals, { +: [portals, 1] }]
+            - set: [seed, { +: [seed, 1] }]
+      - print: ["40 zones: ${merchant} merchants, ${caves} caves, ${portals} portals"]
+      - if: [{ or: [{ eq: [merchant, 0] }, { eq: [caves, 0] }, { eq: [portals, 0] }] }, true]
+        then:
+          - print: ["FAIL not all special places occur"]
+          - set: [red, { +: [red, 1] }]
+      # Gleicher Seed: gleiche Ausstattung
+      - decl: [one, WorldFragment, { call: [generator.generate, 555, "start_town", "north"] }]
+      - decl: [two, WorldFragment, { call: [generator.generate, 555, "start_town", "north"] }]
+      - if: [{ or: [{ neq: [one.npcs.len, two.npcs.len] }, { neq: [one.map.objects.len, two.map.objects.len] }, { neq: [one.zone.zone_tags.len, two.zone.zone_tags.len] }] }, true]
+        then:
+          - print: ["FAIL same seed, different furnishing"]
+          - set: [red, { +: [red, 1] }]
+
+      # Plan: Pruefer nimmt einen guten an ...
+      - decl: [checker, ptr<ZonePlanChecker>, { new: ZonePlanChecker }]
+      - call: [checker.setup, generator.enemy_catalog.kinds]
+      - decl: [plan, ZonePlan]
+      - set: [plan.name, "MoorGround"]
+      - set: [plan.description, "A silent moor where will-o'-the-wisps dance."]
+      - set: [plan.terrain, "swamp"]
+      - set: [plan.merchant, true]
+      - set: [plan.special_place, "cave"]
+      - decl: [edda, NpcPlan]
+      - set: [edda.name, "Edda"]
+      - set: [edda.role, "scholar"]
+      - set: [edda.nature, "curious, collects will-o'-the-wisps"]
+      - call: [plan.npcs.push, edda]
+      - call: [plan.enemy_kinds.push, "mist_spirit"]
+      - decl: [p_error, list<string>, { call: [checker.check, plan] }]
+      - if: [{ gt: [p_error.len, 0] }, true]
+        then:
+          - decl: [p_first, string, { at: [p_error, 0] }]
+          - print: ["FAIL good plan rejected: ${p_first}"]
+          - set: [red, { +: [red, 1] }]
+      # ... und baut danach die Zone
+      - call: [generator.plan_set, plan]
+      - decl: [planned, WorldFragment, { call: [generator.generate, 4242, "start_town", "west"] }]
+      - if: [{ or: [{ neq: [planned.zone.name, "MoorGround"] }, { neq: [planned.zone.terrain, "swamp"] }, { eq: [{ call: [tag_da, planned, "merchant"] }, false] }, { eq: [{ call: [tag_da, planned, "cave"] }, false] }, { neq: [planned.npcs.len, 2] }] }, true]
+        then:
+          - print: ["FAIL plan not applied: ${planned.zone.name} ${planned.zone.terrain} ${planned.npcs.len} NPCs"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [g_idx, i32, 0]
+      - while:
+          condition: { lt: [g_idx, planned.enemy.len] }
+          body:
+            - decl: [foe, Enemy, { at: [planned.enemy, g_idx] }]
+            - if: [{ and: [{ eq: [foe.place_id.len, 0] }, { neq: [foe.kind, "mist_spirit"] }] }, true]
+              then:
+                - print: ["FAIL plan enemy ${foe.kind} instead of mist_spirit"]
+                - set: [red, { +: [red, 1] }]
+            - set: [g_idx, { +: [g_idx, 1] }]
+      # Der Plan gilt nur einmal
+      - if: [{ eq: [generator.plan_ready, true] }, true]
+        then:
+          - print: ["FAIL plan gets stuck"]
+          - set: [red, { +: [red, 1] }]
+      # Kaputter Plan: abgelehnt
+      - set: [plan.name, "X1"]
+      - set: [plan.terrain, "lava"]
+      - set: [plan.special_place, "dragon_hoard"]
+      - set: [edda.role, "dragon"]
+      - decl: [broken, list<NpcPlan>]
+      - call: [broken.push, edda]
+      - set: [plan.npcs, broken]
+      - call: [plan.enemy_kinds.push, "dragon"]
+      - set: [p_error, { call: [checker.check, plan] }]
+      - if: [{ lt: [p_error.len, 5] }, true]
+        then:
+          - print: ["FAIL broken plan: only ${p_error.len} errors"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - return: 1
+      - print: ["test_zone_furnisher: PASS"]
+      - return: 0

@@ -32,7 +32,7 @@
     "linker": {
         "name": "__exodus_cache/git/emsdk/current/upstream/emscripten/em++",
         "flags": [
-            "--preload-file=data/welt@data/welt",
+            "--preload-file=data/world@data/world",
             "--preload-file=data/schemas@data/schemas",
             "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString','ccall','cwrap','Asyncify']",
             "-sASYNCIFY=1",

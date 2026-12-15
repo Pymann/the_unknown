@@ -1,0 +1,164 @@
+# FactBasis: was in der Welt wahr ist, und die Pruefung einer Claim
+# dagegen (Abschnitt "Weltkonsistenz" im Architekturvorschlag).
+#
+# Ein Fakt ist eindeutig durch (art, subject_id).  Eine Claim, die fuer
+# dasselbe Paar einen anderen Wert nennt, ist ein Widerspruch, gleich ob die
+# Art fest, langsam oder fluechtig ist: aendern darf den Wert nur ein Ereignis
+# des Servers, nie ein Text.  Neu einfuehren darf ein Text nur Arten, die die
+# Weltbibel dafuer freigibt.
+#
+# `catalogs` wird von der StoryRuntime (classgroup) verdrahtet.
+
+- import: "src/shared/story/story_catalogs.aiml"
+- import: "src/shared/story/world_fact.aiml"
+- import: "src/shared/world/world_fragment.aiml"
+
+- class:
+    name: FactBasis
+    members:
+      - [facts,   list<WorldFact>, null, { access: public }]
+      - [catalogs, ref<StoryCatalogs>, null, { access: public }]
+    methods:
+      # Index des Fakts (art, subjekt), -1 wenn es ihn nicht gibt.
+      - def:
+          name: search
+          access: public
+          args: [[kind, string], [subject, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.facts.len] }
+                body:
+                  - decl: [fact, WorldFact, { at: [<.facts, idx] }]
+                  - if: [{ and: [{ eq: [fact.kind, kind] }, { eq: [fact.subject_id, subject] }] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Wert des Fakts, "" wenn es ihn nicht gibt.
+      - def:
+          name: value
+          access: public
+          args: [[kind, string], [subject, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.search, kind, subject] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [fact, WorldFact, { at: [<.facts, idx] }]
+            - return: "${fact.value}"
+
+      # Legt einen Fakt an.  Gibt es (art, subjekt) schon, bleibt der alte
+      # Wert (erster gewinnt) und die Rueckgabe ist false.
+      - def:
+          name: set
+          access: public
+          args: [[kind, string], [subject, string], [value, string], [zone_id, string], [source, string]]
+          return: bool
+          body:
+            - if: [{ ge: [{ call: [<.search, kind, subject] }, 0] }, true]
+              then:
+                - return: false
+            - decl: [new, WorldFact]
+            - set: [new.fact_id, "${kind}:${subject}"]
+            - set: [new.kind, "${kind}"]
+            - set: [new.subject_id, "${subject}"]
+            - set: [new.value, "${value}"]
+            - set: [new.zone_id, "${zone_id}"]
+            - set: [new.source, "${source}"]
+            - call: [<.facts.push, new]
+            - return: true
+
+      # Zone, Orte und NPCs eines Fragments werden feste Fakten.
+      - def:
+          name: off_fragment
+          access: public
+          args: [[ask, WorldFragment]]
+          body:
+            - decl: [zone_id, string, ask.zone.zone_id]
+            - call: [<.set, "place_exists", zone_id, "zone", zone_id, "world"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, ask.places.len] }
+                body:
+                  - decl: [place, Place, { at: [ask.places, idx] }]
+                  - call: [<.set, "place_exists", place.place_id, "place", zone_id, "world"]
+                  - call: [<.set, "place_type", place.place_id, place.place_type, zone_id, "world"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, ask.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [ask.npcs, idx] }]
+                  - call: [<.set, "npc_role", npc.npc_id, npc.role, zone_id, "world"]
+                  - call: [<.set, "npc_place", npc.npc_id, npc.place_id, zone_id, "world"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: ist_npc
+          access: public
+          args: [[ident, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.search, "npc_role", ident] }, 0] }
+
+      # Zone oder Place.
+      - def:
+          name: ist_place
+          access: public
+          args: [[ident, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.search, "place_exists", ident] }, 0] }
+
+      # "" = passt zur Welt, sonst eine Meldung fuer das Modell.
+      - def:
+          name: contradiction
+          access: public
+          args: [[keep, Claim]]
+          return: string
+          body:
+            - if: [{ eq: [keep.rumor, true] }, true]
+              then:
+                - return: ""
+            - decl: [best, string, { call: [<.catalogs.durability, keep.kind] }]
+            - if: [{ eq: [best.len, 0] }, true]
+              then:
+                - return: "Claim about '${keep.subject_id}': kind '${keep.kind}' is not in the catalog"
+            - if: [{ or: [{ eq: [keep.subject_id.len, 0] }, { eq: [keep.value.len, 0] }] }, true]
+              then:
+                - return: "Claim of kind '${keep.kind}': subject_id or value is missing"
+            - decl: [idx, i32, { call: [<.search, keep.kind, keep.subject_id] }]
+            - if: [{ ge: [idx, 0] }, true]
+              then:
+                - decl: [fact, WorldFact, { at: [<.facts, idx] }]
+                - if: [{ neq: [fact.value, keep.value] }, true]
+                  then:
+                    - return: "Contradiction: '${keep.subject_id}' has ${keep.kind} '${fact.value}', not '${keep.value}'"
+                - return: ""
+            - if: [{ eq: [keep.new, false] }, true]
+              then:
+                - return: "Unknown: ${keep.kind} of '${keep.subject_id}' does not exist in the world (mark as new or omit)"
+            - if: [{ eq: [{ call: [<.catalogs.new_allowed, keep.kind] }, false] }, true]
+              then:
+                - return: "A text may not newly introduce ${keep.kind} ('${keep.subject_id}')"
+            - return: ""
+
+      # Nach dem Annehmen: neue Behauptungen (ohne Geruechte) werden Fakten.
+      - def:
+          name: adopt
+          access: public
+          args: [[list_of, list<Claim>], [source, string]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, list_of.len] }
+                body:
+                  - decl: [keep, Claim, { at: [list_of, idx] }]
+                  - if: [{ and: [{ eq: [keep.new, true] }, { eq: [keep.rumor, false] }] }, true]
+                    then:
+                      - call: [<.set, keep.kind, keep.subject_id, keep.value, keep.zone_id, source]
+                  - set: [idx, { +: [idx, 1] }]

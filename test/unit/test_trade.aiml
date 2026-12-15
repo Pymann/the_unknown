@@ -1,0 +1,83 @@
+# Unit-Test TradeLogic: Preise aus der Weltbibel, kaufen mit und ohne
+# genug Gold, voller Beutel, verkaufen (halber Preis, mindestens 1),
+# Gold fuer Beute und Truhen im Rahmen.
+
+- import: "src/shared/player/trade.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [trade, ptr<TradeLogic>, { new: TradeLogic }]
+      - call: [trade.standard_laden]
+      - if: [{ or: [{ gt: [trade.error.len, 0] }, { lt: [trade.goods.len, 5] }] }, true]
+        then:
+          - print: ["FAIL goods not loaded: ${trade.error}"]
+          - return: 1
+      - if: [{ or: [{ neq: [{ call: [trade.price, "healing_potion"] }, 12] }, { neq: [{ call: [trade.price, "crystal"] }, -1] }] }, true]
+        then:
+          - print: ["FAIL prices"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [inv, ptr<Inventory>, { new: Inventory }]
+      - call: [inv.setup]
+      - decl: [potion, Item]
+      - set: [potion.item_id, "healing_potion"]
+      - set: [potion.name, "Healing Potion"]
+      - decl: [idx, i32, { call: [trade.goods.index_of, "healing_potion"] }]
+      # Ohne Gold: nichts
+      - decl: [base, string, { call: [trade.buy, inv, idx, potion] }]
+      - if: [{ or: [{ eq: [base.len, 0] }, { neq: [inv.bag.len, 0] }] }, true]
+        then:
+          - print: ["FAIL buying without gold goes through"]
+          - set: [red, { +: [red, 1] }]
+      # Mit Gold: Trank im Beutel, Gold weg
+      - set: [inv.gold, 20]
+      - set: [base, { call: [trade.buy, inv, idx, potion] }]
+      - if: [{ or: [{ gt: [base.len, 0] }, { neq: [inv.bag.len, 1] }, { neq: [inv.gold, 8] }] }, true]
+        then:
+          - print: ["FAIL buy: '${base}' gold ${inv.gold}"]
+          - set: [red, { +: [red, 1] }]
+      # Verkaufen: halber Preis
+      - if: [{ neq: [{ call: [trade.sell, inv, 0] }, 6] }, true]
+        then:
+          - print: ["FAIL sale does not bring 6"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ neq: [inv.gold, 14] }, { neq: [inv.bag.len, 0] }] }, true]
+        then:
+          - print: ["FAIL after sale gold ${inv.gold}"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [trade.sell, inv, 0] }, -1] }, true]
+        then:
+          - print: ["FAIL sale from an empty bag"]
+          - set: [red, { +: [red, 1] }]
+      # Unbekanntes kauft er fuer 1 Gold
+      - if: [{ neq: [{ call: [trade.purchase, "pebble"] }, 1] }, true]
+        then:
+          - print: ["FAIL purchase of unknown item"]
+          - set: [red, { +: [red, 1] }]
+      # Voller Beutel: kein Kauf, Gold bleibt
+      - set: [inv.bag_max, 0]
+      - set: [base, { call: [trade.buy, inv, idx, potion] }]
+      - if: [{ or: [{ eq: [base.len, 0] }, { neq: [inv.gold, 14] }] }, true]
+        then:
+          - print: ["FAIL full bag"]
+          - set: [red, { +: [red, 1] }]
+      # Beute und Truhe im Rahmen
+      - decl: [round, i32, 0]
+      - while:
+          condition: { lt: [round, 50] }
+          body:
+            - decl: [loot, i32, { call: [trade.loot_gold, 3] }]
+            - decl: [chest, i32, { call: [trade.chest_gold] }]
+            - if: [{ or: [{ lt: [loot, 6] }, { gt: [loot, 18] }, { lt: [chest, 15] }, { gt: [chest, 40] }] }, true]
+              then:
+                - print: ["FAIL gold outside: ${loot} ${chest}"]
+                - set: [red, { +: [red, 1] }]
+                - set: [round, 50]
+            - set: [round, { +: [round, 1] }]
+      - if: [{ gt: [red, 0] }, true]
+        then:
+          - return: 1
+      - print: ["test_trade: PASS"]
+      - return: 0

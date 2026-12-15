@@ -1,0 +1,740 @@
+# WorldScene: die begehbare Welt einer Zone im Client.
+#
+# Haelt das WorldFragment, die gerade betretene Karte (draussen = Zonenkarte,
+# drinnen = Karte eines Orts), den Helden und die Ansicht.  Tueren auf der
+# Zonenkarte fuehren in den Innenraum ihres Orts; wer drinnen die unterste
+# Reihe betritt, steht wieder vor der Tuer (doc/spec/map_collision.md).
+#
+# `step` ist die testbare Logik ohne Tasten; `tick` liest Tasten
+# (WASD/Pfeile) oder Tap/Hold auf der Karte (Handy) und zeichnet.  Ein
+# Tippen setzt ein Ziel, der Held laeuft hin, bis er da ist oder anstoesst.
+# Das Steuerpad (ControlPad) setzt pad_active/pad_x/pad_y vor `tick`.
+
+
+- import: "src/shared/world/world_fragment.aiml"
+- import: "src/client/world/hero_movement.aiml"
+- import: "src/client/world/map_view.aiml"
+
+- class:
+    name: WorldScene
+    members:
+      - [fragment,   WorldFragment, null, { access: public }]
+      - [map,      TileMap, null, { access: public }]
+      - [grid,     list<i32>, null, { access: public }]
+      - [collision,  ptr<MapCollision>, null, { access: public }]
+      - [hero,       ptr<HeroMovement>, null, { access: public }]
+      - [view,    ptr<MapView>, null, { access: public }]
+      - [place_idx,    i32, -1, { access: public }]
+      - [back_x,  i32, 0, { access: public }]
+      - [back_y,  i32, 0, { access: public }]
+      - [last_x,   i32, -1, { access: public }]
+      - [last_y,   i32, -1, { access: public }]
+      - [with_graphics, i32, 1, { access: public }]
+      - [visible,   i32, 0, { access: public }]
+      - [target_active, i32, 0, { access: public }]
+      - [target_x,     f32, 0.0, { access: public }]
+      - [target_y,     f32, 0.0, { access: public }]
+      - [exit_reported, string, "", { access: public }]
+      - [pad_active,  i32, 0, { access: public }]
+      - [pad_x,      f32, 0.0, { access: public }]
+      - [pad_y,      f32, 0.0, { access: public }]
+      - [npc_number,   i32, 0, { access: public }]
+      # Wo die NPCs der Karte stehen (Reden: wer ist am naechsten?)
+      - [npc_ids,    list<string>, null, { access: public }]
+      - [npc_columns, list<i32>, null, { access: public }]
+      - [npc_rows, list<i32>, null, { access: public }]
+      # 1 = keine Eingaben (Vollbild-Karte offen)
+      - [locked,   i32, 0, { access: public }]
+    methods:
+      # npc_id des NPCs auf der Kachel unter dem Kartenpunkt (Pixel), sonst "".
+      - def:
+          name: npc_at
+          access: public
+          args: [[map_x, f32], [map_y, f32]]
+          return: string
+          body:
+            - decl: [column, i32, { cast: [{ call: [math.floor, { "/": [map_x, 32.0] }] }, i32] }]
+            - decl: [row, i32, { cast: [{ call: [math.floor, { "/": [map_y, 32.0] }] }, i32] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.npc_ids.len] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [<.npc_columns, idx] }, column] }, { eq: [{ at: [<.npc_rows, idx] }, row] }] }, true]
+                    then:
+                      - return: "${{ at: [<.npc_ids, idx] }}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      # npc_id des naechsten NPCs hoechstens `wide` Kacheln entfernt, sonst "".
+      - def:
+          name: next_npc
+          access: public
+          args: [[wide, i32]]
+          return: string
+          body:
+            - decl: [h_x, i32, { call: [<.hero.column] }]
+            - decl: [h_y, i32, { call: [<.hero.row] }]
+            - decl: [best, i32, { +: [wide, 1] }]
+            - decl: [hit, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.npc_ids.len] }
+                body:
+                  - decl: [gap, i32, { call: [math.max, { call: [math.abs, { -: [{ at: [<.npc_columns, idx] }, h_x] }] }, { call: [math.abs, { -: [{ at: [<.npc_rows, idx] }, h_y] }] }] }]
+                  - if: [{ lt: [gap, best] }, true]
+                    then:
+                      - set: [best, gap]
+                      - set: [hit, "${{ at: [<.npc_ids, idx] }}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: hit
+
+      # Wo ist der Held gerade?  "" = draussen, sonst die place_id.
+      - def:
+          name: place_id
+          access: public
+          return: string
+          body:
+            - if: [{ lt: [<.place_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [place, Place, { at: [<.fragment.places, <.place_idx] }]
+            - return: place.place_id
+
+      - def:
+          name: map_set
+          access: public
+          args: [[new, TileMap]]
+          body:
+            - set: [<.map, new]
+            - set: [<.grid, { call: [<.collision.grid, <.map] }]
+            - if: [{ eq: [<.with_graphics, 1] }, true]
+              then:
+                - call: [<.view.build, <.map]
+            - call: [<.npcs_set_up]
+
+      # Steht der NPC auf der gerade betretenen Karte?  Drinnen: die NPCs des
+      # Raums.  Draussen: die NPCs von Orten ohne Innenraum (Platz, Brunnen ...).
+      - def:
+          name: npc_here_visible
+          access: public
+          args: [[npc, Npc]]
+          return: bool
+          body:
+            - if: [{ ge: [<.place_idx, 0] }, true]
+              then:
+                - return: { eq: [npc.place_id, { call: [<.place_id] }] }
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.places.len] }
+                body:
+                  - decl: [place, Place, { at: [<.fragment.places, idx] }]
+                  - if: [{ eq: [place.place_id, npc.place_id] }, true]
+                    then:
+                      - return: { eq: [place.inside.width, 0] }
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # NPCs der Karte auf freie Kacheln nahe der Mitte stellen; ihre Kachel
+      # ist dann blockiert.  Mit Grafik zeigt die Ansicht sie als Figur.
+      - def:
+          name: npcs_set_up
+          access: public
+          body:
+            - set: [<.npc_number, 0]
+            - call: [<.npc_ids.clear]
+            - call: [<.npc_columns.clear]
+            - call: [<.npc_rows.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [<.fragment.npcs, idx] }]
+                  - if: [{ call: [<.npc_here_visible, npc] }, true]
+                    then:
+                      # Vor seinem Stand (Objekt mit object_id = place_id), sonst nahe der Mitte.
+                      - decl: [slot, list<i32>, { call: [<.free_near, { "/": [<.map.width, 2] }, { "/": [<.map.height, 2] }] }]
+                      - decl: [o_idx, i32, 0]
+                      - while:
+                          condition: { lt: [o_idx, <.map.objects.len] }
+                          body:
+                            - decl: [obj, MapObject, { at: [<.map.objects, o_idx] }]
+                            - if: [{ eq: [obj.object_id, npc.place_id] }, true]
+                              then:
+                                - set: [slot, { call: [<.free_near, obj.pos_x, { +: [obj.pos_y, obj.height] }] }]
+                            - set: [o_idx, { +: [o_idx, 1] }]
+                      - decl: [column, i32, { at: [slot, 0] }]
+                      - decl: [row, i32, { at: [slot, 1] }]
+                      - idx: [<.grid, { +: [{ "*": [row, <.map.width] }, column] }, 1]
+                      - set: [<.npc_number, { +: [<.npc_number, 1] }]
+                      - call: [<.npc_ids.push, "${npc.npc_id}"]
+                      - call: [<.npc_columns.push, column]
+                      - call: [<.npc_rows.push, row]
+                      - if: [{ eq: [<.with_graphics, 1] }, true]
+                        then:
+                          - call: [<.view.figure_set, column, row, { call: [<.view.graphics.npc, npc.role] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Naechste freie Kachel zu (spalte, reihe), ringweise gesucht.
+      - def:
+          name: free_near
+          access: public
+          args: [[column, i32], [row, i32]]
+          return: list<i32>
+          body:
+            - decl: [radius, i32, 0]
+            - while:
+                condition: { lt: [radius, { +: [<.map.width, <.map.height] }] }
+                body:
+                  - decl: [d_y, i32, { -: [0, radius] }]
+                  - while:
+                      condition: { le: [d_y, radius] }
+                      body:
+                        - decl: [d_x, i32, { -: [0, radius] }]
+                        - while:
+                            condition: { le: [d_x, radius] }
+                            body:
+                              - decl: [p_x, i32, { +: [column, d_x] }]
+                              - decl: [p_y, i32, { +: [row, d_y] }]
+                              - if: [{ and: [{ ge: [p_x, 0] }, { ge: [p_y, 0] }, { lt: [p_x, <.map.width] }, { lt: [p_y, <.map.height] }] }, true]
+                                then:
+                                  - if: [{ eq: [{ at: [<.grid, { +: [{ "*": [p_y, <.map.width] }, p_x] }] }, 0] }, true]
+                                    then:
+                                      - return: [p_x, p_y]
+                              - set: [d_x, { +: [d_x, 1] }]
+                        - set: [d_y, { +: [d_y, 1] }]
+                  - set: [radius, { +: [radius, 1] }]
+            - return: [0, 0]
+
+      # Frei fuer ein neues Ding: auf der Karte, begehbar, nicht der Held.
+      - def:
+          name: free_for_thing
+          access: public
+          args: [[column, i32], [row, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ lt: [column, 0] }, { lt: [row, 0] }, { ge: [column, <.map.width] }, { ge: [row, <.map.height] }] }, true]
+              then:
+                - return: false
+            - if: [{ and: [{ eq: [column, { call: [<.hero.column] }] }, { eq: [row, { call: [<.hero.row] }] }] }, true]
+              then:
+                - return: false
+            - return: { eq: [{ at: [<.grid, { +: [{ "*": [row, <.map.width] }, column] }] }, 0] }
+
+      # Kandidaten (x, y, x, y ...) rund um ein Objekt: erst die Reihe darueber
+      # ("dahinter"), dann links und rechts, dann davor.
+      - def:
+          name: slot_um
+          access: public
+          args: [[obj, MapObject]]
+          return: list<i32>
+          body:
+            - decl: [out, list<i32>]
+            - decl: [d_x, i32, 0]
+            - while:
+                condition: { lt: [d_x, obj.width] }
+                body:
+                  - call: [out.push, { +: [obj.pos_x, d_x] }]
+                  - call: [out.push, { -: [obj.pos_y, 1] }]
+                  - set: [d_x, { +: [d_x, 1] }]
+            - decl: [d_y, i32, 0]
+            - while:
+                condition: { lt: [d_y, obj.height] }
+                body:
+                  - call: [out.push, { -: [obj.pos_x, 1] }]
+                  - call: [out.push, { +: [obj.pos_y, d_y] }]
+                  - call: [out.push, { +: [obj.pos_x, obj.width] }]
+                  - call: [out.push, { +: [obj.pos_y, d_y] }]
+                  - set: [d_y, { +: [d_y, 1] }]
+            - set: [d_x, 0]
+            - while:
+                condition: { lt: [d_x, obj.width] }
+                body:
+                  - call: [out.push, { +: [obj.pos_x, d_x] }]
+                  - call: [out.push, { +: [obj.pos_y, obj.height] }]
+                  - set: [d_x, { +: [d_x, 1] }]
+            - return: out
+
+      # Ein Ding aus einem Dialog sichtbar hinstellen: neben ein Objekt der Art
+      # `near`, sonst neben den Helden.  Steht `object_id` schon da, passiert
+      # nichts.  Die Karte im Fragment wird mitgeaendert (wird mit der Zone
+      # gespeichert).  Rueckgabe: gestellt?
+      # Die betretene Karte ersetzen (neu zeichnen) und ins Fragment schreiben.
+      - def:
+          name: map_change
+          access: public
+          args: [[map_new, TileMap]]
+          body:
+            - call: [<.map_set, map_new]
+            - if: [{ lt: [<.place_idx, 0] }, true]
+              then:
+                - set: [<.fragment.map, map_new]
+              else:
+                - decl: [place, Place, { at: [<.fragment.places, <.place_idx] }]
+                - set: [place.inside, map_new]
+                - idx: [<.fragment.places, <.place_idx, place]
+
+      # Objekt der betretenen Karte entfernen (eingesammelt).  false = nicht da.
+      - def:
+          name: object_remove
+          access: public
+          args: [[object_id, string]]
+          return: bool
+          body:
+            - decl: [map_new, TileMap, <.map]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map_new.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map_new.objects, idx] }]
+                  - if: [{ eq: [obj.object_id, object_id] }, true]
+                    then:
+                      - call: [map_new.objects.remove, idx]
+                      - call: [<.map_change, map_new]
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # Objekt draussen (Zonenkarte) aufstellen; ist der Held draussen, wird
+      # neu gezeichnet.
+      - def:
+          name: object_outside
+          access: public
+          args: [[new, MapObject]]
+          body:
+            - decl: [map_new, TileMap, <.fragment.map]
+            - call: [map_new.objects.push, new]
+            - set: [<.fragment.map, map_new]
+            - if: [{ lt: [<.place_idx, 0] }, true]
+              then:
+                - call: [<.map_set, map_new]
+
+      - def:
+          name: thing_spots
+          access: public
+          args: [[object_id, string], [kind, string], [near, string]]
+          return: bool
+          body:
+            - decl: [slots, list<i32>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [<.map.objects, idx] }]
+                  - if: [{ eq: [obj.object_id, object_id] }, true]
+                    then:
+                      - return: false
+                  - if: [{ and: [{ gt: [near.len, 0] }, { eq: [obj.kind, near] }] }, true]
+                    then:
+                      - decl: [all_around, list<i32>, { call: [<.slot_um, obj] }]
+                      - decl: [u_idx, i32, 0]
+                      - while:
+                          condition: { lt: [u_idx, all_around.len] }
+                          body:
+                            - call: [slots.push, { at: [all_around, u_idx] }]
+                            - set: [u_idx, { +: [u_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            # Rueckfall: die acht Nachbarn des Helden
+            - decl: [h_x, i32, { call: [<.hero.column] }]
+            - decl: [h_y, i32, { call: [<.hero.row] }]
+            - decl: [neighbors, list<i32>, [0, -1, -1, 0, 1, 0, 0, 1, -1, -1, 1, -1, -1, 1, 1, 1]]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, neighbors.len] }
+                body:
+                  - call: [slots.push, { +: [h_x, { at: [neighbors, idx] }] }]
+                  - call: [slots.push, { +: [h_y, { at: [neighbors, { +: [idx, 1] }] }] }]
+                  - set: [idx, { +: [idx, 2] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, slots.len] }
+                body:
+                  - decl: [p_x, i32, { at: [slots, idx] }]
+                  - decl: [p_y, i32, { at: [slots, { +: [idx, 1] }] }]
+                  - if: [{ call: [<.free_for_thing, p_x, p_y] }, true]
+                    then:
+                      - decl: [new, MapObject]
+                      - set: [new.object_id, "${object_id}"]
+                      - set: [new.kind, "${kind}"]
+                      - set: [new.pos_x, p_x]
+                      - set: [new.pos_y, p_y]
+                      - set: [new.width, 1]
+                      - set: [new.height, 1]
+                      - decl: [map_new, TileMap, <.map]
+                      - call: [map_new.objects.push, new]
+                      - call: [<.map_change, map_new]
+                      - return: true
+                  - set: [idx, { +: [idx, 2] }]
+            - return: false
+
+      - def:
+          name: spots
+          access: public
+          args: [[column, i32], [row, i32], [facing, string]]
+          body:
+            - call: [<.hero.up_tile, column, row, facing]
+            - set: [<.last_x, column]
+            - set: [<.last_y, row]
+
+      # Fragment laden und den Helden auf die Zonenkarte stellen, moeglichst
+      # nahe der Mitte.  with_graphics 0: ohne Fenster (Unit-Tests).
+      - def:
+          name: laden
+          access: public
+          args: [[ask, WorldFragment], [graphics, i32]]
+          body:
+            - set: [<.with_graphics, graphics]
+            - set: [<.fragment, ask]
+            - if: [{ eq: [<.collision, null] }, true]
+              then:
+                - set: [<.collision, { new: MapCollision }]
+                - set: [<.hero, { new: HeroMovement }]
+                - set: [<.view, { new: MapView }]
+            - set: [<.place_idx, -1]
+            - call: [<.map_set, <.fragment.map]
+            - decl: [slot, list<i32>, { call: [<.free_near, { "/": [<.map.width, 2] }, { "/": [<.map.height, 2] }] }]
+            - call: [<.spots, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+
+      - def:
+          name: has_map
+          access: public
+          return: bool
+          body:
+            - return: { gt: [<.fragment.map.width, 0] }
+
+      # Durch die Tuer des Objekts `o_idx` hinein.  Rueckgabe: Meldung.
+      - def:
+          name: into
+          access: public
+          args: [[o_idx, i32]]
+          return: string
+          body:
+            - decl: [obj, MapObject, { at: [<.map.objects, o_idx] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.places.len] }
+                body:
+                  - decl: [place, Place, { at: [<.fragment.places, idx] }]
+                  - if: [{ eq: [place.place_id, obj.door_target_place_id] }, true]
+                    then:
+                      - if: [{ eq: [place.inside.width, 0] }, true]
+                        then:
+                          - return: "The door of ${place.name} is locked."
+                      - decl: [front, list<i32>, { call: [<.collision.door_front, obj] }]
+                      - set: [<.back_x, { at: [front, 0] }]
+                      - set: [<.back_y, { at: [front, 1] }]
+                      - set: [<.place_idx, idx]
+                      - call: [<.map_set, place.inside]
+                      # Eingang: freie Kachel der untersten Reihe, eine Reihe hoeher.
+                      - decl: [bottom, i32, { -: [<.map.height, 1] }]
+                      - decl: [slot, list<i32>, { call: [<.free_near, { "/": [<.map.width, 2] }, bottom] }]
+                      - call: [<.spots, { at: [slot, 0] }, { -: [{ at: [slot, 1] }, 1] }, "north"]
+                      - return: "You enter ${place.name}."
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "The door leads nowhere."
+
+      - def:
+          name: out
+          access: public
+          return: string
+          body:
+            - set: [<.place_idx, -1]
+            - call: [<.map_set, <.fragment.map]
+            - call: [<.spots, <.back_x, <.back_y, "south"]
+            - return: "You step out into ${<.fragment.zone.name}."
+
+      # Ein Bewegungsschritt mit Tuer- und Ausgangspruefung.
+      # Rueckgabe: Meldung fuer das HUD oder "".
+      - def:
+          name: step
+          access: public
+          args: [[rich_x, f32], [rich_y, f32], [delta, f32]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.has_map] }, false] }, true]
+              then:
+                - return: ""
+            - call: [<.hero.step, <.map, <.grid, rich_x, rich_y, delta]
+            - decl: [column, i32, { call: [<.hero.column] }]
+            - decl: [row, i32, { call: [<.hero.row] }]
+            # Am Rand nach aussen gedrueckt und dort ist ein Ausgang: melden.
+            - decl: [out_r, string, { call: [<.rim_exit, column, row, rich_x, rich_y] }]
+            - if: [{ eq: [out_r.len, 0] }, true]
+              then:
+                - set: [<.exit_reported, ""]
+              else:
+                - if: [{ neq: [out_r, <.exit_reported] }, true]
+                  then:
+                    - set: [<.exit_reported, out_r]
+                    - set: [<.target_active, 0]
+                    - return: "@exit:${out_r}"
+            # Nur beim Betreten einer neuen Kachel ausloesen.
+            - if: [{ and: [{ eq: [column, <.last_x] }, { eq: [row, <.last_y] }] }, true]
+              then:
+                - return: ""
+            - set: [<.last_x, column]
+            - set: [<.last_y, row]
+            - if: [{ lt: [<.place_idx, 0] }, true]
+              then:
+                - decl: [door, i32, { call: [<.collision.door_at, <.map, column, row] }]
+                - if: [{ ge: [door, 0] }, true]
+                  then:
+                    - return: { call: [<.into, door] }
+              else:
+                - if: [{ eq: [row, { -: [<.map.height, 1] }] }, true]
+                  then:
+                    - return: { call: [<.out] }
+            - return: ""
+
+      # Richtung des Ausgangs, wenn der Held draussen auf einer Randkachel nach
+      # aussen drueckt und die Zone dort einen Ausgang hat; sonst "".
+      - def:
+          name: rim_exit
+          access: public
+          args: [[column, i32], [row, i32], [rich_x, f32], [rich_y, f32]]
+          return: string
+          body:
+            - if: [{ ge: [<.place_idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [direction, string, ""]
+            - if: [{ and: [{ eq: [row, 0] }, { lt: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [direction, "north"]
+            - if: [{ and: [{ eq: [row, { -: [<.map.height, 1] }] }, { gt: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [direction, "south"]
+            - if: [{ and: [{ eq: [column, 0] }, { lt: [rich_x, 0.0] }] }, true]
+              then:
+                - set: [direction, "west"]
+            - if: [{ and: [{ eq: [column, { -: [<.map.width, 1] }] }, { gt: [rich_x, 0.0] }] }, true]
+              then:
+                - set: [direction, "east"]
+            - if: [{ eq: [direction.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.zone.exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [<.fragment.zone.exits, idx] }]
+                  - if: [{ eq: [off.direction, direction] }, true]
+                    then:
+                      - return: direction
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      # Held an den Rand `direction` stellen (Ankunft aus einer Nachbarzone):
+      # freie Randkachel nahe der Mitte der Seite, eine Kachel nach innen.
+      - def:
+          name: am_rim_spots
+          access: public
+          args: [[direction, string]]
+          body:
+            - decl: [sides, list<string>, ["north", "east", "south", "west"]]
+            - decl: [side, i32, { call: [sides.index_of, direction] }]
+            - if: [{ lt: [side, 0] }, true]
+              then:
+                - set: [side, 2]
+            - decl: [length, i32, <.map.width]
+            - if: [{ or: [{ eq: [side, 1] }, { eq: [side, 3] }] }, true]
+              then:
+                - set: [length, <.map.height]
+            - decl: [best, i32, -1]
+            - decl: [gap, i32, 100000]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, length] }
+                body:
+                  - decl: [field, list<i32>, { call: [<.edge_field, side, pos, 0] }]
+                  - decl: [value, i32, { at: [<.grid, { +: [{ "*": [{ at: [field, 1] }, <.map.width] }, { at: [field, 0] }] }] }]
+                  - decl: [far, i32, { call: [math.abs, { -: [pos, { "/": [length, 2] }] }] }]
+                  # Wege zuerst: dort fuehrt der Ausgang hin.
+                  - decl: [line, string, { at: [<.map.ground, { at: [field, 1] }] }]
+                  - if: [{ neq: [{ call: [line.substr, { at: [field, 0] }, 1] }, "="] }, true]
+                    then:
+                      - set: [far, { +: [far, 1000] }]
+                  - if: [{ and: [{ eq: [value, 0] }, { lt: [far, gap] }] }, true]
+                    then:
+                      - set: [best, pos]
+                      - set: [gap, far]
+                  - set: [pos, { +: [pos, 1] }]
+            - if: [{ lt: [best, 0] }, true]
+              then:
+                - return:
+            - decl: [blicke, list<string>, ["south", "west", "north", "east"]]
+            - decl: [inside, list<i32>, { call: [<.edge_field, side, best, 1] }]
+            - decl: [i_value, i32, { at: [<.grid, { +: [{ "*": [{ at: [inside, 1] }, <.map.width] }, { at: [inside, 0] }] }] }]
+            - if: [{ eq: [i_value, 0] }, true]
+              then:
+                - call: [<.spots, { at: [inside, 0] }, { at: [inside, 1] }, { at: [blicke, side] }]
+              else:
+                - decl: [rim, list<i32>, { call: [<.edge_field, side, best, 0] }]
+                - call: [<.spots, { at: [rim, 0] }, { at: [rim, 1] }, { at: [blicke, side] }]
+            # Kein Sperr-Merker: wer ankommt, drueckt in die Gegenrichtung.
+            - set: [<.exit_reported, ""]
+
+      # Kachel [x, y] an Position `pos` entlang der Seite (0 nord, 1 ost,
+      # 2 sued, 3 west), `depth` Kacheln vom Rand nach innen.
+      - def:
+          name: edge_field
+          access: public
+          args: [[side, i32], [pos, i32], [depth, i32]]
+          return: list<i32>
+          body:
+            - if: [{ eq: [side, 0] }, true]
+              then:
+                - return: [pos, depth]
+            - if: [{ eq: [side, 1] }, true]
+              then:
+                - return: [{ -: [{ -: [<.map.width, 1] }, depth] }, pos]
+            - if: [{ eq: [side, 2] }, true]
+              then:
+                - return: [pos, { -: [{ -: [<.map.height, 1] }, depth] }]
+            - return: [depth, pos]
+
+      - def:
+          name: show
+          access: public
+          args: [[view, i32]]
+          body:
+            - set: [<.visible, view]
+            - if: [{ and: [{ eq: [<.with_graphics, 1] }, { neq: [<.view, null] }] }, true]
+              then:
+                - call: [<.view.show, view]
+
+      # Richtung vom Steuerpad fuer den naechsten Takt (aktiv 0 = keins).
+      # Wer das Pad nimmt, gibt ein laufendes Tipp-Ziel auf.
+      - def:
+          name: control
+          access: public
+          args: [[active, i32], [rich_x, f32], [rich_y, f32]]
+          body:
+            - set: [<.pad_active, active]
+            - set: [<.pad_x, rich_x]
+            - set: [<.pad_y, rich_y]
+            - if: [{ eq: [active, 1] }, true]
+              then:
+                - set: [<.target_active, 0]
+
+      # Ziel in Karten-Pixeln setzen (Tippen); der Held laeuft dorthin.
+      - def:
+          name: target_set
+          access: public
+          args: [[map_x, f32], [map_y, f32]]
+          body:
+            - set: [<.target_x, map_x]
+            - set: [<.target_y, map_y]
+            - set: [<.target_active, 1]
+
+      # Richtung zum Ziel als [x, y] (je -1..1); [0, 0] = angekommen.
+      - def:
+          name: target_direction
+          access: public
+          return: list<f32>
+          body:
+            - decl: [d_x, f32, { -: [<.target_x, <.hero.pos_x] }]
+            - decl: [d_y, f32, { -: [<.target_y, <.hero.pos_y] }]
+            - decl: [gap, f32, { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }]
+            - if: [{ lt: [gap, 3.0] }, true]
+              then:
+                - return: [0.0, 0.0]
+            - return: [{ "/": [d_x, gap] }, { "/": [d_y, gap] }]
+
+      # Ein Schritt zum Ziel; haelt an, wenn angekommen oder blockiert.
+      - def:
+          name: target_step
+          access: public
+          args: [[delta, f32]]
+          return: string
+          body:
+            - decl: [direction, list<f32>, { call: [<.target_direction] }]
+            - decl: [rich_x, f32, { at: [direction, 0] }]
+            - decl: [rich_y, f32, { at: [direction, 1] }]
+            - if: [{ and: [{ eq: [rich_x, 0.0] }, { eq: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [<.target_active, 0]
+                # Angekommen auf einer Randkachel: weiter hinaus (Ausgang?).
+                - decl: [column, i32, { call: [<.hero.column] }]
+                - decl: [row, i32, { call: [<.hero.row] }]
+                - decl: [out_x, f32, 0.0]
+                - decl: [out_y, f32, 0.0]
+                - if: [{ eq: [column, 0] }, true]
+                  then:
+                    - set: [out_x, -1.0]
+                - if: [{ eq: [column, { -: [<.map.width, 1] }] }, true]
+                  then:
+                    - set: [out_x, 1.0]
+                - if: [{ eq: [row, 0] }, true]
+                  then:
+                    - set: [out_y, -1.0]
+                - if: [{ eq: [row, { -: [<.map.height, 1] }] }, true]
+                  then:
+                    - set: [out_y, 1.0]
+                - decl: [out, string, { call: [<.rim_exit, column, row, out_x, out_y] }]
+                - if: [{ gt: [out.len, 0] }, true]
+                  then:
+                    - set: [<.exit_reported, out]
+                    - return: "@exit:${out}"
+                - return: ""
+            - decl: [prior_x, f32, <.hero.pos_x]
+            - decl: [prior_y, f32, <.hero.pos_y]
+            - decl: [place_prior, i32, <.place_idx]
+            - decl: [notice, string, { call: [<.step, rich_x, rich_y, delta] }]
+            # Angestossen (kaum Bewegung) oder Karte gewechselt: Ziel aufgeben.
+            - decl: [moved, f32, { +: [{ call: [math.abs, { -: [<.hero.pos_x, prior_x] }] }, { call: [math.abs, { -: [<.hero.pos_y, prior_y] }] }] }]
+            - if: [{ or: [{ lt: [moved, { "*": [{ "*": [<.hero.tempo, delta] }, 0.3] }] }, { neq: [place_prior, <.place_idx] }] }, true]
+              then:
+                - set: [<.target_active, 0]
+            - return: notice
+
+      # Tasten lesen, laufen, Kamera setzen.  Rueckgabe: Meldung oder "".
+      - def:
+          name: tick
+          access: public
+          args: [[view_b, f32], [view_h, f32]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [<.visible, 0] }, { eq: [{ call: [<.has_map] }, false] }] }, true]
+              then:
+                - return: ""
+            - decl: [rich_x, f32, 0.0]
+            - decl: [rich_y, f32, 0.0]
+            - if: [{ eq: [<.locked, 1] }, true]
+              then:
+                - set: [<.target_active, 0]
+                - return: ""
+            - if: [{ or: [{ call: [input.key_down, "D"] }, { call: [input.key_down, "Right"] }] }, true]
+              then:
+                - set: [rich_x, { +: [rich_x, 1.0] }]
+            - if: [{ or: [{ call: [input.key_down, "A"] }, { call: [input.key_down, "Left"] }] }, true]
+              then:
+                - set: [rich_x, { -: [rich_x, 1.0] }]
+            - if: [{ or: [{ call: [input.key_down, "S"] }, { call: [input.key_down, "Down"] }] }, true]
+              then:
+                - set: [rich_y, { +: [rich_y, 1.0] }]
+            - if: [{ or: [{ call: [input.key_down, "W"] }, { call: [input.key_down, "Up"] }] }, true]
+              then:
+                - set: [rich_y, { -: [rich_y, 1.0] }]
+            # Steuerpad (ControlPad, unten links): wie Tasten.
+            - if: [{ eq: [<.pad_active, 1] }, true]
+              then:
+                - set: [rich_x, { +: [rich_x, <.pad_x] }]
+                - set: [rich_y, { +: [rich_y, <.pad_y] }]
+            # Tippen oder Halten auf der Karte (nicht auf einem Knopf): Ziel.
+            - if: [{ and: [{ eq: [<.pad_active, 0] }, { call: [input.mouse_button, 0] }] }, true]
+              then:
+                - decl: [hit, prefab_instance, { call: [engine.hit_test, { call: [input.mouse_pos_x] }, { call: [input.mouse_pos_y] }] }]
+                - if: [{ eq: [hit, null] }, true]
+                  then:
+                    - call: [<.target_set, { +: [{ call: [engine.mouse_design_x] }, <.view.camera_x] }, { +: [{ +: [{ call: [engine.mouse_design_y] }, <.view.camera_y] }, 8.0] }]
+            - decl: [notice, string, ""]
+            - if: [{ or: [{ neq: [rich_x, 0.0] }, { neq: [rich_y, 0.0] }] }, true]
+              then:
+                - set: [<.target_active, 0]
+                - set: [notice, { call: [<.step, rich_x, rich_y, { call: [engine.dt] }] }]
+              else:
+                - if: [{ eq: [<.target_active, 1] }, true]
+                  then:
+                    - set: [notice, { call: [<.target_step, { call: [engine.dt] }] }]
+            - call: [<.view.camera, <.hero.pos_x, <.hero.pos_y, <.hero.facing, view_b, view_h]
+            - return: notice

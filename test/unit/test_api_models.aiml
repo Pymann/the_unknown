@@ -1,0 +1,82 @@
+# Unit-Test fuer die aus den offiziellen API-Schemas erzeugten Models
+# (src/generated/, doc/spec/api_schemas.md), ohne Netz:
+#  - eine vollstaendige Messages-Antwort, wie die API sie schickt (Container,
+#    Nullwerte, verschachtelte usage, thinking-, fallback- und tool_use-Block
+#    vor dem text-Block), geht durch ClaudeClient.auswerten;
+#  - eine Fehler-Antwort liest BetaErrorResponse;
+#  - die (gekuerzte) echte PixelLab-Antwort und die 202-Antwort von
+#    POST /create-tileset lesen CreateTilesetResponse bzw.
+#    CreateTilesetBackgroundResponse; kurze Schluessel (id, NW ...) kommen
+#    ueber den alias an.
+
+- import: "src/client/ai/claude_client.aiml"
+- import: "src/client/world/pixellab_service.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: differs
+    args: [[ist, string], [soll, string]]
+    return: bool
+    body:
+      - return: { neq: [ist, soll] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [cli, ptr<ClaudeClient>, { new: ClaudeClient }]
+      # 1. Messages-Antwort mit allem, was die API zusaetzlich liefern kann.
+      - decl: [body, string, "{\"id\":\"msg_013Zva2CMHLNnXjNJJKqJ2EF\",\"container\":{\"id\":\"container_011\",\"expires_at\":\"2026-12-27T18:11:19.117Z\",\"skills\":[{\"skill_id\":\"pdf\",\"type\":\"anthropic\",\"version\":\"latest\"}]},\"content\":[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"sig\"},{\"type\":\"fallback\",\"from\":{\"model\":\"claude-opus-5-5\"},\"to\":{\"model\":\"claude-sonnet-5-5\"},\"trigger\":{\"type\":\"refusal\",\"category\":null}},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"look_up\",\"input\":{\"place\":[1,{\"x\":null}]}},{\"citations\":null,\"text\":\"{\\\"text\\\":\\\"Hello\\\"}\",\"type\":\"text\"}],\"diagnostics\":null,\"model\":\"claude-sonnet-5-5\",\"role\":\"assistant\",\"stop_details\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"type\":\"message\",\"usage\":{\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"cache_creation_input_tokens\":2051,\"cache_read_input_tokens\":2051,\"inference_geo\":\"global\",\"input_tokens\":2095,\"output_tokens\":503,\"output_tokens_details\":{\"thinking_tokens\":0},\"server_tool_use\":{\"web_fetch_requests\":2,\"web_search_requests\":0},\"service_tier\":\"standard\",\"speed\":\"standard\"}}"]
+      - decl: [reply, BetaMessage, { call: [sys.deserialize, body, "BetaMessage"] }]
+      - if: [{ or: [{ neq: [reply.id_key, "msg_013Zva2CMHLNnXjNJJKqJ2EF"] }, { neq: [reply.content.len, 4] }, { neq: [reply.usage.output_tokens, 503] }] }, true]
+        then:
+          - return: { call: [missing, "BetaMessage: '${reply.id_key}' ${reply.content.len} ${reply.usage.output_tokens}"] }
+      - decl: [back, BetaMessageContentItem, { at: [reply.content, 1] }]
+      - if: [{ or: [{ neq: [back.type, "fallback"] }, { neq: [back.from.model, "claude-opus-5-5"] }, { neq: [back.trigger.type, "refusal"] }] }, true]
+        then:
+          - return: { call: [missing, "fallback-Block: ${back.type} ${back.from.model}"] }
+      - decl: [tool, BetaMessageContentItem, { at: [reply.content, 2] }]
+      - if: [{ or: [{ neq: [tool.id_key, "toolu_1"] }, { neq: [tool.name, "look_up"] }] }, true]
+        then:
+          - return: { call: [missing, "tool_use-Block: ${tool.id_key} ${tool.name}"] }
+      - decl: [res, ClaudeResult, { call: [cli.evaluate, 200, body, 1] }]
+      - if: [{ or: [{ call: [differs, res.state, "ok"] }, { neq: [res.json, "{\"text\":\"Hello\"}"] }, { neq: [res.usage.cache_read_input_tokens, 2051] }] }, true]
+        then:
+          - return: { call: [missing, "evaluate: ${res.state} '${res.json}' ${res.notice}"] }
+
+      # 2. Fehler-Antwort.
+      - decl: [fail_body, string, "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"max_tokens: too large\"},\"request_id\":\"req_018EeWyXxfu5pfWkrYcMdjWG\"}"]
+      - decl: [fail, BetaErrorResponse, { call: [sys.deserialize, fail_body, "BetaErrorResponse"] }]
+      - if: [{ or: [{ neq: [fail.error.type, "invalid_request_error"] }, { neq: [fail.request_id, "req_018EeWyXxfu5pfWkrYcMdjWG"] }] }, true]
+        then:
+          - return: { call: [missing, "BetaErrorResponse: ${fail.error.type} ${fail.request_id}"] }
+      - set: [res, { call: [cli.evaluate, 400, fail_body, 1] }]
+      - if: [{ or: [{ call: [differs, res.state, "error"] }, { lt: [{ call: [res.notice.index_of, "max_tokens: too large"] }, 0] }] }, true]
+        then:
+          - return: { call: [missing, "400: ${res.state} ${res.notice}"] }
+
+      # 3. PixelLab: Auftrag (202) und fertiges Tileset (200).
+      - decl: [job, CreateTilesetBackgroundResponse, { call: [sys.deserialize, "{\"usage\":{\"type\":\"usd\",\"usd\":0.02},\"background_job_id\":\"job_9\",\"tileset_id\":\"ts_42\",\"status\":\"processing\"}", "CreateTilesetBackgroundResponse"] }]
+      - if: [{ or: [{ neq: [job.tileset_id, "ts_42"] }, { neq: [job.usage.type, "usd"] }] }, true]
+        then:
+          - return: { call: [missing, "CreateTilesetBackgroundResponse: ${job.tileset_id}"] }
+      - decl: [raw, string, { call: [io.read_file, "test/fixtures/pixellab_tileset.json"] }]
+      - decl: [sentence, CreateTilesetResponse, { call: [sys.deserialize, raw, "CreateTilesetResponse"] }]
+      - decl: [first, Tile, { at: [sentence.tileset.tiles, 0] }]
+      - if: [{ or: [{ neq: [sentence.tileset.tiles.len, 16] }, { neq: [first.id_key, "13"] }, { neq: [first.corners.nw_key, "upper"] }, { neq: [first.corners.sw_key, "lower"] }, { neq: [{ call: [sentence.tileset.tile_size.get, "width", 0] }, 32] }] }, true]
+        then:
+          - return: { call: [missing, "CreateTilesetResponse: ${sentence.tileset.tiles.len} '${first.id_key}' ${first.corners.nw_key}"] }
+      - decl: [service, ptr<PixelLabService>, { new: PixelLabService }]
+      # NW upper, NE upper, SW lower, SE upper → 8 + 4 + 1
+      - if: [{ neq: [{ call: [service.mask, first] }, 13] }, true]
+        then:
+          - return: { call: [missing, "mask of the first tile"] }
+      - print: ["api-models ok"]
+      - return: 0

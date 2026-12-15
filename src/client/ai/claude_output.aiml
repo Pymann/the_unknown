@@ -1,0 +1,27 @@
+# Teil 2 der Anfrage: Ausgabe-Einstellungen und der ganze Request.
+
+- import: "src/client/ai/claude_request.aiml"
+
+- model:
+    name: ClaudeFormat
+    fields:
+      - [kind,    string, "", { alias: "type" }]
+      # Platzhalter, wird durch das Schema-JSON ersetzt
+      - [schema, string]
+
+- model:
+    name: ClaudeOutput
+    fields:
+      - [effort, string]
+      - [format, ClaudeFormat]
+
+- model:
+    name: ClaudeRequest
+    fields:
+      - [model,         string]
+      - [max_tokens,    i32]
+      - [system,        list<ClaudeText>]
+      - [messages,      list<ClaudeMessage>]
+      - [output_config, ClaudeOutput]
+      # "default" = bei einer Ablehnung waehlt der Server ein anderes Modell
+      - [fallbacks,     string]

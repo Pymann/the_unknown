@@ -1,0 +1,205 @@
+# UI-Test (headless, xvfb): ins Spiel, Karte von Nebelfurt sichtbar, mit
+# gehaltener Pfeiltaste durch die Tuer der Herberge und wieder hinaus.
+# Bildschirmfotos: logs/ui/world_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: WorldTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+
+- decl: [g_world, ptr<WorldTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_world.game.tick]
+
+- def:
+    name: hold
+    args: [[drv, ref<ui_test.UiTest>], [keypress, string], [images, i32]]
+    body:
+      - call: [input.post_key_down, keypress]
+      - call: [drv.wait_frames, images]
+      - call: [input.post_key_up, keypress]
+      - call: [drv.wait_frames, 1]
+
+# Taste halten, bis der Held am Place `target` ist ("" = draussen), hoechstens
+# `limit` Bilder (headless sind Bilder sehr kurz, engine.dt klein).  Ist
+# `path_from` gesetzt: bis er in einer anderen Zone als `path_from` steht.
+- def:
+    name: walk_until
+    args: [[drv, ref<ui_test.UiTest>], [keypress, string], [target, string], [path_from, string], [limit, i32]]
+    return: bool
+    body:
+      - call: [input.post_key_down, keypress]
+      - decl: [image, i32, 0]
+      - decl: [arrived, bool, false]
+      - while:
+          condition: { and: [{ lt: [image, limit] }, { eq: [arrived, false] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - if: [{ gt: [path_from.len, 0] }, true]
+              then:
+                - set: [arrived, { neq: [g_world.game.world.fragment.zone.zone_id, path_from] }]
+              else:
+                - set: [arrived, { eq: [{ call: [g_world.game.world.place_id] }, target] }]
+            - set: [image, { +: [image, 1] }]
+      - call: [input.post_key_up, keypress]
+      - call: [drv.wait_frames, 1]
+      - return: arrived
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_world, { new: WorldTest }]
+      - set: [g_world.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_world.game.open, 1280, 720, "world_walk"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_world.game]
+      - call: [g_world.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_world.game]
+      # Eigener Speicher-Praefix: kein echter SaveState wird ueberschrieben.
+      - set: [game.store.prefix, "tu_uitest_"]
+      - set: [game.store.slots_name, "tu_uitest_slots"]
+      - call: [game.store.delete]
+      - call: [game.store.slots_delete]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+
+      - decl: [panel, prefab_instance, game.creation.panel]
+      - call: [drv.click, panel, "name_field"]
+      - call: [drv.type, "Jorun"]
+      - call: [drv.click, panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - if: [{ eq: [game.world.view.tiles.len, 0] }, true]
+        then:
+          - print: ["FAIL no map tiles created"]
+          - return: 1
+
+      # Vor die Herberge stellen und nach oben laufen.
+      - call: [game.world.spots, 4, 7, "north"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/world_01_outside.png"]
+      - if: [{ eq: [{ call: [walk_until, drv, "Up", "start_town_inn", "", 2000] }, false] }, true]
+        then:
+          - print: ["FAIL did not get into the inn"]
+          - return: 1
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/world_02_inn.png"]
+
+      # Wieder hinaus.
+      - if: [{ eq: [{ call: [walk_until, drv, "Down", "", "", 4000] }, false] }, true]
+        then:
+          - print: ["FAIL did not get out"]
+          - return: 1
+      - call: [hold, drv, "Right", 200]
+      - call: [drv.screenshot, "logs/ui/world_03_again_outside.png"]
+
+      # Steuerpad unten links: Daumen aufsetzen und nach rechts ziehen.
+      - call: [game.world.spots, 3, 8, "south"]
+      - call: [drv.wait_frames, 2]
+      - decl: [scale, f32, { cast: [game.start.layout.scale, f32] }]
+      - decl: [pad_px, f32, { "*": [game.pad.middle_x, scale] }]
+      - decl: [pad_py, f32, { "*": [game.pad.middle_y, scale] }]
+      - call: [drv.move_at, pad_px, pad_py]
+      - call: [drv.down_frame]
+      - call: [drv.move_at, { +: [pad_px, 60.0] }, { +: [pad_py, 4.0] }]
+      - decl: [pad_image, i32, 0]
+      - while:
+          condition: { and: [{ lt: [pad_image, 3000] }, { lt: [{ call: [game.world.hero.column] }, 6] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [pad_image, { +: [pad_image, 1] }]
+      - call: [drv.screenshot, "logs/ui/world_03b_control_pad.png"]
+      - decl: [pad_column, i32, { call: [game.world.hero.column] }]
+      - if: [{ or: [{ lt: [pad_column, 6] }, { neq: [game.world.hero.facing, "east"] }, { neq: [game.world.target_active, 0] }] }, true]
+        then:
+          - print: ["FAIL control pad: hero on column ${pad_column}, facing ${game.world.hero.facing}, tap target ${game.world.target_active}"]
+          - return: 1
+      - call: [drv.up_frame]
+      - call: [drv.wait_frames, 2]
+      - decl: [stands_x, f32, game.world.hero.pos_x]
+      - call: [drv.wait_frames, 10]
+      - if: [{ or: [{ neq: [game.pad.active, 0] }, { neq: [game.world.hero.pos_x, stands_x] }] }, true]
+        then:
+          - print: ["FAIL control pad: hero keeps walking after release"]
+          - return: 1
+
+      # Auf dem Nordpfad aus der Karte: eine neue Zone entsteht (ohne
+      # PixelLab-Schluessel mit den mitgelieferten Kacheln).
+      - call: [game.world.spots, 9, 1, "north"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ eq: [{ call: [walk_until, drv, "Up", "", "start_town", 2000] }, false] }, true]
+        then:
+          - print: ["FAIL no new zone in the north"]
+          - return: 1
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/world_04_new_zone.png"]
+      - if: [{ eq: [game.hero.zone_id, "start_town"] }, true]
+        then:
+          - print: ["FAIL hero still in the start town (HUD/zone list)"]
+          - return: 1
+      # Kopie: ein String-Argument zeigt sonst auf das Feld, das sich beim Wechsel aendert.
+      - decl: [new_zone_id, string, "${game.world.fragment.zone.zone_id}"]
+      - if: [{ eq: [{ call: [walk_until, drv, "Down", "", new_zone_id, 4000] }, false] }, true]
+        then:
+          - call: [drv.screenshot, "logs/ui/world_error_way_back.png"]
+          - decl: [fail_x, i32, { call: [game.world.hero.column] }]
+          - decl: [fail_y, i32, { call: [game.world.hero.row] }]
+          - print: ["FAIL not back in the start town (hero at ${fail_x},${fail_y}, waits ${game.travel.waits})"]
+          - return: 1
+      - if: [{ neq: [game.world.fragment.zone.zone_id, "start_town"] }, true]
+        then:
+          - print: ["FAIL south into '${game.world.fragment.zone.zone_id}' instead of the start town"]
+          - return: 1
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/world_05_back.png"]
+
+      # Speichern und wieder laden: Held steht wieder da, Zonen sind bekannt.
+      - call: [game.world.spots, 3, 10, "west"]
+      - call: [game.save]
+      - call: [game.world.spots, 12, 3, "south"]
+      - decl: [zone_prior, i32, game.travel.fragments.len]
+      - if: [{ neq: [{ call: [game.save_state_laden] }, 1] }, true]
+        then:
+          - print: ["FAIL save state not loaded"]
+          - return: 1
+      - decl: [lade_x, i32, { call: [game.world.hero.column] }]
+      - decl: [lade_y, i32, { call: [game.world.hero.row] }]
+      - if: [{ or: [{ neq: [lade_x, 3] }, { neq: [lade_y, 10] }, { neq: [game.travel.fragments.len, zone_prior] }, { neq: [game.hero.name, "Jorun"] }] }, true]
+        then:
+          - print: ["FAIL loaded: hero at ${lade_x},${lade_y}, ${game.travel.fragments.len} zones, name ${game.hero.name}"]
+          - return: 1
+      # Neustart: die Auswahl zeigt Jorun; Tippen spielt weiter.
+      - set: [game.state, 0]
+      - call: [game.start_choose]
+      - call: [drv.wait_frames, 2]
+      # (ein alter Stand unter tu_save_state steht ggf. davor)
+      - decl: [my_slot, i32, { call: [game.slots.index_of, "tu_uitest_"] }]
+      - if: [{ or: [{ lt: [my_slot, 0] }, { ge: [my_slot, game.choice.count] }] }, true]
+        then:
+          - print: ["FAIL choice without Jorun (${game.choice.count} characters)"]
+          - return: 1
+      - call: [drv.screenshot, "logs/ui/world_06_selection.png"]
+      - call: [drv.click, game.choice.panel, "slot_${my_slot}"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ or: [{ neq: [game.state, 1] }, { neq: [{ call: [game.hero.name.index_of, "Jorun"] }, 0] }] }, true]
+        then:
+          - print: ["FAIL choice does not load: state ${game.state}, name ${game.hero.name}"]
+          - return: 1
+      - call: [game.store.delete]
+      - call: [game.store.slots_delete]
+      - print: ["PASS test_world_walk"]
+      - return: 0

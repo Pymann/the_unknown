@@ -5,11 +5,11 @@
 - import: "src/client/ui/dialog_box.aiml"
 
 - def:
-    name: fehlt
-    args: [[was, string]]
+    name: missing
+    args: [[what, string]]
     return: i32
     body:
-      - print: ["FAIL ${was}"]
+      - print: ["FAIL ${what}"]
       - return: 1
 
 - def:
@@ -18,34 +18,34 @@
     body:
       - decl: [box, ptr<DialogBox>, { new: DialogBox }]
       # 80 px = 10 Zeichen
-      - decl: [zeilen, list<string>, { call: [box.umbrechen, "Ein Fass riecht giftig hinter der Theke.\nNeu", 80.0] }]
-      - decl: [soll, list<string>, ["Ein Fass", "riecht", "giftig", "hinter der", "Theke.", "Neu"]]
-      - if: [{ neq: [zeilen.len, soll.len] }, true]
+      - decl: [lines, list<string>, { call: [box.wrap, "A barrel smells poisonous behind the counter.\nNew", 80.0] }]
+      - decl: [soll, list<string>, ["A barrel", "smells", "poisonous", "behind the", "counter.", "New"]]
+      - if: [{ neq: [lines.len, soll.len] }, true]
         then:
-          - return: { call: [fehlt, "umbrechen: ${zeilen.len} Zeilen statt ${soll.len}"] }
+          - return: { call: [missing, "wrap: ${lines.len} lines instead of ${soll.len}"] }
       - decl: [idx, i32, 0]
       - while:
           condition: { lt: [idx, soll.len] }
           body:
-            - decl: [ist, string, { at: [zeilen, idx] }]
-            - decl: [erwartet, string, { at: [soll, idx] }]
-            - if: [{ neq: [ist, erwartet] }, true]
+            - decl: [ist, string, { at: [lines, idx] }]
+            - decl: [expected, string, { at: [soll, idx] }]
+            - if: [{ neq: [ist, expected] }, true]
               then:
-                - return: { call: [fehlt, "umbrechen Zeile ${idx}: '${ist}' statt '${erwartet}'"] }
+                - return: { call: [missing, "wrap line ${idx}: '${ist}' instead of '${expected}'"] }
             - set: [idx, { +: [idx, 1] }]
       # Ein Wort laenger als die Breite bleibt ganz in seiner Zeile.
-      - decl: [lang, list<string>, { call: [box.umbrechen, "Donaudampfschifffahrt ja", 80.0] }]
-      - if: [{ neq: [lang.len, 2] }, true]
+      - decl: [long, list<string>, { call: [box.wrap, "Supercalifragilistic yes", 80.0] }]
+      - if: [{ neq: [long.len, 2] }, true]
         then:
-          - return: { call: [fehlt, "langes Wort: ${lang.len} Zeilen"] }
+          - return: { call: [missing, "long word: ${long.len} lines"] }
       # Kuerzen: 10 Zeichen passen, "Grüße aus Übersee" wird "Grüße a..."
-      - decl: [kurz, string, { call: [box.kuerzen, "Grüße aus Übersee", 80.0] }]
-      - if: [{ neq: [kurz, "Grüße a..."] }, true]
+      - decl: [short, string, { call: [box.shorten, "Grüße aus Übersee", 80.0] }]
+      - if: [{ neq: [short, "Grüße a..."] }, true]
         then:
-          - return: { call: [fehlt, "kuerzen: '${kurz}'"] }
-      - decl: [passt, string, { call: [box.kuerzen, "Ja.", 80.0] }]
-      - if: [{ neq: [passt, "Ja."] }, true]
+          - return: { call: [missing, "shorten: '${short}'"] }
+      - decl: [fits, string, { call: [box.shorten, "Yes.", 80.0] }]
+      - if: [{ neq: [fits, "Yes."] }, true]
         then:
-          - return: { call: [fehlt, "kuerzen ohne Not: '${passt}'"] }
+          - return: { call: [missing, "shortened needlessly: '${fits}'"] }
       - print: ["ok DialogBox"]
       - return: 0

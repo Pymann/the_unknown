@@ -1,0 +1,192 @@
+# Kachelkarte einer Zone: wo man laufen kann, wo Objekte stehen, wo Tueren sind.
+#
+# Die Grafik (Tileset, Objekt-Sprites, z. B. von PixelLab) ist nur die Haut
+# ueber diesen Daten.  Begehbarkeit und Tueren stehen hier, nie im Bild
+# (doc/spec/map_collision.md).
+#
+# `ground` hat eine Zeile je Kachelreihe, ein Zeichen je Kachel (32 x 32 px):
+#   .  Gras    begehbar          ~  Wasser       blockiert
+#   =  Weg     begehbar          #  Fels         blockiert
+#   :  Sand    begehbar          ^  Dichter Wald blockiert
+#   _  Dielen  begehbar (innen)  |  Wand (innen) blockiert
+#
+# Ein Objekt (Haus, Baum, Zaun ...) blockiert seine ganze Grundflaeche.  Hat es
+# eine Tuer, liegt die Tuerkachel (`door_dx`, `door_dy`, relativ zur linken
+# oberen Ecke) am Rand der Grundflaeche.  Die Kachel davor (ausserhalb) muss
+# begehbar sein; wer die Tuerkachel betritt, wechselt zum Place `door_target_place_id`.
+#
+# Neue Felder nur am ENDE anhaengen, damit gespeicherte Zonen lesbar bleiben.
+
+- model:
+    name: MapObject
+    fields:
+      - [object_id,        string]
+      - [kind,              string]
+      - [pos_x,            i32]
+      - [pos_y,            i32]
+      - [width,           i32]
+      - [height,            i32]
+      - [has_door,         bool]
+      - [door_dx,          i32]
+      - [door_dy,          i32]
+      - [door_target_place_id, string]
+
+- model:
+    name: TileMap
+    fields:
+      - [width,  i32]
+      - [height,   i32]
+      - [ground,   list<string>]
+      - [objects, list<MapObject>]
+      # Eigene Grafik fuer eine Boden-Ebene (z. B. von PixelLab fuer eine neu
+      # erzeugte Zone): Kacheln der Ebene `sentence_layer` heissen dann
+      # "<sentence_trunk>_<maske>" statt "kachel_<ebene>_<maske>".  Leer = Standard.
+      - [sentence_layer, string]
+      - [sentence_trunk, string]
+
+# Kollision: aus der Karte ein Raster machen, das Client (Laufen) und Server
+# (Validator) gleich auslegen.  Werte: 0 frei, 1 blockiert, 2 Tuer (Ausloeser).
+- class:
+    name: MapCollision
+    members:
+      - [walkable_grounds, string, ".=:_", { access: public }]
+      - [all_grounds,      string, ".=:~#^_|", { access: public }]
+    methods:
+      - def:
+          name: ground_known
+          args: [[char, string]]
+          return: bool
+          body:
+            - if: [{ neq: [char.len, 1] }, true]
+              then:
+                - return: false
+            - return: { eq: [{ call: [<.all_grounds.contains, char] }, 1] }
+
+      - def:
+          name: ground_walkable
+          args: [[char, string]]
+          return: bool
+          body:
+            - if: [{ neq: [char.len, 1] }, true]
+              then:
+                - return: false
+            - return: { eq: [{ call: [<.walkable_grounds.contains, char] }, 1] }
+
+      # Die Kachel vor der Tuer (ausserhalb der Grundflaeche), als [spalte, reihe].
+      # [-1, -1], wenn die Tuer nicht am Rand liegt.  Bei einer Ecke gilt
+      # zuerst unten, dann oben, links, rechts.
+      - def:
+          name: door_front
+          args: [[obj, MapObject]]
+          return: list<i32>
+          body:
+            - decl: [door_x, i32, { +: [obj.pos_x, obj.door_dx] }]
+            - decl: [door_y, i32, { +: [obj.pos_y, obj.door_dy] }]
+            - if: [{ or: [{ lt: [obj.door_dx, 0] }, { lt: [obj.door_dy, 0] }, { ge: [obj.door_dx, obj.width] }, { ge: [obj.door_dy, obj.height] }] }, true]
+              then:
+                - return: [-1, -1]
+            - if: [{ eq: [obj.door_dy, { -: [obj.height, 1] }] }, true]
+              then:
+                - return: [door_x, { +: [door_y, 1] }]
+            - if: [{ eq: [obj.door_dy, 0] }, true]
+              then:
+                - return: [door_x, { -: [door_y, 1] }]
+            - if: [{ eq: [obj.door_dx, 0] }, true]
+              then:
+                - return: [{ -: [door_x, 1] }, door_y]
+            - if: [{ eq: [obj.door_dx, { -: [obj.width, 1] }] }, true]
+              then:
+                - return: [{ +: [door_x, 1] }, door_y]
+            - return: [-1, -1]
+
+      # Raster breite * hoehe, Zeile fuer Zeile.  Unbekannter Boden und
+      # fehlende Lines/Columns gelten als blockiert.
+      - def:
+          name: grid
+          args: [[map, TileMap]]
+          return: list<i32>
+          body:
+            - decl: [race, list<i32>]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, map.height] }
+                body:
+                  - decl: [line, string, ""]
+                  - if: [{ lt: [row, map.ground.len] }, true]
+                    then:
+                      - set: [line, { at: [map.ground, row] }]
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, map.width] }
+                      body:
+                        - decl: [value, i32, 1]
+                        - if: [{ lt: [column, line.len] }, true]
+                          then:
+                            - if: [{ call: [<.ground_walkable, { call: [line.substr, column, 1] }] }, true]
+                              then:
+                                - set: [value, 0]
+                        - call: [race.push, value]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - decl: [o_y, i32, obj.pos_y]
+                  - while:
+                      condition: { lt: [o_y, { +: [obj.pos_y, obj.height] }] }
+                      body:
+                        - decl: [o_x, i32, obj.pos_x]
+                        - while:
+                            condition: { lt: [o_x, { +: [obj.pos_x, obj.width] }] }
+                            body:
+                              - if: [{ and: [{ ge: [o_x, 0] }, { ge: [o_y, 0] }, { lt: [o_x, map.width] }, { lt: [o_y, map.height] }] }, true]
+                                then:
+                                  - idx: [race, { +: [{ "*": [o_y, map.width] }, o_x] }, 1]
+                              - set: [o_x, { +: [o_x, 1] }]
+                        - set: [o_y, { +: [o_y, 1] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            # Tueren zuletzt, damit sie nicht von einem Nachbarobjekt ueberdeckt werden.
+            - set: [o_idx, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - if: [{ eq: [obj.has_door, true] }, true]
+                    then:
+                      - decl: [door_x, i32, { +: [obj.pos_x, obj.door_dx] }]
+                      - decl: [door_y, i32, { +: [obj.pos_y, obj.door_dy] }]
+                      - if: [{ and: [{ ge: [door_x, 0] }, { ge: [door_y, 0] }, { lt: [door_x, map.width] }, { lt: [door_y, map.height] }] }, true]
+                        then:
+                          - idx: [race, { +: [{ "*": [door_y, map.width] }, door_x] }, 2]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - return: race
+
+      # Darf eine Figur auf (spalte, reihe) stehen?  Tuerkacheln ja (sie loesen aus).
+      - def:
+          name: enterable
+          args: [[map, TileMap], [race, list<i32>], [column, i32], [row, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ lt: [column, 0] }, { lt: [row, 0] }, { ge: [column, map.width] }, { ge: [row, map.height] }] }, true]
+              then:
+                - return: false
+            - return: { neq: [{ at: [race, { +: [{ "*": [row, map.width] }, column] }] }, 1] }
+
+      # Objekt-Index der Tuer auf (spalte, reihe), sonst -1.
+      - def:
+          name: door_at
+          args: [[map, TileMap], [column, i32], [row, i32]]
+          return: i32
+          body:
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - if: [{ and: [{ eq: [obj.has_door, true] }, { eq: [{ +: [obj.pos_x, obj.door_dx] }, column] }, { eq: [{ +: [obj.pos_y, obj.door_dy] }, row] }] }, true]
+                    then:
+                      - return: o_idx
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - return: -1

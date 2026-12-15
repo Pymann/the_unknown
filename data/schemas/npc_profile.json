@@ -1,0 +1,99 @@
+{
+ "type": "object",
+ "properties": {
+  "npc_id": {
+   "type": "string"
+  },
+  "speech_style": {
+   "type": "string"
+  },
+  "knowledge": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "secret": {
+   "type": "string"
+  },
+  "target": {
+   "type": "string"
+  },
+  "quest_ids": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "claims": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "place_exists",
+       "place_type",
+       "npc_role",
+       "npc_place",
+       "npc_people",
+       "npc_profession",
+       "guild_seat",
+       "member_from",
+       "position",
+       "related_with",
+       "relation",
+       "ruler",
+       "npc_status",
+       "weather",
+       "possession",
+       "harvest"
+      ]
+     },
+     "subject_id": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "zone_id": {
+      "type": "string"
+     },
+     "new": {
+      "type": "boolean"
+     },
+     "rumor": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "subject_id",
+     "value",
+     "zone_id",
+     "new",
+     "rumor"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "lies_about": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "required": [
+  "npc_id",
+  "speech_style",
+  "knowledge",
+  "secret",
+  "target",
+  "quest_ids",
+  "claims",
+  "lies_about"
+ ],
+ "additionalProperties": false
+}

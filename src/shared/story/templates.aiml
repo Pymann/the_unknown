@@ -1,0 +1,90 @@
+# Templates: liest data/world/templates.json und setzt fuer einen NPC die
+# Platzhalter ein.  Ersetzt wird im JSON-Text vor dem Lesen; die Werte sind
+# ids und Namen aus der Welt (keine Spielereingaben).
+
+- import: "src/shared/story/template_sentence.aiml"
+- import: "src/shared/world/place.aiml"
+
+- class:
+    name: Templates
+    members:
+      - [raw,    string, "", { access: public }]
+      - [error, string, "", { access: public }]
+      # ohne eingesetzte Platzhalter, fuer Gegenstaende
+      - [all,   TemplateSentence, null, { access: public }]
+    methods:
+      - def:
+          name: laden
+          access: public
+          args: [[path, string]]
+          body:
+            - set: [<.raw, { call: [io.read_file, path] }]
+            - if: [{ eq: [<.raw.len, 0] }, true]
+              then:
+                - set: [<.error, "${path} is missing or empty"]
+                - return: null
+            - set: [<.all, { call: [sys.deserialize, <.raw, "TemplateSentence"] }]
+
+      - def:
+          name: standard_laden
+          access: public
+          body:
+            - call: [<.laden, "data/world/templates.json"]
+
+      # Der ganze Satz mit eingesetzten Platzhaltern fuer diesen NPC.
+      - def:
+          name: for_npc
+          access: public
+          args: [[npc, Npc]]
+          return: TemplateSentence
+          body:
+            - decl: [text, string, { call: [<.raw.replace, "{npc}", npc.npc_id] }]
+            - set: [text, { call: [text.replace, "{name}", npc.name] }]
+            - set: [text, { call: [text.replace, "{zone}", npc.zone_id] }]
+            - set: [text, { call: [text.replace, "{place}", npc.place_id] }]
+            - decl: [sentence, TemplateSentence, { call: [sys.deserialize, text, "TemplateSentence"] }]
+            - return: sentence
+
+      # Index der Dialogvorlage fuer eine Rolle, sonst die mit "*", sonst -1.
+      - def:
+          name: dialog_index
+          access: public
+          args: [[sentence, TemplateSentence], [role, string]]
+          return: i32
+          body:
+            - decl: [star, i32, -1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, sentence.dialogs.len] }
+                body:
+                  - decl: [template, DialogTemplate, { at: [sentence.dialogs, idx] }]
+                  - if: [{ eq: [template.role, role] }, true]
+                    then:
+                      - return: idx
+                  - if: [{ eq: [template.role, "*"] }, true]
+                    then:
+                      - set: [star, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: star
+
+      # Anzeige-Item zu einer item_id (Name = id, wenn unbekannt).
+      - def:
+          name: item
+          access: public
+          args: [[ident, string]]
+          return: Item
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.all.items.len] }
+                body:
+                  - decl: [thing, Item, { at: [<.all.items, idx] }]
+                  - if: [{ eq: [thing.item_id, ident] }, true]
+                    then:
+                      - return: thing
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [new, Item]
+            - set: [new.item_id, "${ident}"]
+            - set: [new.name, "${ident}"]
+            - set: [new.symbol, "bag"]
+            - return: new

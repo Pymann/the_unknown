@@ -1,0 +1,13 @@
+# RPC `zone_get`: eine bekannte Zone als WorldFragment-JSON abrufen.
+
+- model:
+    name: ZoneReq
+    fields:
+      - [zone_id, string]
+
+- model:
+    name: ZoneResp
+    fields:
+      - [success,    i32]
+      - [notice,   string]
+      - [zone_json, string]

@@ -1,0 +1,37 @@
+# Auftraege des AiService und ihr Ergebnis.
+#
+# AiKind: eine Zeile aus `ai.kinds` der Weltbibel, schema_json ist die gelesene
+# Schemadatei.  AiJob: was das Spiel will; profil braucht nur dialog_turn
+# (der Validator prueft den Zug gegen das Profil des NPC).  AiResult.quelle:
+# "cache", "ki" oder "vorlage"; bei "vorlage" nimmt das Spiel seine Vorlage.
+
+- import: "src/shared/story/npc_profile.aiml"
+
+- model:
+    name: AiKind
+    fields:
+      - [kind,          string]
+      - [model,       string]
+      - [effort,       string]
+      - [max_tokens,   i32]
+      - [schema_file, string]
+      - [schema_json,  string]
+
+- model:
+    name: AiJob
+    fields:
+      - [kind,              string]
+      # leer = nicht cachen
+      - [cache_key, string]
+      - [context,          string]
+      - [task,          string]
+      - [input,          string]
+      - [profile,           NpcProfile]
+
+- model:
+    name: AiResult
+    fields:
+      - [kind,     string]
+      - [source,  string]
+      - [json,    string]
+      - [notice, string]

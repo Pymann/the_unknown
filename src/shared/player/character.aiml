@@ -1,0 +1,19 @@
+# Character und Beitrittswunsch.
+#
+# Beim Beitritt waehlt der Spieler nur Name und Rasse.  Eine Klasse gibt es
+# anfangs nicht: `class_name` bleibt leer und entsteht spaeter aus dem Verhalten.
+
+- model:
+    name: Character
+    fields:
+      - [character_id, string]
+      - [name,         string]
+      - [race,        string]
+      - [class_name,       string]
+      - [zone_id,      string]
+
+- model:
+    name: JoinReq
+    fields:
+      - [name,  string]
+      - [race, string]

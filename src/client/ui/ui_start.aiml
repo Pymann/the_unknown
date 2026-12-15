@@ -12,49 +12,49 @@
     name: UiStart
     members:
       - [layout, ptr<UiLayout>, null, { access: public }]
-      - [fenster, window_handle, null, { access: public }]
+      - [window, window_handle, null, { access: public }]
     methods:
       - def:
-          name: schrift
+          name: font
           access: public
-          args: [[stamm, string], [groesse, f32]]
+          args: [[trunk, string], [groesse, f32]]
           body:
-            - decl: [fnt, ui_font, { call: [gl.font, stamm, groesse] }]
+            - decl: [fnt, ui_font, { call: [gl.font, trunk, groesse] }]
             - if: [{ neq: [fnt, null] }, true]
               then:
-                - call: [engine.prefab_add_font, stamm, fnt]
+                - call: [engine.prefab_add_font, trunk, fnt]
 
       # 0 = ok, 1 = kein Fenster (kein Display).
       - def:
-          name: oeffnen
+          name: open
           access: public
-          args: [[breite, i32], [hoehe, i32], [titel, string]]
+          args: [[width, i32], [height, i32], [title, string]]
           return: i32
           body:
             - set: [<.layout, { new: UiLayout }]
-            - call: [<.layout.berechnen, breite, hoehe]
-            - set: [<.fenster, { call: [engine.create_window, breite, hoehe, titel] }]
-            - if: [{ eq: [<.fenster, null] }, true]
+            - call: [<.layout.compute, width, height]
+            - set: [<.window, { call: [engine.create_window, width, height, title] }]
+            - if: [{ eq: [<.window, null] }, true]
               then:
-                - call: [log.error, "[ui] kein Fenster (Display fehlt?)"]
+                - call: [log.error, "[ui] no window (display missing?)"]
                 - return: 1
             - call: [gl.init]
             - call: [ui.init]
             - call: [engine.prefab_scene_init, <.layout.design_b, <.layout.design_h]
-            - call: [input.init, <.fenster]
+            - call: [input.init, <.window]
             - decl: [basis, ui_font, { call: [gl.font, "pixelify", 16.0] }]
             - if: [{ neq: [basis, null] }, true]
               then:
                 - call: [engine.prefab_set_font, basis]
-            - call: [<.schrift, "pixelify", 16.0]
-            - call: [<.schrift, "press_start", 8.0]
-            - call: [<.schrift, "press_start", 16.0]
-            - call: [log.info, "[ui] Leinwand ${<.layout.design_b}x${<.layout.design_h}, Skala ${<.layout.skala}, Hochformat ${<.layout.hochformat}"]
+            - call: [<.font, "pixelify", 16.0]
+            - call: [<.font, "press_start", 8.0]
+            - call: [<.font, "press_start", 16.0]
+            - call: [log.info, "[ui] canvas ${<.layout.design_b}x${<.layout.design_h}, scale ${<.layout.scale}, portrait ${<.layout.portrait}"]
             - return: 0
 
       # Hintergrund loeschen und Szene zeichnen; danach `engine.swap` (oder ui_test).
       - def:
-          name: zeichnen
+          name: draw
           access: public
           body:
             - call: [gl.clear_all, 0.04, 0.035, 0.07, 1.0]

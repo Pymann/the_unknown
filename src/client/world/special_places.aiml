@@ -1,0 +1,68 @@
+# SpecialPlaces: was an Hoehlen und Portalen passiert (Nikolai, 13.12.2026).
+#
+#   - Truhe in einer Hoehle (object_id "<zone>_cave_chest"): wer daneben
+#     steht, oeffnet sie; sie verschwindet (das Fragment merkt es sich) und
+#     das Spiel gibt Gold und einen Heiltrank.
+#   - Portal oder Tor: wer daneben tritt, reist (ZoneTravel.portal_travel).  Danach
+#     ist das Portal gesperrt, bis der Held einmal weggegangen ist, damit er
+#     am Ziel nicht gleich zurueckspringt.
+#
+# `tick` meldet 0 nichts, 1 Truhe geoeffnet, 2 Portal betreten.
+
+- import: "src/client/world/world_scene.aiml"
+
+- class:
+    name: SpecialPlaces
+    members:
+      - [portal_locked, i32, 1, { access: public }]
+    methods:
+      - def:
+          name: beside
+          access: public
+          args: [[scene, ref<WorldScene>], [obj, MapObject]]
+          return: bool
+          body:
+            - decl: [h_x, i32, { call: [scene.hero.column] }]
+            - decl: [h_y, i32, { call: [scene.hero.row] }]
+            - return: { and: [{ ge: [h_x, { -: [obj.pos_x, 1] }] }, { le: [h_x, { +: [obj.pos_x, obj.width] }] }, { ge: [h_y, { -: [obj.pos_y, 1] }] }, { le: [h_y, { +: [obj.pos_y, obj.height] }] }] }
+
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [scene.has_map] }, false] }, true]
+              then:
+                - return: 0
+            # Portal (gleiche Ebene) und Tor (neue Ebene) reisen beide
+            - decl: [passages, list<string>, ["portal", "gate"]]
+            - decl: [am_portal, bool, false]
+            - decl: [chest, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - if: [{ call: [<.beside, scene, obj] }, true]
+                    then:
+                      - if: [{ call: [passages.contains, obj.kind] }, true]
+                        then:
+                          - set: [am_portal, true]
+                      - if: [{ eq: [{ call: [obj.object_id.contains, "_cave_chest"] }, 1] }, true]
+                        then:
+                          - set: [chest, "${obj.object_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [chest.len, 0] }, true]
+              then:
+                - call: [scene.object_remove, chest]
+                - return: 1
+            - if: [{ eq: [am_portal, false] }, true]
+              then:
+                - set: [<.portal_locked, 0]
+                - return: 0
+            - if: [{ eq: [<.portal_locked, 1] }, true]
+              then:
+                - return: 0
+            - set: [<.portal_locked, 1]
+            - return: 2

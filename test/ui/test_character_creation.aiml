@@ -1,0 +1,116 @@
+# UI-Test Charaktererstellung (headless unter xvfb, Klicks per input.post_*):
+# leerer Name wird abgelehnt, Pfeile blaettern durch die Voelker (auch rueckwaerts
+# ueber den Anfang), Name tippen und Aufbrechen liefert den JoinReq.
+# Querformat 1280x720 -> Leinwand 640x360.
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/ui/ui_start.aiml"
+- import: "src/client/ui/character_creation.aiml"
+
+- class:
+    name: CreateTest
+    members:
+      - [start, ptr<UiStart>, null, { access: public }]
+      - [mask, ptr<CharacterCreation>, null, { access: public }]
+    methods:
+      - def:
+          name: tick
+          access: public
+          body:
+            - call: [<.mask.tick]
+            - call: [<.start.draw]
+
+- decl: [g_test, ptr<CreateTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_test.tick]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_test, { new: CreateTest }]
+      - set: [g_test.start, { new: UiStart }]
+      - if: [{ neq: [{ call: [g_test.start.open, 1280, 720, "creation"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [painter, ptr<FramePainter>, { new: FramePainter }]
+      - set: [g_test.mask, { new: CharacterCreation }]
+      - call: [g_test.mask.race_add, "human", "Adaptable and curious.\nWhere humans go, paths appear."]
+      - call: [g_test.mask.race_add, "elf", "Old, patient, with keen senses."]
+      - call: [g_test.mask.race_add, "dwarf", "Tough and steadfast, children of the mountains."]
+      - call: [g_test.mask.race_add, "mistborn", "Came out of the mist.\nNobody knows from where."]
+      - call: [g_test.mask.build, painter, g_test.start.layout]
+
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, g_test.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+      - decl: [panel, prefab_instance, g_test.mask.panel]
+
+      # 1. Leerer Name: Aufbrechen wird abgelehnt
+      - call: [drv.click, panel, "button_start"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_hit, "CreatePanel[0]/button_start"]
+      - if: [{ or: [{ neq: [g_test.mask.done, 0] }, { eq: [g_test.mask.error.len, 0] }] }, true]
+        then:
+          - print: ["FAIL empty name was accepted"]
+          - return: 1
+
+      # 2. Blaettern: zweimal vor -> zwerg, dreimal zurueck -> nebelgeborene
+      - call: [drv.click, panel, "button_right"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_hit, "CreatePanel[0]/button_right"]
+      - call: [drv.expect_no_hit, "CreatePanel[0]/button_left"]
+      - call: [drv.click, panel, "button_right"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [g_test.mask.choice, 2] }, true]
+        then:
+          - print: ["FAIL after forward twice: choice ${g_test.mask.choice} instead of 2"]
+          - return: 1
+      - call: [drv.click, panel, "button_left"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, panel, "button_left"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, panel, "button_left"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [g_test.mask.choice, 3] }, true]
+        then:
+          - print: ["FAIL backwards past the start: choice ${g_test.mask.choice} instead of 3"]
+          - return: 1
+
+      # 3. Ungueltiger Name (Ziffern), dann gueltiger mit Umlaut
+      - call: [drv.click, panel, "name_field"]
+      - call: [drv.expect_focused, panel, "name_field"]
+      - call: [drv.type, "R2D2"]
+      - call: [drv.click, panel, "button_start"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [g_test.mask.error, "Letters only, please."] }, true]
+        then:
+          - print: ["FAIL digits in the name: notice '${g_test.mask.error}'"]
+          - return: 1
+      - call: [panel.set_text, "name_field", ""]
+      - call: [drv.click, panel, "name_field"]
+      - call: [drv.type, "Mira Nebelhöh"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_text, panel, "name_field", "Mira Nebelhöh"]
+      - call: [io.mkdir_all, "logs/ui"]
+      - call: [drv.screenshot, "logs/ui/character_creation.png"]
+      - call: [drv.click, panel, "button_start"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [g_test.mask.done, 1] }, true]
+        then:
+          - print: ["FAIL valid name rejected: '${g_test.mask.error}'"]
+          - return: 1
+      - decl: [req, JoinReq, { call: [g_test.mask.join] }]
+      - if: [{ or: [{ neq: [req.name, "Mira Nebelhöh"] }, { neq: [req.race, "mistborn"] }] }, true]
+        then:
+          - print: ["FAIL JoinReq: '${req.name}' / '${req.race}'"]
+          - return: 1
+      - decl: [verdict, i32, { call: [drv.finish] }]
+      - if: [{ neq: [verdict, 0] }, true]
+        then:
+          - return: 1
+      - print: ["PASS character_creation"]
+      - return: 0

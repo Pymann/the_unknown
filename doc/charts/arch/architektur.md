@@ -17,13 +17,13 @@ flowchart TB
   subgraph Server["Spielserver (AIML, autoritativ)"]
     SYNC["Welt-Sync und Praesenz (mirror)"]
     VAL_S["Validator"]
-    WELT["WeltDienst: erstes gueltiges Fragment gewinnt"]
+    WELT["WorldService: erstes gueltiges Fragment gewinnt"]
   end
   DB[("AionDB: Zonen, Kanon, Spieler")]
   OPENAI["OpenAI API (Bilder)<br/>ueber den Server durchgereicht,<br/>Schluessel nicht gespeichert"]
 
   KEY --> LLM --> CLAUDE
-  LLM --> VAL_C -->|"WeltFragment per RPC"| SYNC
+  LLM --> VAL_C -->|"WorldFragment per RPC"| SYNC
   SYNC --> VAL_S --> WELT --> DB
   WELT -->|"gueltige Zone an alle"| SYNC --> UI
   Server -.-> OPENAI

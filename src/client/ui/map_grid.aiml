@@ -1,0 +1,257 @@
+# MapGrid: legt bekannte Zonen auf ein 5x5-Raster um die aktuelle Zone.
+#
+# Die aktuelle Zone liegt in der Mitte (2, 2).  Von dort wird ueber die Ausgaenge
+# in Breitensuche weitergelegt: nord = oben, sued = unten, ost = rechts,
+# west = links.  Ein Ausgang ohne Ziel (Zone noch nicht erzeugt) wird ein
+# Nebelfeld "?"; genau dort entsteht die Welt, wenn jemand hingeht.
+# Zellen ausserhalb des Rasters entfallen.  Bekannte Zonen ohne Weg zur
+# aktuellen (hinter einem Portal) liegen als Inseln daneben.  Kein GL, daher als Unit-Test pruefbar.
+
+- import: "src/shared/world/zone.aiml"
+
+- class:
+    name: MapGrid
+    members:
+      - [edge,  i32, 5, { access: public }]
+      - [cells, list<string>, null, { access: public }]
+      - [right, list<i32>, null, { access: public }]
+      - [bottom,  list<i32>, null, { access: public }]
+      - [wait_ids, list<string>, null, { access: public }]
+      - [wait_x,   list<i32>, null, { access: public }]
+      - [wait_y,   list<i32>, null, { access: public }]
+      - [head,      i32, 0, { access: public }]
+    methods:
+      - def:
+          name: clear
+          access: public
+          body:
+            - call: [<.cells.clear]
+            - call: [<.right.clear]
+            - call: [<.bottom.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { "*": [<.edge, <.edge] }] }
+                body:
+                  - call: [<.cells.push, ""]
+                  - call: [<.right.push, 0]
+                  - call: [<.bottom.push, 0]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: zone_search
+          access: public
+          args: [[zones, list<Zone>], [zone_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, zones.len] }
+                body:
+                  - decl: [zone, Zone, { at: [zones, idx] }]
+                  - if: [{ eq: [zone.zone_id, zone_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Schritt einer Richtung: 0 nord, 1 ost, 2 sued, 3 west, -1 unbekannt.
+      - def:
+          name: direction_number
+          access: public
+          args: [[direction, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>]
+            - call: [all.push, "north"]
+            - call: [all.push, "east"]
+            - call: [all.push, "south"]
+            - call: [all.push, "west"]
+            - return: { call: [all.index_of, direction] }
+
+      # Verbindung zwischen zwei benachbarten Zellen eintragen.
+      - def:
+          name: connect
+          access: public
+          args: [[from_x, i32], [from_y, i32], [number, i32]]
+          body:
+            - decl: [cell, i32, { +: [{ "*": [from_y, <.edge] }, from_x] }]
+            - if: [{ eq: [number, 1] }, true]
+              then:
+                - idx: [<.right, cell, 1]
+            - if: [{ eq: [number, 3] }, true]
+              then:
+                - idx: [<.right, { -: [cell, 1] }, 1]
+            - if: [{ eq: [number, 2] }, true]
+              then:
+                - idx: [<.bottom, cell, 1]
+            - if: [{ eq: [number, 0] }, true]
+              then:
+                - idx: [<.bottom, { -: [cell, <.edge] }, 1]
+
+      - def:
+          name: put
+          access: public
+          args: [[zones, list<Zone>], [current_id, string]]
+          body:
+            - call: [<.clear]
+            - decl: [middle, i32, { "/": [<.edge, 2] }]
+            - if: [{ lt: [{ call: [<.zone_search, zones, current_id] }, 0] }, true]
+              then:
+                - return:
+            - idx: [<.cells, { +: [{ "*": [middle, <.edge] }, middle] }, "${current_id}"]
+            - call: [<.wait_ids.clear]
+            - call: [<.wait_x.clear]
+            - call: [<.wait_y.clear]
+            - call: [<.wait_ids.push, "${current_id}"]
+            - call: [<.wait_x.push, middle]
+            - call: [<.wait_y.push, middle]
+            - set: [<.head, 0]
+            - call: [<.expand, zones]
+            - call: [<.island_put, zones]
+
+      # Breitensuche ab der Warteschlange: Nachbarn ueber die Ausgaenge legen.
+      - def:
+          name: expand
+          access: public
+          args: [[zones, list<Zone>]]
+          body:
+            - while:
+                condition: { lt: [<.head, <.wait_ids.len] }
+                body:
+                  - decl: [here_id, string, { at: [<.wait_ids, <.head] }]
+                  - decl: [here_x, i32, { at: [<.wait_x, <.head] }]
+                  - decl: [here_y, i32, { at: [<.wait_y, <.head] }]
+                  - set: [<.head, { +: [<.head, 1] }]
+                  - decl: [zone, Zone, { at: [zones, { call: [<.zone_search, zones, here_id] }] }]
+                  - decl: [off_idx, i32, 0]
+                  - while:
+                      condition: { lt: [off_idx, zone.exits.len] }
+                      body:
+                        - decl: [exit, ZoneExit, { at: [zone.exits, off_idx] }]
+                        - set: [off_idx, { +: [off_idx, 1] }]
+                        - call: [<.exit_put, zones, here_x, here_y, exit]
+
+      # Ist die Zelle (x, y) im Raster und leer?
+      - def:
+          name: free
+          access: public
+          args: [[pos_x, i32], [pos_y, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ lt: [pos_x, 0] }, { lt: [pos_y, 0] }, { ge: [pos_x, <.edge] }, { ge: [pos_y, <.edge] }] }, true]
+              then:
+                - return: true
+            - decl: [cell, string, { at: [<.cells, { +: [{ "*": [pos_y, <.edge] }, pos_x] }] }]
+            - return: { eq: [cell.len, 0] }
+
+      # Bekannte Zonen ohne Weg zur aktuellen (z. B. hinter einem Portal) als
+      # eigene Inseln legen: auf die naechste leere Zelle mit leerer Umgebung,
+      # ab dort wieder ueber die Ausgaenge.
+      - def:
+          name: island_put
+          access: public
+          args: [[zones, list<Zone>]]
+          body:
+            - decl: [z_idx, i32, 0]
+            - while:
+                condition: { lt: [z_idx, zones.len] }
+                body:
+                  - decl: [zone, Zone, { at: [zones, z_idx] }]
+                  - set: [z_idx, { +: [z_idx, 1] }]
+                  - if: [{ eq: [{ call: [<.cells.contains, zone.zone_id] }, false] }, true]
+                    then:
+                      - decl: [slot, i32, { call: [<.island_slot] }]
+                      - if: [{ ge: [slot, 0] }, true]
+                        then:
+                          - idx: [<.cells, slot, "${zone.zone_id}"]
+                          - call: [<.wait_ids.push, "${zone.zone_id}"]
+                          - call: [<.wait_x.push, { "%": [slot, <.edge] }]
+                          - call: [<.wait_y.push, { "/": [slot, <.edge] }]
+                          - call: [<.expand, zones]
+
+      # Leere Zelle mit leeren Nachbarn, ringweise von der Mitte aus; -1 = keine.
+      - def:
+          name: island_slot
+          access: public
+          return: i32
+          body:
+            - decl: [middle, i32, { "/": [<.edge, 2] }]
+            - decl: [radius, i32, 2]
+            - while:
+                condition: { le: [radius, middle] }
+                body:
+                  - decl: [d_y, i32, { -: [0, radius] }]
+                  - while:
+                      condition: { le: [d_y, radius] }
+                      body:
+                        - decl: [d_x, i32, { -: [0, radius] }]
+                        - while:
+                            condition: { le: [d_x, radius] }
+                            body:
+                              - decl: [p_x, i32, { +: [middle, d_x] }]
+                              - decl: [p_y, i32, { +: [middle, d_y] }]
+                              - decl: [rim, bool, { or: [{ eq: [d_x, radius] }, { eq: [d_x, { -: [0, radius] }] }, { eq: [d_y, radius] }, { eq: [d_y, { -: [0, radius] }] }] }]
+                              - if: [{ and: [rim, { ge: [p_x, 0] }, { ge: [p_y, 0] }, { lt: [p_x, <.edge] }, { lt: [p_y, <.edge] }] }, true]
+                                then:
+                                  - if: [{ and: [{ call: [<.free, p_x, p_y] }, { call: [<.free, { +: [p_x, 1] }, p_y] }, { call: [<.free, { -: [p_x, 1] }, p_y] }, { call: [<.free, p_x, { +: [p_y, 1] }] }, { call: [<.free, p_x, { -: [p_y, 1] }] }] }, true]
+                                    then:
+                                      - return: { +: [{ "*": [p_y, <.edge] }, p_x] }
+                              - set: [d_x, { +: [d_x, 1] }]
+                        - set: [d_y, { +: [d_y, 1] }]
+                  - set: [radius, { +: [radius, 1] }]
+            - return: -1
+
+      # Einen Ausgang der Zone bei (here_x, here_y) eintragen; neue Zonen kommen in die Warteschlange.
+      - def:
+          name: exit_put
+          access: public
+          args: [[zones, list<Zone>], [here_x, i32], [here_y, i32], [exit, ZoneExit]]
+          body:
+            - decl: [number, i32, { call: [<.direction_number, exit.direction] }]
+            - if: [{ lt: [number, 0] }, true]
+              then:
+                - return:
+            - decl: [target_x, i32, here_x]
+            - decl: [target_y, i32, here_y]
+            - if: [{ eq: [number, 0] }, true]
+              then:
+                - set: [target_y, { -: [here_y, 1] }]
+            - if: [{ eq: [number, 1] }, true]
+              then:
+                - set: [target_x, { +: [here_x, 1] }]
+            - if: [{ eq: [number, 2] }, true]
+              then:
+                - set: [target_y, { +: [here_y, 1] }]
+            - if: [{ eq: [number, 3] }, true]
+              then:
+                - set: [target_x, { -: [here_x, 1] }]
+            - if: [{ or: [{ lt: [target_x, 0] }, { lt: [target_y, 0] }, { ge: [target_x, <.edge] }, { ge: [target_y, <.edge] }] }, true]
+              then:
+                - return:
+            - decl: [target_cell, i32, { +: [{ "*": [target_y, <.edge] }, target_x] }]
+            - decl: [occupied, string, { at: [<.cells, target_cell] }]
+            - decl: [target_id, string, exit.target_zone_id]
+            - if: [{ eq: [target_id.len, 0] }, true]
+              then:
+                - if: [{ eq: [occupied.len, 0] }, true]
+                  then:
+                    - idx: [<.cells, target_cell, "?"]
+                    - call: [<.connect, here_x, here_y, number]
+                - return:
+            - if: [{ lt: [{ call: [<.zone_search, zones, target_id] }, 0] }, true]
+              then:
+                - if: [{ eq: [occupied.len, 0] }, true]
+                  then:
+                    - idx: [<.cells, target_cell, "?"]
+                    - call: [<.connect, here_x, here_y, number]
+                - return:
+            - if: [{ eq: [occupied.len, 0] }, true]
+              then:
+                - idx: [<.cells, target_cell, "${target_id}"]
+                - call: [<.wait_ids.push, "${target_id}"]
+                - call: [<.wait_x.push, target_x]
+                - call: [<.wait_y.push, target_y]
+                - set: [occupied, "${target_id}"]
+            - if: [{ eq: [occupied, target_id] }, true]
+              then:
+                - call: [<.connect, here_x, here_y, number]

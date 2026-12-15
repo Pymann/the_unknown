@@ -1,0 +1,48 @@
+# GameStory: alles, was der Client fuer Quests und Gespraeche braucht, als
+# classgroup (aiml spec/58).  Kataloge, Faktenbasis und Validator sind
+# dieselben Instanzen wie in der StoryRuntime des Servers; als Subgroup aus
+# einer anderen Datei kann aiml v2.0.0.16 sie noch nicht einbetten ("unknown
+# group"), deshalb stehen sie hier noch einmal.  QuestBook und Conversation
+# sehen nur, was sie brauchen.
+#
+#   - decl: [story, ptr<GameStory>, { new: GameStory }]
+#   - call: [story.fakten.off_fragment, frag]          # jede bekannte Zone
+#   - decl: [fertig, list<Quest>, { call: [story.gespraech.ansprechen, npc] }]
+#   - call: [story.gespraech.waehlen, 0]
+#   - call: [story.questbuch.ereignis, "besiege", "nebelgeist"]
+#   - call: [story.kidienst.starten, auftrag, now_ms]      # KI-Inhalte, sonst Vorlage
+
+- import: "src/client/story/conversation.aiml"
+- import: "src/client/ai/ai_service.aiml"
+
+- classgroup:
+    name: GameStory
+    instances:
+      - class: StoryCatalogs
+        instance: catalogs
+        constructor: [standard_laden]
+
+      - class: FactBasis
+        instance: facts
+        sees: [catalogs]
+
+      - class: StoryValidator
+        instance: validator
+        sees: [catalogs, facts]
+
+      - class: Templates
+        instance: templates
+        constructor: [standard_laden]
+
+      - class: QuestBook
+        instance: quest_book
+        sees: [facts]
+
+      - class: AiService
+        instance: ai_service
+        constructor: [standard_laden]
+        sees: [validator]
+
+      - class: Conversation
+        instance: conversation
+        sees: [templates, quest_book, validator, facts, ai_service]

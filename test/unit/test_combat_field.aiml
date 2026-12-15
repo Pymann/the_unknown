@@ -1,0 +1,180 @@
+# Unit-Test Enemy auf der Karte (ohne Fenster): Aufstellen aus dem Fragment,
+# Verfolgen und Zurueckschlagen, Schlag des Helden mit Ziel in Blickrichtung,
+# Besiegen (raus aus dem Fragment), Flucht, Quest-Enemy und die Werte des
+# Helden (Treffer, Ohnmacht, Erholung, Stufe).
+
+- import: "src/client/world/combat_field.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
+      - call: [cat.standard_laden]
+      - call: [ask.enemy.push, { call: [cat.generate, "wolf", "wolf_a", 10, 3] }]
+      - decl: [spirit, Enemy, { call: [cat.generate, "mist_spirit", "spirit_a", 6, 11] }]
+      - call: [ask.enemy.push, spirit]
+      - decl: [inside, Enemy, { call: [cat.generate, "wolf", "wolf_inside", 2, 2] }]
+      - set: [inside.place_id, "start_town_inn"]
+      - call: [ask.enemy.push, inside]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.laden, ask, 0]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - decl: [heroes, ptr<HeroCombat>, { new: HeroCombat }]
+      - decl: [stats, CharacterStats]
+      - set: [stats.level, 1]
+      - set: [stats.experience_next, 100]
+      - set: [stats.strength, 6]
+      - set: [stats.dexterity, 5]
+      - set: [stats.stamina, 7]
+      - set: [stats.streaks_max, 5]
+      - set: [stats.hit_max, 3]
+      - set: [stats.critical_max, 2]
+      - call: [heroes.fill_up, stats]
+      - decl: [side, list<i32>, { call: [heroes.side, stats] }]
+
+      # 1. Draussen stehen zwei Enemy, der im Innenraum nicht.
+      - call: [scene.spots, 13, 3, "west"]
+      - call: [field.tick, scene, side, 0.0]
+      - if: [{ neq: [field.figures.len, 2] }, true]
+        then:
+          - print: ["FAIL ${field.figures.len} enemies outside instead of 2"]
+          - return: 1
+
+      # 2. Der Wolf (3 Kacheln weg) kommt naeher und schlaegt irgendwann zu.
+      - decl: [wolf, ref<EnemyFigure>, { at: [field.figures, 0] }]
+      - decl: [prior, f32, { call: [wolf.gap, scene.hero.pos_x, scene.hero.pos_y] }]
+      - decl: [blows, i32, 0]
+      - decl: [tick_nr, i32, 0]
+      - while:
+          condition: { lt: [tick_nr, 120] }
+          body:
+            - call: [field.tick, scene, side, 0.05]
+            - set: [blows, { +: [blows, field.hit_hero.len] }]
+            - set: [tick_nr, { +: [tick_nr, 1] }]
+      - decl: [after, f32, { call: [wolf.gap, scene.hero.pos_x, scene.hero.pos_y] }]
+      - if: [{ or: [{ ge: [after, prior] }, { gt: [after, 40.0] }] }, true]
+        then:
+          - print: ["FAIL wolf does not pursue: ${prior} -> ${after}"]
+          - return: 1
+      - if: [{ lt: [blows, 2] }, true]
+        then:
+          - print: ["FAIL wolf does not strike (${blows})"]
+          - return: 1
+
+      # 3. Ziel: Held blickt nach Westen, der Wolf steht vor ihm.
+      - if: [{ neq: [{ call: [field.target_for, scene.hero.pos_x, scene.hero.pos_y, "west"] }, 0] }, true]
+        then:
+          - print: ["FAIL wolf is not the target"]
+          - return: 1
+      - if: [{ neq: [{ call: [field.next, scene.hero.pos_x, scene.hero.pos_y] }, 0] }, true]
+        then:
+          - print: ["FAIL wolf is not the nearest"]
+          - return: 1
+      # Vorraete gross genug, dass ein Glueckswurf ihn nicht schon besiegt
+      - call: [wolf.supplies.fill, 9, 9, 9]
+      - if: [{ eq: [{ call: [field.hero_hits, scene, side, 100] }, false] }, true]
+        then:
+          - print: ["FAIL blow does not reach the wolf"]
+          - return: 1
+
+      # 4. Zwei normale Treffer besiegen den Wolf (Treffer-Vorrat 2).
+      - decl: [wolf_new, ref<EnemyFigure>, { at: [field.figures, 0] }]
+      - call: [wolf_new.supplies.fill, 3, 2, 1]
+      - call: [field.exit_apply, scene, 0, 2]
+      - if: [{ neq: [field.end, 0] }, true]
+        then:
+          - print: ["FAIL first hit already ends it"]
+          - return: 1
+      - call: [field.exit_apply, scene, 0, 2]
+      - if: [{ or: [{ neq: [field.end, 1] }, { neq: [field.figures.len, 1] }, { neq: [scene.fragment.enemy.len, 2] }] }, true]
+        then:
+          - print: ["FAIL defeated: end ${field.end}, figures ${field.figures.len}, in the fragment ${scene.fragment.enemy.len}"]
+          - return: 1
+
+      # 5. Der Nebelgeist flieht bei Schwaeche und ist nach 3 s weg.
+      - call: [field.exit_apply, scene, 0, 2]
+      - if: [{ neq: [field.end, 2] }, true]
+        then:
+          - print: ["FAIL mist spirit does not flee (end ${field.end})"]
+          - return: 1
+      - set: [tick_nr, 0]
+      - while:
+          condition: { lt: [tick_nr, 70] }
+          body:
+            - call: [field.tick, scene, side, 0.05]
+            - set: [tick_nr, { +: [tick_nr, 1] }]
+      - if: [{ or: [{ neq: [field.figures.len, 0] }, { neq: [scene.fragment.enemy.len, 1] }] }, true]
+        then:
+          - print: ["FAIL fled enemy stays: ${field.figures.len} / ${scene.fragment.enemy.len}"]
+          - return: 1
+
+      # 6. Quest mit besiege-Schritt stellt zwei Woelfe draussen auf, einmal.
+      - decl: [quest, Quest]
+      - set: [quest.quest_id, "q_wolves"]
+      - decl: [step, QuestStep]
+      - set: [step.kind, "defeat"]
+      - set: [step.target_id, "wolf"]
+      - set: [step.count, 2]
+      - call: [quest.steps.push, step]
+      - decl: [checker, ptr<EnemyValidator>, { new: EnemyValidator }]
+      - set: [checker.catalog, cat]
+      - decl: [names, list<string>, { call: [field.quest_enemy, scene, checker, quest] }]
+      - if: [{ or: [{ neq: [names.len, 2] }, { neq: [scene.fragment.enemy.len, 3] }] }, true]
+        then:
+          - print: ["FAIL quest enemies: ${names.len} new, ${scene.fragment.enemy.len} in the fragment"]
+          - return: 1
+      - set: [names, { call: [field.quest_enemy, scene, checker, quest] }]
+      - if: [{ neq: [names.len, 0] }, true]
+        then:
+          - print: ["FAIL quest enemies placed twice"]
+          - return: 1
+      - call: [field.tick, scene, side, 0.0]
+      - if: [{ neq: [field.figures.len, 2] }, true]
+        then:
+          - print: ["FAIL quest wolves not placed (${field.figures.len})"]
+          - return: 1
+      - decl: [dragon, Quest, quest]
+      - set: [dragon.quest_id, "q_dragon"]
+      - decl: [d_step, QuestStep, step]
+      - set: [d_step.target_id, "dragon"]
+      - call: [dragon.steps.clear]
+      - call: [dragon.steps.push, d_step]
+      - set: [names, { call: [field.quest_enemy, scene, checker, dragon] }]
+      - if: [{ neq: [names.len, 0] }, true]
+        then:
+          - print: ["FAIL unknown kind must not appear"]
+          - return: 1
+
+      # 7. Werte des Helden: Streifer, Treffer, Ohnmacht, Erholung, Stufe.
+      - call: [heroes.fill_up, stats]
+      - call: [heroes.was_hit, stats, 1]
+      - if: [{ neq: [stats.streaks, 4] }, true]
+        then:
+          - print: ["FAIL streaks on the hero"]
+          - return: 1
+      - call: [heroes.was_hit, stats, 3]
+      - if: [{ neq: [{ call: [heroes.was_hit, stats, 3] }, 1] }, true]
+        then:
+          - print: ["FAIL second critical hit does not knock out"]
+          - return: 1
+      - if: [{ neq: [{ call: [heroes.recover, stats, 1.0, 2.0] }, false] }, true]
+        then:
+          - print: ["FAIL recovery in the middle of combat"]
+          - return: 1
+      - call: [heroes.recover, stats, 5.0, 1.0]
+      - call: [heroes.recover, stats, 5.0, 1.0]
+      - if: [{ neq: [stats.critical, 1] }, true]
+        then:
+          - print: ["FAIL recovery brings no critical supply (${stats.critical})"]
+          - return: 1
+      - set: [stats.experience, 85]
+      - decl: [level, i32, { call: [heroes.grant_reward, stats, 2] }]
+      - if: [{ or: [{ neq: [level, 2] }, { neq: [stats.experience, 5] }, { neq: [stats.experience_next, 150] }, { neq: [stats.hit, 4] }] }, true]
+        then:
+          - print: ["FAIL level: ${level}, experience ${stats.experience}/${stats.experience_next}, hit ${stats.hit}"]
+          - return: 1
+      - print: ["PASS combat_field"]
+      - return: 0

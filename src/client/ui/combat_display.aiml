@@ -1,0 +1,229 @@
+# CombatDisplay: Rueckmeldung im Echtzeitkampf, ohne eigenes Fenster.
+#
+# - Trefferanzeigen steigen ueber dem Ziel auf und verblassen: VERFEHLT (grau),
+#   STREIFER (bernstein), TREFFER (rot), KRITISCH! (magenta).
+# - Die Enemy-Plakette ueber dem Enemy zeigt seine drei Vorraete als duenne
+#   Balken; leert sich einer, steht "BESIEGT" oder "FLIEHT" darauf.
+#
+# Beides nimmt keine Eingaben (input_transparent) und haelt nichts an: das
+# Spiel laeuft weiter, die Anzeige lebt nur ihre Takte lang.
+
+- import: "src/shared/combat/combat_state.aiml"
+
+- prefab:
+    name: HitNumber
+    width: 160
+    height: 20
+    input_transparent: true
+    children:
+      - { name: number_shadow, type: label, pos_x: 2, pos_y: 4, width: 160, height: 16, anchor: center,
+          label: "", color: 0x0B0B1AFF, font: "press_start", font_size: 16 }
+      - { name: number_text, type: label, pos_x: 0, pos_y: 2, width: 160, height: 16, anchor: center,
+          label: "", color: 0xFFFFFFFF, font: "press_start", font_size: 16 }
+
+- prefab:
+    name: EnemyPlaque
+    width: 80
+    height: 30
+    input_transparent: true
+    children:
+      - { name: plaque_base, type: rect, pos_x: 0, pos_y: 0, width: 80, height: 30, bg_color: 0x0B0B1AC0,
+          border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: enemy_name, type: label, pos_x: 0, pos_y: 2, width: 80, height: 12, anchor: center,
+          label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: bar_streaks, type: bar, pos_x: 6, pos_y: 16, width: 68, height: 3, value: 1.0, max: 1.0,
+          bg_color: 0x262D58FF, fill_color: 0xE0B030FF }
+      - { name: bar_hit, type: bar, pos_x: 6, pos_y: 20, width: 68, height: 3, value: 1.0, max: 1.0,
+          bg_color: 0x262D58FF, fill_color: 0xD04030FF }
+      - { name: bar_critical, type: bar, pos_x: 6, pos_y: 24, width: 68, height: 3, value: 1.0, max: 1.0,
+          bg_color: 0x262D58FF, fill_color: 0xB050D0FF }
+
+- prefab:
+    name: EnemyImage
+    width: 48
+    height: 48
+    input_transparent: true
+    children:
+      - { name: enemy_image, type: sprite, pos_x: 0, pos_y: 0, width: 48, height: 48 }
+
+- class:
+    name: CombatDisplay
+    members:
+      - [numbers,    list<prefab_instance>, null, { access: public }]
+      - [old,     list<i32>, null, { access: public }]
+      - [plaque,  prefab_instance, null, { access: public }]
+      - [image,      prefab_instance, null, { access: public }]
+      - [lebensdauer, i32, 45, { access: public }]
+      - [active,     i32, 0, { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 6] }
+                body:
+                  - decl: [number, prefab_instance, { call: [engine.instantiate, "HitNumber"] }]
+                  - call: [number.set_z, 80]
+                  - call: [number.set_visible, 0]
+                  - call: [<.numbers.push, number]
+                  - call: [<.old.push, -1]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.plaque, { call: [engine.instantiate, "EnemyPlaque"] }]
+            - call: [<.plaque.set_z, 70]
+            - call: [<.plaque.set_visible, 0]
+            - set: [<.image, { call: [engine.instantiate, "EnemyImage"] }]
+            - call: [<.image.set_z, 65]
+            - call: [<.image.set_visible, 0]
+
+      - def:
+          name: text_for
+          access: public
+          args: [[kind, i32]]
+          return: string
+          body:
+            - if: [{ eq: [kind, 1] }, true]
+              then:
+                - return: "STREAKS"
+            - if: [{ eq: [kind, 2] }, true]
+              then:
+                - return: "HIT"
+            - if: [{ eq: [kind, 3] }, true]
+              then:
+                - return: "CRITICAL!"
+            - return: "MISSED"
+
+      - def:
+          name: color_for
+          access: public
+          args: [[kind, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [kind, 1] }, true]
+              then:
+                - return: 0xE0B030FF
+            - if: [{ eq: [kind, 2] }, true]
+              then:
+                - return: 0xFF5A40FF
+            - if: [{ eq: [kind, 3] }, true]
+              then:
+                - return: 0xE070FFFF
+            - return: 0xA0A0B0FF
+
+      # Trefferanzeige mittig ueber (middle_x, top_y) in Design-Koordinaten.
+      - def:
+          name: hit_show
+          access: public
+          args: [[kind, i32], [middle_x, f32], [top_y, f32]]
+          body:
+            # freie oder aelteste Anzeige nehmen
+            - decl: [choice, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.numbers.len] }
+                body:
+                  - if: [{ lt: [{ at: [<.old, idx] }, 0] }, true]
+                    then:
+                      - set: [choice, idx]
+                      - set: [idx, <.numbers.len]
+                    else:
+                      - if: [{ gt: [{ at: [<.old, idx] }, { at: [<.old, choice] }] }, true]
+                        then:
+                          - set: [choice, idx]
+                      - set: [idx, { +: [idx, 1] }]
+            - decl: [number, prefab_instance, { at: [<.numbers, choice] }]
+            - call: [number.set_text, "number_text", { call: [<.text_for, kind] }]
+            - call: [number.set_text, "number_shadow", { call: [<.text_for, kind] }]
+            - call: [number.set_color, "number_text", { call: [<.color_for, kind] }]
+            # noch sichtbare Anzeigen nicht ueberdecken: jede weitere startet hoeher
+            - decl: [stack, i32, { call: [math.min, <.active, 3] }]
+            - call: [number.set_pos, { -: [middle_x, 80.0] }, { -: [top_y, { cast: [{ "*": [stack, 20] }, f32] }] }]
+            - call: [number.set_alpha, 1.0]
+            - call: [number.set_scale, 1.0]
+            - call: [number.set_visible, 1]
+            - if: [{ lt: [{ at: [<.old, choice] }, 0] }, true]
+              then:
+                - set: [<.active, { +: [<.active, 1] }]
+            - idx: [<.old, choice, 0]
+
+      - def:
+          name: plaque_show
+          access: public
+          args: [[name, string], [middle_x, f32], [top_y, f32]]
+          body:
+            - call: [<.plaque.set_text, "enemy_name", name]
+            - call: [<.plaque.set_pos, { -: [middle_x, 40.0] }, top_y]
+            - call: [<.plaque.set_visible, 1]
+
+      - def:
+          name: plaque_hide
+          access: public
+          body:
+            - call: [<.plaque.set_visible, 0]
+
+      # Platzhalter-Bild des Gegners (48x48), bis die Spielwelt Figuren zeichnet.
+      - def:
+          name: image_show
+          access: public
+          args: [[tex, gl_texture], [middle_x, f32], [top_y, f32]]
+          body:
+            - call: [<.image.set_texture, "enemy_image", tex]
+            - call: [<.image.set_pos, { -: [middle_x, 24.0] }, top_y]
+            - call: [<.image.set_visible, 1]
+
+      - def:
+          name: supply_bar
+          access: public
+          args: [[kind, string], [value, i32], [most, i32]]
+          body:
+            - decl: [top, i32, most]
+            - if: [{ lt: [top, 1] }, true]
+              then:
+                - set: [top, 1]
+            - call: [<.plaque.set_bar_max, kind, { cast: [top, f32] }]
+            - call: [<.plaque.set_bar_value, kind, { cast: [value, f32] }]
+
+      - def:
+          name: plaque_refresh
+          access: public
+          args: [[supplies, ref<CombatSupplies>], [name, string]]
+          body:
+            - call: [<.supply_bar, "bar_streaks", supplies.streaks, supplies.streaks_max]
+            - call: [<.supply_bar, "bar_hit", supplies.hit, supplies.hit_max]
+            - call: [<.supply_bar, "bar_critical", supplies.critical, supplies.critical_max]
+            - call: [<.plaque.set_text, "enemy_name", name]
+            - if: [{ eq: [supplies.end, 1] }, true]
+              then:
+                - call: [<.plaque.set_text, "enemy_name", "DEFEATED"]
+            - if: [{ eq: [supplies.end, 2] }, true]
+              then:
+                - call: [<.plaque.set_text, "enemy_name", "FLEES"]
+
+      # Ein Takt: Anzeigen steigen auf und verblassen.
+      - def:
+          name: tick
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.numbers.len] }
+                body:
+                  - decl: [years, i32, { at: [<.old, idx] }]
+                  - if: [{ ge: [years, 0] }, true]
+                    then:
+                      - decl: [number, prefab_instance, { at: [<.numbers, idx] }]
+                      - set: [years, { +: [years, 1] }]
+                      - if: [{ ge: [years, <.lebensdauer] }, true]
+                        then:
+                          - call: [number.set_visible, 0]
+                          - idx: [<.old, idx, -1]
+                          - set: [<.active, { -: [<.active, 1] }]
+                        else:
+                          - idx: [<.old, idx, years]
+                          - call: [number.set_pos, { call: [number.get_x] }, { -: [{ call: [number.get_y] }, 0.5] }]
+                          - decl: [rest, i32, { -: [<.lebensdauer, years] }]
+                          - if: [{ lt: [rest, 15] }, true]
+                            then:
+                              - call: [number.set_alpha, { "/": [{ cast: [rest, f32] }, 15.0] }]
+                  - set: [idx, { +: [idx, 1] }]

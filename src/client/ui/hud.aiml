@@ -11,10 +11,10 @@
 # sind 52x48 Design-Pixel, Aktionsfelder 40x40, bei Skala 2-3 also gut 100
 # Bildschirm-Pixel: gross genug fuer Daumen.  Das HUD haelt nie etwas an.
 
-- import: "src/shared/spieler/charakter.aiml"
-- import: "src/shared/spieler/werte.aiml"
-- import: "src/client/ui/rahmen_maler.aiml"
-- import: "src/client/ui/pixel_symbole.aiml"
+- import: "src/shared/player/character.aiml"
+- import: "src/shared/player/stats.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/pixel_symbols.aiml"
 - import: "src/client/ui/ui_layout.aiml"
 
 - prefab:
@@ -22,28 +22,28 @@
     width: 176
     height: 74
     children:
-      - { name: status_grund, type: rect, pos_x: 0, pos_y: 0, width: 176, height: 74 }
+      - { name: status_base, type: rect, pos_x: 0, pos_y: 0, width: 176, height: 74 }
       - { name: status_name, type: label, pos_x: 8, pos_y: 6, width: 118, height: 14,
           label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: status_stufe, type: label, pos_x: 112, pos_y: 8, width: 56, height: 10, anchor: right,
+      - { name: status_level, type: label, pos_x: 112, pos_y: 8, width: 56, height: 10, anchor: right,
           label: "", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: kuerzel_streifer, type: label, pos_x: 8, pos_y: 23, width: 10, height: 8,
+      - { name: abbrev_streaks, type: label, pos_x: 8, pos_y: 23, width: 10, height: 8,
           label: "S", color: 0xE0B030FF, font: "press_start", font_size: 8 }
-      - { name: balken_streifer, type: bar, pos_x: 20, pos_y: 24, width: 148, height: 6, value: 1.0, max: 1.0,
+      - { name: bar_streaks, type: bar, pos_x: 20, pos_y: 24, width: 148, height: 6, value: 1.0, max: 1.0,
           bg_color: 0x0B0B1AFF, fill_color: 0xE0B030FF, border_color: 0x3A4068FF, border_width: 1.0 }
-      - { name: kuerzel_treffer, type: label, pos_x: 8, pos_y: 32, width: 10, height: 8,
+      - { name: abbrev_hit, type: label, pos_x: 8, pos_y: 32, width: 10, height: 8,
           label: "T", color: 0xD04030FF, font: "press_start", font_size: 8 }
-      - { name: balken_treffer, type: bar, pos_x: 20, pos_y: 33, width: 148, height: 6, value: 1.0, max: 1.0,
+      - { name: bar_hit, type: bar, pos_x: 20, pos_y: 33, width: 148, height: 6, value: 1.0, max: 1.0,
           bg_color: 0x0B0B1AFF, fill_color: 0xD04030FF, border_color: 0x3A4068FF, border_width: 1.0 }
-      - { name: kuerzel_kritisch, type: label, pos_x: 8, pos_y: 41, width: 10, height: 8,
+      - { name: abbrev_critical, type: label, pos_x: 8, pos_y: 41, width: 10, height: 8,
           label: "K", color: 0xB050D0FF, font: "press_start", font_size: 8 }
-      - { name: balken_kritisch, type: bar, pos_x: 20, pos_y: 42, width: 148, height: 6, value: 1.0, max: 1.0,
+      - { name: bar_critical, type: bar, pos_x: 20, pos_y: 42, width: 148, height: 6, value: 1.0, max: 1.0,
           bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x3A4068FF, border_width: 1.0 }
-      - { name: balken_angriff, type: bar, pos_x: 20, pos_y: 52, width: 148, height: 4, value: 100.0, max: 100.0,
+      - { name: bar_attack, type: bar, pos_x: 20, pos_y: 52, width: 148, height: 4, value: 100.0, max: 100.0,
           bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF }
       - { name: gold_text, type: label, pos_x: 8, pos_y: 61, width: 160, height: 8,
           label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
-      - { name: angriff_zahl, type: label, pos_x: 4, pos_y: 50, width: 16, height: 8,
+      - { name: attack_number, type: label, pos_x: 4, pos_y: 50, width: 16, height: 8,
           label: "", color: 0x5AC8E0FF, font: "press_start", font_size: 8 }
 
 - prefab:
@@ -52,284 +52,284 @@
     height: 24
     input_transparent: true
     children:
-      - { name: zone_grund, type: rect, pos_x: 0, pos_y: 0, width: 200, height: 24 }
+      - { name: zone_base, type: rect, pos_x: 0, pos_y: 0, width: 200, height: 24 }
       - { name: zone_name, type: label, pos_x: 0, pos_y: 5, width: 200, height: 14, anchor: center,
           label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
 
 - prefab:
-    name: HudKnopf
+    name: HudButton
     width: 52
     height: 48
     children:
-      - { name: knopf_flaeche, type: button, pos_x: 0, pos_y: 0, width: 52, height: 48, label: "",
+      - { name: button_area, type: button, pos_x: 0, pos_y: 0, width: 52, height: 48, label: "",
           bg_color: 0x1A1E36E0, hover_color: 0x2A3060F0, active_color: 0x5A3A1AFF,
           border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: knopf_bild, type: sprite, pos_x: 14, pos_y: 5, width: 24, height: 24 }
-      - { name: knopf_text, type: label, pos_x: 0, pos_y: 32, width: 52, height: 12, anchor: center,
+      - { name: button_image, type: sprite, pos_x: 14, pos_y: 5, width: 24, height: 24 }
+      - { name: button_text, type: label, pos_x: 0, pos_y: 32, width: 52, height: 12, anchor: center,
           label: "", color: 0xE8D9A8FF, font: "pixelify", font_size: 16 }
 
 - prefab:
-    name: HudMeldung
+    name: HudNotice
     width: 280
     height: 24
     input_transparent: true
     children:
-      - { name: meldung_grund, type: rect, pos_x: 0, pos_y: 0, width: 280, height: 24 }
-      - { name: meldung_text, type: label, pos_x: 0, pos_y: 5, width: 280, height: 14, anchor: center,
+      - { name: notice_base, type: rect, pos_x: 0, pos_y: 0, width: 280, height: 24 }
+      - { name: notice_text, type: label, pos_x: 0, pos_y: 5, width: 280, height: 14, anchor: center,
           label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
 
 - prefab:
-    name: AktionsFeld
+    name: ActionField
     width: 128
     height: 128
     children:
-      - { name: aktion_0, type: button, pos_x: 0, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_0, type: sprite, pos_x: 8, pos_y: 8, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_0, type: label, pos_x: 4, pos_y: 4, width: 10, height: 8, label: "1", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_1, type: button, pos_x: 44, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_1, type: sprite, pos_x: 52, pos_y: 8, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_1, type: label, pos_x: 48, pos_y: 4, width: 10, height: 8, label: "2", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_2, type: button, pos_x: 88, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_2, type: sprite, pos_x: 96, pos_y: 8, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_2, type: label, pos_x: 92, pos_y: 4, width: 10, height: 8, label: "3", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_3, type: button, pos_x: 0, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_3, type: sprite, pos_x: 8, pos_y: 52, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_3, type: label, pos_x: 4, pos_y: 48, width: 10, height: 8, label: "4", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_4, type: button, pos_x: 44, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_4, type: sprite, pos_x: 52, pos_y: 52, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_4, type: label, pos_x: 48, pos_y: 48, width: 10, height: 8, label: "5", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_5, type: button, pos_x: 88, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_5, type: sprite, pos_x: 96, pos_y: 52, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_5, type: label, pos_x: 92, pos_y: 48, width: 10, height: 8, label: "6", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_6, type: button, pos_x: 0, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_6, type: sprite, pos_x: 8, pos_y: 96, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_6, type: label, pos_x: 4, pos_y: 92, width: 10, height: 8, label: "7", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_7, type: button, pos_x: 44, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
-      - { name: aktion_bild_7, type: sprite, pos_x: 52, pos_y: 96, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_7, type: label, pos_x: 48, pos_y: 92, width: 10, height: 8, label: "8", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: aktion_8, type: button, pos_x: 88, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x5A1A1AE8, hover_color: 0x7A2A2AFF, active_color: 0x5A3A1AFF, border_color: 0xFFD86BFF, border_width: 2.0 }
-      - { name: aktion_bild_8, type: sprite, pos_x: 96, pos_y: 96, width: 24, height: 24, visible: false }
-      - { name: aktion_taste_8, type: label, pos_x: 92, pos_y: 92, width: 10, height: 8, label: "9", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_0, type: button, pos_x: 0, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_0, type: sprite, pos_x: 8, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: action_keypress_0, type: label, pos_x: 4, pos_y: 4, width: 10, height: 8, label: "1", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_1, type: button, pos_x: 44, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_1, type: sprite, pos_x: 52, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: action_keypress_1, type: label, pos_x: 48, pos_y: 4, width: 10, height: 8, label: "2", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_2, type: button, pos_x: 88, pos_y: 0, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_2, type: sprite, pos_x: 96, pos_y: 8, width: 24, height: 24, visible: false }
+      - { name: action_keypress_2, type: label, pos_x: 92, pos_y: 4, width: 10, height: 8, label: "3", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_3, type: button, pos_x: 0, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_3, type: sprite, pos_x: 8, pos_y: 52, width: 24, height: 24, visible: false }
+      - { name: action_keypress_3, type: label, pos_x: 4, pos_y: 48, width: 10, height: 8, label: "4", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_4, type: button, pos_x: 44, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_4, type: sprite, pos_x: 52, pos_y: 52, width: 24, height: 24, visible: false }
+      - { name: action_keypress_4, type: label, pos_x: 48, pos_y: 48, width: 10, height: 8, label: "5", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_5, type: button, pos_x: 88, pos_y: 44, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_5, type: sprite, pos_x: 96, pos_y: 52, width: 24, height: 24, visible: false }
+      - { name: action_keypress_5, type: label, pos_x: 92, pos_y: 48, width: 10, height: 8, label: "6", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_6, type: button, pos_x: 0, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_6, type: sprite, pos_x: 8, pos_y: 96, width: 24, height: 24, visible: false }
+      - { name: action_keypress_6, type: label, pos_x: 4, pos_y: 92, width: 10, height: 8, label: "7", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_7, type: button, pos_x: 44, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x0B0B1AE0, hover_color: 0x1C2450FF, active_color: 0x5A3A1AFF, border_color: 0x8A93C0FF, border_width: 2.0 }
+      - { name: action_image_7, type: sprite, pos_x: 52, pos_y: 96, width: 24, height: 24, visible: false }
+      - { name: action_keypress_7, type: label, pos_x: 48, pos_y: 92, width: 10, height: 8, label: "8", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: action_8, type: button, pos_x: 88, pos_y: 88, width: 40, height: 40, label: "", bg_color: 0x5A1A1AE8, hover_color: 0x7A2A2AFF, active_color: 0x5A3A1AFF, border_color: 0xFFD86BFF, border_width: 2.0 }
+      - { name: action_image_8, type: sprite, pos_x: 96, pos_y: 96, width: 24, height: 24, visible: false }
+      - { name: action_keypress_8, type: label, pos_x: 92, pos_y: 92, width: 10, height: 8, label: "9", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
 
 - class:
     name: Hud
     members:
       - [status,  prefab_instance, null, { access: public }]
       - [zone,    prefab_instance, null, { access: public }]
-      - [meldung, prefab_instance, null, { access: public }]
-      - [knoepfe, list<prefab_instance>, null, { access: public }]
-      - [meldung_rest, i32, 0, { access: public }]
-      - [feld,    prefab_instance, null, { access: public }]
+      - [notice, prefab_instance, null, { access: public }]
+      - [buttons, list<prefab_instance>, null, { access: public }]
+      - [notice_rest, i32, 0, { access: public }]
+      - [field,    prefab_instance, null, { access: public }]
       # Ausgeloestes Aktionsfeld 0..8 in diesem Takt, sonst -1.
-      - [aktion_gedrueckt, i32, -1, { access: public }]
-      - [platz_angriff, i32, 8, { access: public }]
-      - [platz_trank,   i32, 7, { access: public }]
+      - [action_pressed, i32, -1, { access: public }]
+      - [slot_attack, i32, 8, { access: public }]
+      - [slot_potion,   i32, 7, { access: public }]
     methods:
       # Knopfreihenfolge: 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue.
       - def:
-          name: aufbauen
+          name: build
           access: public
-          args: [[maler, ref<RahmenMaler>], [sym, ref<PixelSymbole>]]
+          args: [[painter, ref<FramePainter>], [sym, ref<PixelSymbols>]]
           body:
             - set: [<.status, { call: [engine.instantiate, "HudStatus"] }]
             - set: [<.zone, { call: [engine.instantiate, "HudZone"] }]
-            - set: [<.meldung, { call: [engine.instantiate, "HudMeldung"] }]
-            - call: [maler.einrichten, 1]
-            - call: [<.status.set_texture, "status_grund", { call: [maler.textur, 176, 74] }]
-            - call: [<.zone.set_texture, "zone_grund", { call: [maler.textur, 200, 24] }]
-            - call: [<.meldung.set_texture, "meldung_grund", { call: [maler.textur, 280, 24] }]
+            - set: [<.notice, { call: [engine.instantiate, "HudNotice"] }]
+            - call: [painter.setup, 1]
+            - call: [<.status.set_texture, "status_base", { call: [painter.texture, 176, 74] }]
+            - call: [<.zone.set_texture, "zone_base", { call: [painter.texture, 200, 24] }]
+            - call: [<.notice.set_texture, "notice_base", { call: [painter.texture, 280, 24] }]
             - call: [<.status.set_z, 20]
             - call: [<.zone.set_z, 20]
-            - call: [<.meldung.set_z, 30]
-            - call: [<.meldung.set_visible, 0]
-            - set: [<.feld, { call: [engine.instantiate, "AktionsFeld"] }]
-            - call: [<.feld.set_z, 20]
-            - decl: [symbole, list<string>]
-            - call: [symbole.push, "beutel"]
-            - call: [symbole.push, "held"]
-            - call: [symbole.push, "karte"]
-            - call: [symbole.push, "reden"]
-            - call: [symbole.push, "quests"]
-            - call: [symbole.push, "menue"]
-            - decl: [texte, list<string>]
-            - call: [texte.push, "Beutel"]
-            - call: [texte.push, "Held"]
-            - call: [texte.push, "Karte"]
-            - call: [texte.push, "Reden"]
-            - call: [texte.push, "Quests"]
-            - call: [texte.push, "Menü"]
+            - call: [<.notice.set_z, 30]
+            - call: [<.notice.set_visible, 0]
+            - set: [<.field, { call: [engine.instantiate, "ActionField"] }]
+            - call: [<.field.set_z, 20]
+            - decl: [symbols, list<string>]
+            - call: [symbols.push, "bag"]
+            - call: [symbols.push, "hero"]
+            - call: [symbols.push, "map"]
+            - call: [symbols.push, "talk"]
+            - call: [symbols.push, "quests"]
+            - call: [symbols.push, "menu"]
+            - decl: [texts, list<string>]
+            - call: [texts.push, "Bag"]
+            - call: [texts.push, "Hero"]
+            - call: [texts.push, "Map"]
+            - call: [texts.push, "Talk"]
+            - call: [texts.push, "Quests"]
+            - call: [texts.push, "Menu"]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, symbole.len] }
+                condition: { lt: [idx, symbols.len] }
                 body:
-                  - decl: [knopf, prefab_instance, { call: [engine.instantiate, "HudKnopf"] }]
-                  - call: [knopf.set_texture, "knopf_bild", { call: [sym.holen, { at: [symbole, idx] }] }]
-                  - call: [knopf.set_text, "knopf_text", { at: [texte, idx] }]
-                  - call: [knopf.set_z, 20]
-                  - call: [<.knoepfe.push, knopf]
+                  - decl: [button, prefab_instance, { call: [engine.instantiate, "HudButton"] }]
+                  - call: [button.set_texture, "button_image", { call: [sym.get, { at: [symbols, idx] }] }]
+                  - call: [button.set_text, "button_text", { at: [texts, idx] }]
+                  - call: [button.set_z, 20]
+                  - call: [<.buttons.push, button]
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
-          name: platzieren
+          name: position
           access: public
           args: [[layout, ref<UiLayout>]]
           body:
-            - decl: [rand, f32, { cast: [layout.rand, f32] }]
-            - call: [<.status.set_pos, rand, rand]
-            - call: [<.feld.set_pos, { call: [layout.feld_x] }, { call: [layout.feld_y] }]
-            - decl: [anzahl, i32, <.knoepfe.len]
-            - decl: [leiste_oben, f32, { call: [layout.leiste_y, anzahl, 52] }]
-            - if: [{ eq: [layout.hochformat, 1] }, true]
+            - decl: [rim, f32, { cast: [layout.rim, f32] }]
+            - call: [<.status.set_pos, rim, rim]
+            - call: [<.field.set_pos, { call: [layout.field_x] }, { call: [layout.field_y] }]
+            - decl: [count, i32, <.buttons.len]
+            - decl: [strip_top, f32, { call: [layout.strip_y, count, 52] }]
+            - if: [{ eq: [layout.portrait, 1] }, true]
               then:
                 # Hochformat: Zone unter dem Status, Meldung ueber Pad und Feld
-                - call: [<.zone.set_pos, rand, { +: [rand, 78.0] }]
-                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [{ call: [layout.feld_y] }, 30.0] }]
+                - call: [<.zone.set_pos, rim, { +: [rim, 78.0] }]
+                - call: [<.notice.set_pos, { call: [layout.middle_x, 280] }, { -: [{ call: [layout.field_y] }, 30.0] }]
               else:
-                - call: [<.zone.set_pos, { call: [layout.mitte_x, 200] }, rand]
-                - call: [<.meldung.set_pos, { call: [layout.mitte_x, 280] }, { -: [leiste_oben, 30.0] }]
+                - call: [<.zone.set_pos, { call: [layout.middle_x, 200] }, rim]
+                - call: [<.notice.set_pos, { call: [layout.middle_x, 280] }, { -: [strip_top, 30.0] }]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, anzahl] }
+                condition: { lt: [idx, count] }
                 body:
-                  - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
-                  - call: [knopf.set_pos, { call: [layout.leiste_x, idx, anzahl, 52] }, leiste_oben]
+                  - decl: [button, prefab_instance, { at: [<.buttons, idx] }]
+                  - call: [button.set_pos, { call: [layout.strip_x, idx, count, 52] }, strip_top]
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
-          name: vorrat
+          name: supply
           access: public
-          args: [[kind, string], [wert, i32], [hoechst, i32]]
+          args: [[kind, string], [value, i32], [most, i32]]
           body:
-            - decl: [oben, i32, hoechst]
-            - if: [{ lt: [oben, 1] }, true]
+            - decl: [top, i32, most]
+            - if: [{ lt: [top, 1] }, true]
               then:
-                - set: [oben, 1]
-            - call: [<.status.set_bar_max, kind, { cast: [oben, f32] }]
-            - call: [<.status.set_bar_value, kind, { cast: [wert, f32] }]
+                - set: [top, 1]
+            - call: [<.status.set_bar_max, kind, { cast: [top, f32] }]
+            - call: [<.status.set_bar_value, kind, { cast: [value, f32] }]
 
       - def:
-          name: fuellen
+          name: fill
           access: public
-          args: [[held, Charakter], [werte, CharakterWerte], [zonen_name, string]]
+          args: [[hero, Character], [stats, CharacterStats], [zone_title, string]]
           body:
-            - call: [<.status.set_text, "status_name", held.name]
-            - call: [<.status.set_text, "status_stufe", "ST ${werte.stufe}"]
-            - call: [<.vorrat, "balken_streifer", werte.streifer, werte.streifer_max]
-            - call: [<.vorrat, "balken_treffer", werte.treffer, werte.treffer_max]
-            - call: [<.vorrat, "balken_kritisch", werte.kritisch, werte.kritisch_max]
-            - call: [<.zone.set_text, "zone_name", zonen_name]
+            - call: [<.status.set_text, "status_name", hero.name]
+            - call: [<.status.set_text, "status_level", "ST ${stats.level}"]
+            - call: [<.supply, "bar_streaks", stats.streaks, stats.streaks_max]
+            - call: [<.supply, "bar_hit", stats.hit, stats.hit_max]
+            - call: [<.supply, "bar_critical", stats.critical, stats.critical_max]
+            - call: [<.zone.set_text, "zone_name", zone_title]
 
       - def:
-          name: gold_zeigen
+          name: gold_show
           access: public
           args: [[gold, i32]]
           body:
             - call: [<.status.set_text, "gold_text", "GOLD ${gold}"]
 
       - def:
-          name: ladung_zeigen
+          name: charge_show
           access: public
-          args: [[wert, i32]]
+          args: [[value, i32]]
           body:
-            - call: [<.status.set_bar_value, "balken_angriff", { cast: [wert, f32] }]
-            - if: [{ ge: [wert, 100] }, true]
+            - call: [<.status.set_bar_value, "bar_attack", { cast: [value, f32] }]
+            - if: [{ ge: [value, 100] }, true]
               then:
-                - call: [<.status.set_bar_fill, "balken_angriff", 0xFFD86BFF]
+                - call: [<.status.set_bar_fill, "bar_attack", 0xFFD86BFF]
               else:
-                - call: [<.status.set_bar_fill, "balken_angriff", 0x5AC8E0FF]
+                - call: [<.status.set_bar_fill, "bar_attack", 0x5AC8E0FF]
 
       - def:
-          name: melden
+          name: report
           access: public
           args: [[text, string]]
           body:
-            - call: [<.meldung.set_text, "meldung_text", text]
-            - call: [<.meldung.set_visible, 1]
-            - call: [<.meldung.set_alpha, 1.0]
-            - set: [<.meldung_rest, 150]
+            - call: [<.notice.set_text, "notice_text", text]
+            - call: [<.notice.set_visible, 1]
+            - call: [<.notice.set_alpha, 1.0]
+            - set: [<.notice_rest, 150]
 
       - def:
-          name: zeigen
+          name: show
           access: public
-          args: [[sichtbar, i32]]
+          args: [[visible, i32]]
           body:
-            - call: [<.status.set_visible, sichtbar]
-            - call: [<.zone.set_visible, sichtbar]
-            - call: [<.feld.set_visible, sichtbar]
+            - call: [<.status.set_visible, visible]
+            - call: [<.zone.set_visible, visible]
+            - call: [<.field.set_visible, visible]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, <.knoepfe.len] }
+                condition: { lt: [idx, <.buttons.len] }
                 body:
-                  - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
-                  - call: [knopf.set_visible, sichtbar]
+                  - decl: [button, prefab_instance, { at: [<.buttons, idx] }]
+                  - call: [button.set_visible, visible]
                   - set: [idx, { +: [idx, 1] }]
 
-      # Aktion auf Feld `platz` (0..8) zeigen; leerer Name = leeres Feld.
+      # Aktion auf Feld `slot` (0..8) zeigen; leerer Name = leeres Feld.
       - def:
-          name: aktion_setzen
+          name: action_set
           access: public
-          args: [[sym, ref<PixelSymbole>], [platz, i32], [symbol, string]]
+          args: [[sym, ref<PixelSymbols>], [slot, i32], [symbol, string]]
           body:
             - if: [{ eq: [symbol.len, 0] }, true]
               then:
-                - call: [<.feld.set_child_visible, "aktion_bild_${platz}", 0]
+                - call: [<.field.set_child_visible, "action_image_${slot}", 0]
                 - return:
-            - call: [<.feld.set_texture, "aktion_bild_${platz}", { call: [sym.holen, symbol] }]
-            - call: [<.feld.set_child_visible, "aktion_bild_${platz}", 1]
+            - call: [<.field.set_texture, "action_image_${slot}", { call: [sym.get, symbol] }]
+            - call: [<.field.set_child_visible, "action_image_${slot}", 1]
 
       # Ein Takt.  Rueckgabe: gedrueckter Knopf 0..5 (Beutel, Held, Karte,
       # Reden, Quests, Menue) oder -1.  Ein ausgeloestes Aktionsfeld steht
-      # danach in `aktion_gedrueckt`.
+      # danach in `action_pressed`.
       - def:
-          name: takt
+          name: tick
           access: public
           return: i32
           body:
-            - if: [{ gt: [<.meldung_rest, 0] }, true]
+            - if: [{ gt: [<.notice_rest, 0] }, true]
               then:
-                - set: [<.meldung_rest, { -: [<.meldung_rest, 1] }]
-                - if: [{ lt: [<.meldung_rest, 20] }, true]
+                - set: [<.notice_rest, { -: [<.notice_rest, 1] }]
+                - if: [{ lt: [<.notice_rest, 20] }, true]
                   then:
-                    - call: [<.meldung.set_alpha, { "/": [{ cast: [<.meldung_rest, f32] }, 20.0] }]
-                - if: [{ eq: [<.meldung_rest, 0] }, true]
+                    - call: [<.notice.set_alpha, { "/": [{ cast: [<.notice_rest, f32] }, 20.0] }]
+                - if: [{ eq: [<.notice_rest, 0] }, true]
                   then:
-                    - call: [<.meldung.set_visible, 0]
-            - decl: [gedrueckt, i32, -1]
+                    - call: [<.notice.set_visible, 0]
+            - decl: [pressed, i32, -1]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, <.knoepfe.len] }
+                condition: { lt: [idx, <.buttons.len] }
                 body:
-                  - decl: [knopf, prefab_instance, { at: [<.knoepfe, idx] }]
-                  - if: [{ call: [knopf.child_clicked, "knopf_flaeche"] }, true]
+                  - decl: [button, prefab_instance, { at: [<.buttons, idx] }]
+                  - if: [{ call: [button.child_clicked, "button_area"] }, true]
                     then:
-                      - set: [gedrueckt, idx]
+                      - set: [pressed, idx]
                   - set: [idx, { +: [idx, 1] }]
             - if: [{ call: [input.key_pressed, "B"] }, true]
               then:
-                - set: [gedrueckt, 0]
+                - set: [pressed, 0]
             - if: [{ call: [input.key_pressed, "C"] }, true]
               then:
-                - set: [gedrueckt, 1]
+                - set: [pressed, 1]
             - if: [{ call: [input.key_pressed, "M"] }, true]
               then:
-                - set: [gedrueckt, 2]
+                - set: [pressed, 2]
             - if: [{ call: [input.key_pressed, "J"] }, true]
               then:
-                - set: [gedrueckt, 4]
+                - set: [pressed, 4]
             - if: [{ call: [input.key_pressed, "Escape"] }, true]
               then:
-                - set: [gedrueckt, 5]
-            - set: [<.aktion_gedrueckt, -1]
+                - set: [pressed, 5]
+            - set: [<.action_pressed, -1]
             - set: [idx, 0]
             - while:
                 condition: { lt: [idx, 9] }
                 body:
-                  - decl: [nummer, i32, { +: [idx, 1] }]
-                  - if: [{ or: [{ call: [<.feld.child_clicked, "aktion_${idx}"] }, { call: [input.key_pressed, "${nummer}"] }] }, true]
+                  - decl: [number, i32, { +: [idx, 1] }]
+                  - if: [{ or: [{ call: [<.field.child_clicked, "action_${idx}"] }, { call: [input.key_pressed, "${number}"] }] }, true]
                     then:
-                      - set: [<.aktion_gedrueckt, idx]
+                      - set: [<.action_pressed, idx]
                   - set: [idx, { +: [idx, 1] }]
             - if: [{ call: [input.key_pressed, "Space"] }, true]
               then:
-                - set: [<.aktion_gedrueckt, <.platz_angriff]
-            - return: gedrueckt
+                - set: [<.action_pressed, <.slot_attack]
+            - return: pressed

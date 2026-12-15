@@ -1,0 +1,107 @@
+# Unit-Test Kampfformel Stufe 1 (doc/spec/character_system.md): Faktor 2^d,
+# Anteile fail/critical/streaks/normal, Ladung; dazu EnemyCatalog aus der
+# Weltbibel und der EnemyValidator.
+
+- import: "src/shared/combat/hit_roll.aiml"
+- import: "src/shared/combat/enemy_catalog.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [roll, ptr<HitRoll>, { new: HitRoll }]
+      - if: [{ neq: [{ call: [roll.factor, 6, 6] }, 1.0] }, true]
+        then:
+          - print: ["FAIL equal stats must give factor 1"]
+          - return: 1
+      - decl: [strong, f32, { call: [roll.factor, 9, 3] }]
+      - if: [{ or: [{ le: [strong, 1.3] }, { ge: [strong, 2.0] }] }, true]
+        then:
+          - print: ["FAIL factor 9 against 3: ${strong}"]
+          - return: 1
+      # Ausgang nach Reihenfolge fehl, kritisch, streifer, normal
+      - if: [{ neq: [{ call: [roll.exit, 0.6, 0.4, 0.1] }, 0] }, true]
+        then:
+          - print: ["FAIL chance 0.1 at p 0.6 must miss"]
+          - return: 1
+      - if: [{ neq: [{ call: [roll.exit, 0.6, 0.4, 0.41] }, 3] }, true]
+        then:
+          - print: ["FAIL just above miss must be critical"]
+          - return: 1
+      - if: [{ neq: [{ call: [roll.exit, 0.6, 0.4, 0.99] }, 2] }, true]
+        then:
+          - print: ["FAIL chance 0.99 must hit normally"]
+          - return: 1
+      # Streifer liegt zwischen kritisch (0.4 .. 0.4744) und 0.4744 + 0.192
+      - if: [{ neq: [{ call: [roll.exit, 0.6, 0.4, 0.55] }, 1] }, true]
+        then:
+          - print: ["FAIL chance 0.55 must graze"]
+          - return: 1
+      # Ladung: zu frueh geschlagen senkt die Chance
+      - decl: [hero, list<i32>, [1, 6, 5]]
+      - decl: [wolf, list<i32>, [1, 5, 7]]
+      - decl: [full, f32, { call: [roll.chance, hero, wolf, 100] }]
+      - decl: [empty, f32, { call: [roll.chance, hero, wolf, 0] }]
+      - if: [{ or: [{ le: [empty, 0.0] }, { ge: [empty, full] }] }, true]
+        then:
+          - print: ["FAIL charge: full ${full}, empty ${empty}"]
+          - return: 1
+      - if: [{ or: [{ lt: [full, 0.05] }, { gt: [full, 0.95] }] }, true]
+        then:
+          - print: ["FAIL chance outside the limits: ${full}"]
+          - return: 1
+      - decl: [kind, i32, { call: [roll.roll_dice, hero, wolf, 100] }]
+      - if: [{ or: [{ lt: [kind, 0] }, { gt: [kind, 3] }] }, true]
+        then:
+          - print: ["FAIL roll ${kind}"]
+          - return: 1
+
+      # Katalog aus der Weltbibel
+      - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
+      - call: [cat.standard_laden]
+      - if: [{ or: [{ neq: [cat.error.len, 0] }, { lt: [cat.kinds.len, 4] }, { neq: [cat.behavior.len, 3] }] }, true]
+        then:
+          - print: ["FAIL catalog: ${cat.error} kinds ${cat.kinds.len} behavior ${cat.behavior.len}"]
+          - return: 1
+      - decl: [foe, Enemy, { call: [cat.generate, "wolf", "wolf_1", 4, 5] }]
+      - if: [{ or: [{ neq: [foe.name, "Wolf"] }, { neq: [foe.column, 4] }, { neq: [foe.hit, 2] }, { neq: [foe.tempo, 72] }] }, true]
+        then:
+          - print: ["FAIL generate: ${foe.name} ${foe.column} ${foe.hit} ${foe.tempo}"]
+          - return: 1
+      - decl: [dragon, Enemy, { call: [cat.generate, "dragon", "d", 0, 0] }]
+      - if: [{ neq: [dragon.enemy_id.len, 0] }, true]
+        then:
+          - print: ["FAIL unknown kind must not generate anything"]
+          - return: 1
+
+      # Validator
+      - decl: [checker, ptr<EnemyValidator>, { new: EnemyValidator }]
+      - set: [checker.catalog, cat]
+      - decl: [list_of, list<Enemy>]
+      - call: [list_of.push, foe]
+      - decl: [error, list<string>]
+      - call: [checker.check, error, list_of]
+      - if: [{ neq: [error.len, 0] }, true]
+        then:
+          - print: ["FAIL good wolf: ${error.len} errors"]
+          - return: 1
+      - decl: [evil, Enemy, { call: [cat.generate, "wolf", "wolf_1", 1, 1] }]
+      - set: [evil.kind, "dragon"]
+      - set: [evil.strength, 99]
+      - set: [evil.behavior, "casts"]
+      - call: [list_of.push, evil]
+      - call: [checker.check, error, list_of]
+      # Art, Verhalten, Staerke, doppelte id
+      - if: [{ neq: [error.len, 4] }, true]
+        then:
+          - print: ["FAIL bad enemy: ${error.len} errors"]
+          - decl: [f_idx, i32, 0]
+          - while:
+              condition: { lt: [f_idx, error.len] }
+              body:
+                - decl: [line, string, { at: [error, f_idx] }]
+                - print: ["  ${line}"]
+                - set: [f_idx, { +: [f_idx, 1] }]
+          - return: 1
+      - print: ["ok hit_roll"]
+      - return: 0

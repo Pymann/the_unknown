@@ -1,0 +1,387 @@
+# ZoneFurnisher: macht eine frisch gebaute Zone lebendiger (Nikolai,
+# 13.12.2026).  Nach dem Grundriss stellt er, deterministisch aus dem Seed:
+#
+#   - einen Haendler mit Marktstand (Place "haendler" ohne Innenraum),
+#   - bis zu zwei weitere Bewohner (Wanderer, Wache ...),
+#   - einen Sonderort: eine Hoehle (Objekt mit Tuer, dahinter ein Innenraum
+#     mit Truhe und Gegnern) oder ein Portal (fuehrt in eine ferne Zone).
+#
+# Mit einem ZonePlan von Claude entscheidet der Plan, was kommt; ohne Plan
+# der Zufall.  Die Zone geht danach wie immer durch den MapValidator.
+# Zone-Tags ("haendler", "hoehle", "portal") zeigt die Karte an.
+
+- import: "src/shared/world/world_fragment.aiml"
+- import: "src/shared/world/zone_plan.aiml"
+- import: "src/shared/combat/enemy_catalog.aiml"
+
+- class:
+    name: ZoneFurnisher
+    members:
+      - [state, i32, 1, { access: public }]
+      # Wahrscheinlichkeiten ohne Plan, in Prozent
+      - [merchant_percent, i32, 30, { access: public }]
+      - [resident_percent, i32, 25, { access: public }]
+      - [cave_percent,   i32, 25, { access: public }]
+      - [portal_percent,   i32, 15, { access: public }]
+      # 1 = diese Zone bekommt sicher ein Portal (Ziel einer Portalreise)
+      # 0 = wuerfeln, 1 = Portal erzwingen, 2 = Tor erzwingen
+      - [portal_force, i32, 0, { access: public }]
+      # Anteil Tore (neue Ebene) unter den Portalen
+      - [gate_percent, i32, 40, { access: public }]
+      - [names, list<string>, null, { access: public }]
+      - [roles, list<string>, null, { access: public }]
+      - [nature,  list<string>, null, { access: public }]
+      # Vom ZoneGenerator gesetzt: Plan (falls da) und Gegnerkatalog.
+      - [plan,    ZonePlan, null, { access: public }]
+      - [plan_ready, bool, false, { access: public }]
+      - [cat,     ref<EnemyCatalog>, null, { access: public }]
+    methods:
+      # Park/Miller wie im ZoneGenerator (gleicher Seed = gleiche Zone).
+      - def:
+          name: chance
+          access: public
+          args: [[limit, i32]]
+          return: i32
+          body:
+            - decl: [high, i32, { "/": [<.state, 127773] }]
+            - decl: [deep, i32, { "%": [<.state, 127773] }]
+            - decl: [new, i32, { -: [{ "*": [16807, deep] }, { "*": [2836, high] }] }]
+            - if: [{ le: [new, 0] }, true]
+              then:
+                - set: [new, { +: [new, 2147483647] }]
+            - set: [<.state, new]
+            - return: { "%": [{ "/": [new, 256] }, limit] }
+
+      - def:
+          name: saeen
+          access: public
+          args: [[seed, i32]]
+          body:
+            - decl: [small, i32, { "%": [seed, 2147483646] }]
+            - if: [{ lt: [small, 0] }, true]
+              then:
+                - set: [small, { -: [0, small] }]
+            - set: [<.state, { +: [small, 1] }]
+            - if: [{ eq: [<.names.len, 0] }, true]
+              then:
+                - set: [<.names, ["Bruno", "Tilda", "Ragnar", "Mila", "Oswin", "Greta", "Jasper", "Fenja", "Ilka", "Hagen", "Wanja", "Edda"]]
+                - set: [<.roles, ["wanderer", "guard", "scholar", "hermit", "craftsman"]]
+                - set: [<.nature, ["restless, likes to tell of distant roads", "watchful, distrusts strangers", "well-read, asks many questions", "taciturn, knows every plant", "diligent, mends everything that breaks"]]
+
+      # Kachel (spalte, reihe) frei fuer etwas Neues: Gras, kein Objekt.
+      - def:
+          name: grass_free
+          access: public
+          args: [[ask, ref<WorldFragment>], [column, i32], [row, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ lt: [column, 0] }, { lt: [row, 0] }, { ge: [column, ask.map.width] }, { ge: [row, ask.map.height] }] }, true]
+              then:
+                - return: false
+            - decl: [line, string, { at: [ask.map.ground, row] }]
+            - if: [{ neq: [{ call: [line.substr, column, 1] }, "."] }, true]
+              then:
+                - return: false
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, ask.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [ask.map.objects, idx] }]
+                  - if: [{ and: [{ ge: [column, { -: [obj.pos_x, 1] }] }, { le: [column, { +: [obj.pos_x, obj.width] }] }, { ge: [row, { -: [obj.pos_y, 1] }] }, { le: [row, { +: [obj.pos_y, obj.height] }] }] }, true]
+                    then:
+                      - return: false
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      # Platz fuer ein Objekt breite x hoehe, dazu eine freie Reihe darunter
+      # (davor steht man).  [-1, -1] = keiner gefunden.
+      - def:
+          name: slot_search
+          access: public
+          args: [[ask, ref<WorldFragment>], [width, i32], [height, i32]]
+          return: list<i32>
+          body:
+            - decl: [attempt, i32, 0]
+            - while:
+                condition: { lt: [attempt, 120] }
+                body:
+                  - set: [attempt, { +: [attempt, 1] }]
+                  - decl: [left, i32, { +: [2, { call: [<.chance, { -: [ask.map.width, { +: [width, 4] }] }] }] }]
+                  - decl: [top, i32, { +: [2, { call: [<.chance, { -: [ask.map.height, { +: [height, 5] }] }] }] }]
+                  - decl: [free, bool, { call: [<.area_free, ask, left, top, width, height] }]
+                  - if: [{ eq: [free, true] }, true]
+                    then:
+                      - return: [left, top]
+            # Zufall fand nichts: alle Stellen der Reihe nach.
+            - decl: [row, i32, 1]
+            - while:
+                condition: { lt: [row, { -: [ask.map.height, { +: [height, 1] }] }] }
+                body:
+                  - decl: [column, i32, 1]
+                  - while:
+                      condition: { lt: [column, { -: [ask.map.width, width] }] }
+                      body:
+                        - if: [{ call: [<.area_free, ask, column, row, width, height] }, true]
+                          then:
+                            - return: [column, row]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: [-1, -1]
+
+      # breite x (hoehe + 1) Kacheln ab (links, oben) sind Gras ohne Objekt.
+      - def:
+          name: area_free
+          access: public
+          args: [[ask, ref<WorldFragment>], [left, i32], [top, i32], [width, i32], [height, i32]]
+          return: bool
+          body:
+            - decl: [d_y, i32, 0]
+            - while:
+                condition: { le: [d_y, height] }
+                body:
+                  - decl: [d_x, i32, 0]
+                  - while:
+                      condition: { lt: [d_x, width] }
+                      body:
+                        - if: [{ eq: [{ call: [<.grass_free, ask, { +: [left, d_x] }, { +: [top, d_y] }] }, false] }, true]
+                          then:
+                            - return: false
+                        - set: [d_x, { +: [d_x, 1] }]
+                  - set: [d_y, { +: [d_y, 1] }]
+            - return: true
+
+      - def:
+          name: object
+          access: public
+          args: [[ident, string], [kind, string], [spot, list<i32>], [width, i32], [height, i32]]
+          return: MapObject
+          body:
+            - decl: [obj, MapObject]
+            - set: [obj.object_id, "${ident}"]
+            - set: [obj.kind, "${kind}"]
+            - set: [obj.pos_x, { at: [spot, 0] }]
+            - set: [obj.pos_y, { at: [spot, 1] }]
+            - set: [obj.width, width]
+            - set: [obj.height, height]
+            - return: obj
+
+      # Place ohne Innenraum mit einem Bewohner davor.  Das Objekt (Marktstand
+      # oder Rastplatz) traegt die place_id als object_id: dort stellt die
+      # WorldScene den NPC hin.
+      - def:
+          name: resident_spots
+          access: public
+          args: [[ask, ref<WorldFragment>], [place_type, string], [kind, string], [residents, NpcPlan]]
+          return: bool
+          body:
+            - decl: [width, i32, 1]
+            - if: [{ eq: [kind, "stall"] }, true]
+              then:
+                - set: [width, 2]
+            - decl: [spot, list<i32>, { call: [<.slot_search, ask, width, 1] }]
+            - if: [{ lt: [{ at: [spot, 0] }, 0] }, true]
+              then:
+                - return: false
+            - decl: [number, i32, ask.places.len]
+            - decl: [place, Place]
+            - set: [place.place_id, "${ask.zone.zone_id}_${place_type}_${number}"]
+            - set: [place.zone_id, "${ask.zone.zone_id}"]
+            - set: [place.place_type, "${place_type}"]
+            - set: [place.name, "Market Stall"]
+            - set: [place.description, "A stall with goods from every direction."]
+            - if: [{ neq: [place_type, "merchant"] }, true]
+              then:
+                - set: [place.name, "Resting Place"]
+                - set: [place.description, "A spot by the path where someone waits."]
+            - call: [ask.places.push, place]
+            - call: [ask.map.objects.push, { call: [<.object, place.place_id, kind, spot, width, 1] }]
+            - decl: [npc, Npc]
+            - set: [npc.npc_id, "${ask.zone.zone_id}_npc_${number}"]
+            - set: [npc.zone_id, "${ask.zone.zone_id}"]
+            - set: [npc.place_id, "${place.place_id}"]
+            - set: [npc.name, "${residents.name}"]
+            - set: [npc.role, "${residents.role}"]
+            - set: [npc.nature, "${residents.nature}"]
+            - call: [ask.npcs.push, npc]
+            - return: true
+
+      # Ein Bewohner aus dem Zufall.
+      - def:
+          name: resident_roll_dice
+          access: public
+          args: [[role, string]]
+          return: NpcPlan
+          body:
+            - decl: [new, NpcPlan]
+            - set: [new.name, { at: [<.names, { call: [<.chance, <.names.len] }] }]
+            - set: [new.role, "${role}"]
+            - set: [new.nature, "business-minded, friendly, counts out loud"]
+            - if: [{ eq: [role.len, 0] }, true]
+              then:
+                - decl: [number, i32, { call: [<.chance, <.roles.len] }]
+                - set: [new.role, { at: [<.roles, number] }]
+                - set: [new.nature, { at: [<.nature, number] }]
+            - return: new
+
+      # Innenraum einer Hoehle: 14 x 10, Waende aus Fels ("|"), Ausgang unten
+      # in der Mitte, ein paar Vorspruenge und Saeulen, oben eine Truhe.
+      - def:
+          name: cave_map
+          access: public
+          args: [[ident, string]]
+          return: TileMap
+          body:
+            - decl: [map, TileMap]
+            - set: [map.width, 14]
+            - set: [map.height, 10]
+            - call: [map.ground.push, "||||||||||||||"]
+            - decl: [row, i32, 1]
+            - while:
+                condition: { lt: [row, 9] }
+                body:
+                  - decl: [left, string, "_"]
+                  - decl: [right, string, "_"]
+                  - if: [{ lt: [{ call: [<.chance, 100] }, 35] }, true]
+                    then:
+                      - set: [left, "|"]
+                  - if: [{ lt: [{ call: [<.chance, 100] }, 35] }, true]
+                    then:
+                      - set: [right, "|"]
+                  - decl: [middle, string, "__________"]
+                  - if: [{ and: [{ ge: [row, 4] }, { le: [row, 6] }, { lt: [{ call: [<.chance, 100] }, 50] }] }, true]
+                    then:
+                      - decl: [pillar, i32, { +: [2, { call: [<.chance, 6] }] }]
+                      - set: [middle, "${{ call: [middle.substr, 0, pillar] }}|${{ call: [middle.substr, { +: [pillar, 1] }] }}"]
+                  - call: [map.ground.push, "|${left}${middle}${right}|"]
+                  - set: [row, { +: [row, 1] }]
+            - call: [map.ground.push, "||||||__||||||"]
+            - decl: [spot, list<i32>, [{ +: [2, { call: [<.chance, 10] }] }, 1]]
+            - call: [map.objects.push, { call: [<.object, "${ident}_chest", "chest", spot, 1, 1] }]
+            - return: map
+
+      # Hoehleneingang 2 x 2 mit Tuer unten links; dahinter der Innenraum.
+      - def:
+          name: cave_spots
+          access: public
+          args: [[ask, ref<WorldFragment>], [cat, ref<EnemyCatalog>], [with_enemies, bool]]
+          return: bool
+          body:
+            - decl: [spot, list<i32>, { call: [<.slot_search, ask, 2, 2] }]
+            - if: [{ lt: [{ at: [spot, 0] }, 0] }, true]
+              then:
+                - return: false
+            - decl: [place, Place]
+            - set: [place.place_id, "${ask.zone.zone_id}_cave"]
+            - set: [place.zone_id, "${ask.zone.zone_id}"]
+            - set: [place.place_type, "cave_entrance"]
+            - set: [place.name, "the cave"]
+            - set: [place.description, "Cold air and a faint gleam further back."]
+            - set: [place.inside, { call: [<.cave_map, place.place_id] }]
+            - call: [ask.places.push, place]
+            - decl: [entrance, MapObject, { call: [<.object, "${ask.zone.zone_id}_cave_entrance", "cave", spot, 2, 2] }]
+            - set: [entrance.has_door, true]
+            - set: [entrance.door_dx, 0]
+            - set: [entrance.door_dy, 1]
+            - set: [entrance.door_target_place_id, "${place.place_id}"]
+            - call: [ask.map.objects.push, entrance]
+            - call: [ask.zone.zone_tags.push, "cave"]
+            - if: [{ eq: [with_enemies, false] }, true]
+              then:
+                - return: true
+            # Ein bis zwei Hoehlenbewohner in der Mitte des Raums.
+            - decl: [kinds, list<string>, ["giant_spider", "mist_spirit"]]
+            - decl: [count, i32, { +: [1, { call: [<.chance, 2] }] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [kind, string, { at: [kinds, { call: [<.chance, 2] }] }]
+                  - decl: [column, i32, { +: [3, { "*": [idx, 5] }, { call: [<.chance, 3] }] }]
+                  - decl: [new, Enemy, { call: [cat.generate, kind, "${place.place_id}_${kind}_${idx}", column, 7] }]
+                  - if: [{ gt: [new.enemy_id.len, 0] }, true]
+                    then:
+                      - set: [new.place_id, "${place.place_id}"]
+                      - call: [ask.enemy.push, new]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      # Portal 1 x 1 auf Gras; sein Ziel (door_target_place_id = zone_id) setzt
+      # erst die erste Reise.
+      - def:
+          name: portal_spots
+          access: public
+          args: [[ask, ref<WorldFragment>], [kind, string]]
+          return: bool
+          body:
+            - decl: [spot, list<i32>, { call: [<.slot_search, ask, 1, 1] }]
+            - if: [{ lt: [{ at: [spot, 0] }, 0] }, true]
+              then:
+                - return: false
+            - call: [ask.map.objects.push, { call: [<.object, "${ask.zone.zone_id}_${kind}", kind, spot, 1, 1] }]
+            - call: [ask.zone.zone_tags.push, kind]
+            - return: true
+
+      # Alles zusammen.  Ohne Gegnerarten im Katalog bleibt die Hoehle leer.
+      - def:
+          name: furnish
+          access: public
+          args: [[ask, ref<WorldFragment>], [with_enemies, bool], [seed, i32]]
+          body:
+            - call: [<.saeen, { +: [{ "*": [seed, 7] }, 3] }]
+            - decl: [merchant, bool, { lt: [{ call: [<.chance, 100] }, <.merchant_percent] }]
+            - decl: [residents, list<NpcPlan>]
+            - if: [{ lt: [{ call: [<.chance, 100] }, <.resident_percent] }, true]
+              then:
+                - call: [residents.push, { call: [<.resident_roll_dice, ""] }]
+            - decl: [roll, i32, { call: [<.chance, 100] }]
+            - decl: [special_place, string, "none"]
+            - if: [{ lt: [roll, <.cave_percent] }, true]
+              then:
+                - set: [special_place, "cave"]
+            - if: [{ and: [{ ge: [roll, <.cave_percent] }, { lt: [roll, { +: [<.cave_percent, <.portal_percent] }] }] }, true]
+              then:
+                - set: [special_place, "portal"]
+            - if: [{ eq: [<.plan_ready, true] }, true]
+              then:
+                - set: [merchant, <.plan.merchant]
+                - set: [residents, <.plan.npcs]
+                - set: [special_place, "${<.plan.special_place}"]
+            - if: [{ eq: [merchant, true] }, true]
+              then:
+                - if: [{ call: [<.resident_spots, ask, "merchant", "stall", { call: [<.resident_roll_dice, "merchant"] }] }, true]
+                  then:
+                    - call: [ask.zone.zone_tags.push, "merchant"]
+            # Hoechstens zwei Leute je Zone, mit Haendler nur ein Bewohner
+            # (Nikolai, 13.12.2026: "viel zu viele NPCs").
+            - decl: [slot_free, i32, 2]
+            - if: [{ eq: [merchant, true] }, true]
+              then:
+                - set: [slot_free, 1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { and: [{ lt: [idx, residents.len] }, { lt: [idx, slot_free] }] }
+                body:
+                  - call: [<.resident_spots, ask, "square", "rock", { at: [residents, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [special, list<string>, ["cave", "portal"]]
+            - decl: [which, i32, { call: [special.index_of, special_place] }]
+            - if: [{ eq: [which, 0] }, true]
+              then:
+                - call: [<.cave_spots, ask, <.cat, with_enemies]
+            # Portal (gleiche Ebene) oder Tor (neue Ebene); portal_force 1/2 erzwingt.
+            - decl: [gate_roll, bool, { lt: [{ call: [<.chance, 100] }, <.gate_percent] }]
+            - if: [{ eq: [<.portal_force, 0] }, true]
+              then:
+                - if: [{ eq: [which, 1] }, true]
+                  then:
+                    - if: [{ eq: [gate_roll, true] }, true]
+                      then:
+                        - call: [<.portal_spots, ask, "gate"]
+                      else:
+                        - call: [<.portal_spots, ask, "portal"]
+            - if: [{ eq: [<.portal_force, 1] }, true]
+              then:
+                - call: [<.portal_spots, ask, "portal"]
+            - if: [{ eq: [<.portal_force, 2] }, true]
+              then:
+                - call: [<.portal_spots, ask, "gate"]

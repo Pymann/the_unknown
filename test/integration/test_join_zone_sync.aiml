@@ -1,0 +1,145 @@
+# Integration: GameServer im eigenen Thread, zwei Clients ueber ws.
+#
+#   1. Ada tritt bei (elf) und bekommt den Startort; eine unbekannte Rasse
+#      wird abgelehnt.
+#   2. Bo tritt bei.  Ada reicht eine Zone fuer start_town/north ein: angenommen.
+#   3. Bo reicht eine andere Zone fuer denselben Ausgang ein: abgelehnt, die
+#      Antwort nennt Adas Zone, und Bo kann sie abrufen.
+#   4. Bo reicht fuer start_town/east eine regelwidrige Zone ein: Fehlerliste.
+
+- import: "src/server/game_server.aiml"
+- import: "test/help/zones.aiml"
+
+- def:
+    name: server_thread
+    body:
+      - decl: [srv, ptr<GameServer>, { new: GameServer }]
+      - if: [{ neq: [{ call: [srv.start, "ws://127.0.0.1:19931", "data/world/world_bible.yaml", "data/world/start_town.json"] }, 0] }, true]
+        then:
+          - return: 0
+      - call: [srv.walk, 600]
+      - call: [srv.session.close]
+
+- def:
+    name: connect
+    return: mirror_session
+    body:
+      - decl: [sess, mirror_session, { call: [mirror.connect_timeout, "ws://127.0.0.1:19931", 4000] }]
+      - call: [time.sleep_ms, 120]
+      - call: [sess.update]
+      - return: sess
+
+- def:
+    name: fail
+    args: [[text, string]]
+    body:
+      - print: ["FAIL ${text}"]
+      - call: [sys.exit, 1]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [host_th, thread_handle, { spawn: [server_thread] }]
+      - call: [time.sleep_ms, 300]
+      - decl: [ada, mirror_session, { call: [connect] }]
+      - decl: [bob, mirror_session, { call: [connect] }]
+
+      # ── 1. Beitritt ─────────────────────────────────────────────────────
+      - decl: [wrong, JoinReq]
+      - set: [wrong.name, "Ada"]
+      - set: [wrong.race, "dragon"]
+      - decl: [wrong_resp, ptr<JoinResp>, { new: JoinResp }]
+      - if: [{ eq: [{ call: [ada.send_and_await, 0, "join", wrong, wrong_resp, 4000] }, 0] }, true]
+        then:
+          - call: [fail, "no answer to join (wrong race)"]
+      - if: [{ neq: [wrong_resp.success, 0] }, true]
+        then:
+          - call: [fail, "unknown race was accepted"]
+
+      - decl: [ada_req, JoinReq]
+      - set: [ada_req.name, "Ada"]
+      - set: [ada_req.race, "elf"]
+      - decl: [ada_resp, ptr<JoinResp>, { new: JoinResp }]
+      - if: [{ eq: [{ call: [ada.send_and_await, 0, "join", ada_req, ada_resp, 4000] }, 0] }, true]
+        then:
+          - call: [fail, "no answer to join (Ada)"]
+      - if: [{ neq: [ada_resp.success, 1] }, true]
+        then:
+          - call: [fail, "Ada rejected: ${ada_resp.notice}"]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, ada_resp.zone_json, "WorldFragment"] }]
+      - if: [{ neq: [start.zone.name, "Mistford"] }, true]
+        then:
+          - call: [fail, "start town is called '${start.zone.name}'"]
+
+      - decl: [bob_req, JoinReq]
+      - set: [bob_req.name, "Bo"]
+      - set: [bob_req.race, "dwarf"]
+      - decl: [bob_resp, ptr<JoinResp>, { new: JoinResp }]
+      - if: [{ eq: [{ call: [bob.send_and_await, 0, "join", bob_req, bob_resp, 4000] }, 0] }, true]
+        then:
+          - call: [fail, "no answer to join (Bo)"]
+      - if: [{ neq: [bob_resp.success, 1] }, true]
+        then:
+          - call: [fail, "Bo rejected: ${bob_resp.notice}"]
+
+      # ── 2. Ada entdeckt start_town/north ───────────────────────────────────
+      - decl: [ada_ask, FragmentReq]
+      - set: [ada_ask.from_zone_id, "start_town"]
+      - set: [ada_ask.direction, "north"]
+      - set: [ada_ask.fragment, { call: [new_zone, "mist_path", "south"] }]
+      - decl: [ada_ask_resp, ptr<FragmentResp>, { new: FragmentResp }]
+      - if: [{ eq: [{ call: [ada.send_and_await, 0, "fragment_submit", ada_ask, ada_ask_resp, 4000] }, 0] }, true]
+        then:
+          - call: [fail, "no answer to fragment_submit (Ada)"]
+      - if: [{ neq: [ada_ask_resp.success, 1] }, true]
+        then:
+          - call: [fail, "Ada's zone rejected (${ada_ask_resp.error.len} errors)"]
+
+      # ── 3. Bo ist zu spaet ──────────────────────────────────────────────
+      - decl: [bob_ask, FragmentReq]
+      - set: [bob_ask.from_zone_id, "start_town"]
+      - set: [bob_ask.direction, "north"]
+      - set: [bob_ask.fragment, { call: [new_zone, "thorn_path", "south"] }]
+      - decl: [bob_ask_resp, ptr<FragmentResp>, { new: FragmentResp }]
+      - if: [{ eq: [{ call: [bob.send_and_await, 0, "fragment_submit", bob_ask, bob_ask_resp, 4000] }, 0] }, true]
+        then:
+          - call: [fail, "no answer to fragment_submit (Bo)"]
+      - if: [{ neq: [bob_ask_resp.success, 0] }, true]
+        then:
+          - call: [fail, "second zone for the same exit accepted"]
+      - if: [{ neq: [bob_ask_resp.zone_id, "mist_path"] }, true]
+        then:
+          - call: [fail, "Bo gets zone_id '${bob_ask_resp.zone_id}' instead of mist_path"]
+
+      - decl: [zone_req, ZoneReq]
+      - set: [zone_req.zone_id, bob_ask_resp.zone_id]
+      - decl: [zone_resp, ptr<ZoneResp>, { new: ZoneResp }]
+      - if: [{ eq: [{ call: [bob.send_and_await, 0, "zone_get", zone_req, zone_resp, 4000] }, 0] }, true]
+        then:
+          - call: [fail, "no answer to zone_get"]
+      - decl: [fetched, WorldFragment, { call: [sys.deserialize, zone_resp.zone_json, "WorldFragment"] }]
+      - decl: [back, ZoneExit, { at: [fetched.zone.exits, 0] }]
+      - if: [{ neq: [back.target_zone_id, "start_town"] }, true]
+        then:
+          - call: [fail, "way back from mist_path points to '${back.target_zone_id}'"]
+
+      # ── 4. Regelwidrige Zone fuer start_town/east ──────────────────────────
+      - decl: [broken, FragmentReq]
+      - set: [broken.from_zone_id, "start_town"]
+      - set: [broken.direction, "east"]
+      - set: [broken.fragment, { call: [new_zone, "lava_field", "west"] }]
+      - set: [broken.fragment.zone.terrain, "lava"]
+      - decl: [broken_resp, ptr<FragmentResp>, { new: FragmentResp }]
+      - if: [{ eq: [{ call: [bob.send_and_await, 0, "fragment_submit", broken, broken_resp, 4000] }, 0] }, true]
+        then:
+          - call: [fail, "no answer to fragment_submit (broken)"]
+      - if: [{ or: [{ neq: [broken_resp.success, 0] }, { eq: [broken_resp.error.len, 0] }] }, true]
+        then:
+          - call: [fail, "rule-breaking zone answered without errors"]
+
+      - call: [ada.close]
+      - call: [bob.close]
+      - print: ["PASS test_join_zone_sync"]
+      - call: [sys.exit, 0]
+      - return: 0

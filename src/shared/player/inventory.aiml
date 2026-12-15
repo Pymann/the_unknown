@@ -1,0 +1,140 @@
+# Inventory: Beutel mit 16 Plaetzen und sechs Ausruestungsplaetze.
+#
+# Anlegen nimmt einen Item aus dem Beutel und legt ihn auf seinen Platz;
+# lag dort schon etwas, wandert das in den Beutel zurueck (Tausch).  Ablegen
+# legt ihn in den Beutel, wenn dort Platz ist.  Fehler kommen als Text fuer den
+# Spieler zurueck, leer = ausgefuehrt.  Der Server wird dieselben Regeln pruefen.
+
+- import: "src/shared/player/item.aiml"
+
+- class:
+    name: Inventory
+    members:
+      - [bag,      list<Item>, null, { access: public }]
+      - [equipment, list<Item>, null, { access: public }]
+      - [slots,     list<string>, null, { access: public }]
+      - [bag_max,  i32, 16, { access: public }]
+      # Waehrung (Nikolai, 13.12.2026): Beute, Quests, Truhen; ausgeben beim Haendler.
+      - [gold,        i32, 0, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - call: [<.slots.push, "head"]
+            - call: [<.slots.push, "body"]
+            - call: [<.slots.push, "weapon"]
+            - call: [<.slots.push, "shield"]
+            - call: [<.slots.push, "feet"]
+            - call: [<.slots.push, "jewelry"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.slots.len] }
+                body:
+                  - decl: [empty, Item]
+                  - call: [<.equipment.push, empty]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Index des Ausruestungsplatzes, -1 = nicht anlegbar.
+      - def:
+          name: slot_index
+          access: public
+          args: [[slot, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.slots.len] }
+                body:
+                  - if: [{ eq: [{ at: [<.slots, idx] }, slot] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: pick_up
+          access: public
+          args: [[thing, Item]]
+          return: string
+          body:
+            - if: [{ ge: [<.bag.len, <.bag_max] }, true]
+              then:
+                - return: "The bag is full."
+            - call: [<.bag.push, thing]
+            - return: ""
+
+      # Einen Item mit dieser id aus dem Beutel nehmen (Trank trinken).
+      # false = keiner da.
+      - def:
+          name: consume
+          access: public
+          args: [[ident, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.bag.len] }
+                body:
+                  - decl: [thing, Item, { at: [<.bag, idx] }]
+                  - if: [{ eq: [thing.item_id, ident] }, true]
+                    then:
+                      - call: [<.bag.remove, idx]
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      - def:
+          name: occupied
+          access: public
+          args: [[slot, i32]]
+          return: i32
+          body:
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.equipment.len] }] }, true]
+              then:
+                - return: 0
+            - decl: [thing, Item, { at: [<.equipment, slot] }]
+            - if: [{ gt: [thing.item_id.len, 0] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      - def:
+          name: equip
+          access: public
+          args: [[bag_idx, i32]]
+          return: string
+          body:
+            - if: [{ or: [{ lt: [bag_idx, 0] }, { ge: [bag_idx, <.bag.len] }] }, true]
+              then:
+                - return: "Nothing selected."
+            - decl: [thing, Item, { at: [<.bag, bag_idx] }]
+            - decl: [slot, i32, { call: [<.slot_index, thing.slot] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then:
+                - return: "${thing.name} cannot be equipped."
+            - decl: [old, Item, { at: [<.equipment, slot] }]
+            - call: [<.bag.remove, bag_idx]
+            - idx: [<.equipment, slot, thing]
+            - if: [{ gt: [old.item_id.len, 0] }, true]
+              then:
+                - call: [<.bag.push, old]
+            - return: ""
+
+      - def:
+          name: unequip
+          access: public
+          args: [[slot, i32]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.occupied, slot] }, 0] }, true]
+              then:
+                - return: "Nothing is equipped there."
+            - if: [{ ge: [<.bag.len, <.bag_max] }, true]
+              then:
+                - return: "The bag is full."
+            - decl: [thing, Item, { at: [<.equipment, slot] }]
+            - call: [<.bag.push, thing]
+            - decl: [empty, Item]
+            - idx: [<.equipment, slot, empty]
+            - return: ""

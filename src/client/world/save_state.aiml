@@ -1,0 +1,43 @@
+# SaveState auf dem Geraet (localStorage im Browser/in der App), bis es den
+# Server-Sync gibt.  Nur Daten: Character, wo er steht, welche Zonen er kennt
+# und die Kachelsaetze, die PixelLab gemalt hat (je Bodentyp einmal).  Seit
+# Dezember 2026 auch Beutel, Ausruestung und die Fakten der Welt (was Dialoge
+# und Quests eingefuehrt haben); `inventory_da` false = alter Stand ohne sie.
+# Seit dem Kampf (Dezember 2026) auch die Werte (Stufe, Erfahrung, Vorraete);
+# `stat_da` false = alter Stand, dann gelten die Startwerte.
+#
+# Neue Felder nur am Ende anhaengen, damit alte Spielstaende lesbar bleiben.
+
+- import: "src/shared/world/world_fragment.aiml"
+- import: "src/shared/player/item.aiml"
+- import: "src/shared/story/world_fact.aiml"
+- import: "src/shared/player/stats.aiml"
+
+- model:
+    name: SaveState
+    fields:
+      - [name,    string]
+      - [race,   string]
+      - [zone_id, string]
+      - [column,  i32]
+      - [row,   i32]
+      - [facing,   string]
+      - [inventory_da, bool]
+      - [bag,      list<Item>]
+      - [equipment, list<Item>]
+      - [facts,      list<WorldFact>]
+      - [stat_da,    bool]
+      - [stats,       CharacterStats]
+      - [gold,        i32]
+
+- model:
+    name: ZoneProgress
+    fields:
+      - [fragments, list<WorldFragment>]
+
+# Ein gemalter Kachelsatz: Maske und PNG (base64) je Kachel.
+- model:
+    name: TileSentence
+    fields:
+      - [masks, list<i32>]
+      - [images, list<string>]

@@ -1,0 +1,50 @@
+# Layers (Nikolai, 13.12.2026): Portale verbinden Zonen derselben Ebene,
+# Tore fuehren in eine ganz neue Ebene.  Die Ebene steht als Zonen-Tag
+# "ebene_<n>" an der Zone (kein neues Model-Feld); ohne Tag ist es Ebene 0.
+
+- import: "src/shared/world/zone.aiml"
+
+- class:
+    name: Layers
+    members:
+      - [prefix, string, "layer_", { access: public }]
+    methods:
+      - def:
+          name: from
+          access: public
+          args: [[zone, Zone]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, zone.zone_tags.len] }
+                body:
+                  - decl: [tag, string, { at: [zone.zone_tags, idx] }]
+                  - if: [{ and: [{ gt: [tag.len, <.prefix.len] }, { eq: [{ call: [tag.substr, 0, <.prefix.len] }, <.prefix] }] }, true]
+                    then:
+                      - decl: [number, string, { call: [tag.substr, <.prefix.len] }]
+                      - return: { call: [number.parse_i32] }
+                  - set: [idx, { +: [idx, 1] }]
+            - return: 0
+
+      # Ebene setzen (alter Tag fliegt raus; Ebene 0 braucht keinen Tag).
+      - def:
+          name: set
+          access: public
+          args: [[zone, ref<Zone>], [layer, i32]]
+          body:
+            - decl: [new, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, zone.zone_tags.len] }
+                body:
+                  - decl: [tag, string, { at: [zone.zone_tags, idx] }]
+                  - decl: [old, bool, { and: [{ gt: [tag.len, <.prefix.len] }, { eq: [{ call: [tag.substr, 0, <.prefix.len] }, <.prefix] }] }]
+                  - if: [{ eq: [old, false] }, true]
+                    then:
+                      - call: [new.push, "${tag}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [layer, 0] }, true]
+              then:
+                - call: [new.push, "${<.prefix}${layer}"]
+            - set: [zone.zone_tags, new]

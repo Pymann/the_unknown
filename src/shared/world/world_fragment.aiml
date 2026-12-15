@@ -1,0 +1,24 @@
+# WorldFragment: das Format, das die Generierungs-Pipeline vom Sprachmodell
+# als strukturierte Ausgabe anfordert, und das der handgeschriebene Startort
+# (data/world/start_town.json) ebenfalls benutzt.
+#
+# Ein Fragment ist eine Zone samt ihren Orten und NPCs.  Es wird erst nach dem
+# Validator (src/server/world_validator.aiml) in die Welt uebernommen.
+#
+# `enemy` (Dezember 2026): Feinde der Zone, geprueft vom EnemyValidator.
+# `map` ist (noch) optional: breite 0 heisst, die Zone hat keine Kachelkarte.
+# Neue Felder nur am ENDE anhaengen.
+
+- import: "src/shared/world/zone.aiml"
+- import: "src/shared/world/place.aiml"
+- import: "src/shared/world/tile_map.aiml"
+- import: "src/shared/combat/enemy.aiml"
+
+- model:
+    name: WorldFragment
+    fields:
+      - [zone, Zone]
+      - [places, list<Place>]
+      - [npcs, list<Npc>]
+      - [map, TileMap]
+      - [enemy, list<Enemy>]

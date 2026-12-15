@@ -1,0 +1,228 @@
+# QuestBook: die Quests des Spielers und ihr Fortschritt.
+#
+# Das Spiel meldet Ereignisse (`event(kind, target_id)`): Place oder Zone
+# betreten ("go_to"), NPC angesprochen ("talk_with"), Enemy besiegt
+# ("besiege"), Item abgegeben ("bringe").  Zaehlt das Ereignis fuer den
+# aktuellen Schritt einer aktiven Quest, geht sie weiter.  Meldungen fuer das
+# HUD sammeln sich in `notices`, bis das Spiel sie abholt.
+#
+# Gespeichert wird im Geraetespeicher unter "tu_quests" (QuestBookProgress).
+# `facts` verdrahtet die GameStory (classgroup): angenommene Quests bringen
+# ihre neuen Behauptungen als Fakten in die Welt.
+
+- import: "src/shared/story/fact_basis.aiml"
+- import: "src/shared/story/quest.aiml"
+- import: "src/shared/story/npc_profile.aiml"
+
+- model:
+    name: QuestBookProgress
+    fields:
+      - [quests,  list<Quest>]
+      - [states, list<QuestProgress>]
+
+- class:
+    name: QuestBook
+    members:
+      - [quests,    list<Quest>,      null, { access: public }]
+      - [states,   list<QuestProgress>, null, { access: public }]
+      - [notices, list<string>,     null, { access: public }]
+      - [facts,    ref<FactBasis>, null, { access: public }]
+      - [key, string, "tu_quests", { access: public }]
+    methods:
+      # Index der Quest, -1 wenn unbekannt.
+      - def:
+          name: find
+          access: public
+          args: [[quest_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.quests, idx] }]
+                  - if: [{ eq: [quest.quest_id, quest_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: knows
+          access: public
+          args: [[quest_id, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.find, quest_id] }, 0] }
+
+      # "aktiv", "erledigt" ...; "" wenn unbekannt.
+      - def:
+          name: status
+          access: public
+          args: [[quest_id, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.find, quest_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: ""
+            - decl: [progress, QuestProgress, { at: [<.states, idx] }]
+            - return: "${progress.status}"
+
+      # Quest annehmen (geprueft hat sie der Aufrufer).  false = schon bekannt.
+      - def:
+          name: accept
+          access: public
+          args: [[quest, Quest]]
+          return: bool
+          body:
+            - if: [{ call: [<.knows, quest.quest_id] }, true]
+              then:
+                - return: false
+            - decl: [progress, QuestProgress]
+            - set: [progress.quest_id, "${quest.quest_id}"]
+            - set: [progress.status, "active"]
+            - call: [<.quests.push, quest]
+            - call: [<.states.push, progress]
+            - call: [<.facts.adopt, quest.claims, quest.origin]
+            - call: [<.notices.push, "New quest: ${quest.title}"]
+            - return: true
+
+      # Ein Ereignis aus dem Spiel.  Rueckgabe: die Quests, die es abschliesst.
+      - def:
+          name: event
+          access: public
+          args: [[kind, string], [target_id, string]]
+          return: list<Quest>
+          body:
+            - decl: [done, list<Quest>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [<.states, idx] }]
+                  - if: [{ and: [{ eq: [progress.status, "active"] }, { lt: [progress.step_idx, quest.steps.len] }] }, true]
+                    then:
+                      - decl: [step, QuestStep, { at: [quest.steps, progress.step_idx] }]
+                      - if: [{ and: [{ eq: [step.kind, kind] }, { eq: [step.target_id, target_id] }] }, true]
+                        then:
+                          - set: [progress.counter, { +: [progress.counter, 1] }]
+                          - if: [{ ge: [progress.counter, step.count] }, true]
+                            then:
+                              - set: [progress.counter, 0]
+                              - set: [progress.step_idx, { +: [progress.step_idx, 1] }]
+                              - if: [{ ge: [progress.step_idx, quest.steps.len] }, true]
+                                then:
+                                  - set: [progress.status, "done"]
+                                  - call: [<.notices.push, "Quest done: ${quest.title}"]
+                                  - call: [done.push, quest]
+                                else:
+                                  - decl: [next, QuestStep, { at: [quest.steps, progress.step_idx] }]
+                                  - call: [<.notices.push, "${quest.title}: ${next.hint}"]
+                          - idx: [<.states, idx, progress]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: done
+
+      # Ziele der aktuellen Schritte aktiver Quests mit dieser Art
+      # (z. B. "sammle" -> ["pilz"]).
+      - def:
+          name: current_targets
+          access: public
+          args: [[kind, string]]
+          return: list<string>
+          body:
+            - decl: [targets, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [<.states, idx] }]
+                  - if: [{ and: [{ eq: [progress.status, "active"] }, { lt: [progress.step_idx, quest.steps.len] }] }, true]
+                    then:
+                      - decl: [step, QuestStep, { at: [quest.steps, progress.step_idx] }]
+                      - if: [{ eq: [step.kind, kind] }, true]
+                        then:
+                          - call: [targets.push, "${step.target_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: targets
+
+      # Aktive Quests (fuer die Welt: ihre Enemy und Dinge aufstellen).
+      - def:
+          name: active
+          access: public
+          return: list<Quest>
+          body:
+            - decl: [out, list<Quest>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quests.len] }
+                body:
+                  - decl: [progress, QuestProgress, { at: [<.states, idx] }]
+                  - if: [{ eq: [progress.status, "active"] }, true]
+                    then:
+                      - call: [out.push, { at: [<.quests, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out
+
+      # Hinweis des aktuellen Schritts der ersten aktiven Quest, sonst "".
+      - def:
+          name: hint
+          access: public
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [<.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [<.states, idx] }]
+                  - if: [{ and: [{ eq: [progress.status, "active"] }, { lt: [progress.step_idx, quest.steps.len] }] }, true]
+                    then:
+                      - decl: [step, QuestStep, { at: [quest.steps, progress.step_idx] }]
+                      - return: "${step.hint}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      # Meldungen abholen (danach leer).
+      - def:
+          name: collect
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>, <.notices]
+            - decl: [empty, list<string>]
+            - set: [<.notices, empty]
+            - return: out
+
+      - def:
+          name: write
+          access: public
+          body:
+            - decl: [package, QuestBookProgress]
+            - set: [package.quests, <.quests]
+            - set: [package.states, <.states]
+            - call: [storage.set, <.key, { call: [sys.serialize, package] }]
+
+      - def:
+          name: read
+          access: public
+          body:
+            - decl: [raw, string, { call: [storage.get, <.key, ""] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then:
+                - return: null
+            - decl: [package, QuestBookProgress, { call: [sys.deserialize, raw, "QuestBookProgress"] }]
+            - set: [<.quests, package.quests]
+            - set: [<.states, package.states]
+
+      - def:
+          name: clear
+          access: public
+          body:
+            - decl: [none, list<Quest>]
+            - decl: [none_states, list<QuestProgress>]
+            - set: [<.quests, none]
+            - set: [<.states, none_states]
+            - call: [storage.set, <.key, ""]

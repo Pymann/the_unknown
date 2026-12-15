@@ -1,0 +1,267 @@
+# ControlPad: Daumen-Steuerkreuz unten links (Handy), Nikolai 11.12.2026.
+#
+# Ein runder Grund mit vier Pfeilkerben und ein Knauf, der dem Daumen folgt.
+# Wer auf dem Grund (oder knapp daneben) aufsetzt, steuert, bis er loslaesst;
+# der Daumen darf dabei aus dem Grund herauswandern, der Knauf bleibt am Rand.
+# Die Richtung ist frei (schraeg geht), Tempo immer voll: HeroMovement
+# normiert ohnehin.  Eine kleine Totzone in der Mitte haelt den Helden an.
+#
+# Mehrere Finger gleichzeitig kennt die Engine nicht (spec/44_0 §2.2: ein
+# zweiter Finger bricht den Druck ab).  Deshalb gilt: Pad oder Knopf, nicht
+# beides zugleich.  Ein Abbruch laesst den Knauf in die Mitte zurueckspringen.
+#
+# `lead` ist reine Logik in Design-Koordinaten (testbar ohne Fenster);
+# `tick` liest die Mouse/den Finger und bewegt den Knauf.
+
+- import: "src/client/ui/ui_layout.aiml"
+
+- prefab:
+    name: ControlBase
+    width: 96
+    height: 96
+    children:
+      - { name: base_image, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 96 }
+
+- prefab:
+    name: ControlKnob
+    width: 36
+    height: 36
+    input_transparent: true
+    children:
+      - { name: knob_image, type: sprite, pos_x: 0, pos_y: 0, width: 36, height: 36 }
+
+- class:
+    name: ControlPad
+    members:
+      - [base,     prefab_instance, null, { access: public }]
+      - [knob,     prefab_instance, null, { access: public }]
+      - [groesse,   i32, 96, { access: public }]
+      - [knob_gr,  i32, 36, { access: public }]
+      - [middle_x,   f32, 54.0, { access: public }]
+      - [middle_y,   f32, 300.0, { access: public }]
+      - [radius,    f32, 34.0, { access: public }]
+      - [fang,      f32, 62.0, { access: public }]
+      - [dead_zone,   f32, 7.0, { access: public }]
+      - [active,     i32, 0, { access: public }]
+      - [rich_x,    f32, 0.0, { access: public }]
+      - [rich_y,    f32, 0.0, { access: public }]
+      - [with_graphics, i32, 0, { access: public }]
+      - [visible,  i32, 0, { access: public }]
+    methods:
+      # Mitte des Pads je Format: Querformat unten links in der Ecke,
+      # Hochformat links ueber der Knopfreihe, auf Hoehe des Aktionsfelds
+      # (nur Probe am Rechner: die APK laeuft immer quer).
+      - def:
+          name: slot_compute
+          access: public
+          args: [[layout, ref<UiLayout>]]
+          body:
+            - decl: [half, f32, { "/": [{ cast: [<.groesse, f32] }, 2.0] }]
+            - decl: [rim, f32, { cast: [layout.rim, f32] }]
+            - set: [<.middle_x, { +: [{ +: [rim, 6.0] }, half] }]
+            - if: [{ eq: [layout.portrait, 1] }, true]
+              then:
+                - decl: [strip, f32, { cast: [{ +: [layout.button_h, 8] }, f32] }]
+                - set: [<.middle_y, { -: [{ -: [{ cast: [layout.design_h, f32] }, { +: [rim, strip] }] }, half] }]
+              else:
+                - set: [<.middle_y, { -: [{ -: [{ cast: [layout.design_h, f32] }, { +: [rim, 6.0] }] }, half] }]
+
+      # Logik: Finger bei (point_x, point_y) in Design-Pixeln.
+      # unten 1 = gedrueckt, neu 1 = in diesem Bild aufgesetzt.
+      - def:
+          name: lead
+          access: public
+          args: [[bottom, i32], [new, i32], [point_x, f32], [point_y, f32]]
+          body:
+            - decl: [d_x, f32, { -: [point_x, <.middle_x] }]
+            - decl: [d_y, f32, { -: [point_y, <.middle_y] }]
+            - decl: [gap, f32, { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }]
+            - if: [{ eq: [bottom, 0] }, true]
+              then:
+                - call: [<.release]
+                - return:
+            - if: [{ and: [{ eq: [new, 1] }, { le: [gap, <.fang] }] }, true]
+              then:
+                - set: [<.active, 1]
+            - if: [{ eq: [<.active, 0] }, true]
+              then:
+                - return:
+            - if: [{ lt: [gap, <.dead_zone] }, true]
+              then:
+                - set: [<.rich_x, 0.0]
+                - set: [<.rich_y, 0.0]
+                - call: [<.knob_spots, d_x, d_y]
+                - return:
+            - set: [<.rich_x, { "/": [d_x, gap] }]
+            - set: [<.rich_y, { "/": [d_y, gap] }]
+            - if: [{ gt: [gap, <.radius] }, true]
+              then:
+                - set: [d_x, { "*": [<.rich_x, <.radius] }]
+                - set: [d_y, { "*": [<.rich_y, <.radius] }]
+            - call: [<.knob_spots, d_x, d_y]
+
+      - def:
+          name: release
+          access: public
+          body:
+            - set: [<.active, 0]
+            - set: [<.rich_x, 0.0]
+            - set: [<.rich_y, 0.0]
+            - call: [<.knob_spots, 0.0, 0.0]
+
+      - def:
+          name: knob_spots
+          access: public
+          args: [[offset_x, f32], [offset_y, f32]]
+          body:
+            - if: [{ eq: [<.with_graphics, 0] }, true]
+              then:
+                - return:
+            - decl: [half, f32, { "/": [{ cast: [<.knob_gr, f32] }, 2.0] }]
+            - call: [<.knob.set_pos, { call: [math.floor, { -: [{ +: [<.middle_x, offset_x] }, half] }] }, { call: [math.floor, { -: [{ +: [<.middle_y, offset_y] }, half] }] }]
+
+      # Prefabs anlegen und Texturen malen (braucht GL).
+      - def:
+          name: build
+          access: public
+          args: [[layout, ref<UiLayout>]]
+          body:
+            - set: [<.with_graphics, 1]
+            - set: [<.base, { call: [engine.instantiate, "ControlBase"] }]
+            - set: [<.knob, { call: [engine.instantiate, "ControlKnob"] }]
+            - call: [<.base.set_texture, "base_image", { call: [<.texture, <.groesse, 0] }]
+            - call: [<.knob.set_texture, "knob_image", { call: [<.texture, <.knob_gr, 1] }]
+            - call: [<.base.set_z, 20]
+            - call: [<.knob.set_z, 21]
+            - call: [<.position, layout]
+            - call: [<.show, 0]
+
+      - def:
+          name: position
+          access: public
+          args: [[layout, ref<UiLayout>]]
+          body:
+            - call: [<.slot_compute, layout]
+            - decl: [half, f32, { "/": [{ cast: [<.groesse, f32] }, 2.0] }]
+            - call: [<.base.set_pos, { -: [<.middle_x, half] }, { -: [<.middle_y, half] }]
+            - call: [<.knob_spots, 0.0, 0.0]
+
+      - def:
+          name: show
+          access: public
+          args: [[view, i32]]
+          body:
+            - set: [<.visible, view]
+            - if: [{ eq: [view, 0] }, true]
+              then:
+                - call: [<.release]
+            - if: [{ eq: [<.with_graphics, 1] }, true]
+              then:
+                - call: [<.base.set_visible, view]
+                - call: [<.knob.set_visible, view]
+
+      # Ein Bild: Finger lesen.  Ein abgebrochener Druck (zweiter Finger,
+      # Systemgeste) laesst los wie ein Loslassen, ohne weiterzulaufen.
+      - def:
+          name: tick
+          access: public
+          body:
+            - if: [{ eq: [<.visible, 0] }, true]
+              then:
+                - return:
+            - decl: [bottom, i32, 0]
+            - if: [{ call: [input.mouse_button, 0] }, true]
+              then:
+                - set: [bottom, 1]
+            - decl: [new, i32, 0]
+            - if: [{ call: [input.mouse_pressed, 0] }, true]
+              then:
+                - set: [new, 1]
+            - call: [<.lead, bottom, new, { call: [engine.mouse_design_x] }, { call: [engine.mouse_design_y] }]
+
+      # Farbe (0xRRGGBBAA) eines Pixels: art 0 = Grund, 1 = Knauf.
+      - def:
+          name: color
+          access: public
+          args: [[pos_x, i32], [pos_y, i32], [edge, i32], [kind, i32]]
+          return: i64
+          body:
+            - decl: [half, f32, { "/": [{ cast: [edge, f32] }, 2.0] }]
+            - decl: [d_x, f32, { -: [{ +: [{ cast: [pos_x, f32] }, 0.5] }, half] }]
+            - decl: [d_y, f32, { -: [{ +: [{ cast: [pos_y, f32] }, 0.5] }, half] }]
+            - decl: [gap, f32, { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }]
+            - decl: [rim, f32, { -: [half, gap] }]
+            - if: [{ lt: [rim, 0.0] }, true]
+              then:
+                - return: 0
+            - if: [{ lt: [rim, 1.0] }, true]
+              then:
+                - return: 0x05060CF0
+            - if: [{ eq: [kind, 1] }, true]
+              then:
+                # Knauf: Holz mit Fase, oben links hell, unten rechts dunkel.
+                - if: [{ lt: [rim, 3.0] }, true]
+                  then:
+                    - if: [{ lt: [{ +: [d_x, d_y] }, 0.0] }, true]
+                      then:
+                        - return: 0xFFE0A0FF
+                    - return: 0x6A4A20FF
+                - if: [{ lt: [{ +: [d_x, d_y] }, -10.0] }, true]
+                  then:
+                    - return: 0xE0B060FF
+                - return: 0xC89A50FF
+            # Grund: HUD-Ring, dunkle Mitte, vier goldene Pfeilkerben.
+            - if: [{ lt: [rim, 2.0] }, true]
+              then:
+                - if: [{ lt: [{ +: [d_x, d_y] }, 0.0] }, true]
+                  then:
+                    - return: 0x8A93C0F0
+                - return: 0x3A4068F0
+            - if: [{ lt: [rim, 4.0] }, true]
+              then:
+                - return: 0x5C6699F0
+            - if: [{ lt: [rim, 5.0] }, true]
+              then:
+                - return: 0x05060CF0
+            - decl: [landscape, f32, { call: [math.min, { call: [math.abs, d_x] }, { call: [math.abs, d_y] }] }]
+            # Pfeil nach aussen: Spitze am Ring, nach innen breiter.
+            - if: [{ and: [{ ge: [rim, 7.0] }, { lt: [rim, 14.0] }, { lt: [landscape, { -: [rim, 6.0] }] }] }, true]
+              then:
+                - return: 0xFFD86BE0
+            - if: [{ lt: [gap, 5.0] }, true]
+              then:
+                - return: 0x3A4068C0
+            - return: 0x0E101CA0
+
+      # Runde Textur der Kante `edge`, NEAREST gefiltert.
+      - def:
+          name: texture
+          access: public
+          args: [[edge, i32], [kind, i32]]
+          return: gl_texture
+          body:
+            - decl: [pixel, buffer]
+            - call: [pixel.alloc, { "*": [{ "*": [edge, edge] }, 4] }]
+            # Zeilen von unten nach oben (spec/43_2 §5.1), wie FramePainter.
+            - decl: [line, i32, { -: [edge, 1] }]
+            - while:
+                condition: { ge: [line, 0] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, edge] }
+                      body:
+                        - decl: [rgba, i64, { call: [<.color, column, line, edge, kind] }]
+                        - decl: [red, u8, { cast: [{ band: [{ shr: [rgba, 24] }, 255] }, i32] }]
+                        - decl: [green, u8, { cast: [{ band: [{ shr: [rgba, 16] }, 255] }, i32] }]
+                        - decl: [blue, u8, { cast: [{ band: [{ shr: [rgba, 8] }, 255] }, i32] }]
+                        - decl: [alpha, u8, { cast: [{ band: [rgba, 255] }, i32] }]
+                        - call: [pixel.write, red, u8]
+                        - call: [pixel.write, green, u8]
+                        - call: [pixel.write, blue, u8]
+                        - call: [pixel.write, alpha, u8]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [line, { -: [line, 1] }]
+            - decl: [tex, gl_texture, { call: [gl.create_texture, edge, edge, pixel] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - return: tex

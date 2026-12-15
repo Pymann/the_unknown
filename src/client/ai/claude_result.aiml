@@ -1,0 +1,18 @@
+# Was der ClaudeClient aus Status und Text einer Antwort macht.
+#
+# zustand: "ok" (json = Ergebnis), "wiederholen" (nach wait_s Sekunden),
+# "ablehnung" (refusal), "abgeschnitten" (max_tokens), "schluessel" (401/403),
+# "fehler" (alles andere).  Ausser "ok" und "wiederholen" fuehrt jeder Zustand
+# zur Vorlage.  Die Fehler-Antwort selbst ist BetaErrorResponse (generiert,
+# claude_answer.aiml).
+
+- import: "src/client/ai/claude_answer.aiml"
+
+- model:
+    name: ClaudeResult
+    fields:
+      - [state, string]
+      - [json,    string]
+      - [wait_s, i32]
+      - [notice, string]
+      - [usage, BetaUsage]

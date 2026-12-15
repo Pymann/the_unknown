@@ -1,0 +1,221 @@
+# WorldService: haelt die Welt im Speicher und nimmt neue Fragmente an.
+#
+# Weltbibel-Kataloge laden, Startort laden und pruefen, neue Zonen an einen
+# freien Ausgang anbinden (erstes gueltiges Fragment gewinnt).
+# Naechster Schritt (doc/spec/plan_vertical_slice.md): Zonen dauerhaft speichern.
+#
+# Zonen liegen als JSON-Text je zone_id vor; das ist dasselbe Format, das per
+# RPC an die Clients geht und das der Generator liefert.
+
+- import: "src/server/world_validator.aiml"
+
+- class:
+    name: WorldService
+    members:
+      - [validator, ptr<WorldValidator>, null, { access: public }]
+      - [zones,     map<string:string>, null, { access: public }]
+      - [races,    list<string>,       null, { access: public }]
+    methods:
+      # Liest eine Liste von Skalaren aus `catalogs.<name>` bzw. `<name>`.
+      - def:
+          name: list_of_read
+          args: [[node, ref<yaml_node>], [target, list<string>]]
+          body:
+            - decl: [count, i32, { call: [yaml.len, node] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [item, ref<yaml_node>, { call: [yaml.item, node, idx] }]
+                  - decl: [value, string, { call: [yaml.scalar, item] }]
+                  - call: [target.push, "${value}"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: bible_laden
+          args: [[path, string]]
+          return: i32
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [cat, ref<yaml_node>, { call: [yaml.get, root, "catalogs"] }]
+            - if: [{ neq: [{ call: [yaml.kind, cat] }, yaml.mapping] }, true]
+              then:
+                - call: [log.error, "[world] ${path}: section 'catalogs' is missing"]
+                - return: 1
+            - set: [<.validator, { new: WorldValidator }]
+            - call: [<.list_of_read, { call: [yaml.get, cat, "terrains"] }, <.validator.terrains]
+            - call: [<.list_of_read, { call: [yaml.get, cat, "place_types"] }, <.validator.place_types]
+            - call: [<.list_of_read, { call: [yaml.get, cat, "roles"] }, <.validator.roles]
+            - call: [<.list_of_read, { call: [yaml.get, cat, "directions"] }, <.validator.directions]
+            - call: [<.list_of_read, { call: [yaml.get, cat, "object_kinds"] }, <.validator.object_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, root, "races"] }, <.races]
+            - call: [log.info, "[world] world bible loaded: ${<.validator.terrains.len} terrains, ${<.validator.place_types.len} place types, ${<.validator.roles.len} roles, ${<.races.len} races"]
+            - return: 0
+
+      # Prueft ein Fragment und nimmt es bei Erfolg in die Welt auf.
+      # Rueckgabe: Fehlerliste (leer = aufgenommen).
+      - def:
+          name: fragment_accept
+          args: [[text, string]]
+          return: list<string>
+          body:
+            - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+            - decl: [error, list<string>, { call: [<.validator.check, ask] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - call: [<.zones.set, ask.zone.zone_id, text]
+                - call: [log.info, "[world] zone '${ask.zone.zone_id}' added (${ask.places.len} places, ${ask.npcs.len} NPCs)"]
+            - return: error
+
+      - def:
+          name: start
+          args: [[bible_path, string], [start_path, string]]
+          return: i32
+          body:
+            - if: [{ neq: [{ call: [<.bible_laden, bible_path] }, 0] }, true]
+              then:
+                - return: 1
+            - decl: [text, string, { call: [io.read_file, start_path] }]
+            - decl: [error, list<string>, { call: [<.fragment_accept, text] }]
+            - if: [{ neq: [error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [error, 0] }]
+                - call: [log.error, "[world] start town rejected (${error.len} errors), first: ${first}"]
+                - return: 1
+            - return: 0
+
+      # Text einer Zone als WorldFragment-JSON; "" wenn unbekannt.
+      - def:
+          name: zone_text
+          args: [[zone_id, string]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.zones.has, zone_id] }, 0] }, true]
+              then:
+                - return: ""
+            - decl: [raw, string, { call: [<.zones.get, zone_id] }]
+            - return: "${raw}"
+
+      # nord <-> sued, ost <-> west: zwei Schritte weiter im Kreis.
+      - def:
+          name: opposite
+          args: [[direction, string]]
+          return: string
+          body:
+            - decl: [circle, list<string>]
+            - call: [circle.push, "north"]
+            - call: [circle.push, "east"]
+            - call: [circle.push, "south"]
+            - call: [circle.push, "west"]
+            - decl: [pos, i32, { call: [circle.index_of, direction] }]
+            - if: [{ lt: [pos, 0] }, true]
+              then:
+                - return: ""
+            - decl: [against, string, { at: [circle, { "%": [{ +: [pos, 2] }, 4] }] }]
+            - return: "${against}"
+
+      # Wohin fuehrt der Ausgang `direction` von Zone `from_id`?  "" = noch frei
+      # (oder Zone/Exit unbekannt).
+      - def:
+          name: exit_target
+          args: [[from_id, string], [direction, string]]
+          return: string
+          body:
+            - decl: [text, string, { call: [<.zone_text, from_id] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [from, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, from.zone.exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [from.zone.exits, idx] }]
+                  - if: [{ eq: [off.direction, direction] }, true]
+                    then:
+                      - return: "${off.target_zone_id}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      - def:
+          name: as_json
+          args: [[ask, WorldFragment]]
+          return: string
+          body:
+            - decl: [style, JsonStyle]
+            - set: [style.bare, 1]
+            - decl: [text, string, { call: [sys.serialize, ask, style] }]
+            - return: text
+
+      # Bindet eine neu erzeugte Zone an den freien Ausgang `direction` von
+      # `from_id`.  Die neue Zone muss einen Ausgang in Gegenrichtung haben; der
+      # Server traegt dort `from_id` ein.  Rueckgabe: Fehlerliste, leer = gilt.
+      - def:
+          name: fragment_attach
+          args: [[from_id, string], [direction, string], [ask, WorldFragment]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - decl: [from_text, string, { call: [<.zone_text, from_id] }]
+            - if: [{ eq: [from_text.len, 0] }, true]
+              then:
+                - call: [error.push, "Zone '${from_id}' does not exist"]
+                - return: error
+            - decl: [from, WorldFragment, { call: [sys.deserialize, from_text, "WorldFragment"] }]
+            - decl: [from_idx, i32, -1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, from.zone.exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [from.zone.exits, idx] }]
+                  - if: [{ eq: [off.direction, direction] }, true]
+                    then:
+                      - set: [from_idx, idx]
+                      - if: [{ gt: [off.target_zone_id.len, 0] }, true]
+                        then:
+                          - call: [error.push, "Exit '${direction}' of '${from_id}' already leads to '${off.target_zone_id}'"]
+                          - return: error
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ lt: [from_idx, 0] }, true]
+              then:
+                - call: [error.push, "Zone '${from_id}' has no exit '${direction}'"]
+                - return: error
+            - if: [{ call: [<.zones.has, ask.zone.zone_id] }, true]
+              then:
+                - call: [error.push, "zone_id '${ask.zone.zone_id}' is already taken"]
+                - return: error
+
+            # Rueckweg eintragen.
+            - decl: [against, string, { call: [<.opposite, direction] }]
+            - decl: [back_idx, i32, -1]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, ask.zone.exits.len] }
+                body:
+                  - decl: [back, ZoneExit, { at: [ask.zone.exits, idx] }]
+                  - if: [{ eq: [back.direction, against] }, true]
+                    then:
+                      - set: [back_idx, idx]
+                      - set: [back.target_zone_id, from_id]
+                      - idx: [ask.zone.exits, idx, back]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ lt: [back_idx, 0] }, true]
+              then:
+                - call: [error.push, "New zone needs an exit '${against}' back to '${from_id}'"]
+                - return: error
+
+            - decl: [rule_error, list<string>, { call: [<.validator.check, ask] }]
+            - if: [{ gt: [rule_error.len, 0] }, true]
+              then:
+                - return: rule_error
+
+            # Festschreiben: neue Zone speichern, Ausgang der alten setzen.
+            - decl: [forth, ZoneExit, { at: [from.zone.exits, from_idx] }]
+            - set: [forth.target_zone_id, ask.zone.zone_id]
+            - idx: [from.zone.exits, from_idx, forth]
+            - call: [<.zones.set, ask.zone.zone_id, { call: [<.as_json, ask] }]
+            - call: [<.zones.set, from_id, { call: [<.as_json, from] }]
+            - call: [log.info, "[world] zone '${ask.zone.zone_id}' attached to '${from_id}' (${direction})"]
+            - return: error
+

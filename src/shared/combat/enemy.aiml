@@ -1,0 +1,28 @@
+# Enemy: ein Feind auf der Karte, als Daten (doc/spec/character_system.md,
+# "Enemy kommen von der KI").  Werte und Verhalten stammen aus dem Katalog der
+# Weltbibel (Abschnitt `combat`) oder von der KI und laufen durch den
+# EnemyValidator, bevor sie in ein WorldFragment kommen.
+#
+# place_id "" = draussen auf der Zonenkarte, sonst im Innenraum dieses Orts.
+# quest_id "" = gehoert zu keiner Quest.  Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: Enemy
+    fields:
+      - [enemy_id,    string]
+      - [kind,          string]
+      - [name,         string]
+      - [description, string]
+      - [level,        i32]
+      - [strength,      i32]
+      - [dexterity,     i32]
+      - [stamina,     i32]
+      - [streaks,     i32]
+      - [hit,      i32]
+      - [critical,     i32]
+      - [behavior,    string]
+      - [tempo,        i32]
+      - [place_id,       string]
+      - [column,       i32]
+      - [row,        i32]
+      - [quest_id,     string]

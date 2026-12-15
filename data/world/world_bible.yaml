@@ -1,0 +1,144 @@
+# World bible: the fixed frame in which the AI generates the world.
+#
+# Everything here is a placeholder and deliberately short.  The generation
+# pipeline attaches this file to every call as (cached) context; the validator
+# checks against the catalogs.  New catalog entries need game rules, which is
+# why the model never invents its own.
+
+tone: >
+  Mysterious and friendly at once. The world is unknown, even to its
+  residents; new things arise where players go.
+
+races:            # choosable when joining (placeholder)
+  - human
+  - elf
+  - dwarf
+  - mistborn
+
+race_texts:      # short text for character creation (player-facing)
+  human: "Adaptable and curious.\nWhere humans go, paths appear."
+  elf: "Old and patient, with keen senses.\nThey remember more than they say."
+  dwarf: "Tough and steadfast, children of the mountains.\nWhat they build lasts long."
+  mistborn: "Came out of the mist.\nNobody knows from where. Not even they do."
+
+catalogs:
+  directions: [north, east, south, west]
+  terrains:   [riverbank, forest, meadow, hills, mountains, swamp, coast, ruins, cave]
+  place_types:  [square, inn, merchant, forge, temple, ruin, camp, cave_entrance, lookout]
+  roles:     [host, merchant, guard, scholar, wanderer, craftsman, hermit]
+  object_kinds: [house, tree, fence, well, rock, stall, jetty, bar_counter, table, barrel, crate, chest, mushroom, herb, berry, cave, portal, gate]
+
+limits:
+  zone_description_max: 1200
+  place_per_zone: [1, 5]
+  npcs_per_zone: [0, 4]
+
+# Catalogs for quests, NPC profiles, dialogs and the fact basis
+# (StoryCatalogs, src/shared/story/story_catalogs.aiml).
+story:
+  # examine: target = kind of a thing (thing_kinds), gather: target = gather_kinds
+  step_kinds:   [go_to, talk_with, defeat, bring, find, examine, gather]
+  quest_modes:      [personal, world, faction]
+  dialog_follow:   [onward, quest_accept, reject, end]
+  dialog_actions: [none, quest_offer, item_give, step_fulfilled]
+  need_kinds:    [npc, item, place, enemy]
+  positions:           [near, far]
+  enemy_kinds:    [wolf, highwayman, mist_spirit, giant_spider]
+  items:    [bread, healing_potion, torch, rope, old_key, grain_sack, letter, amulet, short_sword, wooden_shield, leather_jerkin, walking_boots]
+  # things a dialog may visibly place in the room (DialogThing.kind)
+  thing_kinds:      [barrel, crate, chest, table, rock]
+  # what a quest scatters outside for gathering (QuestWorld)
+  gather_kinds:    [mushroom, herb, berry]
+  # [kind, durability, new from dialog allowed]
+  #   fixed     arises once, changes only through a rare event
+  #   slow      changes only through events of the world tick
+  #   fleeting  world tick (weather, market day)
+  # A dialog may only newly introduce kinds marked "yes", and only for a
+  # subject that does not have this fact yet.
+  fact_kinds:
+    - [place_exists, fixed,      no]
+    - [place_type,       fixed,      no]
+    - [npc_role,     fixed,      no]
+    - [npc_place,       fixed,      no]
+    - [npc_people,      fixed,      yes]
+    - [npc_profession,     fixed,      yes]
+    - [guild_seat,    fixed,      no]
+    - [member_from,  fixed,      yes]
+    - [position,          fixed,      yes]
+    - [related_with,  fixed,      yes]
+    - [relation,     slow,   no]
+    - [ruler,     slow,   no]
+    - [npc_status,    slow,   no]
+    - [weather,        fleeting, no]
+    - [possession,        fleeting, yes]
+    - [harvest,         fleeting, yes]
+  limits:
+    title_max:      60
+    text_max:       280
+    answer_max:    80
+    answers_max:  3
+    thing_max:      2
+    hint_max:    160
+    step_max:   6
+    gold_max:       200
+    item_max: 2
+    reputation_max:        20
+    deadline_max_min:  10080
+
+# AI jobs (AiService, src/client/ai/ai_service.aiml).  Per kind: model,
+# effort, max_tokens and the JSON schema of the answer.  Without a key, on
+# errors, refusal or after the time limit the game uses the template.
+ai:
+  time_limit_s: 45           # quest generation with Opus takes longer
+  repetitions: 2          # after 429/529/5xx, with a wait
+  rules: data/world/ai_rules.txt
+  kinds:                     # [kind, model, effort, max_tokens, schema]
+    - [npc_profile,     claude-opus-5-5,  low,    3000, data/schemas/npc_profile.json]
+    - [quest_generate, claude-opus-5-5,  low,    6000, data/schemas/quest.json]
+    - [dialog_turn,     claude-haiku-5-5, low,    1500, data/schemas/dialog_turn.json]
+    - [zone_plan,     claude-opus-5-5,  low,    3000, data/schemas/zone_plan.json]
+
+# Combat (doc/spec/character_system.md): enemy kinds with base stats, the
+# behavior from a fixed catalog and limits for everything the AI delivers
+# as enemies (EnemyCatalog/EnemyValidator, src/shared/combat/).
+combat:
+  #   wanders              roams around its spot, attacks whoever comes close
+  #   guarded              stays at its spot, pursues only briefly
+  #   flees_at_weakness    like wanders, flees when hardly any supply is left
+  behavior: [wanders, guarded, flees_at_weakness]
+  # [kind, name, level, strength, dexterity, stamina, streaks, hit, critical, behavior, tempo]
+  enemy_stats:
+    - [wolf,         Wolf,         1, 5, 7, 4, 3, 2, 1, wanders,              72]
+    - [highwayman,  Highwayman,  2, 6, 5, 6, 3, 3, 2, guarded,              60]
+    - [mist_spirit,   Mist Spirit, 2, 4, 6, 5, 4, 2, 2, flees_at_weakness, 50]
+    - [giant_spider, Giant Spider, 3, 7, 4, 6, 2, 3, 2, guarded,              56]
+  limits:
+    level_max:        10
+    attribute_max:     30
+    supply_max:       9
+    tempo_min:        20
+    tempo_max:        110
+    enemy_per_zone:  4
+    name_max:         40
+    description_max: 160
+
+# Trade (TradeLogic, src/shared/player/trade.aiml): what a merchant
+# offers and at what price in gold.  Selling brings sale_percent of the
+# price (at least 1); whatever is not listed here, he buys for 1 gold.
+trade:
+  sale_percent: 50
+  # [item_id, price]
+  goods:
+    - [healing_potion,     12]
+    - [bread,           3]
+    - [torch,         5]
+    - [rope,           6]
+    - [short_sword,   40]
+    - [wooden_shield,    30]
+    - [leather_jerkin,     35]
+    - [walking_boots, 25]
+    - [amulet,       60]
+  # gold a defeated enemy drops: level * (min..max)
+  loot_gold: [2, 6]
+  # gold in a cave chest: min..max
+  chest_gold: [15, 40]

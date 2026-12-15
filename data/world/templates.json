@@ -1,0 +1,550 @@
+{
+  "dialogs": [
+    {
+      "role": "host",
+      "profile": {
+        "npc_id": "{npc}",
+        "speech_style": "warm, quick, answers with questions",
+        "knowledge": [
+          "Beyond the ford the mist begins.",
+          "New paths appear where someone goes."
+        ],
+        "secret": "",
+        "target": "Keep the inn full and warm",
+        "quest_ids": [
+          "barrel_{npc}",
+          "spirit_{npc}",
+          "mushrooms_{npc}"
+        ],
+        "claims": [],
+        "lies_about": []
+      },
+      "node": [
+        {
+          "node_id": "start",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Well, fresh out of the mist too? Sit down, the soup is hot. Everyone here asks the same thing first.",
+            "answers": [
+              {
+                "text": "What lies beyond the ford?",
+                "follow_up": "onward"
+              },
+              {
+                "text": "Do you have work for me?",
+                "follow_up": "onward"
+              }
+            ],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [
+            "ford",
+            "work"
+          ],
+          "otherwise": ""
+        },
+        {
+          "node_id": "ford",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Nobody knows. Whoever crosses finds something that was not there before. And then it is there, for everyone.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "work",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Behind the counter stands a barrel that has smelled strange since the last mist. Take a look and tell me what is inside.",
+            "answers": [
+              {
+                "text": "I will take a look.",
+                "follow_up": "quest_accept"
+              },
+              {
+                "text": "Maybe later.",
+                "follow_up": "reject"
+              }
+            ],
+            "action": {
+              "kind": "quest_offer",
+              "ref_id": "barrel_{npc}"
+            },
+            "claims": [
+              {
+                "kind": "possession",
+                "subject_id": "{npc}",
+                "value": "barrel",
+                "zone_id": "{zone}",
+                "new": true,
+                "rumor": false
+              }
+            ],
+            "things": [
+              {
+                "kind": "barrel",
+                "near": "bar_counter",
+                "description": "A barrel that smells strange."
+              }
+            ]
+          },
+          "targets": [
+            "accepted",
+            ""
+          ],
+          "otherwise": "work2"
+        },
+        {
+          "node_id": "work2",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "A mist spirit haunts the well at night. Drive it away, and my guests will sleep again.",
+            "answers": [
+              {
+                "text": "I will take care of it.",
+                "follow_up": "quest_accept"
+              },
+              {
+                "text": "Rather not.",
+                "follow_up": "reject"
+              }
+            ],
+            "action": {
+              "kind": "quest_offer",
+              "ref_id": "spirit_{npc}"
+            },
+            "claims": []
+          },
+          "targets": [
+            "accepted",
+            ""
+          ],
+          "otherwise": "work3"
+        },
+        {
+          "node_id": "work3",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "The soup needs mushrooms, and some have grown outside since the mist came. Will you bring me four?",
+            "answers": [
+              {
+                "text": "I will gather some.",
+                "follow_up": "quest_accept"
+              },
+              {
+                "text": "No time.",
+                "follow_up": "reject"
+              }
+            ],
+            "action": {
+              "kind": "quest_offer",
+              "ref_id": "mushrooms_{npc}"
+            },
+            "claims": []
+          },
+          "targets": [
+            "accepted",
+            ""
+          ],
+          "otherwise": "none_work"
+        },
+        {
+          "node_id": "none_work",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "I have nothing for you right now. Come back when the mist moves.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "accepted",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Good. Come back to me when you are done.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "thanks",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Thank you! Here, you have earned this.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        }
+      ]
+    },
+    {
+      "role": "merchant",
+      "profile": {
+        "npc_id": "{npc}",
+        "speech_style": "nimble, friendly, counts out loud",
+        "knowledge": [
+          "Whoever has gold always finds a way.",
+          "In caves lie chests that nobody misses."
+        ],
+        "secret": "",
+        "target": "Good goods for good gold",
+        "quest_ids": [],
+        "claims": [],
+        "lies_about": []
+      },
+      "node": [
+        {
+          "node_id": "start",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Welcome, traveling soul! Potions, gear, all fresh out of the mist. Gold for goods, goods for gold.",
+            "answers": [
+              {
+                "text": "What is new?",
+                "follow_up": "onward"
+              },
+              {
+                "text": "See you.",
+                "follow_up": "end"
+              }
+            ],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [
+            "new",
+            ""
+          ],
+          "otherwise": ""
+        },
+        {
+          "node_id": "new",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "They say chests full of gold lie in the caves. And whoever finds a portal should carry a healing potion.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "thanks",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Thanks! Come back when your bag is heavy.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        }
+      ]
+    },
+    {
+      "role": "*",
+      "profile": {
+        "npc_id": "{npc}",
+        "speech_style": "curt and careful",
+        "knowledge": [],
+        "secret": "",
+        "target": "",
+        "quest_ids": [],
+        "claims": [],
+        "lies_about": []
+      },
+      "node": [
+        {
+          "node_id": "start",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Hm? I do not know you. The mist brings new faces every day.",
+            "answers": [
+              {
+                "text": "Who are you?",
+                "follow_up": "onward"
+              },
+              {
+                "text": "Never mind.",
+                "follow_up": "end"
+              }
+            ],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [
+            "who",
+            ""
+          ],
+          "otherwise": ""
+        },
+        {
+          "node_id": "who",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Someone who lives here. You need not know more.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "thanks",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Thanks. I will not forget that.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        }
+      ]
+    }
+  ],
+  "quests": [
+    {
+      "quest_id": "barrel_{npc}",
+      "title": "The Barrel Behind the Counter",
+      "quest_giver_npc": "{npc}",
+      "occasion": "{name} wants to know what is in the strange-smelling barrel.",
+      "mode": "personal",
+      "steps": [
+        {
+          "kind": "examine",
+          "target_id": "barrel",
+          "count": 1,
+          "hint": "Examine the barrel behind the counter (stand next to it)."
+        },
+        {
+          "kind": "talk_with",
+          "target_id": "{npc}",
+          "count": 1,
+          "hint": "Tell {name} what is in the barrel."
+        }
+      ],
+      "reward": {
+        "gold": 10,
+        "item_ids": [
+          "bread"
+        ],
+        "reputation_faction": "",
+        "reputation_value": 0
+      },
+      "deadline_min": 0,
+      "origin": "template",
+      "needs": [],
+      "claims": []
+    },
+    {
+      "quest_id": "spirit_{npc}",
+      "title": "The Spirit at the Well",
+      "quest_giver_npc": "{npc}",
+      "occasion": "A mist spirit disturbs the guests of {name}.",
+      "mode": "personal",
+      "steps": [
+        {
+          "kind": "defeat",
+          "target_id": "mist_spirit",
+          "count": 1,
+          "hint": "Drive away the mist spirit."
+        },
+        {
+          "kind": "talk_with",
+          "target_id": "{npc}",
+          "count": 1,
+          "hint": "Tell {name} that the spirit is gone."
+        }
+      ],
+      "reward": {
+        "gold": 25,
+        "item_ids": [
+          "healing_potion"
+        ],
+        "reputation_faction": "",
+        "reputation_value": 0
+      },
+      "deadline_min": 0,
+      "origin": "template",
+      "needs": [],
+      "claims": []
+    },
+    {
+      "quest_id": "mushrooms_{npc}",
+      "title": "Mushrooms for the Soup",
+      "quest_giver_npc": "{npc}",
+      "occasion": "{name} needs mushrooms for the soup.",
+      "mode": "personal",
+      "steps": [
+        {
+          "kind": "gather",
+          "target_id": "mushroom",
+          "count": 4,
+          "hint": "Gather four mushrooms outside (get close to them)."
+        },
+        {
+          "kind": "talk_with",
+          "target_id": "{npc}",
+          "count": 1,
+          "hint": "Bring {name} the mushrooms."
+        }
+      ],
+      "reward": {
+        "gold": 15,
+        "item_ids": [
+          "healing_potion"
+        ],
+        "reputation_faction": "",
+        "reputation_value": 0
+      },
+      "deadline_min": 0,
+      "origin": "template",
+      "needs": [],
+      "claims": []
+    }
+  ],
+  "items": [
+    {
+      "item_id": "bread",
+      "name": "Bread",
+      "slot": "",
+      "symbol": "bag",
+      "description": "Still warm.",
+      "tags": [
+        "food"
+      ]
+    },
+    {
+      "item_id": "healing_potion",
+      "name": "Healing Potion",
+      "slot": "",
+      "symbol": "potion",
+      "description": "Tastes of mint.",
+      "tags": [
+        "potion"
+      ]
+    },
+    {
+      "item_id": "torch",
+      "name": "Torch",
+      "slot": "",
+      "symbol": "bag",
+      "description": "Burns for a while, even in the mist.",
+      "tags": [
+        "light"
+      ]
+    },
+    {
+      "item_id": "rope",
+      "name": "Rope",
+      "slot": "",
+      "symbol": "bag",
+      "description": "Twenty ells, well knotted.",
+      "tags": [
+        "tool"
+      ]
+    },
+    {
+      "item_id": "amulet",
+      "name": "Amulet",
+      "slot": "jewelry",
+      "symbol": "ring",
+      "description": "A stone that stays warm.",
+      "tags": [
+        "jewelry"
+      ]
+    },
+    {
+      "item_id": "short_sword",
+      "name": "Short Sword",
+      "slot": "weapon",
+      "symbol": "sword",
+      "description": "Light and sharp.",
+      "tags": [
+        "weapon"
+      ]
+    },
+    {
+      "item_id": "wooden_shield",
+      "name": "Wooden Shield",
+      "slot": "shield",
+      "symbol": "shield",
+      "description": "Oak, bound with iron.",
+      "tags": [
+        "shield"
+      ]
+    },
+    {
+      "item_id": "leather_jerkin",
+      "name": "Leather Jerkin",
+      "slot": "body",
+      "symbol": "armor",
+      "description": "Smells of smoke and rain.",
+      "tags": [
+        "armor"
+      ]
+    },
+    {
+      "item_id": "walking_boots",
+      "name": "Walking Boots",
+      "slot": "feet",
+      "symbol": "boots",
+      "description": "Has walked many roads.",
+      "tags": [
+        "clothing"
+      ]
+    }
+  ]
+}
