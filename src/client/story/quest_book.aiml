@@ -27,6 +27,42 @@
       - [link,     ref<ServerLink>, null, { access: public }]
       - [character_id, string, "tu_", { access: public }]
     methods:
+      # Ein Ereignis fuer die Chronik des Charakters (Gedaechtnis der KI,
+      # doc/spec/ai_workflow.md §4).  Ohne Leitung (Tests) passiert nichts;
+      # lehnt der Server ab, nur eine Warnung: die Chronik ist kein Spielstand.
+      - def:
+          name: chronicle
+          access: public
+          args: [[kind, string], [zone_id, string], [subjects, list<string>], [text, string]]
+          body:
+            - if: [{ eq: [<.link, null] }, true]
+              then:
+                - return: null
+            - decl: [req, ChronicleNoteReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - set: [req.entry.kind, "${kind}"]
+            - set: [req.entry.zone_id, "${zone_id}"]
+            # leere Ids (z. B. Quest ohne Auftraggeber) fallen weg
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, subjects.len] }
+                body:
+                  - decl: [one, string, { at: [subjects, idx] }]
+                  - if: [{ gt: [one.len, 0] }, true]
+                    then:
+                      - call: [req.entry.subject_ids.push, "${one}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [line, string, "${text}"]
+            - if: [{ gt: [line.len, 160] }, true]
+              then:
+                - set: [line, { call: [line.substr, 0, 160] }]
+            - set: [req.entry.text, "${line}"]
+            - decl: [resp, CheckResp, { call: [<.link.chronicle_note, req] }]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [resp.error, 0] }]
+                - call: [log.warn, "[story] chronicle: ${first}"]
+
       # Index der Quest, -1 wenn unbekannt.
       - def:
           name: find
@@ -84,6 +120,10 @@
             - call: [<.states.push, progress]
             - call: [<.facts.adopt, quest.claims, quest.origin]
             - call: [<.notices.push, "New quest: ${quest.title}"]
+            - decl: [subjects, list<string>]
+            - call: [subjects.push, "${quest.quest_id}"]
+            - call: [subjects.push, "${quest.quest_giver_npc}"]
+            - call: [<.chronicle, "quest_accepted", "", subjects, "Took on the quest '${quest.title}'."]
             - return: true
 
       # Ein Ereignis aus dem Spiel.  Rueckgabe: die Quests, die es abschliesst.
@@ -94,6 +134,19 @@
           return: list<Quest>
           body:
             - decl: [done, list<Quest>]
+            # was der Charakter tut, merkt sich die Chronik (Zaehler)
+            - decl: [noted, list<string>, ["defeat", "gather"]]
+            - decl: [noted_kind, i32, { call: [noted.index_of, kind] }]
+            - if: [{ eq: [noted_kind, 0] }, true]
+              then:
+                - decl: [subjects, list<string>]
+                - call: [subjects.push, "${target_id}"]
+                - call: [<.chronicle, "enemy_defeated", "", subjects, "Defeated a ${target_id}."]
+            - if: [{ eq: [noted_kind, 1] }, true]
+              then:
+                - decl: [subjects, list<string>]
+                - call: [subjects.push, "${target_id}"]
+                - call: [<.chronicle, "item_got", "", subjects, "Gathered ${target_id}."]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.quests.len] }
@@ -114,6 +167,10 @@
                                 then:
                                   - set: [progress.status, "done"]
                                   - call: [<.notices.push, "Quest done: ${quest.title}"]
+                                  - decl: [subjects, list<string>]
+                                  - call: [subjects.push, "${quest.quest_id}"]
+                                  - call: [subjects.push, "${quest.quest_giver_npc}"]
+                                  - call: [<.chronicle, "quest_done", "", subjects, "Completed the quest '${quest.title}'. ${quest.occasion}"]
                                   - call: [done.push, quest]
                                 else:
                                   - decl: [next, QuestStep, { at: [quest.steps, progress.step_idx] }]

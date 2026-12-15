@@ -1,0 +1,57 @@
+# TokenLedger (Server): wie viele Tokens jede Art von KI-Auftrag verbraucht
+# (doc/spec/ai_workflow.md §5).  Je Antwort mit Usage: Abrufe, Eingabe voll,
+# Cache geschrieben, Cache gelesen, Ausgabe; Sammlung `ai_usage`, Schluessel
+# = Art.  Dazu eine Logzeile je Abruf, ohne Schluessel und ohne Spielereingabe.
+#
+#   - call: [ledger.book, "dialog_turn", res.usage]
+#   - decl: [sum, UsageTally, { call: [ledger.tally, "dialog_turn"] }]
+#
+# `data` setzt der AiService (er sieht den DataStore).
+
+- import: "src/server/store/data_store.aiml"
+- import: "src/server/ai/claude_result.aiml"
+
+- model:
+    name: UsageTally
+    fields:
+      - [kind,        string]
+      - [calls,       i64]
+      - [input,       i64]
+      - [cache_write, i64]
+      - [cache_read,  i64]
+      - [output,      i64]
+
+- class:
+    name: TokenLedger
+    members:
+      - [data, ref<DataStore>, null, { access: public }]
+    methods:
+      # Summe der Art bisher (leer, wenn noch nichts gebucht ist).
+      - def:
+          name: tally
+          access: public
+          args: [[kind, string]]
+          return: UsageTally
+          body:
+            - decl: [raw, string, { call: [<.data.read, "ai_usage", kind] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - decl: [old, UsageTally, { call: [sys.deserialize, raw, "UsageTally"] }]
+                - return: old
+            - decl: [fresh, UsageTally]
+            - set: [fresh.kind, "${kind}"]
+            - return: fresh
+
+      - def:
+          name: book
+          access: public
+          args: [[kind, string], [usage, BetaUsage]]
+          body:
+            - decl: [sum, UsageTally, { call: [<.tally, kind] }]
+            - set: [sum.calls, { +: [sum.calls, 1] }]
+            - set: [sum.input, { +: [sum.input, usage.input_tokens] }]
+            - set: [sum.cache_write, { +: [sum.cache_write, usage.cache_creation_input_tokens] }]
+            - set: [sum.cache_read, { +: [sum.cache_read, usage.cache_read_input_tokens] }]
+            - set: [sum.output, { +: [sum.output, usage.output_tokens] }]
+            - call: [<.data.write, "ai_usage", kind, { call: [sys.serialize, sum] }]
+            - call: [log.info, "[ai] ${kind} in ${usage.input_tokens} write ${usage.cache_creation_input_tokens} read ${usage.cache_read_input_tokens} out ${usage.output_tokens}"]

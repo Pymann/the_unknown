@@ -1,0 +1,70 @@
+# ChronicleKeeper (Server): die Chronik je Charakter in der Sammlung
+# `chronicles` (doc/spec/ai_workflow.md §4, doc/spec/server_storage.md).
+# Jede Meldung geht durch die ChronicleRules, auch die des eigenen Clients.
+#
+#   - decl: [error, list<string>, { call: [keeper.note, character_id, entry] }]
+#   - decl: [book, ChronicleBook, { call: [keeper.load, character_id] }]
+#
+# `data` verdrahtet die ServerCore (classgroup).
+
+- import: "src/server/store/data_store.aiml"
+- import: "src/shared/story/chronicle_rules.aiml"
+
+- class:
+    name: ChronicleKeeper
+    members:
+      - [data, ref<DataStore>, null, { access: public }]
+      - [rules, ptr<ChronicleRules>, null, { access: public }]
+      - [max_id, i32, 40, { access: public }]
+    methods:
+      # Konstruktor in der ServerCore; in Tests von Hand.
+      - def:
+          name: setup
+          access: public
+          body:
+            - set: [<.rules, { new: ChronicleRules }]
+
+      # Das Buch des Charakters; ein leeres, wenn es noch keins gibt.
+      - def:
+          name: load
+          access: public
+          args: [[character_id, string]]
+          return: ChronicleBook
+          body:
+            - decl: [raw, string, { call: [<.data.read, "chronicles", character_id] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - decl: [book, ChronicleBook, { call: [sys.deserialize, raw, "ChronicleBook"] }]
+                - return: book
+            - decl: [empty, ChronicleBook]
+            - set: [empty.character_id, "${character_id}"]
+            - set: [empty.next_no, 1]
+            - return: empty
+
+      # Eintrag pruefen und anhaengen.  Fehlerliste leer = gespeichert.
+      - def:
+          name: note
+          access: public
+          args: [[character_id, string], [entry, ChronicleEntry]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - if: [{ or: [{ eq: [character_id.len, 0] }, { gt: [character_id.len, <.max_id] }] }, true]
+              then:
+                - call: [error.push, "character_id must have 1 to ${<.max_id} characters"]
+                - return: error
+            - set: [error, { call: [<.rules.check, entry] }]
+            - if: [{ gt: [error.len, 0] }, true]
+              then:
+                - return: error
+            - decl: [book, ChronicleBook, { call: [<.load, character_id] }]
+            - call: [<.rules.add, book, entry]
+            - call: [<.data.write, "chronicles", character_id, { call: [sys.serialize, book] }]
+            - return: error
+
+      - def:
+          name: erase
+          access: public
+          args: [[character_id, string]]
+          body:
+            - call: [<.data.remove, "chronicles", character_id]

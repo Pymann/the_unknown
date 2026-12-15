@@ -54,7 +54,7 @@ Login (bewusst noch nicht) und welche Charaktere ein Client sehen darf.
 | `character_new` | `CharacterRef {}` | `CharacterListResp {character_ids: [neue id]}` | id ist frei, aber noch nicht in der Liste |
 | `character_load` | `CharacterRef {character_id}` | `CharacterListResp {states: [stand], found}` | leerer Name = kein Stand |
 | `character_save` | `CharacterSaveReq {character_id, state, enlist}` | `CheckResp {error}` | id 1 bis 40 Zeichen, Name hoechstens 24; `enlist` nimmt in die Liste auf |
-| `character_erase` | `CharacterRef {character_id}` | `CheckResp` | Stand, Zonen, Quests weg, aus der Liste |
+| `character_erase` | `CharacterRef {character_id}` | `CheckResp` | Stand, Zonen, Quests, Chronik weg, aus der Liste |
 | `zones_load` | `CharacterRef` | `ProgressResp {fragments}` | Zonen, die der Charakter kennt |
 | `zones_save` | `ProgressSaveReq {character_id, fragments}` | `ProgressResp {success, error}` | jede Zone durch den Welt-Validator; eine ungueltige: nichts geschrieben |
 | `quests_load` | `CharacterRef` | `ProgressResp {book}` | `QuestBookProgress` |
@@ -64,8 +64,10 @@ Login (bewusst noch nicht) und welche Charaktere ein Client sehen darf.
 | `tileset_get` | `TilesetReq {terrain}` | `TilesetResp {state, sentence}` | state 2 = gespeichert, 0 = keiner |
 | `tileset_order` | `TilesetReq {terrain, layer, reference, api_key}` | `TilesetResp` | schon da: 2; sonst malt PixelLab (1) oder Fehler (3, `notice`) |
 | `tileset_poll` | `TilesetReq {}` | `TilesetResp` | 1 malt noch; 2 fertig (Satz liegt schon im Speicher); 3 Fehler |
-| `ai_submit` | `AiSubmitReq {api_key, job, facts}` | `AiStatusResp {accepted, state, result}` | eine Leitung; ohne Schluessel Cache oder Vorlage |
+| `ai_submit` | `AiSubmitReq {api_key, job, facts, character_id}` | `AiStatusResp {accepted, state, result}` | eine Leitung; ohne Schluessel Cache oder Vorlage; `character_id` = wessen Chronik erinnert wird (doc/spec/ai_workflow.md) |
 | `ai_poll` | `AiPollReq {take}` | `AiStatusResp` | state 3 = fertig; `take` holt ab und gibt die Leitung frei |
+| `chronicle_note` | `ChronicleNoteReq {character_id, entry}` | `CheckResp {error}` | ein Erlebnis fuer die Chronik; Art aus `ChronicleRules`, Text 1 bis 160 Zeichen, hoechstens 8 Subjekte (doc/spec/ai_workflow.md §4) |
+| `chronicle_load` | `CharacterRef` | `ChronicleResp {book}` | die Chronik des Charakters (leer, wenn keine) |
 
 ## Schluessel der Spieler
 

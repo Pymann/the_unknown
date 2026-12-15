@@ -20,6 +20,7 @@ KvBackend (Interface)         Sammlung + Schluessel -> Text (Model als JSON)
 
 Dateien: `src/server/store/` (Backends, DataStore, CharacterRepository),
 `src/server/world_service.aiml`, `src/server/ai/ai_service.aiml`,
+`src/server/ai/chronicle_keeper.aiml`, `src/server/ai/token_ledger.aiml`,
 `src/server/pixellab/pixellab_gateway.aiml`.  Verdrahtet werden sie in der
 Classgroup `ServerCore` (`src/server/server_core.aiml`): jedes Repository
 sieht `data`, keins sieht das Backend.
@@ -40,7 +41,9 @@ importiert `aion_backend.aiml`; im Client (auch WASM) gibt es kein AionDB.
 | `character_index` | `slots` | `SlotListOf` | CharacterRepository | `tu_slots` |
 | `world_zones` | zone_id, `_index` | `WorldFragment`, `IdList` | WorldService | `tu_world_zones_<id>` |
 | `tilesets` | terrain | `TileSentence` | PixelLabGateway | `tu_sentence_<terrain>` |
-| `ai_cache` | `<kind>_<cache_key>` | JSON der Art (z. B. `DialogTurn`) | AiService | `tu_ai_<kind>_<key>` |
+| `ai_cache` | `<kind>_<cache_key>`, mit Gedaechtnis `<kind>_<cache_key>_<crc32>` | JSON der Art (z. B. `DialogTurn`) | AiService | `tu_ai_<kind>_<key>` |
+| `chronicles` | character_id | `ChronicleBook` | ChronicleKeeper | `tu_chronicles_<id>` |
+| `ai_usage` | kind | `UsageTally` (Tokens je Art) | TokenLedger (AiService) | `tu_ai_usage_<kind>` |
 
 Die Geraete-Schluessel sind genau die, die der Client vor der Trennung selbst
 geschrieben hat: alte Spielstaende bleiben ohne Umzug lesbar

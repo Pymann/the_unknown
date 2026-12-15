@@ -94,12 +94,16 @@ ai:
   time_limit_s: 45           # quest generation with Opus takes longer
   repetitions: 2          # after 429/529/5xx, with a wait
   rules: data/world/ai_rules.txt
-  kinds:                     # [kind, model, effort, max_tokens, schema]
-    - [npc_profile,     claude-opus-5-5,  low,    3000, data/schemas/npc_profile.json]
-    - [quest_generate, claude-opus-5-5,  low,    6000, data/schemas/quest.json]
-    - [dialog_turn,     claude-haiku-5-5, low,    1500, data/schemas/dialog_turn.json]
-    - [zone_plan,     claude-opus-5-5,  low,    3000, data/schemas/zone_plan.json]
-    - [skill_generate, claude-opus-5-5, low,    3000, data/schemas/skill.json]
+  # [kind, model, effort, max_tokens, schema, memory_chars, scene_cache]
+  # memory_chars: how much of the character's chronicle and facts the job
+  # sees (MemoryRecall, doc/spec/ai_workflow.md); scene_cache: cache the
+  # scene too (only for kinds with several turns in a row).
+  kinds:
+    - [npc_profile,    claude-opus-5-5,  low, 3000, data/schemas/npc_profile.json, 800,  no]
+    - [quest_generate, claude-opus-5-5,  low, 6000, data/schemas/quest.json,       1600, no]
+    - [dialog_turn,    claude-haiku-5-5, low, 1500, data/schemas/dialog_turn.json, 1400, yes]
+    - [zone_plan,      claude-opus-5-5,  low, 3000, data/schemas/zone_plan.json,   600,  no]
+    - [skill_generate, claude-opus-5-5,  low, 3000, data/schemas/skill.json,       600,  no]
 
 # Combat (doc/spec/character_system.md): enemy kinds with base stats, the
 # behavior from a fixed catalog and limits for everything the AI delivers

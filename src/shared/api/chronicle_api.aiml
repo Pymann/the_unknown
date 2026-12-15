@@ -1,0 +1,16 @@
+# GameApi, Chronik: der Client meldet, was der Charakter erlebt hat
+# (chronicle_note), und kann sie lesen (chronicle_load).  Der Server prueft
+# jede Meldung mit den ChronicleRules (doc/spec/ai_workflow.md §4).
+
+- import: "src/shared/story/chronicle.aiml"
+
+- model:
+    name: ChronicleNoteReq
+    fields:
+      - [character_id, string]
+      - [entry,        ChronicleEntry]
+
+- model:
+    name: ChronicleResp
+    fields:
+      - [book, ChronicleBook]

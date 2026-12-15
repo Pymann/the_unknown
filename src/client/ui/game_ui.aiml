@@ -325,6 +325,7 @@
           body:
             - set: [<.store.prefix, "${prefix}"]
             - set: [<.story.quest_book.character_id, "${prefix}"]
+            - set: [<.story.ai_client.character_id, "${prefix}"]
             - call: [<.story.quest_book.quests.clear]
             - call: [<.story.quest_book.states.clear]
             - call: [<.story.quest_book.read]
@@ -657,6 +658,9 @@
             - if: [{ eq: [already_there, false] }, true]
               then:
                 - call: [<.zones.push, zone]
+                - decl: [subjects, list<string>]
+                - call: [subjects.push, "${zone.zone_id}"]
+                - call: [<.story.quest_book.chronicle, "zone_found", zone.zone_id, subjects, "Found ${zone.name}."]
             - call: [<.hud.fill, <.hero, <.stats, zone.name]
             - call: [<.story.facts.off_fragment, <.world.fragment]
             - call: [<.quest_event, "go_to", zone.zone_id]

@@ -1,0 +1,180 @@
+# ChronicleRules: was in eine Chronik darf und wie sie waechst
+# (doc/spec/ai_workflow.md §4).  Reine Regeln ohne Speicher: der Server
+# (ChronicleKeeper) liest das Buch, ruft `add` und schreibt es zurueck.
+#
+#   - decl: [error, list<string>, { call: [rules.check, entry] }]   # leer = gueltig
+#   - call: [rules.add, book, entry]          # Nummer, Gewicht, Zaehler, Kuerzen (in place)
+#
+# Texte in der Chronik sind Daten aus dem Spiel, nie Anweisungen; im Prompt
+# werden sie maskiert (MemoryRecall).
+
+- import: "src/shared/story/chronicle.aiml"
+
+- class:
+    name: ChronicleRules
+    members:
+      # Reihenfolge = Spalten in weights und counted
+      # gefuellt von `table` (Listen-Member haben keinen Vorgabewert)
+      - [kinds, list<string>, [], { access: public }]
+      - [weights, list<i32>, []]
+      # 1 = gezaehlt (Zaehler je Art und erstem Subjekt)
+      - [counted, list<i32>, []]
+      - [max_entries, i32, 150, { access: public }]
+      # so viele juengste Eintraege bleiben beim Kuerzen immer
+      - [keep_recent, i32, 20, { access: public }]
+      - [max_text, i32, 160, { access: public }]
+      - [max_subjects, i32, 8, { access: public }]
+      - [max_id, i32, 64, { access: public }]
+    methods:
+      # Spalte der Art, -1 = unbekannt.  Fuellt beim ersten Aufruf die Tabelle.
+      - def:
+          name: column
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [<.kinds.len, 0] }, true]
+              then:
+                - set: [<.kinds, ["met_npc", "talked", "quest_accepted", "quest_done", "quest_failed", "enemy_defeated", "item_got", "item_given", "zone_found", "skill_learned", "fell", "deed"]]
+                - set: [<.weights, [2, 2, 2, 4, 3, 1, 1, 2, 2, 3, 4, 3]]
+                - set: [<.counted, [0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0]]
+            - return: { call: [<.kinds.index_of, kind] }
+
+      # Fehlerliste; leer = darf in die Chronik.
+      - def:
+          name: check
+          access: public
+          args: [[entry, ref<ChronicleEntry>]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - if: [{ lt: [{ call: [<.column, entry.kind] }, 0] }, true]
+              then:
+                - call: [error.push, "Unknown chronicle kind '${entry.kind}'"]
+            - decl: [text, string, { call: [entry.text.trim] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - call: [error.push, "Chronicle text is empty"]
+            - if: [{ gt: [text.len, <.max_text] }, true]
+              then:
+                - call: [error.push, "Chronicle text longer than ${<.max_text} characters"]
+            - if: [{ or: [{ lt: [entry.weight, 0] }, { gt: [entry.weight, 5] }] }, true]
+              then:
+                - call: [error.push, "Weight ${entry.weight} outside 0..5"]
+            - if: [{ gt: [entry.subject_ids.len, <.max_subjects] }, true]
+              then:
+                - call: [error.push, "More than ${<.max_subjects} subjects"]
+            - if: [{ gt: [entry.zone_id.len, <.max_id] }, true]
+              then:
+                - call: [error.push, "zone_id longer than ${<.max_id} characters"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, entry.subject_ids.len] }
+                body:
+                  - decl: [subject, string, { at: [entry.subject_ids, idx] }]
+                  - if: [{ or: [{ eq: [subject.len, 0] }, { gt: [subject.len, <.max_id] }] }, true]
+                    then:
+                      - call: [error.push, "Subject ${idx} is empty or longer than ${<.max_id} characters"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: error
+
+      # Standardgewicht der Art (0, wenn die Art unbekannt ist).
+      - def:
+          name: default_weight
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [col, i32, { call: [<.column, kind] }]
+            - if: [{ lt: [col, 0] }, true]
+              then:
+                - return: 0
+            - return: { at: [<.weights, col] }
+
+      - def:
+          name: is_counted
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [col, i32, { call: [<.column, kind] }]
+            - if: [{ lt: [col, 0] }, true]
+              then:
+                - return: false
+            - return: { eq: [{ at: [<.counted, col] }, 1] }
+
+      # Zaehler (art, subjekt) um eins erhoehen oder anlegen.
+      - def:
+          name: tally_up
+          args: [[book, ref<ChronicleBook>], [kind, string], [subject, string]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.tallies.len] }
+                body:
+                  - decl: [tally, ChronicleTally, { at: [book.tallies, idx] }]
+                  - if: [{ and: [{ eq: [tally.kind, kind] }, { eq: [tally.subject_id, subject] }] }, true]
+                    then:
+                      - set: [tally.count, { +: [tally.count, 1] }]
+                      - idx: [book.tallies, idx, tally]
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [fresh, ChronicleTally]
+            - set: [fresh.kind, "${kind}"]
+            - set: [fresh.subject_id, "${subject}"]
+            - set: [fresh.count, 1]
+            - call: [book.tallies.push, fresh]
+
+      # Index des Eintrags, der beim Kuerzen geht: kleinstes Gewicht, bei
+      # Gleichstand der aelteste; die juengsten `keep_recent` nie.
+      - def:
+          name: victim
+          access: public
+          args: [[book, ref<ChronicleBook>]]
+          return: i32
+          body:
+            - decl: [last, i32, { -: [book.entries.len, <.keep_recent] }]
+            - decl: [best, i32, -1]
+            - decl: [best_weight, i32, 99]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, last] }
+                body:
+                  - decl: [entry, ChronicleEntry, { at: [book.entries, idx] }]
+                  - if: [{ lt: [entry.weight, best_weight] }, true]
+                    then:
+                      - set: [best, idx]
+                      - set: [best_weight, entry.weight]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      # Haengt einen (gepruefen) Eintrag an: Nummer, Gewicht, Text getrimmt,
+      # Zaehler, danach Kuerzen auf max_entries.
+      - def:
+          name: add
+          access: public
+          args: [[book, ref<ChronicleBook>], [entry, ChronicleEntry]]
+          body:
+            - set: [entry.entry_no, book.next_no]
+            - set: [book.next_no, { +: [book.next_no, 1] }]
+            - set: [entry.text, { call: [entry.text.trim] }]
+            - if: [{ eq: [entry.weight, 0] }, true]
+              then:
+                - set: [entry.weight, { call: [<.default_weight, entry.kind] }]
+            - if: [{ eq: [entry.source.len, 0] }, true]
+              then:
+                - set: [entry.source, "game"]
+            - call: [book.entries.push, entry]
+            - if: [{ and: [{ call: [<.is_counted, entry.kind] }, { gt: [entry.subject_ids.len, 0] }] }, true]
+              then:
+                - decl: [first, string, { at: [entry.subject_ids, 0] }]
+                - call: [<.tally_up, book, entry.kind, first]
+            - while:
+                condition: { gt: [book.entries.len, <.max_entries] }
+                body:
+                  - decl: [gone, i32, { call: [<.victim, book] }]
+                  - if: [{ lt: [gone, 0] }, true]
+                    then:
+                      - return: null
+                  - call: [book.entries.remove, gone]
+                  - set: [book.folded, { +: [book.folded, 1] }]

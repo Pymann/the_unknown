@@ -17,6 +17,8 @@
       - [api_key, string]
       - [job,     AiJob]
       - [facts,   list<WorldFact>]
+      # wessen Chronik der Server erinnert ("" = ohne Gedaechtnis)
+      - [character_id, string]
 
 # ai_poll: take = true holt ein fertiges Ergebnis ab, danach ist die Leitung frei.
 - model:

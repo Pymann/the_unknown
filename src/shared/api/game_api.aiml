@@ -22,6 +22,7 @@
 - import: "src/shared/api/ai_api.aiml"
 - import: "src/shared/api/check_api.aiml"
 - import: "src/shared/api/skill_api.aiml"
+- import: "src/shared/api/chronicle_api.aiml"
 
 - interface:
     name: GameApi
@@ -51,3 +52,6 @@
       # KI-Inhalte (Claude)
       - [ai_submit,       [[req, AiSubmitReq]],      AiStatusResp]
       - [ai_poll,         [[req, AiPollReq]],        AiStatusResp]
+      # Chronik eines Charakters (Gedaechtnis der KI, doc/spec/ai_workflow.md)
+      - [chronicle_note,  [[req, ChronicleNoteReq]], CheckResp]
+      - [chronicle_load,  [[req, CharacterRef]],     ChronicleResp]

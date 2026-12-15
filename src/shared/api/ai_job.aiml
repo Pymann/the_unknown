@@ -2,7 +2,8 @@
 #
 # AiKind: eine Zeile aus `ai.kinds` der Weltbibel, schema_json ist die gelesene
 # Schemadatei.  AiJob: was das Spiel will; profil braucht nur dialog_turn
-# (der Validator prueft den Zug gegen das Profil des NPC).  AiResult.quelle:
+# (der Validator prueft den Zug gegen das Profil des NPC).  focus und
+# history: doc/spec/ai_workflow.md §7.  AiResult.quelle:
 # "cache", "ki" oder "vorlage"; bei "vorlage" nimmt das Spiel seine Vorlage.
 
 - import: "src/shared/story/npc_profile.aiml"
@@ -16,6 +17,10 @@
       - [max_tokens,   i32]
       - [schema_file, string]
       - [schema_json,  string]
+      # Zeichen fuer das Gedaechtnis (MemoryRecall), 0 = keins
+      - [memory_chars, i32]
+      # true: Szene + Gedaechtnis werden gecacht (Arten mit mehreren Zuegen)
+      - [scene_cache,  bool]
 
 - model:
     name: AiJob
@@ -27,6 +32,12 @@
       - [task,          string]
       - [input,          string]
       - [profile,           NpcProfile]
+      # Ids, um die es geht (npc_id, quest_id ...), fuer das Gedaechtnis
+      - [focus,   list<string>]
+      # bisheriger Gespraechsverlauf; steht im Prompt hinter der Szene
+      - [history, string]
+      # Zone des Auftrags (Gedaechtnis: gleiche Zone zaehlt mehr)
+      - [zone_id, string]
 
 - model:
     name: AiResult

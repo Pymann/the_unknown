@@ -31,6 +31,7 @@
       - [facts,      ref<FactBasis>,           null, { access: public }]
       - [validator,  ref<StoryValidator>,      null, { access: public }]
       - [skills,     ref<SkillValidator>,      null, { access: public }]
+      - [chronicle,  ref<ChronicleKeeper>,     null, { access: public }]
       - [next_id,    i32, 1, { access: public }]
       - [now_ms,     i32, 0, { access: public }]
     methods:
@@ -190,6 +191,7 @@
             - if: [{ eq: [resp.error.len, 0] }, true]
               then:
                 - call: [<.characters.erase, req.character_id]
+                - call: [<.chronicle.erase, req.character_id]
             - return: resp
 
       # ── Fortschritt ─────────────────────────────────────────────────────
@@ -378,6 +380,7 @@
                 - return: { call: [<.ai_status, false] }
             - call: [<.facts_adopt, req.facts]
             - call: [<.claude.key_set, req.api_key]
+            - set: [<.claude.character_id, "${req.character_id}"]
             - decl: [job, AiJob, req.job]
             - decl: [started, bool, { call: [<.claude.start, job, <.now_ms] }]
             - return: { call: [<.ai_status, started] }
@@ -392,4 +395,31 @@
               then:
                 - decl: [done, AiResult, { call: [<.claude.collect] }]
                 - call: [<.claude.key_set, ""]
+                - set: [<.claude.character_id, ""]
+            - return: resp
+
+      # ── Chronik ─────────────────────────────────────────────────────────
+      # Der Client meldet ein Ereignis; die ChronicleRules pruefen es.
+      - def:
+          name: chronicle_note
+          args: [[req, ChronicleNoteReq]]
+          return: CheckResp
+          body:
+            - decl: [resp, CheckResp]
+            - set: [resp.error, { call: [<.id_check, req.character_id] }]
+            - if: [{ eq: [resp.error.len, 0] }, true]
+              then:
+                - set: [resp.error, { call: [<.chronicle.note, req.character_id, req.entry] }]
+            - return: resp
+
+      - def:
+          name: chronicle_load
+          args: [[req, CharacterRef]]
+          return: ChronicleResp
+          body:
+            - decl: [resp, ChronicleResp]
+            - decl: [error, list<string>, { call: [<.id_check, req.character_id] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - set: [resp.book, { call: [<.chronicle.load, req.character_id] }]
             - return: resp
