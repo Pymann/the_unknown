@@ -8,7 +8,7 @@
 #   learn      a written skill (essence, book, teacher, deed, quest), checked
 #              by the SkillValidator before it is kept
 #
-# `skill_catalog` and `skills` (the validator) are wired by SkillKit (classgroup below) or by
+# `skill_catalog` and `skills` (the validator) are wired by SkillKit (skill_kit.aiml) or by
 # the ServerCore.
 
 - import: "src/shared/skill/skill_validator.aiml"
@@ -316,21 +316,3 @@
             - decl: [rest, list<string>, { call: [state.insights.slice, 1, state.insights.len] }]
             - set: [state.insights, rest]
             - return: first
-
-# Catalog, validator and rules wired together (client, tests).
-- classgroup:
-    name: SkillKit
-    instances:
-      - class: SkillCatalog
-        instance: skill_catalog
-        constructor: [load_default]
-
-      - class: SkillValidator
-        instance: skills
-        sees: [skill_catalog]
-
-      - class: SkillRules
-        instance: rules
-        sees: [skill_catalog, skills]
-
-    export: [skill_catalog, skills, rules]

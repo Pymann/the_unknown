@@ -6,6 +6,19 @@
 # denen der Kampf Chance und Wucht ableitet (doc/spec/character_system.md).
 # Neue Felder nur am ENDE anhaengen.
 
+# Lore: what a magical thing teaches (doc/spec/skills.md, "Lore items").
+# kind "" = an ordinary item.  school "" = the school the reader looks at
+# most (focus); use "" = the AI picks.  origin: where it came from (enemy
+# kind, place), becomes the skill's source_ref.
+- model:
+    name: Lore
+    fields:
+      - [kind,   string]
+      - [school, string]
+      - [use,    string]
+      - [tier,   i32]
+      - [origin, string]
+
 - model:
     name: Item
     fields:
@@ -15,3 +28,5 @@
       - [symbol,        string]
       - [description,  string]
       - [tags,        list<string>]
+      # essence, book, rune ...: teaches a skill (LoreRules)
+      - [lore,        Lore]

@@ -1,0 +1,159 @@
+# Unit test LoreRules (doc/spec/skills.md, "Lore items"): the lore kinds
+# load and are skill sources; finds follow the focus sliders (school and
+# chance); essences come from special enemies with a tier from their
+# level; the item carries its lore; studying checks level, repeats and the
+# catalog, and hands the AI a context whose source is the lore kind.
+
+- import: "src/shared/skill/skill_kit.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+# How often each school turns up over `count` evenly spread rolls.
+- def:
+    name: spread
+    args: [[kit, ref<SkillKit>], [state, ref<CharacterSkills>], [count, i32]]
+    return: list<i32>
+    body:
+      - decl: [hits, list<i32>, [0, 0, 0, 0, 0, 0]]
+      - decl: [roll, i32, 0]
+      - while:
+          condition: { lt: [roll, count] }
+          body:
+            - decl: [school, string, { call: [kit.lore.school_pick, state, roll] }]
+            - decl: [slot, i32, { call: [kit.skill_catalog.schools.index_of, school] }]
+            - idx: [hits, slot, { +: [{ at: [hits, slot] }, 1] }]
+            - set: [roll, { +: [roll, 1] }]
+      - return: hits
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [kit, ptr<SkillKit>, { new: SkillKit }]
+      - if: [{ gt: [kit.lore.error.len, 0] }, true]
+        then:
+          - return: { call: [missing, "lore: ${kit.lore.error}"] }
+      - if: [{ lt: [kit.lore.kinds.len, 4] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "only ${kit.lore.kinds.len} lore kinds"] }] }]
+      # every lore kind is a skill source, and has a pixel symbol
+      - decl: [symbols, string, { call: [io.read_file, "assets/ui/symbols.yaml"] }]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, kit.lore.kinds.len] }
+          body:
+            - decl: [row, LoreKind, { at: [kit.lore.kinds, idx] }]
+            - if: [{ eq: [{ call: [kit.skill_catalog.sources.contains, row.kind] }, false] }, true]
+              then:
+                - set: [red, { +: [red, { call: [missing, "lore kind '${row.kind}' is not a skill source"] }] }]
+            - if: [{ eq: [{ call: [symbols.contains, "\n${row.symbol}:"] }, false] }, true]
+              then:
+                - set: [red, { +: [red, { call: [missing, "lore kind '${row.kind}': no symbol '${row.symbol}'"] }] }]
+            - set: [idx, { +: [idx, 1] }]
+      - decl: [essence_row, LoreKind, { call: [kit.lore.kind_row, "essence"] }]
+      - decl: [book_row, LoreKind, { call: [kit.lore.kind_row, "book"] }]
+      - if: [{ or: [{ neq: [essence_row.learned_on, "pickup"] }, { eq: [essence_row.consumed, false] }, { neq: [book_row.learned_on, "use"] }, { eq: [book_row.consumed, true] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "essence on pickup and gone, book read and kept"] }] }]
+
+      # finds follow the focus: summoning at 60 % (weight 70 of 160) turns up most
+      - decl: [state, CharacterSkills]
+      - call: [kit.rules.focus_set, state, "summoning", 60]
+      - decl: [hits, list<i32>, { call: [spread, kit, state, 1600] }]
+      - decl: [summon_hits, i32, { at: [hits, 1] }]
+      - decl: [martial_hits, i32, { at: [hits, 2] }]
+      - if: [{ or: [{ lt: [summon_hits, 650] }, { lt: [martial_hits, 150] }, { gt: [martial_hits, 300] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "school spread: summoning ${summon_hits}, martial ${martial_hits} of 1600"] }] }]
+      # chance: 3 % + focus * 20 %: summoning 15 %, martial 4 %
+      - decl: [summon_chance, i32, { call: [kit.lore.find_chance, state, "summoning"] }]
+      - decl: [martial_chance, i32, { call: [kit.lore.find_chance, state, "martial"] }]
+      - if: [{ or: [{ neq: [summon_chance, 15] }, { neq: [martial_chance, 4] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "find chance ${summon_chance} / ${martial_chance}"] }] }]
+      # a find: rolls 0..18 land in faith, 30 in summoning
+      - decl: [rolls, list<i32>, [30, 10, 0]]
+      - decl: [found, Lore, { call: [kit.lore.find, state, 7, "old_chest", rolls] }]
+      - if: [{ or: [{ neq: [found.school, "summoning"] }, { neq: [found.tier, 3] }, { eq: [found.kind, "essence"] }, { eq: [found.kind.len, 0] }, { neq: [found.origin, "old_chest"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "find: '${found.kind}' ${found.school} tier ${found.tier}"] }] }]
+      - decl: [miss_rolls, list<i32>, [30, 15, 0]]
+      - decl: [nothing, Lore, { call: [kit.lore.find, state, 7, "old_chest", miss_rolls] }]
+      - if: [{ gt: [nothing.kind.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "find above the chance gave '${nothing.kind}'"] }] }]
+
+      # an essence from a special enemy, as an item
+      - decl: [drop, Lore, { call: [kit.lore.essence, "necromancer", 5, "summoning"] }]
+      - decl: [drop_error, list<string>, { call: [kit.lore.lore_check, drop] }]
+      - if: [{ or: [{ neq: [drop.tier, 2] }, { neq: [drop.kind, "essence"] }, { gt: [drop_error.len, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "essence tier ${drop.tier}"] }] }]
+      - decl: [essence, Item, { call: [kit.lore.item, drop] }]
+      - if: [{ or: [{ neq: [essence.name, "Essence of Summoning"] }, { neq: [essence.symbol, "essence"] }, { neq: [essence.slot, ""] }, { neq: [essence.lore.origin, "necromancer"] }, { eq: [{ call: [kit.lore.teaches_on_pickup, essence] }, false] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "essence item '${essence.name}' '${essence.symbol}'"] }] }]
+      - decl: [loaf, Item]
+      - set: [loaf.item_id, "bread"]
+      - set: [loaf.name, "Bread"]
+      - if: [{ call: [kit.lore.teaches_on_pickup, loaf] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "bread teaches on pickup"] }] }]
+
+      # studying: too deep at level 1, fine at level 4
+      - decl: [stats, CharacterStats]
+      - set: [stats.level, 1]
+      - decl: [study, LoreStudy, { call: [kit.lore.study, state, stats, "elf", essence] }]
+      - if: [{ eq: [{ call: [study.error.contains, "too deep"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "tier 2 at level 1: '${study.error}'"] }] }]
+      - set: [stats.level, 4]
+      - set: [study, { call: [kit.lore.study, state, stats, "elf", essence] }]
+      - decl: [ctx, SkillContext, study.context]
+      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, false] }, { neq: [ctx.school, "summoning"] }, { neq: [ctx.source, "essence"] }, { neq: [ctx.source_ref, "necromancer"] }, { neq: [ctx.tier, 2] }, { neq: [ctx.attributes.len, 17] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "study essence: '${study.error}' ${ctx.school} ${ctx.source}:${ctx.source_ref}"] }] }]
+      - decl: [ctx_error, list<string>, { call: [kit.skills.context_check, ctx] }]
+      - if: [{ gt: [ctx_error.len, 0] }, true]
+        then:
+          - decl: [why, string, { call: [ctx_error.join, " | "] }]
+          - set: [red, { +: [red, { call: [missing, "lore context rejected: ${why}"] }] }]
+      # a book with an open school goes to what the reader looks at most; kept, teaches once
+      - decl: [open_book, Lore]
+      - set: [open_book.kind, "book"]
+      - set: [open_book.tier, 1]
+      - set: [open_book.origin, "ruin_library"]
+      - decl: [book, Item, { call: [kit.lore.item, open_book] }]
+      - set: [study, { call: [kit.lore.study, state, stats, "elf", book] }]
+      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, true] }, { neq: [study.context.school, "summoning"] }, { neq: [book.name, "Tome of the Unknown"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "open book: '${study.error}' ${study.context.school} '${book.name}'"] }] }]
+      - call: [kit.lore.learned, state, book]
+      - set: [study, { call: [kit.lore.study, state, stats, "elf", book] }]
+      - if: [{ eq: [{ call: [study.error.contains, "already learned"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "book taught twice: '${study.error}'"] }] }]
+      # broken lore and plain items teach nothing
+      - decl: [bad_lore, Lore]
+      - set: [bad_lore.kind, "tattoo"]
+      - set: [bad_lore.tier, 9]
+      - decl: [bad_error, list<string>, { call: [kit.lore.lore_check, bad_lore] }]
+      - if: [{ lt: [bad_error.len, 2] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "bad lore accepted"] }] }]
+      - set: [study, { call: [kit.lore.study, state, stats, "elf", loaf] }]
+      - if: [{ eq: [{ call: [study.error.contains, "teaches nothing"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "bread: '${study.error}'"] }] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["lore rules: all good"]
+      - return: red
