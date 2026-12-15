@@ -43,14 +43,14 @@
     body:
       - decl: [kind, string, { call: [yaml.scalar, { call: [yaml.get, schema, "type"] }] }]
       - decl: [kinds, list<string>, ["array", "object"]]
-      - decl: [kind_nr, i32, { call: [kinds.index_of, kind] }]
-      - if: [{ eq: [kind_nr, 0] }, true]
+      - decl: [kind_no, i32, { call: [kinds.index_of, kind] }]
+      - if: [{ eq: [kind_no, 0] }, true]
         then:
           - if: [{ gt: [{ call: [yaml.len, example] }, 0] }, true]
             then:
               - call: [match, { call: [yaml.get, schema, "items"] }, { call: [yaml.item, example, 0] }, "${path}[]", error, server_fields]
           - return: null
-      - if: [{ neq: [kind_nr, 1] }, true]
+      - if: [{ neq: [kind_no, 1] }, true]
         then:
           - return: null
       - decl: [props, ref<yaml_node>, { call: [yaml.get, schema, "properties"] }]

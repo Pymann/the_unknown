@@ -45,7 +45,7 @@
       - set: [progress.row, 13]
       - set: [progress.facing, "north"]
       # Beutel und Fakten reisen mit (Neustart der App)
-      - set: [progress.inventory_da, true]
+      - set: [progress.has_inventory, true]
       - decl: [potion, Item]
       - set: [potion.item_id, "healing_potion"]
       - set: [potion.name, "Healing Potion"]
@@ -56,7 +56,7 @@
       - set: [fact.value, "barrel"]
       - call: [progress.facts.push, fact]
       # Werte (Stufe, Erfahrung, Vorraete) seit dem Kampf
-      - set: [progress.stat_da, true]
+      - set: [progress.has_stats, true]
       - set: [progress.stats.level, 3]
       - set: [progress.stats.experience, 42]
       - set: [progress.stats.hit, 2]
@@ -66,11 +66,11 @@
         then:
           - print: ["FAIL Stand: ${back.name} ${back.zone_id} ${back.column},${back.row} ${back.facing}"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ or: [{ eq: [back.inventory_da, false] }, { neq: [back.bag.len, 1] }, { neq: [back.facts.len, 1] }] }, true]
+      - if: [{ or: [{ eq: [back.has_inventory, false] }, { neq: [back.bag.len, 1] }, { neq: [back.facts.len, 1] }] }, true]
         then:
           - print: ["FAIL bag/facts not in the save: ${back.bag.len} ${back.facts.len}"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ or: [{ eq: [back.stat_da, false] }, { neq: [back.stats.level, 3] }, { neq: [back.stats.experience, 42] }, { neq: [back.stats.hit, 2] }] }, true]
+      - if: [{ or: [{ eq: [back.has_stats, false] }, { neq: [back.stats.level, 3] }, { neq: [back.stats.experience, 42] }, { neq: [back.stats.hit, 2] }] }, true]
         then:
           - print: ["FAIL stats not in the save: level ${back.stats.level}"]
           - set: [red, { +: [red, 1] }]

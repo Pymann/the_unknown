@@ -91,7 +91,7 @@
       - decl: [travel, ptr<ZoneTravel>, { new: ZoneTravel }]
       - call: [travel.setup]
       - set: [travel.ai_service, story.ai_service]
-      - set: [travel.ai_da, true]
+      - set: [travel.ai_enabled, true]
       - call: [travel.remember, start]
       - decl: [first, string, { call: [travel.break_open, scene, "north", 777] }]
       - if: [{ neq: [travel.waits, 2] }, true]
@@ -117,7 +117,7 @@
           - set: [red, { +: [red, 1] }]
 
       # 3. Portal: aus einer Zone mit Portal hin und wieder zurueck
-      - set: [travel.ai_da, false]
+      - set: [travel.ai_enabled, false]
       - set: [travel.generator.furnisher.portal_force, 1]
       - decl: [with_portal, WorldFragment, { call: [travel.generator.generate, 9001, "start_town", "north"] }]
       - call: [travel.remember, with_portal]

@@ -160,7 +160,7 @@
                   - set: [idx, { +: [idx, 1] }]
             - set: [<.special, { new: SpecialPlaces }]
             - set: [<.travel.ai_service, <.story.ai_service]
-            - set: [<.travel.ai_da, true]
+            - set: [<.travel.ai_enabled, true]
 
       # Begehbare Karte der Zone (WorldFragment mit `map`); sichtbar ab Spielbeginn.
       - def:
@@ -356,12 +356,12 @@
                 - set: [progress.row, <.world.back_y]
             - set: [<.remembered_x, progress.column]
             - set: [<.remembered_y, progress.row]
-            - set: [progress.inventory_da, true]
+            - set: [progress.has_inventory, true]
             - set: [progress.bag, <.inventory.bag]
             - set: [progress.equipment, <.inventory.equipment]
             - set: [progress.gold, <.inventory.gold]
             - set: [progress.facts, <.story.facts.facts]
-            - set: [progress.stat_da, true]
+            - set: [progress.has_stats, true]
             - set: [progress.stats, <.stats]
             - call: [<.store.progress_write, progress]
 
@@ -372,10 +372,10 @@
           access: public
           args: [[progress, SaveState]]
           body:
-            - if: [{ eq: [progress.stat_da, true] }, true]
+            - if: [{ eq: [progress.has_stats, true] }, true]
               then:
                 - set: [<.stats, progress.stats]
-            - if: [{ eq: [progress.inventory_da, false] }, true]
+            - if: [{ eq: [progress.has_inventory, false] }, true]
               then:
                 - return: null
             - set: [<.inventory.bag, progress.bag]
@@ -549,16 +549,16 @@
             - decl: [zone, Zone, <.world.fragment.zone]
             - set: [<.hero.zone_id, "${zone.zone_id}"]
             - decl: [idx, i32, 0]
-            - decl: [already_da, bool, false]
+            - decl: [already_there, bool, false]
             - while:
                 condition: { lt: [idx, <.zones.len] }
                 body:
                   - decl: [other, Zone, { at: [<.zones, idx] }]
                   - if: [{ eq: [other.zone_id, zone.zone_id] }, true]
                     then:
-                      - set: [already_da, true]
+                      - set: [already_there, true]
                   - set: [idx, { +: [idx, 1] }]
-            - if: [{ eq: [already_da, false] }, true]
+            - if: [{ eq: [already_there, false] }, true]
               then:
                 - call: [<.zones.push, zone]
             - call: [<.hud.fill, <.hero, <.stats, zone.name]
