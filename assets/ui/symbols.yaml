@@ -199,3 +199,63 @@ mist_spirit:
     - "#ac#aac#acc#"
     - "#c#.#c#.#c#."
     - ".#...#...#.."
+essence:
+  colors: { a: "8A5CC8", b: "D0B0FF", c: "4A2878", r: "FFD86B" }
+  image:
+    - ".....##....."
+    - "....#bb#...."
+    - "...#baab#..."
+    - "..#baaaab#.."
+    - "..#aarraa#.."
+    - ".#baarrraa#."
+    - ".#aarrraac#."
+    - "..#aarraac#."
+    - "..#aaaaacc#."
+    - "...#aaacc#.."
+    - "....#ccc#..."
+    - ".....###...."
+book:
+  colors: { a: "7A2E2E", b: "B85050", c: "461818", r: "FFD86B" }
+  image:
+    - "............"
+    - ".##########."
+    - "#bbbbbbbbbb#"
+    - "#baaaaaaaa##"
+    - "#baarrrraa#."
+    - "#baaaaaaaa##"
+    - "#baarrraaa#."
+    - "#baaaaaaaa##"
+    - "#baaaaaaaa#."
+    - "#cccccccccc#"
+    - ".##########."
+    - "............"
+scroll:
+  colors: { a: "E8D8A8", b: "FFF4D0", c: "B09860", r: "7A2E2E" }
+  image:
+    - "............"
+    - ".##########."
+    - "#cbbbbbbbbc#"
+    - ".#aaaaaaaa#."
+    - ".#arrraraa#."
+    - ".#aaaaaaaa#."
+    - ".#arraarra#."
+    - ".#aaaaaaaa#."
+    - ".#arrrraaa#."
+    - "#cbbbbbbbbc#"
+    - ".##########."
+    - "............"
+rune:
+  colors: { a: "7C8088", b: "B8BCC4", c: "4A4E56", r: "6BD0FF" }
+  image:
+    - "............"
+    - "...######..."
+    - "..#bbbbba#.."
+    - ".#bbaraaaa#."
+    - ".#baaraaac#."
+    - ".#baarrrac#."
+    - ".#baaraaac#."
+    - ".#baararac#."
+    - ".#aaaraacc#."
+    - "..#accccc#.."
+    - "...######..."
+    - "............"

@@ -20,6 +20,8 @@
       - [focus,    list<i32>]
       - [practice, list<i32>]
       - [insights, list<string>]
+      # item ids of lore that has taught this character (once per item)
+      - [taught,   list<string>]
 
 - model:
     name: AttributeValue

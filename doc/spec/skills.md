@@ -29,17 +29,53 @@ Decided by Nikolai in the project chat on 15.12.2026.
 
 | Source | What happens | `source` / `source_ref` |
 |---|---|---|
-| Essence | a special enemy (a mighty necromancer) drops an essence; picking it up teaches a skill and the essence is gone | `essence` / enemy kind |
-| Book | reading it teaches the skill (a book is an item) | `book` / item id |
+| Lore item | essence, tome, scroll, rune, tablet, crystal: anything magical (see "Lore items") | the lore kind / its origin |
 | Teacher | an NPC teaches it | `teacher` / NPC id |
 | Deed | doing things often enough: the mountaineer gets a mightier blow or learns to climb | `deed` / deed name |
 | Quest | a quest reward | `quest` / quest id |
 | Start | (reserved for starting skills) | `start` / "" |
 
-The school of an essence, book or teacher is fixed by where it came from;
+The school of a lore item or a teacher is fixed by where it came from;
 the AI then writes the concrete skill for *this* character (level,
 attributes, focus, known skills, backstory), so two players who kill the
 same necromancer get related but different skills.
+
+### Lore items
+
+Nikolai, 15.12.2026: not only essences teach, but books, runes, anything
+that sounds magical, and finding them depends on the sliders.  An `Item`
+carries a `Lore {kind, school, use, tier, origin}` (appended at the end of
+`Item`; `kind` "" = an ordinary item).  The kinds live in
+`skills.lore_kinds`:
+
+| Kind | Symbol | Learned | Afterwards |
+|---|---|---|---|
+| essence | essence | on pickup | gone |
+| book (Tome) | book | read from the bag | kept, teaches each character once |
+| scroll | scroll | read | gone |
+| rune | rune | used | gone |
+| tablet | rune | read | kept |
+| crystal | essence | used | gone |
+
+Every lore kind is also a skill `source`; `source_ref` is the lore's origin
+(enemy kind, place).  `LoreRules` (`src/shared/skill/lore_rules.aiml`):
+
+- **Finding** (`find`): a chest or a defeated enemy at some level.  The
+  school is picked along the weights `focus + focus_floor`, so what the
+  character looks out for turns up most and nothing is impossible; the
+  chance that the find holds lore at all is
+  `lore_find + focus(school) * lore_find_focus / 100` %: 3 % for a school
+  at 0, 23 % at 100.  The kind is any kind not learned on pickup; the tier
+  is `1 + level / lore_level_per_tier`.
+- **Essences** (`essence`) come only from special enemies: school from the
+  enemy, tier from its level, origin = enemy kind.
+- **Studying** (`study`): checks the lore against the catalog, that this
+  character has not learned from this item yet (`CharacterSkills.taught`),
+  and that the tier fits the level ("still too deep for you (level 4)"; the
+  item stays).  A lore without a school goes to the school the reader looks
+  at most.  The result is the `SkillContext` for the AI job and whether the
+  item is used up.  After the skill is kept, `learned` marks the item as
+  read.
 
 ### Focus sliders
 
@@ -48,7 +84,7 @@ Raising one lowers the others in proportion (`SkillRules.focus_set`; if the
 others were all 0 they share the rest evenly).  The sliders can be moved at
 any time, free of cost.  They do not decide what a character *can* learn or
 keep; they decide **what the character looks out for and picks up** from
-deeds and from others.
+deeds, from others, and which lore items they find.
 
 ### Deeds and insights
 
@@ -90,14 +126,14 @@ the level (`tier_levels`).
 | `effects` | 1..3 `SkillEffect {channel, amount, seconds, target}` |
 | `creature` | summon only (`skills.creatures`) |
 | `form` | transform only (`skills.forms`) |
-| `source`, `source_ref` | how it was learned (table above) |
+| `source`, `source_ref` | how it was learned: start, essence, book, scroll, rune, tablet, crystal, teacher, deed, quest |
 | `story` | one sentence how it fits this character's past (`story_max` 160) |
 | `origin` | template or ai |
 
 `CharacterSkills` (`skill_state.aiml`) is stored with the character as
 `SaveState.skills` (appended at the end; old saves read as empty, and
 `SkillRules.ready` fills focus and practice): `skills`, `focus` (6),
-`practice` (6), `insights`.
+`practice` (6), `insights`, `taught` (lore item ids).
 
 ## Channels
 
@@ -169,9 +205,11 @@ the enums (school, use, role, element, source, attributes).
 | `src/shared/skill/skill_state.aiml` | `CharacterSkills`, `AttributeValue`, `SkillContext` |
 | `src/shared/skill/skill_catalog.aiml` | `SkillCatalog` (reads `skills:`), `SkillChannel`, `SkillTarget` |
 | `src/shared/skill/skill_validator.aiml` | `SkillValidator`: `skill_check`, `context_check`, `skill_fits` |
-| `src/shared/skill/skill_rules.aiml` | `SkillRules`: focus, deeds, insights, context, job, learn; classgroup `SkillKit` |
+| `src/shared/skill/skill_rules.aiml` | `SkillRules`: focus, deeds, insights, context, job, learn |
+| `src/shared/skill/lore_rules.aiml` | `LoreRules`, `LoreKind`, `LoreStudy`: lore items (find, essence, item, study, learned) |
+| `src/shared/skill/skill_kit.aiml` | classgroup `SkillKit`: catalog, validator, rules, lore |
 | `src/shared/api/skill_api.aiml` | `SkillCheckReq` for GameApi `skill_check` |
-| `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml` | tests; `test_game_api.aiml` covers `skill_check` |
+| `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml`, `test_lore_rules.aiml` | tests; `test_game_api.aiml` covers `skill_check` |
 
 ## Open
 
@@ -181,9 +219,9 @@ the enums (school, use, role, element, source, attributes).
 - **Effects in play**: no channel acts yet.  First candidates: the combat
   channels in `HitRoll`/`CombatField`, `climb`/`swim` on the map,
   `trade.price` in `TradeLogic`, `gather.yield` in `QuestWorld`.
-- **Essences, books, teachers**: an item kind that carries school and
-  tier (essence of a boss: tier from the enemy level), teacher NPCs with a
-  school; picking up an essence starts the job and removes the item.
+- **Lore in play**: `find` on chests and defeated enemies, `essence` on
+  special enemies (which ones, and their school), "Read" in the inventory,
+  lore as merchant goods and quest rewards; teacher NPCs with a school.
 - **Template fallback** without a key: one simple skill per school and use.
 - **New deeds** for mechanic skills: climbing, swimming, travelling, reading.
 - **Skill levels** as in DataCreatures (`fertigkeit_stufen`): practice per

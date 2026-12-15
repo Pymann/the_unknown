@@ -4,7 +4,7 @@
 # use, range, seconds, target, budget, cooldown, role, creature/form,
 # attributes); a skill must fit the request it was written for.
 
-- import: "src/shared/skill/skill_rules.aiml"
+- import: "src/shared/skill/skill_kit.aiml"
 
 - def:
     name: missing

@@ -1,0 +1,370 @@
+# LoreRules: magical things that teach a skill: essences, tomes, scrolls,
+# runes, tablets, crystals (doc/spec/skills.md, "Lore items").
+#
+#   find      a chest or a defeated enemy may hold lore; the school comes from
+#             the focus sliders and the chance grows with that school's focus
+#   essence   what a special enemy drops (school and tier from the enemy)
+#   item      the Item for a Lore (symbol, name, `lore` filled in)
+#   study     picking up / reading it: checks, and the SkillContext for the AI
+#   learned   after the skill was kept: the item counts as read; `consumed`
+#             says whether it is gone (essence, scroll, rune, crystal)
+#
+# Kinds and numbers from `skills.lore_kinds` and `skills.lore_*` in the
+# world bible.  `skill_catalog` and `rules` are wired by SkillKit.
+
+- import: "src/shared/skill/skill_rules.aiml"
+- import: "src/shared/player/item.aiml"
+
+# One row of `skills.lore_kinds`.
+- model:
+    name: LoreKind
+    fields:
+      - [kind,       string]
+      - [symbol,     string]
+      # pickup or use
+      - [learned_on, string]
+      - [consumed,   bool]
+      - [title,      string]
+
+# What studying a lore item gives: an error for the player, or the context
+# for the AI job (school, use, tier, source = kind, source_ref = origin).
+- model:
+    name: LoreStudy
+    fields:
+      - [error,    string]
+      - [context,  SkillContext]
+      - [consumed, bool]
+
+- class:
+    name: LoreRules
+    members:
+      - [skill_catalog, ref<SkillCatalog>, null, { access: public }]
+      - [rules, ref<SkillRules>, null, { access: public }]
+      - [kinds, list<LoreKind>, null, { access: public }]
+      - [find_base,  i32, 3,  { access: public }]
+      - [find_focus, i32, 20, { access: public }]
+      - [level_per_tier, i32, 3, { access: public }]
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: number_read
+          args: [[node, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, node, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [sec, ref<yaml_node>, { call: [yaml.get, root, "skills"] }]
+            - if: [{ neq: [{ call: [yaml.kind, sec] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'skills' is missing"]
+                - return: null
+            - set: [<.find_base, { call: [<.number_read, sec, "lore_find", <.find_base] }]
+            - set: [<.find_focus, { call: [<.number_read, sec, "lore_find_focus", <.find_focus] }]
+            - set: [<.level_per_tier, { call: [<.number_read, sec, "lore_level_per_tier", <.level_per_tier] }]
+            - decl: [rows, ref<yaml_node>, { call: [yaml.get, sec, "lore_kinds"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, rows] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, rows, idx] }]
+                  - decl: [row, LoreKind]
+                  - set: [row.kind, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - set: [row.symbol, { call: [yaml.scalar, { call: [yaml.item, line, 1] }] }]
+                  - set: [row.learned_on, { call: [yaml.scalar, { call: [yaml.item, line, 2] }] }]
+                  - decl: [gone, string, { call: [yaml.scalar, { call: [yaml.item, line, 3] }] }]
+                  - decl: [yes_words, list<string>, ["yes", "true"]]
+                  - set: [row.consumed, { call: [yes_words.contains, gone] }]
+                  - set: [row.title, { call: [yaml.scalar, { call: [yaml.item, line, 4] }] }]
+                  - decl: [ways, list<string>, ["pickup", "use"]]
+                  - if: [{ eq: [{ call: [ways.contains, row.learned_on] }, false] }, true]
+                    then:
+                      - set: [<.error, "${path}: lore kind '${row.kind}' is learned on '${row.learned_on}', not pickup or use"]
+                  - call: [<.kinds.push, row]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      # The row for `kind`; kind "" if unknown.
+      - def:
+          name: kind_row
+          access: public
+          args: [[kind, string]]
+          return: LoreKind
+          body:
+            - decl: [none, LoreKind]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kinds.len] }
+                body:
+                  - decl: [row, LoreKind, { at: [<.kinds, idx] }]
+                  - if: [{ eq: [row.kind, kind] }, true]
+                    then:
+                      - return: row
+                  - set: [idx, { +: [idx, 1] }]
+            - return: none
+
+      # Tier of lore found at `level`: 1 + level / level_per_tier, at most the top tier.
+      - def:
+          name: tier_at
+          access: public
+          args: [[level, i32]]
+          return: i32
+          body:
+            - decl: [per, i32, { cast: [{ call: [math.max, 1, <.level_per_tier] }, i32] }]
+            - decl: [tier, i32, { +: [1, { "/": [{ cast: [{ call: [math.max, 0, level] }, i32] }, per] }] }]
+            - decl: [top, i32, <.skill_catalog.tier_budget.len]
+            - if: [{ gt: [tier, top] }, true]
+              then:
+                - return: top
+            - return: tier
+
+      # Errors in a Lore (empty = fine).
+      - def:
+          name: lore_check
+          access: public
+          args: [[lore, Lore]]
+          return: list<string>
+          body:
+            - decl: [error, list<string>]
+            - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
+            - decl: [row, LoreKind, { call: [<.kind_row, lore.kind] }]
+            - if: [{ eq: [row.kind.len, 0] }, true]
+              then:
+                - call: [error.push, "Lore kind '${lore.kind}' is not in the catalog"]
+            - if: [{ and: [{ gt: [lore.school.len, 0] }, { eq: [{ call: [cat.schools.contains, lore.school] }, false] }] }, true]
+              then:
+                - call: [error.push, "Lore school '${lore.school}' is not in the catalog"]
+            - if: [{ and: [{ gt: [lore.use.len, 0] }, { eq: [{ call: [cat.uses.contains, lore.use] }, false] }] }, true]
+              then:
+                - call: [error.push, "Lore use '${lore.use}' is not in the catalog"]
+            - if: [{ or: [{ lt: [lore.tier, 1] }, { gt: [lore.tier, cat.tier_budget.len] }] }, true]
+              then:
+                - call: [error.push, "Lore tier ${lore.tier} is not between 1 and ${cat.tier_budget.len}"]
+            - if: [{ gt: [lore.origin.len, 64] }, true]
+              then:
+                - call: [error.push, "Lore origin is longer than 64 characters"]
+            - return: error
+
+      # The school a find belongs to: `roll` (any number >= 0) picks along the
+      # weights focus + focus_floor, so what the character looks out for turns
+      # up most, but nothing is ever impossible.
+      - def:
+          name: school_pick
+          access: public
+          args: [[state, ref<CharacterSkills>], [roll, i32]]
+          return: string
+          body:
+            - call: [<.rules.ready, state]
+            - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
+            - decl: [total, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, cat.schools.len] }
+                body:
+                  - set: [total, { +: [total, { +: [{ at: [state.focus, idx] }, cat.focus_floor] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [point, i32, { "%": [roll, total] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, cat.schools.len] }
+                body:
+                  - decl: [weight, i32, { +: [{ at: [state.focus, idx] }, cat.focus_floor] }]
+                  - if: [{ lt: [point, weight] }, true]
+                    then:
+                      - return: { at: [cat.schools, idx] }
+                  - set: [point, { -: [point, weight] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { at: [cat.schools, 0] }
+
+      # Chance in % that a find of `school` holds lore at all.
+      - def:
+          name: find_chance
+          access: public
+          args: [[state, ref<CharacterSkills>], [school, string]]
+          return: i32
+          body:
+            - call: [<.rules.ready, state]
+            - decl: [slot, i32, { call: [<.skill_catalog.schools.index_of, school] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then:
+                - return: <.find_base
+            - return: { +: [<.find_base, { "/": [{ "*": [{ at: [state.focus, slot] }, <.find_focus] }, 100] }] }
+
+      # A chest or a defeated enemy at `level`: lore or nothing (kind "").
+      # rolls: [school, chance 0..99, kind] (math.random_int in the game,
+      # fixed numbers in tests).  Essences come only from special enemies.
+      - def:
+          name: find
+          access: public
+          args: [[state, ref<CharacterSkills>], [level, i32], [origin, string], [rolls, list<i32>]]
+          return: Lore
+          body:
+            - decl: [found, Lore]
+            - if: [{ or: [{ lt: [rolls.len, 3] }, { eq: [<.kinds.len, 0] }] }, true]
+              then:
+                - return: found
+            - decl: [school, string, { call: [<.school_pick, state, { at: [rolls, 0] }] }]
+            - if: [{ ge: [{ at: [rolls, 1] }, { call: [<.find_chance, state, school] }] }, true]
+              then:
+                - return: found
+            - decl: [plain, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kinds.len] }
+                body:
+                  - decl: [row, LoreKind, { at: [<.kinds, idx] }]
+                  - if: [{ neq: [row.learned_on, "pickup"] }, true]
+                    then:
+                      - call: [plain.push, "${row.kind}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [plain.len, 0] }, true]
+              then:
+                - return: found
+            - set: [found.kind, { at: [plain, { "%": [{ at: [rolls, 2] }, plain.len] }] }]
+            - set: [found.school, "${school}"]
+            - set: [found.tier, { call: [<.tier_at, level] }]
+            - set: [found.origin, "${origin}"]
+            - return: found
+
+      # What a special enemy (a mighty necromancer) leaves behind.
+      - def:
+          name: essence
+          access: public
+          args: [[enemy_kind, string], [level, i32], [school, string]]
+          return: Lore
+          body:
+            - decl: [drop, Lore]
+            - set: [drop.kind, "essence"]
+            - set: [drop.school, "${school}"]
+            - set: [drop.tier, { call: [<.tier_at, level] }]
+            - set: [drop.origin, "${enemy_kind}"]
+            - return: drop
+
+      # The Item for a Lore: "Tome of Summoning", symbol from the kind.
+      - def:
+          name: item
+          access: public
+          args: [[lore, Lore]]
+          return: Item
+          body:
+            - decl: [row, LoreKind, { call: [<.kind_row, lore.kind] }]
+            - decl: [thing, Item]
+            - decl: [school, string, "the Unknown"]
+            - if: [{ gt: [lore.school.len, 0] }, true]
+              then:
+                - decl: [head, string, { call: [lore.school.substr, 0, 1] }]
+                - decl: [tail, string, { call: [lore.school.substr, 1] }]
+                - set: [school, "${{ call: [head.upper] }}${tail}"]
+            - set: [thing.item_id, "lore_${lore.kind}_${lore.school}_${lore.tier}_${lore.origin}"]
+            - set: [thing.name, "${row.title} of ${school}"]
+            - set: [thing.slot, ""]
+            - set: [thing.symbol, "${row.symbol}"]
+            - decl: [how, string, "Read it to learn what it holds."]
+            - if: [{ eq: [row.learned_on, "pickup"] }, true]
+              then:
+                - set: [how, "It seeps into whoever takes it."]
+            - set: [thing.description, "Something stirs in it. ${how}"]
+            - call: [thing.tags.push, "lore"]
+            - call: [thing.tags.push, "${lore.kind}"]
+            - set: [thing.lore, lore]
+            - return: thing
+
+      # Does this item teach the moment it is picked up (an essence)?
+      - def:
+          name: teaches_on_pickup
+          access: public
+          args: [[thing, Item]]
+          return: bool
+          body:
+            - if: [{ eq: [thing.lore.kind.len, 0] }, true]
+              then:
+                - return: false
+            - decl: [row, LoreKind, { call: [<.kind_row, thing.lore.kind] }]
+            - return: { eq: [row.learned_on, "pickup"] }
+
+      # The school the character looks at most (first one on a tie).
+      - def:
+          name: top_school
+          args: [[state, ref<CharacterSkills>]]
+          return: string
+          body:
+            - decl: [best, i32, 0]
+            - decl: [idx, i32, 1]
+            - while:
+                condition: { lt: [idx, state.focus.len] }
+                body:
+                  - if: [{ gt: [{ at: [state.focus, idx] }, { at: [state.focus, best] }] }, true]
+                    then:
+                      - set: [best, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { at: [<.skill_catalog.schools, best] }
+
+      # Picking up / reading `thing`: an error for the player (the item stays),
+      # or the SkillContext for the AI job.  A school left open goes to the
+      # school the character looks at most.
+      - def:
+          name: study
+          access: public
+          args: [[state, ref<CharacterSkills>], [stats, ref<CharacterStats>], [race, string], [thing, Item]]
+          return: LoreStudy
+          body:
+            - call: [<.rules.ready, state]
+            - decl: [out, LoreStudy]
+            - decl: [lore, Lore, thing.lore]
+            - if: [{ eq: [lore.kind.len, 0] }, true]
+              then:
+                - set: [out.error, "${thing.name} teaches nothing."]
+                - return: out
+            - decl: [wrong, list<string>, { call: [<.lore_check, lore] }]
+            - if: [{ gt: [wrong.len, 0] }, true]
+              then:
+                - set: [out.error, { at: [wrong, 0] }]
+                - return: out
+            - if: [{ call: [state.taught.contains, thing.item_id] }, true]
+              then:
+                - set: [out.error, "You have already learned what ${thing.name} holds."]
+                - return: out
+            - decl: [cap, i32, { call: [<.skill_catalog.tier_cap, stats.level] }]
+            - if: [{ gt: [lore.tier, cap] }, true]
+              then:
+                - decl: [need, i32, { at: [<.skill_catalog.tier_levels, { -: [lore.tier, 1] }] }]
+                - set: [out.error, "${thing.name} is still too deep for you (level ${need})."]
+                - return: out
+            - decl: [ask, SkillContext]
+            - set: [ask.school, "${lore.school}"]
+            - if: [{ eq: [ask.school.len, 0] }, true]
+              then:
+                - set: [ask.school, { call: [<.top_school, state] }]
+            - set: [ask.use, "${lore.use}"]
+            - set: [ask.tier, lore.tier]
+            - set: [ask.source, "${lore.kind}"]
+            - set: [ask.source_ref, "${lore.origin}"]
+            - set: [out.context, { call: [<.rules.context, state, stats, race, ask] }]
+            - decl: [row, LoreKind, { call: [<.kind_row, lore.kind] }]
+            - set: [out.consumed, row.consumed]
+            - return: out
+
+      # The skill from `thing` was kept: it has taught this character.
+      - def:
+          name: learned
+          access: public
+          args: [[state, ref<CharacterSkills>], [thing, Item]]
+          body:
+            - if: [{ eq: [{ call: [state.taught.contains, thing.item_id] }, false] }, true]
+              then:
+                - call: [state.taught.push, "${thing.item_id}"]

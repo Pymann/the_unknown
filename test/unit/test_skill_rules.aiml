@@ -4,7 +4,7 @@
 # catalog values only, the player's words go into the job input; a learned
 # skill is checked and kept once; the skills ride along in the save.
 
-- import: "src/shared/skill/skill_rules.aiml"
+- import: "src/shared/skill/skill_kit.aiml"
 - import: "src/shared/player/save_state.aiml"
 
 - def:
