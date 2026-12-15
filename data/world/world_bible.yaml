@@ -208,6 +208,20 @@ skills:
   creatures: [skeleton, ghoul, wolf_spirit, werewolf, imp, stone_golem, wisp, raven_swarm]
   # what a transformation skill may turn into (Skill.form)
   forms: [wolf, bear, bat, mist, stone_skin, raven, serpent]
+  # what a form gives while it lasts: [form, channel, amount]
+  form_bonuses:
+    - [wolf,       hit.chance,   15]
+    - [wolf,       travel.speed, 25]
+    - [bear,       hit.force,    20]
+    - [bear,       dodge.chance, 10]
+    - [bat,        dodge.chance, 20]
+    - [mist,       dodge.chance, 30]
+    - [stone_skin, dodge.chance, 25]
+    - [raven,      travel.speed, 30]
+    - [serpent,    hit.chance,   20]
+  # a summoned creature strikes the nearest enemy every summon_strike_s
+  # seconds, with the summoner's level and strength 1 + tier
+  summon_strike_s: 2.5
   # [channel, use, role, min, max, seconds_max, unit]
   #   unit: percent | points | count | seconds | switch (amount 1)
   #   "<x>.*" takes an attribute name as parameter: attr.strength

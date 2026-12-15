@@ -277,6 +277,19 @@
             - call: [<.field.set_texture, "action_image_${slot}", { call: [sym.get, symbol] }]
             - call: [<.field.set_child_visible, "action_image_${slot}", 1]
 
+      # Felder 0.. der Reihe nach (die Skillleiste); leere Liste = nichts aendern.
+      - def:
+          name: actions_set
+          access: public
+          args: [[sym, ref<PixelSymbols>], [symbols, list<string>]]
+          body:
+            - decl: [slot, i32, 0]
+            - while:
+                condition: { lt: [slot, symbols.len] }
+                body:
+                  - call: [<.action_set, sym, slot, { at: [symbols, slot] }]
+                  - set: [slot, { +: [slot, 1] }]
+
       # Ein Takt.  Rueckgabe: gedrueckter Knopf 0..5 (Beutel, Held, Karte,
       # Reden, Quests, Menue) oder -1.  Ein ausgeloestes Aktionsfeld steht
       # danach in `action_pressed`.

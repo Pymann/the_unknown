@@ -37,6 +37,8 @@
       - [flight_time, f32, 0.0, { access: public }]
       - [hunts,      i32, 0, { access: public }]
       - [image,      prefab_instance, null, { access: public }]
+      # seconds left stunned (a skill): stands still, does not strike
+      - [stunned,    f32, 0.0, { access: public }]
     methods:
       - def:
           name: side
@@ -79,6 +81,15 @@
       - [was_hit,  Enemy, null, { access: public }]
       - [hit_x,  f32, 0.0, { access: public }]
       - [hit_y,  f32, 0.0, { access: public }]
+      # Skills (SkillCombat sets them each frame): percent points on the
+      # hero's chance and force, on the enemies' chance (negative: dodge,
+      # ward, weaken), how much slower the enemies are, and attribute points
+      # [level, strength, dexterity] added to the hero's side.
+      - [hero_p_pct,     i32, 0, { access: public }]
+      - [hero_w_pct,     i32, 0, { access: public }]
+      - [enemy_p_pct,    i32, 0, { access: public }]
+      - [enemy_slow_pct, i32, 0, { access: public }]
+      - [hero_bonus, list<i32>, null, { access: public }]
     methods:
       - def:
           name: clear
@@ -211,6 +222,10 @@
             - if: [{ gt: [fig.flash, 0.0] }, true]
               then:
                 - set: [fig.flash, { -: [fig.flash, delta] }]
+            - if: [{ gt: [fig.stunned, 0.0] }, true]
+              then:
+                - set: [fig.stunned, { -: [fig.stunned, delta] }]
+                - return: -1
             # Flucht: weg vom Helden, nach drei Sekunden verschwunden
             - if: [{ eq: [fig.flight, 1] }, true]
               then:
@@ -239,7 +254,7 @@
                   then:
                     - return: -1
                 - set: [fig.decay, <.blow_tick]
-                - return: { call: [<.roll.roll_dice, { call: [fig.side] }, hero_side, 100] }
+                - return: { call: [<.roll.roll_mod, { call: [fig.side] }, hero_side, 100, <.enemy_p_pct, 0] }
             # Ohne Ziel: zurueck nach Hause oder ein wenig umherstreifen
             - if: [{ gt: [from_home, 48.0] }, true]
               then:
@@ -274,12 +289,15 @@
               then:
                 - set: [<.grace, { -: [<.grace, delta] }]
             - set: [<.rest, { +: [<.rest, delta] }]
+            # slowed enemies (a skill) walk and strike less often
+            - decl: [pace, f32, { "/": [{ "*": [delta, { cast: [{ -: [100, <.enemy_slow_pct] }, f32] }] }, 100.0] }]
+            - decl: [hero_full, list<i32>, { call: [<.side_with, hero_side] }]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.figures.len] }
                 body:
                   - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
-                  - decl: [blow, i32, { call: [<.figure_tick, scene, fig, hero_side, delta] }]
+                  - decl: [blow, i32, { call: [<.figure_tick, scene, fig, hero_full, pace] }]
                   - if: [{ ge: [blow, 0] }, true]
                     then:
                       - call: [<.hit_hero.push, blow]
@@ -402,8 +420,67 @@
               then:
                 - return: false
             - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
-            - set: [<.exit, { call: [<.roll.roll_dice, hero_side, { call: [fig.side] }, charge] }]
+            - set: [<.exit, { call: [<.roll.roll_mod, { call: [<.side_with, hero_side] }, { call: [fig.side] }, charge, <.hero_p_pct, <.hero_w_pct] }]
             - call: [<.exit_apply, scene, spot, <.exit]
+            - return: true
+
+      # The hero's side with the attribute points from skills (hero_bonus).
+      - def:
+          name: side_with
+          access: public
+          args: [[hero_side, list<i32>]]
+          return: list<i32>
+          body:
+            - if: [{ or: [{ neq: [<.hero_bonus.len, 3] }, { neq: [hero_side.len, 3] }] }, true]
+              then:
+                - return: hero_side
+            - decl: [full, list<i32>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - call: [full.push, { +: [{ at: [hero_side, idx] }, { at: [<.hero_bonus, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: full
+
+      # A skill strikes (or a summoned creature): the nearest enemy in sight,
+      # full charge, the skill's percent points on top.  Afterwards as
+      # hero_hits (exit, end, was_hit ...).  false: nobody in sight.
+      - def:
+          name: skill_hits
+          access: public
+          args: [[scene, ref<WorldScene>], [hero_side, list<i32>], [p_pct, i32], [w_pct, i32]]
+          return: bool
+          body:
+            - decl: [spot, i32, { call: [<.next, scene.hero.pos_x, scene.hero.pos_y] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: false
+            - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - if: [{ eq: [fig.flight, 1] }, true]
+              then:
+                - return: false
+            - if: [{ eq: [<.roll, null] }, true]
+              then:
+                - set: [<.roll, { new: HitRoll }]
+            - set: [<.exit, { call: [<.roll.roll_mod, { call: [<.side_with, hero_side] }, { call: [fig.side] }, 100, { +: [<.hero_p_pct, p_pct] }, { +: [<.hero_w_pct, w_pct] }] }]
+            - call: [<.exit_apply, scene, spot, <.exit]
+            - return: true
+
+      # Stun the nearest enemy in sight for `seconds`.  false: nobody there.
+      - def:
+          name: stun_next
+          access: public
+          args: [[scene, ref<WorldScene>], [seconds, f32]]
+          return: bool
+          body:
+            - decl: [spot, i32, { call: [<.next, scene.hero.pos_x, scene.hero.pos_y] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: false
+            - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - set: [fig.stunned, seconds]
+            - set: [fig.flash, 0.25]
             - return: true
 
       # Ausgang auf den Enemy an `spot` anwenden (auch fuer Tests).

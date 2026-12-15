@@ -202,6 +202,16 @@
         then:
           - print: ["FAIL skill sheet does not close"]
           - return: 1
+      # the new skill sits on the skill bar (slot 0, key 1) and can be used
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_visible, game.hud.field, "action_image_0", 1]
+      - call: [drv.click, game.hud.field, "action_0"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ or: [{ eq: [game.skill_play.combat.cools.len, 0] }, { le: [{ at: [game.skill_play.combat.cools, 0] }, 0.0] }] }, true]
+        then:
+          - print: ["FAIL skill bar slot 0 was not used"]
+          - return: 1
+      - call: [photo, drv, "04c_skill_bar"]
       - return: 0
 
 - def:

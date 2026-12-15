@@ -102,3 +102,18 @@
             - decl: [chance_p, f32, { call: [<.chance, attacker, defender, charge] }]
             - decl: [force_w, f32, { call: [<.force, attacker, defender, charge] }]
             - return: { call: [<.exit, chance_p, force_w, { call: [math.random, 0.0, 1.0] }] }
+
+      # Wie roll_dice, mit Zuschlaegen aus Skills (doc/spec/skills.md,
+      # "Effects in play"): p_pct und w_pct sind Prozentpunkte auf Chance und
+      # Wucht (negativ: weniger), danach wieder begrenzt.
+      - def:
+          name: roll_mod
+          access: public
+          args: [[attacker, list<i32>], [defender, list<i32>], [charge, i32], [p_pct, i32], [w_pct, i32]]
+          return: i32
+          body:
+            - decl: [chance_p, f32, { +: [{ call: [<.chance, attacker, defender, charge] }, { "/": [{ cast: [p_pct, f32] }, 100.0] }] }]
+            - decl: [force_w, f32, { +: [{ call: [<.force, attacker, defender, charge] }, { "/": [{ cast: [w_pct, f32] }, 100.0] }] }]
+            - set: [chance_p, { call: [<.clamp, chance_p, 0.05, 0.95] }]
+            - set: [force_w, { call: [<.clamp, force_w, 0.0, 1.0] }]
+            - return: { call: [<.exit, chance_p, force_w, { call: [math.random, 0.0, 1.0] }] }

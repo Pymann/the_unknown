@@ -1,0 +1,277 @@
+# Unit test skill effects in play (doc/spec/skills.md, "Effects in play"):
+# channel sums with cap, buffs and forms (SkillEffects); the skill bar, a
+# skill blow, healing, summons, a form that ends, weaken and the passive
+# channels on the CombatField; HitRoll.roll_mod; stun and slow; travel
+# speed and climbing on the map; extra practice, healing after a victory,
+# trade price (SkillPlay, SkillCombat).
+
+- import: "src/client/story/skill_play.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: template
+    args: [[play, ref<SkillPlay>], [school, string], [use, string]]
+    return: Skill
+    body:
+      - decl: [ctx, SkillContext]
+      - set: [ctx.school, school]
+      - set: [ctx.use, use]
+      - set: [ctx.tier, 1]
+      - set: [ctx.level, 1]
+      - return: { call: [play.kit.templates.make, ctx] }
+
+# A skill of its own with one effect (mechanic or passive, always on).
+- def:
+    name: simple
+    args: [[use, string], [channel, string], [amount, i32]]
+    return: Skill
+    body:
+      - decl: [skill, Skill]
+      - set: [skill.name, "${channel}"]
+      - set: [skill.use, use]
+      - decl: [effect, SkillEffect]
+      - set: [effect.channel, channel]
+      - set: [effect.amount, amount]
+      - call: [skill.effects.push, effect]
+      - return: skill
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [play, ptr<SkillPlay>, { new: SkillPlay }]
+      - call: [play.setup]
+      - decl: [eff, ref<SkillEffects>, play.kit.effects]
+
+      # 1. sums: two passive dodge skills add up; buffs are capped and run out
+      - call: [play.state.skills.push, { call: [template, play, "faith", "passive"] }]
+      - call: [play.state.skills.push, { call: [template, play, "transformation", "passive"] }]
+      - decl: [dodge, i32, { call: [eff.sum, play.state, "dodge.chance"] }]
+      - if: [{ neq: [dodge, 16] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "dodge of two passives: ${dodge}"] }] }]
+      - call: [eff.buff, "ward.chance", 40, 5.0]
+      - call: [eff.buff, "ward.chance", 40, 10.0]
+      - if: [{ neq: [{ call: [eff.sum, play.state, "ward.chance"] }, 50] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "ward not capped at 50"] }] }]
+      - decl: [gone, i32, { call: [eff.tick, 6.0] }]
+      - if: [{ or: [{ neq: [gone, 1] }, { neq: [{ call: [eff.sum, play.state, "ward.chance"] }, 40] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "buff did not run out (${gone})"] }] }]
+      - call: [eff.buffs.clear]
+      - if: [{ neq: [{ call: [eff.form_take, "wolf", 10.0] }, 2] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "wolf form bonuses"] }] }]
+      - if: [{ neq: [{ call: [eff.sum, play.state, "travel.speed"] }, 25] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "wolf form travel speed"] }] }]
+      - call: [eff.buffs.clear]
+      - call: [play.state.skills.clear]
+
+      # 2. the bar: active skills in order, passive ones stay off it
+      - call: [play.state.skills.push, { call: [template, play, "martial", "passive"] }]
+      - call: [play.state.skills.push, { call: [template, play, "martial", "active"] }]
+      - call: [play.state.skills.push, { call: [template, play, "faith", "active"] }]
+      - call: [play.state.skills.push, { call: [template, play, "summoning", "active"] }]
+      - call: [play.state.skills.push, { call: [template, play, "transformation", "active"] }]
+      - call: [play.state.skills.push, { call: [template, play, "occult", "active"] }]
+      - call: [play.state.skills.push, { call: [template, play, "martial", "mechanic"] }]
+      - call: [play.state.skills.push, { call: [template, play, "transformation", "mechanic"] }]
+      - decl: [bar, list<string>, { call: [play.bar_symbols] }]
+      - decl: [bar_text, string, { call: [bar.join, ","] }]
+      - if: [{ neq: [bar_text, "sword,scroll,essence,boots,mist_spirit,,"] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "skill bar: ${bar_text}"] }] }]
+      - decl: [again, list<string>, { call: [play.bar_symbols] }]
+      - if: [{ neq: [again.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "bar drawn twice"] }] }]
+
+      # 3. a world with a wolf next to the hero
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, ask, 0]
+      - call: [scene.spots, 13, 3, "west"]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - decl: [stats, CharacterStats]
+      - set: [stats.level, 3]
+      - set: [stats.strength, 6]
+      - set: [stats.dexterity, 5]
+      - set: [stats.streaks_max, 5]
+      - set: [stats.hit_max, 3]
+      - set: [stats.critical_max, 2]
+      - set: [stats.streaks, 5]
+      - set: [stats.hit, 3]
+      - set: [stats.critical, 2]
+      - decl: [side, list<i32>, [3, 6, 5]]
+      - call: [field.tick, scene, side, 0.0]
+      - decl: [said, string, { call: [play.press, 0, scene, field, stats] }]
+      - if: [{ eq: [{ call: [said.contains, "no enemy in sight"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "blow without enemy: '${said}'"] }] }]
+      - set: [said, { call: [play.press, 0, scene, field, stats] }]
+      - if: [{ eq: [{ call: [said.contains, "not ready"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "cooldown: '${said}'"] }] }]
+
+      # passive and mechanic channels each frame
+      - set: [said, { call: [play.frame, 0.0, scene, field, stats] }]
+      - if: [{ or: [{ neq: [field.hero_p_pct, 8] }, { neq: [field.enemy_p_pct, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "field modifiers: ${field.hero_p_pct} ${field.enemy_p_pct}"] }] }]
+      - if: [{ or: [{ lt: [scene.hero.tempo, 101.0] }, { gt: [scene.hero.tempo, 102.0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "travel speed: ${scene.hero.tempo}"] }] }]
+      - if: [{ eq: [{ call: [scene.collision.walkable_grounds.contains, "#"] }, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "climbing: rock not walkable"] }] }]
+
+      # the blow, with an enemy beside the hero
+      - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
+      - call: [cat.load_default]
+      - call: [scene.fragment.enemy.push, { call: [cat.generate, "wolf", "wolf_a", 12, 3] }]
+      - call: [scene.fragment.enemy.push, { call: [cat.generate, "wolf", "wolf_b", 12, 4] }]
+      - set: [field.ident, "-"]
+      - call: [field.tick, scene, side, 0.0]
+      - idx: [play.combat.cools, 0, 0.0]
+      - set: [said, { call: [play.press, 0, scene, field, stats] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "Heavy Blow: it strikes"] }, false] }, { neq: [play.combat.struck, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "skill blow: '${said}'"] }] }]
+
+      # healing
+      - set: [stats.hit, 1]
+      - set: [said, { call: [play.press, 1, scene, field, stats] }]
+      - if: [{ or: [{ neq: [stats.hit, 2] }, { neq: [play.combat.struck, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "healing: hit ${stats.hit}, '${said}'"] }] }]
+
+      # a summoned creature strikes on its own
+      - set: [said, { call: [play.press, 2, scene, field, stats] }]
+      - if: [{ neq: [{ call: [play.effect, "summon.count"] }, 1] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "summon: '${said}'"] }] }]
+      - if: [{ gt: [field.figures.len, 0] }, true]
+        then:
+          - set: [said, { call: [play.frame, 0.1, scene, field, stats] }]
+          - if: [{ neq: [play.combat.struck, 1] }, true]
+            then:
+              - set: [red, { +: [red, { call: [missing, "summoned creature does not strike"] }] }]
+
+      # a form: its bonuses while it lasts (8 + 15, capped at 20), then the hero is back
+      - set: [said, { call: [play.press, 3, scene, field, stats] }]
+      - call: [play.frame, 0.0, scene, field, stats]
+      - if: [{ neq: [field.hero_p_pct, 20] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "wolf form chance: ${field.hero_p_pct}, '${said}'"] }] }]
+      - set: [said, { call: [play.frame, 100.0, scene, field, stats] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "yourself again"] }, false] }, { neq: [field.hero_p_pct, 8] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "form end: '${said}' ${field.hero_p_pct}"] }] }]
+
+      # weaken: the enemies' chance drops
+      - set: [said, { call: [play.press, 4, scene, field, stats] }]
+      - call: [play.frame, 0.0, scene, field, stats]
+      - if: [{ neq: [field.enemy_p_pct, -30] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "weaken: ${field.enemy_p_pct}, '${said}'"] }] }]
+
+      # 4. roll_mod: plus points hit more often than minus points
+      - decl: [roll, ptr<HitRoll>, { new: HitRoll }]
+      - decl: [plus, i32, 0]
+      - decl: [minus, i32, 0]
+      - decl: [count, i32, 0]
+      - while:
+          condition: { lt: [count, 2000] }
+          body:
+            - if: [{ gt: [{ call: [roll.roll_mod, side, side, 100, 40, 0] }, 0] }, true]
+              then:
+                - set: [plus, { +: [plus, 1] }]
+            - if: [{ gt: [{ call: [roll.roll_mod, side, side, 100, -40, 0] }, 0] }, true]
+              then:
+                - set: [minus, { +: [minus, 1] }]
+            - set: [count, { +: [count, 1] }]
+      - if: [{ lt: [plus, { +: [minus, 400] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "roll_mod: ${plus} hits with +40, ${minus} with -40"] }] }]
+
+      # 5. stunned and slowed enemies do not strike
+      - set: [field.enemy_slow_pct, 0]
+      - if: [{ gt: [field.figures.len, 0] }, true]
+        then:
+          - decl: [far, i32, 0]
+          - while:
+              condition: { lt: [far, field.figures.len] }
+              body:
+                - call: [field.stun_next, scene, 2.0]
+                - decl: [fig, ref<EnemyFigure>, { at: [field.figures, far] }]
+                - set: [fig.stunned, 2.0]
+                - set: [far, { +: [far, 1] }]
+          - decl: [blows, i32, 0]
+          - set: [count, 0]
+          - while:
+              condition: { lt: [count, 15] }
+              body:
+                - call: [field.tick, scene, side, 0.1]
+                - set: [blows, { +: [blows, field.hit_hero.len] }]
+                - set: [count, { +: [count, 1] }]
+          - set: [field.enemy_slow_pct, 100]
+          - set: [count, 0]
+          - while:
+              condition: { lt: [count, 40] }
+              body:
+                - call: [field.tick, scene, side, 0.1]
+                - set: [blows, { +: [blows, field.hit_hero.len] }]
+                - set: [count, { +: [count, 1] }]
+          - if: [{ neq: [blows, 0] }, true]
+            then:
+              - set: [red, { +: [red, { call: [missing, "stunned or slowed enemies struck ${blows} times"] }] }]
+          - set: [field.enemy_slow_pct, 0]
+
+      # 6. mechanic channels: extra practice, healing after a victory, trade
+      - call: [play.state.skills.push, { call: [simple, "mechanic", "practice.attr.strength", 50] }]
+      - call: [play.state.skills.push, { call: [simple, "passive", "heal.after_victory", 2] }]
+      - call: [play.state.skills.push, { call: [simple, "mechanic", "trade.price", 10] }]
+      - if: [{ neq: [{ call: [play.effect, "trade.price"] }, 10] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "trade price"] }] }]
+      - set: [stats.hit, 1]
+      - set: [said, { call: [play.after_victory, stats] }]
+      - if: [{ or: [{ neq: [stats.hit, 3] }, { eq: [{ call: [said.contains, "+2"] }, false] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "after victory: hit ${stats.hit}, '${said}'"] }] }]
+      - decl: [rules, ptr<AttributeRules>, { new: AttributeRules }]
+      - call: [rules.load_default]
+      - set: [stats.strength, 15]
+      - set: [stats.dexterity, 15]
+      - set: [count, 0]
+      - while:
+          condition: { lt: [count, 20] }
+          body:
+            - call: [play.practice, rules, stats, "hit"]
+            - set: [count, { +: [count, 1] }]
+      - decl: [points, i32, 0]
+      - set: [count, 0]
+      - while:
+          condition: { lt: [count, stats.practice.len] }
+          body:
+            - set: [points, { +: [points, { at: [stats.practice, count] }] }]
+            - set: [count, { +: [count, 1] }]
+      - if: [{ le: [points, 42] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "extra practice: ${points} points after 20 hits"] }] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["skill effects: all good"]
+      - return: red

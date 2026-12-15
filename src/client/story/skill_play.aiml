@@ -8,6 +8,10 @@
 #              key the AI writes it (AI kind skill_generate, the server checks
 #              it with the SkillValidator), without one the template
 #   focus_set  the six coupled sliders (character sheet, SKILLS)
+#   press, frame, bar_symbols
+#              the skill bar and the effects in play (SkillCombat)
+#   practice   a deed trains attributes; practice.attr.* may add a point
+#   effect     the sum of a channel (trade.price, persuasion for GameUi)
 #
 # Every method returns a line for the HUD ("" = nothing to say).  The state
 # (`state`, CharacterSkills) is saved with the character (SaveState.skills).
@@ -16,6 +20,8 @@
 - import: "src/client/net/ai_client.aiml"
 - import: "src/shared/player/inventory.aiml"
 - import: "src/shared/combat/enemy.aiml"
+- import: "src/shared/player/attribute_table.aiml"
+- import: "src/client/story/skill_combat.aiml"
 
 - class:
     name: SkillPlay
@@ -33,6 +39,7 @@
       - [hero_text, string, "", { access: public }]
       # the last skill learned (tests, HUD)
       - [last,      Skill, null, { access: public }]
+      - [combat,    ptr<SkillCombat>, null, { access: public }]
     methods:
       - def:
           name: setup
@@ -40,6 +47,8 @@
           body:
             - set: [<.kit, { new: SkillKit }]
             - call: [<.kit.rules.ready, <.state]
+            - set: [<.combat, { new: SkillCombat }]
+            - set: [<.combat.kit, <.kit]
 
       # A saved state (SaveState.skills); an old save brings an empty one.
       - def:
@@ -49,6 +58,9 @@
           body:
             - set: [<.state, saved]
             - call: [<.kit.rules.ready, <.state]
+            - set: [<.combat.shown, -1]
+            - call: [<.combat.cools.clear]
+            - call: [<.kit.effects.buffs.clear]
 
       - def:
           name: school_title
@@ -122,7 +134,9 @@
           body:
             - decl: [rolls, list<i32>]
             - call: [rolls.push, { call: [math.random_int, 0, 100000] }]
-            - call: [rolls.push, { call: [math.random_int, 0, 99] }]
+            # find.chance: a luckier roll
+            - decl: [luck, i32, { +: [100, { call: [<.effect, "find.chance"] }] }]
+            - call: [rolls.push, { "/": [{ "*": [{ call: [math.random_int, 0, 99] }, 100] }, luck] }]
             - call: [rolls.push, { call: [math.random_int, 0, 1000] }]
             - decl: [found, Lore, { call: [<.kit.lore.find, <.state, level, origin, rolls] }]
             - if: [{ eq: [found.kind.len, 0] }, true]
@@ -137,11 +151,88 @@
           args: [[foe, Enemy], [inv, ref<Inventory>], [stats, ref<CharacterStats>], [race, string]]
           return: string
           body:
+            - decl: [healed, string, { call: [<.after_victory, stats] }]
             - decl: [drop, Lore, { call: [<.kit.lore.essence_drop, foe.kind, foe.level, { call: [math.random_int, 0, 99] }] }]
             - if: [{ gt: [drop.kind.len, 0] }, true]
               then:
-                - return: { call: [<.take, { call: [<.kit.lore.item, drop] }, inv, stats, race] }
-            - return: { call: [<.chest, foe.level, foe.kind, inv, stats, race] }
+                - return: "${healed}${{ call: [<.take, { call: [<.kit.lore.item, drop] }, inv, stats, race] }}"
+            - decl: [found, string, { call: [<.chest, foe.level, foe.kind, inv, stats, race] }]
+            - return: "${healed}${found}"
+
+      # heal.after_victory: supplies come back after a won fight.
+      - def:
+          name: after_victory
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - decl: [amount, i32, { call: [<.effect, "heal.after_victory"] }]
+            - if: [{ le: [amount, 0] }, true]
+              then:
+                - return: ""
+            - decl: [back, i32, { call: [<.combat.heal, stats, amount] }]
+            - if: [{ le: [back, 0] }, true]
+              then:
+                - return: ""
+            - return: "You catch your breath (+${back}). "
+
+      # The sum of a channel over the known skills and running buffs.
+      - def:
+          name: effect
+          access: public
+          args: [[channel, string]]
+          return: i32
+          body:
+            - return: { call: [<.kit.effects.sum, <.state, channel] }
+
+      # A deed trains attributes (AttributeRules.deed); practice.attr.<name>
+      # gives that many percent chance of a second practice point.  Returns
+      # the attributes that rose.
+      - def:
+          name: practice
+          access: public
+          args: [[rules, ref<AttributeRules>], [stats, ref<CharacterStats>], [action, string]]
+          return: list<string>
+          body:
+            - decl: [risen, list<string>, { call: [rules.deed, stats, action] }]
+            - decl: [fields, list<string>, { call: [rules.trains, action] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, fields.len] }
+                body:
+                  - decl: [field, string, { at: [fields, idx] }]
+                  - decl: [extra, i32, { call: [<.effect, "practice.attr.${field}"] }]
+                  - if: [{ lt: [{ call: [math.random_int, 0, 99] }, extra] }, true]
+                    then:
+                      - if: [{ call: [rules.practise, stats, field, 1] }, true]
+                        then:
+                          - call: [risen.push, "${field}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: risen
+
+      # The skill bar: a pressed slot (HUD action 0..6, -1 = none).
+      - def:
+          name: press
+          access: public
+          args: [[slot, i32], [world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - return: { call: [<.combat.press, <.state, slot, world, field, stats] }
+
+      - def:
+          name: frame
+          access: public
+          args: [[delta, f32], [world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - return: { call: [<.combat.frame, <.state, delta, world, field, stats] }
+
+      - def:
+          name: bar_symbols
+          access: public
+          return: list<string>
+          body:
+            - return: { call: [<.combat.bar_symbols, <.state] }
 
       # "READ" on bag slot `slot`: starts learning; used-up lore leaves the bag.
       - def:
