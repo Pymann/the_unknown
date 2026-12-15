@@ -1,0 +1,175 @@
+# SkillEffects: what the character's skills add up to, per channel
+# (doc/spec/skills.md, "Effects").  Passive skills and always-on mechanic
+# skills count all the time; active skills (and mechanic skills used on
+# purpose) add timed buffs.  The sum of a channel is capped at the channel's
+# maximum, so stacking many skills never breaks the game; a channel nobody
+# feeds is 0.  Forms (transform) give their `form_bonuses` as buffs.
+
+- import: "src/shared/skill/skill_catalog.aiml"
+- import: "src/shared/skill/skill_state.aiml"
+
+# A running buff: a channel, an amount, seconds left.
+- model:
+    name: SkillBuff
+    fields:
+      - [channel, string]
+      - [amount,  i32]
+      - [left,    f32]
+
+- class:
+    name: SkillEffects
+    members:
+      - [skill_catalog, ref<SkillCatalog>, null, { access: public }]
+      - [buffs, list<SkillBuff>, null, { access: public }]
+      # form bonuses: parallel lists [form, channel, amount]
+      - [form_names,    list<string>, null, { access: public }]
+      - [form_channels, list<string>, null, { access: public }]
+      - [form_amounts,  list<i32>,    null, { access: public }]
+      - [summon_strike_s, f32, 2.5, { access: public }]
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [sec, ref<yaml_node>, { call: [yaml.get, { call: [yaml.root, doc] }, "skills"] }]
+            - decl: [rows, ref<yaml_node>, { call: [yaml.get, sec, "form_bonuses"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, rows] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, rows, idx] }]
+                  - call: [<.form_names.push, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - call: [<.form_channels.push, { call: [yaml.scalar, { call: [yaml.item, line, 1] }] }]
+                  - decl: [amount, string, { call: [yaml.scalar, { call: [yaml.item, line, 2] }] }]
+                  - call: [<.form_amounts.push, { call: [amount.parse_i32] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [strike, string, { call: [yaml.scalar, { call: [yaml.get, sec, "summon_strike_s"] }] }]
+            - if: [{ gt: [strike.len, 0] }, true]
+              then:
+                - set: [<.summon_strike_s, { call: [strike.parse_f32] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      # Does this skill count all the time (passive, or mechanic without cooldown)?
+      - def:
+          name: always_on
+          access: public
+          args: [[skill, Skill]]
+          return: bool
+          body:
+            - decl: [calm, list<string>, ["passive", "mechanic"]]
+            - if: [{ eq: [{ call: [calm.contains, skill.use] }, false] }, true]
+              then:
+                - return: false
+            - return: { eq: [skill.cooldown_s, 0] }
+
+      # Sum of `channel` over always-on skills and running buffs, capped at
+      # the channel's maximum.
+      - def:
+          name: sum
+          access: public
+          args: [[state, ref<CharacterSkills>], [channel, string]]
+          return: i32
+          body:
+            - decl: [total, i32, 0]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, state.skills.len] }
+                body:
+                  - decl: [skill, Skill, { at: [state.skills, s_idx] }]
+                  - if: [{ call: [<.always_on, skill] }, true]
+                    then:
+                      - decl: [e_idx, i32, 0]
+                      - while:
+                          condition: { lt: [e_idx, skill.effects.len] }
+                          body:
+                            - decl: [effect, SkillEffect, { at: [skill.effects, e_idx] }]
+                            - if: [{ eq: [effect.channel, channel] }, true]
+                              then:
+                                - set: [total, { +: [total, effect.amount] }]
+                            - set: [e_idx, { +: [e_idx, 1] }]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - decl: [b_idx, i32, 0]
+            - while:
+                condition: { lt: [b_idx, <.buffs.len] }
+                body:
+                  - decl: [buff, SkillBuff, { at: [<.buffs, b_idx] }]
+                  - if: [{ eq: [buff.channel, channel] }, true]
+                    then:
+                      - set: [total, { +: [total, buff.amount] }]
+                  - set: [b_idx, { +: [b_idx, 1] }]
+            - decl: [row, SkillChannel, { call: [<.skill_catalog.channel, channel] }]
+            - if: [{ and: [{ gt: [row.max, 0] }, { gt: [total, row.max] }] }, true]
+              then:
+                - return: row.max
+            - return: total
+
+      # A switch channel (climb, swim ...) is on.
+      - def:
+          name: has
+          access: public
+          args: [[state, ref<CharacterSkills>], [channel, string]]
+          return: bool
+          body:
+            - return: { gt: [{ call: [<.sum, state, channel] }, 0] }
+
+      - def:
+          name: buff
+          access: public
+          args: [[channel, string], [amount, i32], [seconds, f32]]
+          body:
+            - decl: [run, SkillBuff]
+            - set: [run.channel, "${channel}"]
+            - set: [run.amount, amount]
+            - set: [run.left, seconds]
+            - call: [<.buffs.push, run]
+
+      # The bonuses of `form` for `seconds`; returns how many there were.
+      - def:
+          name: form_take
+          access: public
+          args: [[form, string], [seconds, f32]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.form_names.len] }
+                body:
+                  - if: [{ eq: [{ at: [<.form_names, idx] }, form] }, true]
+                    then:
+                      - call: [<.buff, { at: [<.form_channels, idx] }, { at: [<.form_amounts, idx] }, seconds]
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      # Time passes; returns how many buffs ran out.
+      - def:
+          name: tick
+          access: public
+          args: [[delta, f32]]
+          return: i32
+          body:
+            - decl: [gone, i32, 0]
+            - decl: [kept, list<SkillBuff>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.buffs.len] }
+                body:
+                  - decl: [buff, SkillBuff, { at: [<.buffs, idx] }]
+                  - set: [buff.left, { -: [buff.left, delta] }]
+                  - if: [{ gt: [buff.left, 0.0] }, true]
+                    then:
+                      - call: [kept.push, buff]
+                    else:
+                      - set: [gone, { +: [gone, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.buffs, kept]
+            - return: gone

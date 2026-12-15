@@ -1,0 +1,358 @@
+# SkillCombat: what skills do in the running game (doc/spec/skills.md,
+# "Effects in play").
+#
+#   skill bar   the first seven skills that are used on purpose (active, and
+#               mechanic ones with a cooldown) sit on the HUD slots 0..6,
+#               keys 1..7, with the symbol of their school
+#   press       a slot was pressed: cooldown, then every effect of the skill
+#   frame       each frame: cooldowns and buffs run down, the sums of the
+#               channels go to the CombatField (chance, force, dodge, slow,
+#               attributes), summoned creatures strike, and the mechanic
+#               channels act on the map (travel speed, climb, swim)
+#
+# Effects of an active skill:
+#   strike.chance / strike.force / strike.extra
+#               a blow at the nearest enemy in sight with that many percent
+#               points more chance / force; strike.extra = more blows
+#   heal.supply supplies come back (hit first, then critical, then streaks)
+#   stun        the nearest enemy in sight stands still
+#   summon.count, transform, ward.chance, buff.attr.*, weaken.chance,
+#   slow.tempo and every other channel: a timed buff (SkillEffects); a form
+#               brings its form_bonuses
+# There are no damage numbers: a blow uses up the enemy's supplies as any
+# other blow does (CombatField.exit_apply).
+
+- import: "src/shared/skill/skill_kit.aiml"
+- import: "src/client/world/combat_field.aiml"
+
+- class:
+    name: SkillCombat
+    members:
+      - [kit,    ref<SkillKit>, null, { access: public }]
+      # index into CharacterSkills.skills per bar slot
+      - [bar,    list<i32>, null, { access: public }]
+      # seconds until the skill on that slot is ready again
+      - [cools,  list<f32>, null, { access: public }]
+      - [slots_max, i32, 7, { access: public }]
+      # skills counted when the bar was last drawn (-1: never)
+      - [shown,  i32, -1, { access: public }]
+      - [summon_wait, f32, 0.0, { access: public }]
+      # 1: a skill or a summoned creature struck in this frame (the exit is
+      # in CombatField.exit, GameUi shows it like the hero's own blow)
+      - [struck, i32, 0, { access: public }]
+      - [base_tempo, f32, 88.0, { access: public }]
+      - [walk_base,  string, ".=:_", { access: public }]
+    methods:
+      # Is this skill used on purpose (a slot on the bar)?
+      - def:
+          name: on_bar
+          access: public
+          args: [[skill, Skill]]
+          return: bool
+          body:
+            - if: [{ call: [<.kit.effects.always_on, skill] }, true]
+              then:
+                - return: false
+            - decl: [uses, list<string>, ["active", "mechanic"]]
+            - return: { call: [uses.contains, skill.use] }
+
+      # The bar from the known skills (new skills are appended, so a slot
+      # keeps its skill and its cooldown).
+      - def:
+          name: bar_build
+          access: public
+          args: [[state, ref<CharacterSkills>]]
+          body:
+            - call: [<.bar.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { and: [{ lt: [idx, state.skills.len] }, { lt: [<.bar.len, <.slots_max] }] }
+                body:
+                  - if: [{ call: [<.on_bar, { at: [state.skills, idx] }] }, true]
+                    then:
+                      - call: [<.bar.push, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - while:
+                condition: { lt: [<.cools.len, <.bar.len] }
+                body:
+                  - call: [<.cools.push, 0.0]
+
+      - def:
+          name: symbol
+          access: public
+          args: [[school, string]]
+          return: string
+          body:
+            - decl: [schools, list<string>, ["faith", "summoning", "martial", "elemental", "transformation", "occult"]]
+            - decl: [symbols, list<string>, ["scroll", "essence", "sword", "rune", "boots", "mist_spirit"]]
+            - decl: [spot, i32, { call: [schools.index_of, school] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: "rune"
+            - return: { at: [symbols, spot] }
+
+      # The symbols for the slots 0..6 ("" = empty slot) when the skills
+      # changed since the last call, otherwise an empty list.
+      - def:
+          name: bar_symbols
+          access: public
+          args: [[state, ref<CharacterSkills>]]
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - if: [{ eq: [<.shown, state.skills.len] }, true]
+              then:
+                - return: out
+            - set: [<.shown, state.skills.len]
+            - call: [<.bar_build, state]
+            - decl: [slot, i32, 0]
+            - while:
+                condition: { lt: [slot, <.slots_max] }
+                body:
+                  - if: [{ lt: [slot, <.bar.len] }, true]
+                    then:
+                      - decl: [skill, Skill, { at: [state.skills, { at: [<.bar, slot] }] }]
+                      - call: [out.push, { call: [<.symbol, skill.school] }]
+                    else:
+                      - call: [out.push, ""]
+                  - set: [slot, { +: [slot, 1] }]
+            - return: out
+
+      # How long an effect lasts: its own seconds, else the channel's
+      # maximum, else 30.
+      - def:
+          name: seconds_of
+          access: public
+          args: [[effect, SkillEffect]]
+          return: f32
+          body:
+            - if: [{ gt: [effect.seconds, 0] }, true]
+              then:
+                - return: { cast: [effect.seconds, f32] }
+            - decl: [row, SkillChannel, { call: [<.kit.skill_catalog.channel, effect.channel] }]
+            - if: [{ gt: [row.seconds_max, 0] }, true]
+              then:
+                - return: { cast: [row.seconds_max, f32] }
+            - return: 30.0
+
+      # `amount` supplies come back: hit first, then critical, then streaks.
+      # Returns how many did.
+      - def:
+          name: heal
+          access: public
+          args: [[stats, ref<CharacterStats>], [amount, i32]]
+          return: i32
+          body:
+            - decl: [done, i32, 0]
+            - while:
+                condition: { lt: [done, amount] }
+                body:
+                  - if: [{ lt: [stats.hit, stats.hit_max] }, true]
+                    then:
+                      - set: [stats.hit, { +: [stats.hit, 1] }]
+                    else:
+                      - if: [{ lt: [stats.critical, stats.critical_max] }, true]
+                        then:
+                          - set: [stats.critical, { +: [stats.critical, 1] }]
+                        else:
+                          - if: [{ lt: [stats.streaks, stats.streaks_max] }, true]
+                            then:
+                              - set: [stats.streaks, { +: [stats.streaks, 1] }]
+                            else:
+                              - return: done
+                  - set: [done, { +: [done, 1] }]
+            - return: done
+
+      # One effect that is not a strike.  Returns a few words for the HUD.
+      - def:
+          name: effect_apply
+          access: public
+          args: [[effect, SkillEffect], [form, string], [world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - decl: [specials, list<string>, ["heal.supply", "stun", "transform", "summon.count"]]
+            - decl: [kind, i32, { call: [specials.index_of, effect.channel] }]
+            - decl: [seconds, f32, { call: [<.seconds_of, effect] }]
+            - if: [{ eq: [kind, 0] }, true]
+              then:
+                - decl: [back, i32, { call: [<.heal, stats, effect.amount] }]
+                - if: [{ le: [back, 0] }, true]
+                  then:
+                    - return: "nothing to heal"
+                - return: "+${back} supply"
+            - if: [{ eq: [kind, 1] }, true]
+              then:
+                - if: [{ call: [field.stun_next, world, seconds] }, true]
+                  then:
+                    - return: "stunned"
+                - return: "nobody to stun"
+            - if: [{ eq: [kind, 2] }, true]
+              then:
+                - call: [<.kit.effects.form_take, form, seconds]
+                - call: [<.kit.effects.buff, "transform", 1, seconds]
+                - return: "you take the shape of ${form}"
+            - call: [<.kit.effects.buff, effect.channel, effect.amount, seconds]
+            - if: [{ eq: [kind, 3] }, true]
+              then:
+                - return: "${effect.amount} summoned"
+            - return: "${effect.channel} +${effect.amount}"
+
+      # A bar slot was pressed (-1 and the potion/attack slots do nothing).
+      - def:
+          name: press
+          access: public
+          args: [[state, ref<CharacterSkills>], [slot, i32], [world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - set: [<.struck, 0]
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.bar.len] }] }, true]
+              then:
+                - return: ""
+            - decl: [skill, Skill, { at: [state.skills, { at: [<.bar, slot] }] }]
+            - decl: [wait, f32, { at: [<.cools, slot] }]
+            - if: [{ gt: [wait, 0.0] }, true]
+              then:
+                - decl: [left, i32, { cast: [{ call: [math.ceil, wait] }, i32] }]
+                - return: "${skill.name} is not ready yet (${left} s)."
+            - idx: [<.cools, slot, { cast: [skill.cooldown_s, f32] }]
+            - decl: [said, list<string>]
+            - decl: [strikes, list<string>, ["strike.chance", "strike.force", "strike.extra"]]
+            - decl: [blow, list<i32>, [0, 0, 0]]
+            - decl: [strikes_on, bool, false]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, skill.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [skill.effects, idx] }]
+                  - decl: [part, i32, { call: [strikes.index_of, effect.channel] }]
+                  - if: [{ ge: [part, 0] }, true]
+                    then:
+                      - idx: [blow, part, { +: [{ at: [blow, part] }, effect.amount] }]
+                      - set: [strikes_on, true]
+                    else:
+                      - call: [said.push, { call: [<.effect_apply, effect, skill.form, world, field, stats] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [strikes_on, true] }, true]
+              then:
+                - call: [said.push, { call: [<.strike, world, field, stats, blow] }]
+            - decl: [text, string, { call: [said.join, ", "] }]
+            - return: "${skill.name}: ${text}."
+
+      # The blows of a skill: [chance, force, extra blows].
+      - def:
+          name: strike
+          access: public
+          args: [[world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>], [blow, list<i32>]]
+          return: string
+          body:
+            - decl: [side, list<i32>, [stats.level, stats.strength, stats.dexterity]]
+            - decl: [count, i32, { +: [1, { at: [blow, 2] }] }]
+            - decl: [done, i32, 0]
+            - while:
+                condition: { lt: [done, count] }
+                body:
+                  - if: [{ eq: [{ call: [field.skill_hits, world, side, { at: [blow, 0] }, { at: [blow, 1] }] }, false] }, true]
+                    then:
+                      - if: [{ eq: [done, 0] }, true]
+                        then:
+                          - return: "no enemy in sight"
+                      - return: "it strikes"
+                  - set: [<.struck, 1]
+                  - set: [done, { +: [done, 1] }]
+                  # a defeated enemy leaves the field: the rest of the blows
+                  # wait for the next press
+                  - if: [{ neq: [field.end, 0] }, true]
+                    then:
+                      - return: "it strikes"
+            - return: "it strikes"
+
+      # Each frame.  Returns a line for the HUD ("" = nothing to say).
+      - def:
+          name: frame
+          access: public
+          args: [[state, ref<CharacterSkills>], [delta, f32], [world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>]]
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.cools.len] }
+                body:
+                  - if: [{ gt: [{ at: [<.cools, idx] }, 0.0] }, true]
+                    then:
+                      - idx: [<.cools, idx, { -: [{ at: [<.cools, idx] }, delta] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [was_form, bool, { call: [<.kit.effects.has, state, "transform"] }]
+            - call: [<.kit.effects.tick, delta]
+            - call: [<.combat_set, state, field]
+            - call: [<.map_set, state, world]
+            - call: [<.summons, state, delta, world, field, stats]
+            - if: [{ and: [{ eq: [was_form, true] }, { eq: [{ call: [<.kit.effects.has, state, "transform"] }, false] }] }, true]
+              then:
+                - return: "You are yourself again."
+            - return: ""
+
+      # The sums of the combat channels go to the field.
+      - def:
+          name: combat_set
+          access: public
+          args: [[state, ref<CharacterSkills>], [field, ref<CombatField>]]
+          body:
+            - decl: [eff, ref<SkillEffects>, <.kit.effects]
+            - set: [field.hero_p_pct, { call: [eff.sum, state, "hit.chance"] }]
+            - set: [field.hero_w_pct, { call: [eff.sum, state, "hit.force"] }]
+            - decl: [dodge, i32, { call: [eff.sum, state, "dodge.chance"] }]
+            - decl: [ward, i32, { call: [eff.sum, state, "ward.chance"] }]
+            - decl: [weak, i32, { call: [eff.sum, state, "weaken.chance"] }]
+            - set: [field.enemy_p_pct, { -: [0, { +: [{ +: [dodge, ward] }, weak] }] }]
+            - set: [field.enemy_slow_pct, { call: [eff.sum, state, "slow.tempo"] }]
+            - decl: [strength, i32, { +: [{ call: [eff.sum, state, "attr.strength"] }, { call: [eff.sum, state, "buff.attr.strength"] }] }]
+            - decl: [dexterity, i32, { +: [{ call: [eff.sum, state, "attr.dexterity"] }, { call: [eff.sum, state, "buff.attr.dexterity"] }] }]
+            - set: [field.hero_bonus, [0, strength, dexterity]]
+
+      # Mechanic channels on the map: travel speed, climb (rock) and swim
+      # (water) make those grounds walkable.
+      - def:
+          name: map_set
+          access: public
+          args: [[state, ref<CharacterSkills>], [world, ref<WorldScene>]]
+          body:
+            - if: [{ eq: [world.hero, null] }, true]
+              then:
+                - return: null
+            - decl: [speed, i32, { call: [<.kit.effects.sum, state, "travel.speed"] }]
+            - set: [world.hero.tempo, { "/": [{ "*": [<.base_tempo, { cast: [{ +: [100, speed] }, f32] }] }, 100.0] }]
+            - decl: [walk, string, "${<.walk_base}"]
+            - if: [{ call: [<.kit.effects.has, state, "climb"] }, true]
+              then:
+                - set: [walk, "${walk}#"]
+            - if: [{ call: [<.kit.effects.has, state, "swim"] }, true]
+              then:
+                - set: [walk, "${walk}~"]
+            - if: [{ eq: [walk, world.collision.walkable_grounds] }, true]
+              then:
+                - return: null
+            - set: [world.collision.walkable_grounds, walk]
+            - if: [{ call: [world.has_map] }, true]
+              then:
+                - set: [world.grid, { call: [world.collision.grid, world.map] }]
+
+      # Summoned creatures (summon.count buffs) strike the nearest enemy in
+      # sight, together once every summon_strike_s seconds per creature.
+      - def:
+          name: summons
+          access: public
+          args: [[state, ref<CharacterSkills>], [delta, f32], [world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>]]
+          body:
+            - decl: [count, i32, { call: [<.kit.effects.sum, state, "summon.count"] }]
+            - if: [{ le: [count, 0] }, true]
+              then:
+                - return: null
+            - set: [<.summon_wait, { -: [<.summon_wait, delta] }]
+            - if: [{ gt: [<.summon_wait, 0.0] }, true]
+              then:
+                - return: null
+            - set: [<.summon_wait, { "/": [<.kit.effects.summon_strike_s, { cast: [count, f32] }] }]
+            - decl: [side, list<i32>, [stats.level, stats.strength, stats.dexterity]]
+            - if: [{ call: [field.skill_hits, world, side, 0, 0] }, true]
+              then:
+                - set: [<.struck, 1]

@@ -222,6 +222,56 @@ dialog or a zone plan is being written, and the conversation leaves
 `skill_generate` results to SkillPlay.  The state is saved with the
 character (`SaveState.skills`).
 
+## Effects in play
+
+`SkillEffects` (`src/shared/skill/skill_effects.aiml`) adds up a channel:
+passive skills and mechanic skills without cooldown count all the time,
+skills used on purpose add timed buffs.  The sum is capped at the channel's
+maximum (`skills.channels`), so stacking never breaks the game.  A form
+(`transform`) brings its `skills.form_bonuses` as buffs while it lasts.
+
+`SkillCombat` (`src/client/story/skill_combat.aiml`, owned by `SkillPlay`):
+
+- **Skill bar**: the first seven skills used on purpose (active, and
+  mechanic ones with a cooldown) sit on the HUD action slots 0..6 (keys 1..7)
+  with the symbol of their school (faith scroll, summoning essence, martial
+  sword, elemental rune, transformation boots, occult mist spirit).  Slot 8
+  (key 9, Space) stays the attack, slot 7 the potion.  A used skill waits its
+  `cooldown_s`.
+- **Active effects** when a slot is pressed:
+
+  | Channel | Effect |
+  |---|---|
+  | `strike.chance`, `strike.force` | a blow at the nearest enemy in sight, full charge, that many percent points more chance / force (`HitRoll.roll_mod`); shown and counted like the hero's own blow |
+  | `strike.extra` | that many more blows (stops when the enemy falls) |
+  | `heal.supply` | supplies come back: hit, then critical, then streaks |
+  | `stun` | the nearest enemy in sight stands still and does not strike |
+  | `summon.count` | creatures for the effect's seconds; together they strike the nearest enemy every `summon_strike_s` / count seconds |
+  | `transform` | the form's bonuses for the effect's seconds ("You are yourself again." afterwards) |
+  | `ward.chance`, `weaken.chance`, `slow.tempo`, `buff.attr.*`, others | timed buffs |
+
+  Seconds: the effect's own, else the channel's `seconds_max`, else 30.
+- **Each frame** the sums go to the `CombatField`: `hit.chance` and
+  `hit.force` on the hero's rolls, `dodge.chance + ward.chance +
+  weaken.chance` off the enemies' chance, `slow.tempo` makes enemies walk and
+  strike that much slower, `attr.strength`/`attr.dexterity` (and their
+  `buff.attr.*`) add to the hero's side of the formula.
+- **Mechanic channels**:
+
+  | Channel | Where |
+  |---|---|
+  | `travel.speed` | the hero's walking tempo (base 88) |
+  | `climb`, `swim` | rock `#` and water `~` become walkable (`MapCollision.walkable_grounds`) |
+  | `find.chance` | the lore roll in a chest or after a fight is that much luckier |
+  | `trade.price` | buying cheaper and selling dearer by that many percent points |
+  | `persuasion` | quest reward gold, percent points on top |
+  | `practice.attr.*` | that many percent chance of a second practice point for the attribute when a deed trains it |
+  | `heal.after_victory` | supplies come back after a won fight |
+
+  `supply.max`, `gather.yield`, `night_sight`, `see_hidden` and
+  `speak_beasts` have no place in the game yet: they are learned and add up,
+  but nothing reads them (see Open).
+
 ## Code
 
 | File | Content |
@@ -233,17 +283,27 @@ character (`SaveState.skills`).
 | `src/shared/skill/skill_rules.aiml` | `SkillRules`: focus, deeds, insights, context, job, learn |
 | `src/shared/skill/lore_rules.aiml` | `LoreRules`, `LoreKind`, `LoreStudy`: lore items (find, essence, item, study, learned) |
 | `src/shared/skill/skill_templates.aiml` | `SkillTemplates`: template skills (no AI) |
-| `src/shared/skill/skill_kit.aiml` | classgroup `SkillKit`: catalog, validator, rules, lore, templates |
+| `src/shared/skill/skill_effects.aiml` | `SkillEffects`, `SkillBuff`: channel sums, buffs, forms |
+| `src/shared/skill/skill_kit.aiml` | classgroup `SkillKit`: catalog, validator, rules, lore, templates, effects |
+| `src/client/story/skill_combat.aiml` | `SkillCombat`: skill bar, active effects, field modifiers, summons, map channels |
 | `src/client/story/skill_play.aiml` | `SkillPlay`: skills in the running game |
 | `src/client/ui/skill_sheet.aiml` | `SkillSheet`: focus sliders and skill list |
 | `src/shared/api/skill_api.aiml` | `SkillCheckReq` for GameApi `skill_check` |
-| `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml`, `test_lore_rules.aiml`, `test_skill_templates.aiml`, `test_skill_play.aiml` | tests; `test/ui/test_game_ui.aiml` reads a tome and moves a slider; `test_game_api.aiml` covers `skill_check` |
+| `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml`, `test_lore_rules.aiml`, `test_skill_templates.aiml`, `test_skill_play.aiml`, `test_skill_effects.aiml` | tests; `test/ui/test_game_ui.aiml` reads a tome, moves a slider and uses the skill from the bar; `test_game_api.aiml` covers `skill_check` |
 
 ## Open
 
-- **Effects in play**: no channel acts yet.  First candidates: the combat
-  channels in `HitRoll`/`CombatField`, a skill bar in combat, `climb`/`swim`
-  on the map, `trade.price` in `TradeLogic`, `gather.yield` in `QuestWorld`.
+- **Channels without a place yet**: `supply.max` (the stats' maxima),
+  `gather.yield` (`QuestWorld`), `night_sight`, `see_hidden`,
+  `speak_beasts` (no darkness, hidden things or beast talk yet).
+- **Targets**: every enemy skill hits the nearest enemy in sight; `area` and
+  `group` do not reach more yet, `ally` has no allies to reach.
+- **Climbing enemies**: enemies walk on the same grid as the hero, so
+  while the hero can climb or swim, they can follow.
+- **Scaling**: `scales_with` is stored but the amount does not grow with the
+  attributes yet.
+- **Server**: the client rolls skill blows as it rolls the hero's blows; a
+  combat server would take both over.
 - **More lore in the world**: tomes as merchant goods, lore as quest
   rewards (the StoryValidator's item catalog), teacher NPCs with a school.
 - **Backstory**: the AI gets name and race as player text; a backstory
