@@ -1,0 +1,222 @@
+# Unit-Test fuer das Gedaechtnis der KI (doc/spec/ai_workflow.md §4):
+#
+#   1. ChronicleRules: unbekannte Art, leerer/zu langer Text, zu viele
+#      Subjekte werden abgelehnt; Standardgewicht, Nummern, Zaehler.
+#   2. Kuerzen: ueber max_entries faellt das kleinste Gewicht, die juengsten
+#      bleiben; Zaehler bleiben.
+#   3. ChronicleKeeper: note/load/erase ueber den DataStore (Speicher).
+#   4. MemoryRecall: Fokus schlaegt Alter, Budget haelt, feste Ordnung,
+#      "<" maskiert, Fakten fremder Zonen bleiben draussen, gleiche Lage =
+#      gleicher Text.
+
+- import: "src/server/ai/chronicle_keeper.aiml"
+- import: "src/server/ai/memory_recall.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: entry_of
+    args: [[kind, string], [subject, string], [text, string]]
+    return: ChronicleEntry
+    body:
+      - decl: [entry, ChronicleEntry]
+      - set: [entry.kind, "${kind}"]
+      - set: [entry.text, "${text}"]
+      - set: [entry.zone_id, "start_town"]
+      - if: [{ gt: [subject.len, 0] }, true]
+        then:
+          - call: [entry.subject_ids.push, "${subject}"]
+      - return: entry
+
+- def:
+    name: fact_of
+    args: [[kind, string], [subject, string], [value, string], [zone, string]]
+    return: WorldFact
+    body:
+      - decl: [fact, WorldFact]
+      - set: [fact.kind, "${kind}"]
+      - set: [fact.subject_id, "${subject}"]
+      - set: [fact.value, "${value}"]
+      - set: [fact.zone_id, "${zone}"]
+      - return: fact
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+
+      # 1. Regeln
+      - decl: [rules, ptr<ChronicleRules>, { new: ChronicleRules }]
+      - decl: [bad, ChronicleEntry, { call: [entry_of, "dance", "x", "Danced."] }]
+      - decl: [error, list<string>, { call: [rules.check, bad] }]
+      - if: [{ eq: [error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "unknown kind accepted"] }] }]
+      - set: [bad, { call: [entry_of, "deed", "x", "   "] }]
+      - set: [error, { call: [rules.check, bad] }]
+      - if: [{ eq: [error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "empty text accepted"] }] }]
+      - decl: [long_text, string, ""]
+      - while:
+          condition: { lt: [long_text.len, 170] }
+          body:
+            - set: [long_text, "${long_text}abcdefghij"]
+      - set: [bad, { call: [entry_of, "deed", "x", long_text] }]
+      - set: [error, { call: [rules.check, bad] }]
+      - if: [{ eq: [error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "long text accepted"] }] }]
+      - set: [bad, { call: [entry_of, "deed", "a", "Many."] }]
+      - decl: [count, i32, 0]
+      - while:
+          condition: { lt: [count, 9] }
+          body:
+            - call: [bad.subject_ids.push, "s${count}"]
+            - set: [count, { +: [count, 1] }]
+      - set: [error, { call: [rules.check, bad] }]
+      - if: [{ eq: [error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "ten subjects accepted"] }] }]
+      - decl: [good, ChronicleEntry, { call: [entry_of, "enemy_defeated", "wolf", "Defeated a wolf."] }]
+      - set: [error, { call: [rules.check, good] }]
+      - if: [{ gt: [error.len, 0] }, true]
+        then:
+          - decl: [first, string, { at: [error, 0] }]
+          - set: [red, { +: [red, { call: [missing, "good entry rejected: ${first}"] }] }]
+      - decl: [book, ChronicleBook]
+      - set: [book.next_no, 1]
+      - call: [rules.add, book, good]
+      - call: [rules.add, book, good]
+      - call: [rules.add, book, good]
+      - decl: [third, ChronicleEntry, { at: [book.entries, 2] }]
+      - if: [{ or: [{ neq: [third.entry_no, 3] }, { neq: [third.weight, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "number/weight: no ${third.entry_no}, weight ${third.weight}"] }] }]
+      - if: [{ neq: [book.tallies.len, 1] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "tallies: ${book.tallies.len} instead of 1"] }] }]
+        else:
+          - decl: [tally, ChronicleTally, { at: [book.tallies, 0] }]
+          - if: [{ neq: [tally.count, 3] }, true]
+            then:
+              - set: [red, { +: [red, { call: [missing, "wolf tally ${tally.count} instead of 3"] }] }]
+
+      # 2. Kuerzen: ein wichtiger alter Eintrag, dann viele kleine
+      - decl: [small, ptr<ChronicleRules>, { new: ChronicleRules }]
+      - set: [small.max_entries, 10]
+      - set: [small.keep_recent, 3]
+      - decl: [short_book, ChronicleBook]
+      - set: [short_book.next_no, 1]
+      - call: [small.add, short_book, { call: [entry_of, "quest_done", "q1", "Saved the mill."] }]
+      - set: [count, 0]
+      - while:
+          condition: { lt: [count, 15] }
+          body:
+            - call: [small.add, short_book, { call: [entry_of, "item_got", "herb", "Picked a herb."] }]
+            - set: [count, { +: [count, 1] }]
+      - if: [{ neq: [short_book.entries.len, 10] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "pruned book has ${short_book.entries.len} entries"] }] }]
+      - decl: [oldest, ChronicleEntry, { at: [short_book.entries, 0] }]
+      - if: [{ neq: [oldest.kind, "quest_done"] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "the important entry was forgotten"] }] }]
+      - decl: [newest, ChronicleEntry, { at: [short_book.entries, 9] }]
+      - if: [{ or: [{ neq: [newest.entry_no, 16] }, { neq: [short_book.folded, 6] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "newest no ${newest.entry_no}, folded ${short_book.folded}"] }] }]
+      - decl: [herbs, ChronicleTally, { at: [short_book.tallies, 1] }]
+      - if: [{ neq: [herbs.count, 15] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "herb tally ${herbs.count} instead of 15"] }] }]
+
+      # 3. Keeper ueber den DataStore
+      - decl: [data, ptr<DataStore>, { new: DataStore }]
+      - call: [data.use_memory]
+      - decl: [keeper, ptr<ChronicleKeeper>, { new: ChronicleKeeper }]
+      - set: [keeper.data, data]
+      - call: [keeper.setup]
+      - set: [error, { call: [keeper.note, "", good] }]
+      - if: [{ eq: [error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "note without character_id accepted"] }] }]
+      - set: [error, { call: [keeper.note, "tu_", bad] }]
+      - if: [{ eq: [error.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "keeper accepted a bad entry"] }] }]
+      - set: [error, { call: [keeper.note, "tu_", good] }]
+      - set: [error, { call: [keeper.note, "tu_", { call: [entry_of, "met_npc", "start_town_innkeeper", "Met Mara, the innkeeper."] }] }]
+      - decl: [loaded, ChronicleBook, { call: [keeper.load, "tu_"] }]
+      - if: [{ or: [{ neq: [loaded.entries.len, 2] }, { neq: [loaded.next_no, 3] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "keeper book: ${loaded.entries.len} entries, next ${loaded.next_no}"] }] }]
+      - call: [keeper.erase, "tu_"]
+      - set: [loaded, { call: [keeper.load, "tu_"] }]
+      - if: [{ neq: [loaded.entries.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "erase left ${loaded.entries.len} entries"] }] }]
+
+      # 4. Erinnern
+      - decl: [story, ChronicleBook]
+      - set: [story.next_no, 1]
+      - call: [rules.add, story, { call: [entry_of, "talked", "start_town_innkeeper", "Asked Mara about the <old> mill."] }]
+      - set: [count, 0]
+      - while:
+          condition: { lt: [count, 40] }
+          body:
+            - call: [rules.add, story, { call: [entry_of, "item_got", "herb", "Picked a herb."] }]
+            - set: [count, { +: [count, 1] }]
+      - decl: [facts, list<WorldFact>]
+      - call: [facts.push, { call: [fact_of, "npc_role", "start_town_innkeeper", "innkeeper", "start_town"] }]
+      - call: [facts.push, { call: [fact_of, "place_type", "far_tower", "tower", "ash_hills"] }]
+      - call: [facts.push, { call: [fact_of, "weather", "world", "mist", ""] }]
+      - decl: [recall, ptr<MemoryRecall>, { new: MemoryRecall }]
+      - decl: [query, RecallQuery]
+      - set: [query.zone_id, "start_town"]
+      - call: [query.focus.push, "start_town_innkeeper"]
+      - set: [query.budget, 400]
+      - decl: [text, string, { call: [recall.render, story, facts, query] }]
+      - if: [{ gt: [text.len, 400] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "memory longer than budget: ${text.len}"] }] }]
+      - if: [{ eq: [{ call: [text.contains, "Asked Mara about the &lt;old> mill."] }, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "old entry in focus missing or not masked:\n${text}"] }] }]
+      - if: [{ eq: [{ call: [text.contains, "npc_role | start_town_innkeeper | innkeeper"] }, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "focus fact missing:\n${text}"] }] }]
+      - if: [{ eq: [{ call: [text.contains, "far_tower"] }, 1] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "fact of a foreign zone recalled"] }] }]
+      - if: [{ eq: [{ call: [text.contains, "item_got herb: 40 times"] }, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "herb count missing:\n${text}"] }] }]
+      # Fakten vor Chronik vor Zaehlern
+      - decl: [at_facts, i32, { call: [text.index_of, "Facts of the world"] }]
+      - decl: [at_story, i32, { call: [text.index_of, "What the player character"] }]
+      - decl: [at_counts, i32, { call: [text.index_of, "Counts:"] }]
+      - if: [{ or: [{ gt: [at_facts, at_story] }, { gt: [at_story, at_counts] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "sections out of order:\n${text}"] }] }]
+      - decl: [again, string, { call: [recall.render, story, facts, query] }]
+      - if: [{ neq: [again, text] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "same situation, different text"] }] }]
+      - set: [query.budget, 0]
+      - set: [again, { call: [recall.render, story, facts, query] }]
+      - if: [{ gt: [again.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "budget 0 still recalls"] }] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["PASS chronicle"]
+      - return: red

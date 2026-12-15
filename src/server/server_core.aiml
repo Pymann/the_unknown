@@ -6,6 +6,7 @@
 #   skill_catalog, skills        Skill-Kataloge und SkillValidator (doc/spec/skills.md)
 #   data                         DataStore mit dem Backend (Memory/Geraet/AionDB)
 #   characters                   Spielstaende, Zonen, Quests je Charakter
+#   chronicle                    Chronik je Charakter (Gedaechtnis der KI)
 #   world                        geteilte Welt: Startort, neue Zonen, Rassen
 #   claude                       Claude (KI-Inhalte, Cache, Pruefung)
 #   tiles                        PixelLab (Kachelsaetze)
@@ -52,6 +53,11 @@
         instance: characters
         sees: [data]
 
+      - class: ChronicleKeeper
+        instance: chronicle
+        constructor: [setup]
+        sees: [data]
+
       - class: WorldService
         instance: world
         constructor: [start_default]
@@ -60,7 +66,7 @@
       - class: AiService
         instance: claude
         constructor: [load_default]
-        sees: [validator, data, skills]
+        sees: [validator, data, skills, chronicle]
 
       - class: PixelLabGateway
         instance: tiles
@@ -68,6 +74,6 @@
 
       - class: GameApiServer
         instance: api
-        sees: [world, characters, claude, tiles, facts, validator, skills]
+        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, world, claude, tiles, api]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, api]

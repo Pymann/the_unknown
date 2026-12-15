@@ -43,6 +43,41 @@ flowchart TB
   WORLD & AI & PIX & CHAR --> DATA --> BACK
 ```
 
+## KI-Workflow (doc/spec/ai_workflow.md)
+
+Ein Auftrag laeuft als feste Kette im AiService.  Das Gedaechtnis ist
+strukturiert (Fakten, Chronik, Zaehler), ohne Vektordatenbank; der Prompt
+ist nach Stabilitaet geschichtet, damit der Prompt-Cache greift.
+
+```mermaid
+flowchart LR
+  subgraph Client
+    EV["Spiel-Ereignisse<br/>(Quest erledigt, Gespraech,<br/>Gegner, Zone)"]
+    JOB["AiJob: Szene, Fokus,<br/>Verlauf, Aufgabe, Eingabe"]
+  end
+  subgraph Server["AiService"]
+    PLAN["1 Plan<br/>ai.kinds"]
+    MEM["2 Erinnern<br/>MemoryRecall (Budget)"]
+    CACHE{"3 ai_cache<br/>art_key_crc"}
+    COMP["5 Zusammensetzen<br/>Kanon | Szene+Gedaechtnis | Verlauf, Aufgabe, Eingabe"]
+    GEN["6 Erzeugen<br/>ein Abruf, Schema"]
+    VALID["7 Pruefen<br/>Validator, 1 Reparatur"]
+    BOOK["9 TokenLedger<br/>ai_usage"]
+  end
+  CHRON[("chronicles<br/>ChronicleKeeper")]
+  FACTS[("Fakten")]
+  CLAUDE["Claude API"]
+
+  EV -->|chronicle_note| CHRON
+  JOB -->|ai_submit| PLAN --> MEM --> CACHE
+  CHRON --> MEM
+  FACTS --> MEM
+  CACHE -->|Treffer| JOB
+  CACHE -->|kein Treffer| COMP --> GEN --> CLAUDE
+  CLAUDE --> VALID -->|gueltig: 8 Festhalten| CACHE
+  GEN --> BOOK
+```
+
 Naechste Schritte: RPC-Link statt Stub (alle GameApi-Methoden ueber den
 `GameServer`), Sitzungen je Verbindung, Fakten auf dem Server, Zonen-Sync
 der geteilten Welt.

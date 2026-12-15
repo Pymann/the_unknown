@@ -27,6 +27,8 @@
       # Stand wie beim AiService: 0 frei, 1 Abruf, 2 wartet, 3 fertig
       - [state, i32, 0, { access: public }]
       - [last, AiStatusResp, null, { access: public }]
+      # wessen Chronik der Server erinnert (setzt das Spiel mit dem Slot)
+      - [character_id, string, "", { access: public }]
     methods:
       # Schluessel des Spielers ("" = keine KI).  Wird nie geloggt.
       - def:
@@ -81,6 +83,7 @@
             - decl: [copy, AiJob, job]
             - set: [req.job, copy]
             - set: [req.facts, <.facts.facts]
+            - set: [req.character_id, "${<.character_id}"]
             - if: [{ call: [<.ready] }, true]
               then:
                 - set: [req.api_key, "${<.key}"]

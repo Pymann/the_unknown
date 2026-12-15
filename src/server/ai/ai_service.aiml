@@ -21,6 +21,13 @@
 #
 # Arten, Modelle und Schemas stehen unter `ai:` in der Weltbibel, die Regeln
 # fuer den stabilen Prompt-Teil in data/world/ai_rules.txt.
+#
+# Workflow mit Gedaechtnis und Token-Buch: doc/spec/ai_workflow.md.  Vor dem
+# Cache erinnert der Dienst die Chronik des Charakters (`character_id`, setzt
+# der GameApiServer wie den Schluessel) und die Fakten (MemoryRecall, Budget
+# je Art); der Cache-Schluessel traegt dann die Pruefsumme dieses
+# Gedaechtnisses.  Vorn im Prompt steht der Kanon (CanonBuilder), jede
+# Antwort bucht ihre Tokens (TokenLedger, Sammlung ai_usage).
 
 - import: "src/server/ai/ai_fetch.aiml"
 - import: "src/shared/api/ai_job.aiml"
@@ -28,6 +35,10 @@
 - import: "src/shared/skill/skill_validator.aiml"
 - import: "src/shared/world/zone_plan.aiml"
 - import: "src/server/store/data_store.aiml"
+- import: "src/server/ai/chronicle_keeper.aiml"
+- import: "src/server/ai/memory_recall.aiml"
+- import: "src/server/ai/canon_builder.aiml"
+- import: "src/server/ai/token_ledger.aiml"
 
 - class:
     name: AiService
@@ -59,6 +70,17 @@
       - [last_json, string, ""]
       - [last_error, list<string>, null]
       - [result, AiResult, null, { access: public }]
+      # Chronik je Charakter (ServerCore verdrahtet; null = ohne Gedaechtnis)
+      - [chronicle, ref<ChronicleKeeper>, null, { access: public }]
+      - [recall, ptr<MemoryRecall>, null]
+      - [ledger, ptr<TokenLedger>, null, { access: public }]
+      # Ton der Welt (Weltbibel) und der daraus gebaute Kanon (beim ersten Abruf)
+      - [tone, string, "", { access: public }]
+      - [canon, string, "", { access: public }]
+      # wessen Chronik erinnert wird; GameApiServer setzt es je Auftrag
+      - [character_id, string, "", { access: public }]
+      # Gedaechtnis des laufenden Auftrags (fuer Tests lesbar)
+      - [memory, string, "", { access: public }]
     methods:
       # Liest `ai:` aus der Weltbibel, die Schemas und die Regeln.
       - def:
@@ -83,6 +105,7 @@
                 - set: [<.repetitions, { call: [rep.parse_i32] }]
             - decl: [rules, string, { call: [yaml.scalar, { call: [yaml.get, section, "rules"] }] }]
             - set: [<.stable, { call: [io.read_file, rules] }]
+            - set: [<.tone, { call: [yaml.scalar, { call: [yaml.get, root, "tone"] }] }]
             - decl: [lines, ref<yaml_node>, { call: [yaml.get, section, "kinds"] }]
             - decl: [count, i32, { call: [yaml.len, lines] }]
             - decl: [idx, i32, 0]
@@ -98,6 +121,15 @@
                   - set: [entry.max_tokens, { call: [max_text.parse_i32] }]
                   - set: [entry.schema_file, { call: [yaml.scalar, { call: [yaml.item, line, 4] }] }]
                   - set: [entry.schema_json, { call: [io.read_file, entry.schema_file] }]
+                  # Spalte 6: Zeichen fuer das Gedaechtnis, Spalte 7: Szene cachen
+                  - if: [{ gt: [{ call: [yaml.len, line] }, 5] }, true]
+                    then:
+                      - decl: [budget_text, string, { call: [yaml.scalar, { call: [yaml.item, line, 5] }] }]
+                      - set: [entry.memory_chars, { call: [budget_text.parse_i32] }]
+                  - if: [{ gt: [{ call: [yaml.len, line] }, 6] }, true]
+                    then:
+                      - decl: [scene_text, string, { call: [yaml.scalar, { call: [yaml.item, line, 6] }] }]
+                      - set: [entry.scene_cache, { eq: [{ call: [scene_text.starts_with, "yes"] }, 1] }]
                   - if: [{ eq: [entry.schema_json.len, 0] }, true]
                     then:
                       - set: [<.error, "Schema ${entry.schema_file} is missing"]
@@ -110,6 +142,8 @@
           body:
             - set: [<.cli, { new: ClaudeClient }]
             - set: [<.line, { new: AiLine }]
+            - set: [<.recall, { new: MemoryRecall }]
+            - set: [<.ledger, { new: TokenLedger }]
             - call: [<.load, "data/world/world_bible.yaml"]
 
       # Schluessel des Spielers ("" = keine KI).  Wird nie gespeichert oder geloggt.
@@ -211,11 +245,50 @@
             - call: [error.push, "No check for kind '${entry.kind}'"]
             - return: error
 
+      # Mit Gedaechtnis traegt der Schluessel dessen Pruefsumme: gleiche Lage
+      # teilt die Antwort, eine andere Geschichte bekommt eine eigene.
       - def:
           name: cache_name
+          access: public
           return: string
           body:
-            - return: "${<.job.kind}_${<.job.cache_key}"
+            - if: [{ eq: [<.memory.len, 0] }, true]
+              then:
+                - return: "${<.job.kind}_${<.job.cache_key}"
+            - decl: [sum, i32, { call: [hash.crc32, <.memory] }]
+            - return: "${<.job.kind}_${<.job.cache_key}_${sum}"
+
+      # Kanon: einmal gebaut, danach Byte fuer Byte gleich (Prompt-Cache).
+      - def:
+          name: canon_text
+          access: public
+          return: string
+          body:
+            - if: [{ eq: [<.canon.len, 0] }, true]
+              then:
+                - decl: [builder, ptr<CanonBuilder>, { new: CanonBuilder }]
+                - set: [<.canon, { call: [builder.build, <.stable, <.tone, <.validator.catalogs] }]
+            - return: "${<.canon}"
+
+      # Gedaechtnis fuer den laufenden Auftrag ("" = keins).
+      - def:
+          name: remember
+          args: [[budget, i32]]
+          body:
+            - set: [<.memory, ""]
+            - if: [{ le: [budget, 0] }, true]
+              then:
+                - return: null
+            # ohne Charakter (oder ohne Chronik) nur die Fakten
+            - decl: [book, ChronicleBook]
+            - if: [{ and: [{ gt: [<.character_id.len, 0] }, { neq: [<.chronicle, null] }] }, true]
+              then:
+                - set: [book, { call: [<.chronicle.load, <.character_id] }]
+            - decl: [query, RecallQuery]
+            - set: [query.zone_id, "${<.job.zone_id}"]
+            - set: [query.focus, <.job.focus]
+            - set: [query.budget, budget]
+            - set: [<.memory, { call: [<.recall.render, book, <.validator.facts.facts, query] }]
 
       - def:
           name: complete
@@ -262,7 +335,10 @@
             - set: [req.model, "${entry.model}"]
             - set: [req.effort, "${entry.effort}"]
             - set: [req.max_tokens, entry.max_tokens]
-            - set: [req.stable, "${<.stable}"]
+            - set: [req.stable, { call: [<.canon_text] }]
+            - set: [req.memory, "${<.memory}"]
+            - set: [req.history, "${<.job.history}"]
+            - set: [req.scene_cache, entry.scene_cache]
             - set: [req.context, "${<.job.context}"]
             - set: [req.job, { call: [<.task_text] }]
             - set: [req.input, "${<.job.input}"]
@@ -289,6 +365,10 @@
             - set: [<.job.context, "${job.context}"]
             - set: [<.job.task, "${job.task}"]
             - set: [<.job.input, "${job.input}"]
+            - set: [<.job.history, "${job.history}"]
+            - set: [<.job.zone_id, "${job.zone_id}"]
+            - decl: [focus, list<string>, job.focus]
+            - set: [<.job.focus, focus]
             - set: [<.attempt, 1]
             - set: [<.repaired, 0]
             - set: [<.kind_no, { call: [<.kind_index, job.kind] }]
@@ -296,6 +376,8 @@
               then:
                 - call: [<.complete, "template", "", "Unknown job kind '${job.kind}'."]
                 - return: true
+            - decl: [kind_entry, AiKind, { at: [<.kinds, <.kind_no] }]
+            - call: [<.remember, kind_entry.memory_chars]
             - if: [{ gt: [job.cache_key.len, 0] }, true]
               then:
                 - decl: [remembered, string, { call: [<.data.read, "ai_cache", { call: [<.cache_name] }] }]
@@ -319,6 +401,13 @@
           body:
             - decl: [onward, list<string>, ["ok", "repeat"]]
             - decl: [which, i32, { call: [onward.index_of, res.state] }]
+            # Jede Antwort mit Usage wird gebucht, auch Ablehnung und Abschneiden
+            - if: [{ gt: [{ +: [res.usage.input_tokens, res.usage.output_tokens] }, 0] }, true]
+              then:
+                - if: [{ eq: [<.ledger.data, null] }, true]
+                  then:
+                    - set: [<.ledger.data, <.data]
+                - call: [<.ledger.book, "${<.job.kind}", res.usage]
             - if: [{ eq: [which, 1] }, true]
               then:
                 - if: [{ gt: [<.attempt, <.repetitions] }, true]

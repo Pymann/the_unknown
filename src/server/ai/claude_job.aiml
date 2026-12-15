@@ -4,6 +4,7 @@
 #   auftrag  die Aufgabe in Worten (unser Text)
 #   eingabe  Spielereingabe, "" = keine; landet markiert und maskiert im Prompt
 #   schema_json  JSON-Schema fuer output_config.format (data/schemas/*.json)
+#   memory, history, scene_cache: Schichten S und V (doc/spec/ai_workflow.md §3)
 
 - model:
     name: ClaudeJob
@@ -16,3 +17,9 @@
       - [job, string]
       - [input, string]
       - [schema_json, string]
+      # Gedaechtnis (MemoryRecall); steht mit dem Kontext in system[1]
+      - [memory, string]
+      # Gespraechsverlauf; steht in der Nachricht vor der Aufgabe
+      - [history, string]
+      # true: system[1] (Kontext + Gedaechtnis) bekommt cache_control
+      - [scene_cache, bool]

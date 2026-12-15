@@ -266,6 +266,30 @@
             - return: { call: [sys.deserialize, wire_out, "AiStatusResp"] }
 
       - def:
+          name: chronicle_note
+          args: [[req, ChronicleNoteReq]]
+          return: CheckResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, ChronicleNoteReq, { call: [sys.deserialize, wire_in, "ChronicleNoteReq"] }]
+            - decl: [server_resp, CheckResp, { call: [<.server.api.chronicle_note, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CheckResp"] }
+
+      - def:
+          name: chronicle_load
+          args: [[req, CharacterRef]]
+          return: ChronicleResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CharacterRef, { call: [sys.deserialize, wire_in, "CharacterRef"] }]
+            - decl: [server_resp, ChronicleResp, { call: [<.server.api.chronicle_load, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "ChronicleResp"] }
+
+      - def:
           name: ai_poll
           args: [[req, AiPollReq]]
           return: AiStatusResp

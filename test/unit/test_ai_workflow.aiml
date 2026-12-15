@@ -1,0 +1,247 @@
+# Unit-Test fuer den KI-Workflow mit Gedaechtnis (doc/spec/ai_workflow.md)
+# gegen einen lokalen Mock der Messages API (127.0.0.1, kein Netz):
+#
+#   1. Kanon: Regeln + Kataloge, ueber 512 Tokens (>= 2400 Zeichen), gleich
+#      bei jedem Aufruf.
+#   2. Chronik ueber die GameApi: ungueltige Meldung abgelehnt, gueltige
+#      gespeichert; QuestBook meldet besiegte Gegner.
+#   3. Request: Kanon vorn mit cache_control, Szene mit Gedaechtnis und
+#      cache_control (dialog_turn), Verlauf hinter der Szene in der Nachricht.
+#      Der Mock prueft das und antwortet "Welcome ok" oder mit dem Befund.
+#   4. Token-Buch: die Usage der Antwort steht unter ai_usage/dialog_turn.
+#   5. Cache-Schluessel: gleiche Lage -> Cache; neues Erlebnis -> neuer Abruf.
+#   6. character_erase loescht die Chronik.
+
+- import: "src/client/story/game_story.aiml"
+
+- def:
+    name: turn_json
+    args: [[text, string]]
+    return: string
+    body:
+      - decl: [turn, DialogTurn]
+      - set: [turn.npc_id, "start_town_innkeeper"]
+      - set: [turn.text, "${text}"]
+      - set: [turn.action.kind, "none"]
+      - decl: [reply, DialogAnswer]
+      - set: [reply.text, "Thanks."]
+      - set: [reply.follow_up, "end"]
+      - call: [turn.answers.push, reply]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - return: { call: [sys.serialize, turn, style] }
+
+# Befund zum Request ("" = alles da).
+- def:
+    name: verdict
+    args: [[content, string]]
+    return: string
+    body:
+      - if: [{ eq: [{ call: [content.contains, "Catalogs. Use only these values"] }, 0] }, true]
+        then:
+          - return: "no canon"
+      - if: [{ eq: [{ call: [content.contains, "Asked Mara about the mill"] }, 0] }, true]
+        then:
+          - return: "no memory"
+      - decl: [parts, list<string>, { call: [content.split, "cache_control"] }]
+      - if: [{ neq: [parts.len, 3] }, true]
+        then:
+          - decl: [marks, i32, { -: [parts.len, 1] }]
+          - return: "${marks} cache marks"
+      - decl: [at_history, i32, { call: [content.index_of, "Conversation so far"] }]
+      - decl: [at_messages, i32, { call: [content.index_of, "\"messages\""] }]
+      - if: [{ or: [{ lt: [at_history, 0] }, { lt: [at_history, at_messages] }] }, true]
+        then:
+          - return: "history not behind the scene"
+      - return: ""
+
+- def:
+    name: mock_messages
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - decl: [content, string, req.body]
+      - decl: [found, string, { call: [verdict, content] }]
+      - decl: [text, string, "Welcome ok"]
+      - if: [{ gt: [found.len, 0] }, true]
+        then:
+          - set: [text, "Welcome, but ${found}"]
+      - decl: [reply, BetaMessage]
+      - set: [reply.model, "claude-haiku-5-5"]
+      - set: [reply.stop_reason, "end_turn"]
+      - set: [reply.usage.input_tokens, 120]
+      - set: [reply.usage.cache_read_input_tokens, 900]
+      - set: [reply.usage.cache_creation_input_tokens, 0]
+      - set: [reply.usage.output_tokens, 40]
+      - decl: [block, BetaMessageContentItem]
+      - set: [block.type, "text"]
+      - set: [block.text, { call: [turn_json, text] }]
+      - call: [reply.content.push, block]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - set: [resp.status, 200]
+      - set: [resp.body, { call: [sys.serialize, reply, style] }]
+      - call: [resp.send]
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- model:
+    name: Clock
+    fields:
+      - [now_ms, i32]
+
+# Auftrag durchspielen; Rueckgabe das Ergebnis.
+- def:
+    name: run_job
+    args: [[story, ref<GameStory>], [clock, ref<Clock>], [job, ref<AiJob>]]
+    return: AiResult
+    body:
+      - decl: [empty, AiResult]
+      - if: [{ eq: [{ call: [story.ai_client.start, job, clock.now_ms] }, false] }, true]
+        then:
+          - set: [empty.notice, "not accepted"]
+          - return: empty
+      - decl: [rounds, i32, 0]
+      - while:
+          condition: { and: [{ eq: [{ call: [story.ai_client.done] }, false] }, { lt: [rounds, 500] }] }
+          body:
+            - call: [time.sleep_ms, 10]
+            - set: [clock.now_ms, { +: [clock.now_ms, 10] }]
+            - call: [story.ai_client.tick, clock.now_ms]
+            - set: [rounds, { +: [rounds, 1] }]
+      - return: { call: [story.ai_client.collect] }
+
+- def:
+    name: note_of
+    args: [[kind, string], [subject, string], [text, string]]
+    return: ChronicleNoteReq
+    body:
+      - decl: [req, ChronicleNoteReq]
+      - set: [req.character_id, "tu_wf_"]
+      - set: [req.entry.kind, "${kind}"]
+      - set: [req.entry.zone_id, "start_town"]
+      - call: [req.entry.subject_ids.push, "${subject}"]
+      - set: [req.entry.text, "${text}"]
+      - return: req
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18934] }]
+      - call: [srv.route, "POST", "/v1/messages", mock_messages]
+      - decl: [srv_thread, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 100]
+
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - call: [story.facts.off_fragment, start]
+      - call: [story.link.server.claude.target_set, "http://127.0.0.1:18934/v1/messages", 0]
+      - decl: [clock, Clock]
+      - decl: [error, i32, 0]
+
+      # 1. Kanon
+      - decl: [canon, string, { call: [story.link.server.claude.canon_text] }]
+      - if: [{ lt: [canon.len, 2400] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "canon only ${canon.len} characters (needs >= 2400 for 512 tokens)"] }] }]
+      - if: [{ or: [{ eq: [{ call: [canon.contains, "giant_spider"] }, 0] }, { eq: [{ call: [canon.contains, "player_input"] }, 0] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "canon without catalogs or rules"] }] }]
+      - decl: [canon_again, string, { call: [story.link.server.claude.canon_text] }]
+      - if: [{ neq: [canon, canon_again] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "canon not stable"] }] }]
+
+      # 2. Chronik ueber die GameApi
+      - decl: [check, CheckResp, { call: [story.link.chronicle_note, { call: [note_of, "dance", "x", "Danced."] }] }]
+      - if: [{ eq: [check.error.len, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "unknown chronicle kind accepted"] }] }]
+      - set: [check, { call: [story.link.chronicle_note, { call: [note_of, "talked", "start_town_innkeeper", "Asked Mara about the mill."] }] }]
+      - if: [{ gt: [check.error.len, 0] }, true]
+        then:
+          - decl: [first, string, { at: [check.error, 0] }]
+          - set: [error, { +: [error, { call: [missing, "chronicle note rejected: ${first}"] }] }]
+      - set: [story.quest_book.character_id, "tu_wf_"]
+      - decl: [done, list<Quest>, { call: [story.quest_book.event, "defeat", "wolf"] }]
+      - decl: [ref, CharacterRef]
+      - set: [ref.character_id, "tu_wf_"]
+      - decl: [loaded, ChronicleResp, { call: [story.link.chronicle_load, ref] }]
+      - if: [{ neq: [loaded.book.entries.len, 2] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "chronicle has ${loaded.book.entries.len} entries instead of 2"] }] }]
+        else:
+          - decl: [second, ChronicleEntry, { at: [loaded.book.entries, 1] }]
+          - if: [{ neq: [second.kind, "enemy_defeated"] }, true]
+            then:
+              - set: [error, { +: [error, { call: [missing, "QuestBook did not note the wolf: ${second.kind}"] }] }]
+
+      # 3. Request mit Schichten
+      - call: [story.ai_client.key_set, "sk-mock"]
+      - set: [story.ai_client.character_id, "tu_wf_"]
+      - decl: [job, AiJob]
+      - set: [job.kind, "dialog_turn"]
+      - set: [job.profile.npc_id, "start_town_innkeeper"]
+      - set: [job.cache_key, "wf_turn"]
+      - set: [job.context, "NPC: Mara (npc_id start_town_innkeeper)"]
+      - set: [job.task, "Write the next turn."]
+      - set: [job.history, "\nMara: Welcome.\nPlayer character: Hello."]
+      - set: [job.zone_id, "start_town"]
+      - call: [job.focus.push, "start_town_innkeeper"]
+      - decl: [res, AiResult, { call: [run_job, story, clock, job] }]
+      - if: [{ neq: [res.source, "ai"] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "first turn: source '${res.source}' (${res.notice})"] }] }]
+      - if: [{ eq: [{ call: [res.json.contains, "Welcome ok"] }, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "request layers: ${res.json}"] }] }]
+      - decl: [memory, string, "${story.link.server.claude.memory}"]
+      - if: [{ eq: [{ call: [memory.contains, "enemy_defeated wolf"] }, 1] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "a single wolf should not be a count yet:\n${memory}"] }] }]
+
+      # 4. Token-Buch
+      - decl: [sum, UsageTally, { call: [story.link.server.claude.ledger.tally, "dialog_turn"] }]
+      - if: [{ or: [{ neq: [sum.calls, 1] }, { neq: [sum.cache_read, 900] }, { neq: [sum.output, 40] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "ledger: calls ${sum.calls}, read ${sum.cache_read}, out ${sum.output}"] }] }]
+
+      # 5. Gleiche Lage: Cache.  Neues Erlebnis: neuer Abruf.
+      - set: [res, { call: [run_job, story, clock, job] }]
+      - if: [{ neq: [res.source, "cache"] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "same situation: source '${res.source}' instead of cache"] }] }]
+      - set: [check, { call: [story.link.chronicle_note, { call: [note_of, "quest_done", "start_town_innkeeper", "Brought Mara her lost key."] }] }]
+      - set: [res, { call: [run_job, story, clock, job] }]
+      - if: [{ neq: [res.source, "ai"] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "new experience: source '${res.source}' instead of ai"] }] }]
+      - set: [sum, { call: [story.link.server.claude.ledger.tally, "dialog_turn"] }]
+      - if: [{ neq: [sum.calls, 2] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "ledger calls ${sum.calls} instead of 2"] }] }]
+
+      # 6. Loeschen
+      - decl: [gone, CheckResp, { call: [story.link.character_erase, ref] }]
+      - set: [loaded, { call: [story.link.chronicle_load, ref] }]
+      - if: [{ gt: [loaded.book.entries.len, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "character_erase left the chronicle"] }] }]
+
+      - call: [story.ai_client.finish]
+      - call: [srv.stop]
+      - call: [srv_thread.join]
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - return: 1
+      - print: ["ok ai_workflow"]
+      - return: 0

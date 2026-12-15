@@ -214,10 +214,26 @@
             - call: [<.start, npc, thanks]
             - return: done
 
-      # Antwort waehlen.  Fuehrt die Folge aus und geht zum naechsten Knoten.
+      # Antwort waehlen.  Endet das Gespraech damit, haelt die Chronik es fest.
       - def:
           name: choose
           access: public
+          args: [[choice, i32]]
+          body:
+            - decl: [was_running, bool, <.runs]
+            - decl: [said, string, ""]
+            - if: [{ and: [{ eq: [<.runs, true] }, { and: [{ ge: [choice, 0] }, { lt: [choice, <.node.turn.answers.len] }] }] }, true]
+              then:
+                - decl: [picked, DialogAnswer, { at: [<.node.turn.answers, choice] }]
+                - set: [said, "${picked.text}"]
+            - call: [<.choose_step, choice]
+            - if: [{ and: [{ eq: [was_running, true] }, { eq: [<.runs, false] }] }, true]
+              then:
+                - call: [<.talk_note, said]
+
+      # Fuehrt die Folge einer Antwort aus und geht zum naechsten Knoten.
+      - def:
+          name: choose_step
           args: [[choice, i32]]
           body:
             - if: [{ or: [{ eq: [<.runs, false] }, { lt: [choice, 0] }, { ge: [choice, <.node.turn.answers.len] }] }, true]
@@ -285,16 +301,6 @@
                   - decl: [knowledge, string, { at: [<.ai_profile.knowledge, idx] }]
                   - set: [text, "${text}\nKnows: ${knowledge}"]
                   - set: [idx, { +: [idx, 1] }]
-            - set: [text, "${text}\nFacts of the world (kind | subject | value):"]
-            - set: [idx, 0]
-            - while:
-                condition: { lt: [idx, <.facts.facts.len] }
-                body:
-                  - decl: [fact, WorldFact, { at: [<.facts.facts, idx] }]
-                  - if: [{ or: [{ eq: [fact.zone_id, <.npc.zone_id] }, { eq: [fact.subject_id, <.npc.npc_id] }, { eq: [fact.zone_id.len, 0] }] }, true]
-                    then:
-                      - set: [text, "${text}\n- ${fact.kind} | ${fact.subject_id} | ${fact.value}"]
-                  - set: [idx, { +: [idx, 1] }]
             - set: [text, "${text}\nQuests that ${<.npc.name} may offer:"]
             - set: [idx, 0]
             - while:
@@ -308,10 +314,50 @@
             - if: [{ gt: [<.room.len, 0] }, true]
               then:
                 - set: [text, "${text}\nIn the room: ${<.room}"]
-            - if: [{ gt: [<.history.len, 0] }, true]
-              then:
-                - set: [text, "${text}\nConversation so far:${<.history}"]
             - return: text
+
+      # Worum es im Auftrag geht (Gedaechtnis des Servers, MemoryRecall):
+      # der NPC und die Quests, die er anbieten darf.
+      - def:
+          name: ai_focus
+          access: public
+          return: list<string>
+          body:
+            - decl: [focus, list<string>]
+            - call: [focus.push, "${<.npc.npc_id}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.ai_profile.quest_ids.len] }
+                body:
+                  - decl: [qid, string, { at: [<.ai_profile.quest_ids, idx] }]
+                  - call: [focus.push, "${qid}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: focus
+
+      # Am Ende eines Gespraechs: ein Eintrag fuer die Chronik (talked).
+      - def:
+          name: talk_note
+          args: [[said, string]]
+          body:
+            - decl: [line, string, "${<.node.turn.text}"]
+            - if: [{ gt: [line.len, 70] }, true]
+              then:
+                - decl: [cut, string, { call: [line.substr, 0, 67] }]
+                - set: [line, "${cut}..."]
+            - decl: [answer, string, "${said}"]
+            - if: [{ gt: [answer.len, 40] }, true]
+              then:
+                - set: [answer, { call: [answer.substr, 0, 40] }]
+            - decl: [text, string, "Talked with ${<.npc.name}"]
+            - if: [{ gt: [line.len, 0] }, true]
+              then:
+                - set: [text, "${text}, who said: \"${line}\""]
+            - if: [{ gt: [answer.len, 0] }, true]
+              then:
+                - set: [text, "${text}; answered: \"${answer}\""]
+            - decl: [subjects, list<string>]
+            - call: [subjects.push, "${<.npc.npc_id}"]
+            - call: [<.quest_book.chronicle, "talked", <.npc.zone_id, subjects, text]
 
       # ── KI-Quests ─────────────────────────────────────────────────────
       # Wie viele Quests dieses NPC sind erledigt?  Teil von id und Cache-
@@ -364,17 +410,14 @@
           name: ai_quest_requests
           access: public
           body:
-            - decl: [cat, ref<StoryCatalogs>, <.validator.catalogs]
             - decl: [job, AiJob]
             - set: [job.kind, "quest_generate"]
             - decl: [qid, string, { call: [<.ai_quest_id] }]
             - set: [job.cache_key, "${qid}"]
             - set: [job.context, { call: [<.ai_context] }]
-            - decl: [enemy, string, { call: [cat.enemy_kinds.join, ", "] }]
-            - decl: [gather, string, { call: [cat.gather_kinds.join, ", "] }]
-            - decl: [things, string, { call: [cat.thing_kinds.join, ", "] }]
-            - decl: [stuff, string, { call: [cat.items.join, ", "] }]
-            - set: [job.task, "Invent a new, small quest that ${<.npc.name} gives the player character, fitting role, knowledge, place and facts. quest_id is ${qid}, quest_giver_npc is ${<.npc.npc_id}, origin ai, mode personal, deadline_min 0, needs empty. Two to three steps. Allowed steps: defeat (target_id an enemy kind: ${enemy}; count 1 to 3; the enemy appears outside in the zone), gather (target_id a gather kind: ${gather}; count 2 to 5; they grow outside), examine (target_id a thing kind: ${things}; count 1; if none stands in the zone, it appears outside), talk_with (target_id an npc_id from the facts), go_to (target_id a place_id from the facts), bring (target_id an item: ${stuff}). The last step is talk_with ${<.npc.npc_id}. The hints tell the player briefly what to do. Reward: gold 5 to 60, item_ids at most one of: ${stuff}; reputation_faction empty, reputation_value 0, attribute_ids empty or one attribute the quest trains (a fight: strength; a riddle: logic; comforting someone: heart; a hidden thing: intuition), one of: strength, dexterity, stamina, power, intelligence, focus, logic, semantics, control, charisma, attraction, heart, feeling, intuition, instinct, clairvoyance, will. Choose kinds that fit the story, and not always the same. Title at most 40 characters, occasion one sentence. claims only if the occasion says something new about the world."]
+            - set: [job.focus, { call: [<.ai_focus] }]
+            - set: [job.zone_id, "${<.npc.zone_id}"]
+            - set: [job.task, "Invent a new, small quest that ${<.npc.name} gives the player character, fitting role, knowledge, place and facts. quest_id is ${qid}, quest_giver_npc is ${<.npc.npc_id}, origin ai, mode personal, deadline_min 0, needs empty. Two to three steps. All kinds, items and attributes come from the catalogs above. Allowed steps: defeat (target_id an enemy kind; count 1 to 3; the enemy appears outside in the zone), gather (target_id a gather kind; count 2 to 5; they grow outside), examine (target_id a thing kind; count 1; if none stands in the zone, it appears outside), talk_with (target_id an npc_id from the facts), go_to (target_id a place_id from the facts), bring (target_id an item). The last step is talk_with ${<.npc.npc_id}. The hints tell the player briefly what to do. Reward: gold 5 to 60, item_ids at most one item; reputation_faction empty, reputation_value 0, attribute_ids empty or one attribute the quest trains (a fight: strength; a riddle: logic; comforting someone: heart; a hidden thing: intuition), from the attributes in the catalogs. Choose kinds that fit the story, and not always the same. Title at most 40 characters, occasion one sentence. claims only if the occasion says something new about the world."]
             - set: [job.input, ""]
             - decl: [prof, NpcProfile, <.ai_profile]
             - set: [job.profile, prof]
@@ -428,6 +471,9 @@
             - set: [job.kind, "dialog_turn"]
             - set: [job.cache_key, "${<.npc.npc_id}_${<.path}"]
             - set: [job.context, { call: [<.ai_context] }]
+            - set: [job.focus, { call: [<.ai_focus] }]
+            - set: [job.zone_id, "${<.npc.zone_id}"]
+            - set: [job.history, "${<.history}"]
             - set: [job.task, "Write the next turn of ${<.npc.name} as a DialogTurn with npc_id ${<.npc.npc_id}. At most 3 answers for the player, one of them ends the conversation (follow_up end). If one of the quests fits, offer it with action quest_offer and its quest_id as ref_id, and give an answer with follow_up quest_accept. Do not use item_give. Answers are short (at most six words), the text at most three sentences. If you mention a thing that should newly stand in the room (e.g. a barrel behind the counter), add it to things (kind from the schema, near = kind of the object it stands next to, or empty; description short); otherwise things stays empty, and you invent no other visible things in the room. What the player character said last is in player_input (empty = they are just addressing ${<.npc.name})."]
             - set: [job.input, "${input}"]
             - decl: [prof, NpcProfile, <.ai_profile]

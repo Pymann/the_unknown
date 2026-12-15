@@ -1,0 +1,41 @@
+# Chronik eines Charakters: was er erlebt hat (doc/spec/ai_workflow.md §4).
+#
+# ChronicleEntry: ein Ereignis, z. B. kind "quest_done", subject_ids
+# ["ai_start_town_innkeeper_0", "start_town_innkeeper"], text "Brought the
+# lost key back to Mara."  `entry_no` vergibt der Server fortlaufend; `game_time` ist die
+# Spielzeit des Clients (0 = unbekannt).  weight 1..5 (0 = Standard der Art).
+# source: game (Ereignis des Spiels), server, ai.
+#
+# ChronicleTally: Zaehler, der nie vergessen wird ("enemy_defeated wolf 14").
+#
+# ChronicleBook: das Buch eines Charakters (Sammlung `chronicles`).  `folded`
+# zaehlt die Eintraege, die beim Kuerzen vergessen wurden.
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: ChronicleEntry
+    fields:
+      - [entry_no,    i32]
+      - [game_time,   i32]
+      - [kind,        string]
+      - [zone_id,     string]
+      - [subject_ids, list<string>]
+      - [text,        string]
+      - [weight,      i32]
+      - [source,      string]
+
+- model:
+    name: ChronicleTally
+    fields:
+      - [kind,       string]
+      - [subject_id, string]
+      - [count,      i32]
+
+- model:
+    name: ChronicleBook
+    fields:
+      - [character_id, string]
+      - [next_no,      i32]
+      - [entries,      list<ChronicleEntry>]
+      - [tallies,      list<ChronicleTally>]
+      - [folded,       i32]
