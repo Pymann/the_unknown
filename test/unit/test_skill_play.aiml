@@ -35,7 +35,7 @@
       - set: [stats.strength, 3]
 
       # deeds -> insight -> template skill (no key)
-      - call: [play.focus_set, "martial", 60]
+      - call: [play.focus_set, SkillSchool.martial, 60]
       - decl: [said, string, ""]
       - decl: [count, i32, 0]
       - while:
@@ -47,24 +47,24 @@
         then:
           - set: [red, { +: [red, { call: [missing, "insight after ${count} hits: '${said}'"] }] }]
       - set: [said, { call: [play.tick, 100] }]
-      - if: [{ or: [{ eq: [{ call: [said.contains, "New skill: Heavy Blow"] }, false] }, { neq: [play.state.skills.len, 1] }, { neq: [play.asks.len, 0] }, { neq: [play.last.source, "deed"] }] }, true]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "New skill: Heavy Blow"] }, false] }, { neq: [play.state.skills.len, 1] }, { neq: [play.asks.len, 0] }, { neq: [play.last.source, SkillSource.deed] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "template skill from the insight: '${said}'"] }] }]
 
       # a special enemy leaves an essence sometimes; force one through the lore rules
-      - decl: [drop, Lore, { call: [play.kit.lore.essence, "mist_spirit", 2, "occult"] }]
+      - decl: [drop, Lore, { call: [play.kit.lore.essence, "mist_spirit", 2, SkillSchool.occult] }]
       - decl: [essence, Item, { call: [play.kit.lore.item, drop] }]
       - decl: [study, LoreStudy, { call: [play.study, essence, stats, "dwarf"] }]
       - set: [said, { call: [play.tick, 200] }]
-      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, false] }, { neq: [play.last.school, "occult"] }, { neq: [play.last.source_ref, "mist_spirit"] }, { neq: [play.state.skills.len, 2] }] }, true]
+      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, false] }, { neq: [play.last.school, SkillSchool.occult] }, { neq: [play.last.source_ref, "mist_spirit"] }, { neq: [play.state.skills.len, 2] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "essence: '${study.error}' '${said}'"] }] }]
 
       # a tome in the bag: READ keeps it, teaches once
       - decl: [tome_lore, Lore]
       - set: [tome_lore.kind, "book"]
-      - set: [tome_lore.school, "transformation"]
-      - set: [tome_lore.use, "mechanic"]
+      - set: [tome_lore.school, SkillSchool.transformation]
+      - set: [tome_lore.use, SkillUse.mechanic]
       - set: [tome_lore.tier, 1]
       - set: [tome_lore.origin, "ruin_library"]
       - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
@@ -82,8 +82,8 @@
           - set: [red, { +: [red, { call: [missing, "tome read twice: '${said}'"] }] }]
       # a scroll is used up when read
       - set: [tome_lore.kind, "scroll"]
-      - set: [tome_lore.school, "faith"]
-      - set: [tome_lore.use, "active"]
+      - set: [tome_lore.school, SkillSchool.faith]
+      - set: [tome_lore.use, SkillUse.active]
       - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
       - set: [said, { call: [play.read, inv, 1, stats, "dwarf"] }]
       - if: [{ or: [{ eq: [{ call: [said.contains, "crumbles"] }, false] }, { neq: [inv.bag.len, 1] }] }, true]

@@ -65,14 +65,15 @@
       - def:
           name: school_title
           access: public
-          args: [[school, string]]
+          args: [[school, SkillSchool]]
           return: string
           body:
-            - if: [{ eq: [school.len, 0] }, true]
+            - if: [{ eq: [school, SkillSchool.any] }, true]
               then:
                 - return: ""
-            - decl: [head, string, { call: [school.substr, 0, 1] }]
-            - decl: [tail, string, { call: [school.substr, 1] }]
+            - decl: [label, string, { call: [<.kit.skill_catalog.names.school, school] }]
+            - decl: [head, string, { call: [label.substr, 0, 1] }]
+            - decl: [tail, string, { call: [label.substr, 1] }]
             - return: "${{ call: [head.upper] }}${tail}"
 
       # A deed was done.  An insight waits to be written.
@@ -258,7 +259,7 @@
       - def:
           name: focus_set
           access: public
-          args: [[school, string], [value, i32]]
+          args: [[school, SkillSchool], [value, i32]]
           return: bool
           body:
             - return: { call: [<.kit.rules.focus_set, <.state, school, value] }
@@ -270,14 +271,17 @@
           return: string
           body:
             - decl: [mine, Skill, skill]
-            - set: [mine.skill_id, "sk_${{ +: [<.state.skills.len, 1] }}_${mine.school}_${mine.tier}"]
+            - decl: [number, i32, { +: [<.state.skills.len, 1] }]
+            - decl: [label, string, { call: [<.kit.skill_catalog.names.school, mine.school] }]
+            - set: [mine.skill_id, "sk_${number}_${label}_${mine.tier}"]
             - decl: [error, list<string>, { call: [<.kit.rules.learn, <.state, mine] }]
             - if: [{ gt: [error.len, 0] }, true]
               then:
                 - decl: [why, string, { call: [error.join, "; "] }]
                 - call: [log.warn, "[skills] ${mine.name} not kept: ${why}"]
                 - set: [mine, { call: [<.kit.templates.make, <.current] }]
-                - set: [mine.skill_id, "sk_${{ +: [<.state.skills.len, 1] }}_${mine.school}_${mine.tier}"]
+                - set: [label, { call: [<.kit.skill_catalog.names.school, mine.school] }]
+                - set: [mine.skill_id, "sk_${number}_${label}_${mine.tier}"]
                 - decl: [again, list<string>, { call: [<.kit.rules.learn, <.state, mine] }]
                 - if: [{ gt: [again.len, 0] }, true]
                   then:
@@ -295,7 +299,15 @@
             - if: [{ eq: [{ call: [sources.contains, res.source] }, false] }, true]
               then:
                 - return: { call: [<.keep, { call: [<.kit.templates.make, <.current] }] }
-            - decl: [skill, Skill, { call: [sys.deserialize, res.json, "Skill"] }]
+            # the AI writes names; unknown ones mean the template instead
+            - decl: [wrong, list<string>]
+            - decl: [codec, ptr<SkillWireCodec>, { new: SkillWireCodec }]
+            - decl: [skill, Skill, { call: [codec.skill_json, res.json, wrong] }]
+            - if: [{ gt: [wrong.len, 0] }, true]
+              then:
+                - decl: [bad, string, { call: [wrong.join, "; "] }]
+                - call: [log.warn, "[skills] AI skill with unknown names: ${bad}"]
+                - return: { call: [<.keep, { call: [<.kit.templates.make, <.current] }] }
             - decl: [req, SkillCheckReq]
             - set: [req.skill, skill]
             - set: [req.context, <.current]

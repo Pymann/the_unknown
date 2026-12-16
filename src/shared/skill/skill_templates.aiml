@@ -5,7 +5,7 @@
 # channel) and the tier as a numeral: "Heavy Blow II".
 
 - import: "src/shared/skill/skill_catalog.aiml"
-- import: "src/shared/skill/skill_state.aiml"
+- import: "src/shared/skill/skill_wire_codec.aiml"
 
 - class:
     name: SkillTemplates
@@ -13,6 +13,7 @@
       - [skill_catalog, ref<SkillCatalog>, null, { access: public }]
       - [rows, list<Skill>, null, { access: public }]
       - [error, string, "", { access: public }]
+      - [codec, ptr<SkillWireCodec>, null, { access: public }]
     methods:
       - def:
           name: cell
@@ -29,17 +30,18 @@
             - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
             - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
             - decl: [lines, ref<yaml_node>, { call: [yaml.get, { call: [yaml.get, root, "skills"] }, "templates"] }]
+            - set: [<.codec, { new: SkillWireCodec }]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, { call: [yaml.len, lines] }] }
                 body:
                   - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
-                  - decl: [skill, Skill]
+                  - decl: [skill, SkillWire]
                   - set: [skill.school, { call: [<.cell, line, 0] }]
                   - set: [skill.use, { call: [<.cell, line, 1] }]
                   - set: [skill.name, { call: [<.cell, line, 2] }]
                   - set: [skill.role, { call: [<.cell, line, 3] }]
-                  - decl: [effect, SkillEffect]
+                  - decl: [effect, EffectWire]
                   - set: [effect.channel, { call: [<.cell, line, 4] }]
                   - decl: [amount, string, { call: [<.cell, line, 5] }]
                   - decl: [secs, string, { call: [<.cell, line, 6] }]
@@ -61,7 +63,14 @@
                       - set: [skill.form, "${extra}"]
                   - set: [skill.description, { call: [<.cell, line, 11] }]
                   - set: [skill.origin, "template"]
-                  - call: [<.rows.push, skill]
+                  - set: [skill.source, "start"]
+                  - decl: [wrong, list<string>]
+                  - decl: [kept, Skill, { call: [<.codec.skill_in, skill, wrong] }]
+                  - if: [{ gt: [wrong.len, 0] }, true]
+                    then:
+                      - decl: [why, string, { call: [wrong.join, "; "] }]
+                      - set: [<.error, "${path}: template '${skill.name}': ${why}"]
+                  - call: [<.rows.push, kept]
                   - set: [idx, { +: [idx, 1] }]
             - if: [{ eq: [<.rows.len, 0] }, true]
               then:
@@ -84,7 +93,7 @@
                 - return: " ${tier}"
             - return: { at: [marks, tier] }
 
-      # The template skill for `ctx` (school "" = faith, use "" = active).
+      # The template skill for `ctx` (school any = faith, use any = active).
       - def:
           name: make
           access: public
@@ -92,14 +101,14 @@
           return: Skill
           body:
             - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
-            - decl: [school, string, "${ctx.school}"]
-            - if: [{ eq: [school.len, 0] }, true]
+            - decl: [school, SkillSchool, ctx.school]
+            - if: [{ eq: [school, SkillSchool.any] }, true]
               then:
-                - set: [school, { at: [cat.schools, 0] }]
-            - decl: [use, string, "${ctx.use}"]
-            - if: [{ eq: [use.len, 0] }, true]
+                - set: [school, SkillSchool.faith]
+            - decl: [use, SkillUse, ctx.use]
+            - if: [{ eq: [use, SkillUse.any] }, true]
               then:
-                - set: [use, { at: [cat.uses, 0] }]
+                - set: [use, SkillUse.active]
             - decl: [skill, Skill]
             - decl: [idx, i32, 0]
             - while:
@@ -128,12 +137,14 @@
                     - set: [effect.amount, grown]
                     - idx: [skill.effects, 0, effect]
             - set: [skill.name, "${skill.name}${{ call: [<.numeral, tier] }}"]
-            - set: [skill.skill_id, "tpl_${school}_${use}_${tier}"]
-            - set: [skill.source, "${ctx.source}"]
+            - decl: [school_name, string, { call: [cat.names.school, school] }]
+            - decl: [use_name, string, { call: [cat.names.use, use] }]
+            - set: [skill.skill_id, "tpl_${school_name}_${use_name}_${tier}"]
+            - set: [skill.source, ctx.source]
             - set: [skill.source_ref, "${ctx.source_ref}"]
-            - decl: [how, string, "${ctx.source}"]
+            - decl: [how, string, { call: [cat.names.source, ctx.source] }]
             - if: [{ gt: [ctx.source_ref.len, 0] }, true]
               then:
-                - set: [how, "${ctx.source} (${ctx.source_ref})"]
+                - set: [how, "${how} (${ctx.source_ref})"]
             - set: [skill.story, "Learned through ${how}."]
             - return: skill

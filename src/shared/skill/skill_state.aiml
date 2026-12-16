@@ -39,10 +39,10 @@
       - [focus,      list<i32>]
       # names of the skills the character knows already (no duplicates)
       - [known,      list<string>]
-      # the school the skill must belong to ("" = the model picks, along the focus)
-      - [school,     string]
-      # active, passive, mechanic ("" = the model picks)
-      - [use,        string]
+      # the school the skill must belong to (any = the model picks, along the focus)
+      - [school,     SkillSchool]
+      # any = the model picks
+      - [use,        SkillUse]
       - [tier,       i32]
-      - [source,     string]
+      - [source,     SkillSource]
       - [source_ref, string]

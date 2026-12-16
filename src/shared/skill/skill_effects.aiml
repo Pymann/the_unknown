@@ -64,8 +64,7 @@
           args: [[skill, Skill]]
           return: bool
           body:
-            - decl: [calm, list<string>, ["passive", "mechanic"]]
-            - if: [{ eq: [{ call: [calm.contains, skill.use] }, false] }, true]
+            - if: [{ eq: [skill.use, SkillUse.active] }, true]
               then:
                 - return: false
             - return: { eq: [skill.cooldown_s, 0] }

@@ -55,20 +55,20 @@
       - set: [skill.skill_id, "${skill_id}"]
       - set: [skill.name, "${name}"]
       - set: [skill.description, "Rock is a road to you now."]
-      - set: [skill.school, "transformation"]
-      - set: [skill.use, "mechanic"]
-      - set: [skill.role, "none"]
-      - set: [skill.element, "earth"]
+      - set: [skill.school, SkillSchool.transformation]
+      - set: [skill.use, SkillUse.mechanic]
+      - set: [skill.role, SkillRole.none]
+      - set: [skill.element, SkillElement.earth]
       - set: [skill.tier, 1]
       - decl: [step, SkillEffect]
       - set: [step.channel, "climb"]
       - set: [step.amount, 1]
-      - set: [step.target, "self"]
+      - set: [step.target, EffectTarget.self]
       - call: [skill.effects.push, step]
-      - set: [skill.source, "deed"]
+      - set: [skill.source, SkillSource.deed]
       - set: [skill.source_ref, "climb"]
       - set: [skill.story, "Learned on the cliffs above the mist."]
-      - set: [skill.origin, "ai"]
+      - set: [skill.origin, SkillOrigin.ai]
       - return: skill
 
 - def:
@@ -87,24 +87,24 @@
       - if: [{ or: [{ neq: [state.focus.len, 6] }, { neq: [{ call: [total, state.focus] }, 100] }, { neq: [{ at: [state.focus, 0] }, 17] }, { neq: [{ at: [state.focus, 5] }, 16] }, { neq: [state.practice.len, 6] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "focus start"] }] }]
-      - call: [kit.rules.focus_set, state, "summoning", 50]
+      - call: [kit.rules.focus_set, state, SkillSchool.summoning, 50]
       - if: [{ or: [{ neq: [{ at: [state.focus, 1] }, 50] }, { neq: [{ call: [total, state.focus] }, 100] }, { gt: [{ at: [state.focus, 0] }, 11] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "focus summoning 50"] }] }]
-      - call: [kit.rules.focus_set, state, "martial", 30]
+      - call: [kit.rules.focus_set, state, SkillSchool.martial, 30]
       - if: [{ or: [{ neq: [{ at: [state.focus, 2] }, 30] }, { neq: [{ call: [total, state.focus] }, 100] }, { lt: [{ at: [state.focus, 1] }, 38] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "focus martial 30 keeps summoning ahead"] }] }]
       # all in on one school, then back: the others come back evenly
-      - call: [kit.rules.focus_set, state, "martial", 140]
+      - call: [kit.rules.focus_set, state, SkillSchool.martial, 140]
       - if: [{ or: [{ neq: [{ at: [state.focus, 2] }, 100] }, { neq: [{ call: [total, state.focus] }, 100] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "focus clamps at 100"] }] }]
-      - call: [kit.rules.focus_set, state, "martial", 40]
+      - call: [kit.rules.focus_set, state, SkillSchool.martial, 40]
       - if: [{ or: [{ neq: [{ at: [state.focus, 0] }, 12] }, { neq: [{ at: [state.focus, 5] }, 12] }, { neq: [{ call: [total, state.focus] }, 100] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "focus back from 100"] }] }]
-      - if: [{ call: [kit.rules.focus_set, state, "cooking", 50] }, true]
+      - if: [{ call: [kit.rules.focus_set, state, SkillSchool.any, 50] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "unknown school accepted"] }] }]
 
@@ -123,14 +123,14 @@
           - set: [red, { +: [red, { call: [missing, "second martial insight after ${hits} hits instead of 120"] }] }]
       # someone who never looks at martial arts still learns, slowly (focus_floor)
       - decl: [summoner, CharacterSkills]
-      - call: [kit.rules.focus_set, summoner, "summoning", 100]
+      - call: [kit.rules.focus_set, summoner, SkillSchool.summoning, 100]
       - set: [hits, { call: [deeds_until, kit, summoner, "hit", 1000] }]
       - if: [{ neq: [hits, 300] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "summoner's martial insight after ${hits} hits instead of 300"] }] }]
       # a deed without a school feeds every school by its focus: the summoner learns summoning
       - decl: [winner, CharacterSkills]
-      - call: [kit.rules.focus_set, winner, "summoning", 100]
+      - call: [kit.rules.focus_set, winner, SkillSchool.summoning, 100]
       - decl: [wins, i32, { call: [deeds_until, kit, winner, "victory", 100] }]
       - if: [{ or: [{ neq: [wins, 28] }, { neq: [{ at: [winner.insights, 0] }, "summoning:passive:victory"] }] }, true]
         then:
@@ -150,7 +150,7 @@
         then:
           - set: [red, { +: [red, { call: [missing, "insight_take '${insight}'"] }] }]
       - decl: [ctx, SkillContext, { call: [kit.rules.insight_context, state, stats, "dwarf", insight] }]
-      - if: [{ or: [{ neq: [ctx.school, "martial"] }, { neq: [ctx.use, "active"] }, { neq: [ctx.source, "deed"] }, { neq: [ctx.source_ref, "hit"] }, { neq: [ctx.level, 5] }, { neq: [ctx.attributes.len, 17] }, { neq: [ctx.focus.len, 6] }, { neq: [ctx.tier, 1] }] }, true]
+      - if: [{ or: [{ neq: [ctx.school, SkillSchool.martial] }, { neq: [ctx.use, SkillUse.active] }, { neq: [ctx.source, SkillSource.deed] }, { neq: [ctx.source_ref, "hit"] }, { neq: [ctx.level, 5] }, { neq: [ctx.attributes.len, 17] }, { neq: [ctx.focus.len, 6] }, { neq: [ctx.tier, 1] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "insight context ${ctx.school} ${ctx.use} ${ctx.source_ref} tier ${ctx.tier}"] }] }]
       - decl: [first, AttributeValue, { at: [ctx.attributes, 0] }]
@@ -166,10 +166,16 @@
       - if: [{ or: [{ neq: [job.kind, "skill_generate"] }, { neq: [job.cache_key, ""] }, { call: [job.context.contains, "Brom"] }, { eq: [{ call: [job.input.contains, "Brom"] }, false] }, { eq: [{ call: [job.task.contains, "strike.force"] }, false] }, { eq: [{ call: [job.task.contains, "skeleton"] }, false] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "job: player text must be input only, task must list the catalog"] }] }]
-      - decl: [back, SkillContext, { call: [sys.deserialize, job.context, "SkillContext"] }]
-      - if: [{ or: [{ neq: [back.school, "martial"] }, { neq: [back.attributes.len, 17] }] }, true]
+      # the AI reads names, not enum numbers
+      - decl: [back, ContextWire, { call: [sys.deserialize, job.context, "ContextWire"] }]
+      - if: [{ or: [{ neq: [back.school, "martial"] }, { neq: [back.use, "active"] }, { neq: [back.source, "deed"] }, { neq: [back.attributes.len, 17] }] }, true]
         then:
-          - set: [red, { +: [red, { call: [missing, "context JSON round trip"] }] }]
+          - set: [red, { +: [red, { call: [missing, "context JSON for the AI: '${job.context}'"] }] }]
+      - decl: [wrong, list<string>]
+      - decl: [again, SkillContext, { call: [kit.rules.codec.context_in, back, wrong] }]
+      - if: [{ or: [{ gt: [wrong.len, 0] }, { neq: [again.school, SkillSchool.martial] }, { neq: [again.use, SkillUse.active] }, { neq: [again.source, SkillSource.deed] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "context back from names"] }] }]
 
       # learning: checked, kept once
       - decl: [goat, Skill, { call: [little_skill, "sk_goat", "Goat Step"] }]
@@ -182,7 +188,7 @@
         then:
           - set: [red, { +: [red, { call: [missing, "same name learned twice"] }] }]
       - decl: [broken, Skill, { call: [little_skill, "sk_broken", "Broken"] }]
-      - set: [broken.school, "necromancy"]
+      - set: [broken.school, SkillSchool.any]
       - set: [learned, { call: [kit.rules.learn, state, broken] }]
       - if: [{ or: [{ eq: [learned.len, 0] }, { neq: [state.skills.len, 1] }] }, true]
         then:
@@ -193,10 +199,10 @@
         then:
           - set: [red, { +: [red, { call: [missing, "known skills in context"] }] }]
       - call: [kit.rules.learn, state, { call: [little_skill, "sk_goat2", "Ram Step"] }]
-      - if: [{ neq: [{ call: [kit.rules.insight_tier, state, "transformation", 5] }, 2] }, true]
+      - if: [{ neq: [{ call: [kit.rules.insight_tier, state, SkillSchool.transformation, 5] }, 2] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "tier grows with skills known in the school"] }] }]
-      - if: [{ neq: [{ call: [kit.rules.insight_tier, state, "transformation", 1] }, 1] }, true]
+      - if: [{ neq: [{ call: [kit.rules.insight_tier, state, SkillSchool.transformation, 1] }, 1] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "tier capped by level"] }] }]
 

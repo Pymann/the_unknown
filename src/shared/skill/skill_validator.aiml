@@ -34,23 +34,31 @@
               then:
                 - call: [error.push, "${what} '${value}' is not in the catalog"]
 
+      # An enum value must be one of the first `count` members (the bible's
+      # list; `any` is not a value a skill can have).
+      - def:
+          name: in_range
+          args: [[error, list<string>], [what, string], [value, i32], [count, i32]]
+          body:
+            - if: [{ or: [{ lt: [value, 0] }, { ge: [value, count] }] }, true]
+              then:
+                - call: [error.push, "${what} ${value} is not in the catalog"]
+
       - def:
           name: cooldown_check
           args: [[error, list<string>], [skill, Skill]]
           body:
             - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
             - decl: [cool, i32, skill.cooldown_s]
-            - decl: [use_kinds, list<string>, ["active", "passive", "mechanic"]]
-            - decl: [use_no, i32, { call: [use_kinds.index_of, skill.use] }]
-            - if: [{ eq: [use_no, 0] }, true]
+            - if: [{ eq: [skill.use, SkillUse.active] }, true]
               then:
                 - if: [{ or: [{ lt: [cool, cat.cooldown_min] }, { gt: [cool, cat.cooldown_max] }] }, true]
                   then:
                     - call: [error.push, "Cooldown ${cool} s is not between ${cat.cooldown_min} and ${cat.cooldown_max}"]
-            - if: [{ and: [{ eq: [use_no, 1] }, { neq: [cool, 0] }] }, true]
+            - if: [{ and: [{ eq: [skill.use, SkillUse.passive] }, { neq: [cool, 0] }] }, true]
               then:
                 - call: [error.push, "A passive skill has no cooldown (got ${cool} s)"]
-            - if: [{ eq: [use_no, 2] }, true]
+            - if: [{ eq: [skill.use, SkillUse.mechanic] }, true]
               then:
                 - if: [{ and: [{ neq: [cool, 0] }, { or: [{ lt: [cool, cat.mechanic_cooldown_min] }, { gt: [cool, cat.cooldown_max] }] }] }, true]
                   then:
@@ -84,7 +92,10 @@
           return: i32
           body:
             - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
+            - decl: [nms, ref<SkillNames>, cat.names]
             - decl: [what, string, "Effect ${number} (${effect.channel})"]
+            - decl: [use_name, string, { call: [nms.use, skill.use] }]
+            - decl: [aim_name, string, { call: [nms.target, effect.target] }]
             - decl: [row, SkillChannel, { call: [cat.channel, effect.channel] }]
             - if: [{ eq: [row.name.len, 0] }, true]
               then:
@@ -92,13 +103,14 @@
                 - return: 0
             - if: [{ neq: [row.use, skill.use] }, true]
               then:
-                - call: [error.push, "${what}: channel is for ${row.use} skills, not ${skill.use}"]
+                - decl: [row_use, string, { call: [nms.use, row.use] }]
+                - call: [error.push, "${what}: channel is for ${row_use} skills, not ${use_name}"]
             - if: [{ or: [{ lt: [effect.amount, row.min] }, { gt: [effect.amount, row.max] }] }, true]
               then:
                 - call: [error.push, "${what}: amount ${effect.amount} is not between ${row.min} and ${row.max}"]
             # seconds: active effects with a duration need one; always-on effects have none
             - decl: [lasting, bool, { gt: [row.seconds_max, 0] }]
-            - decl: [on_purpose, bool, { or: [{ eq: [skill.use, "active"] }, { gt: [skill.cooldown_s, 0] }] }]
+            - decl: [on_purpose, bool, { or: [{ eq: [skill.use, SkillUse.active] }, { gt: [skill.cooldown_s, 0] }] }]
             - if: [{ and: [{ eq: [lasting, true] }, { eq: [on_purpose, true] }] }, true]
               then:
                 - if: [{ or: [{ lt: [effect.seconds, 1] }, { gt: [effect.seconds, row.seconds_max] }] }, true]
@@ -112,12 +124,12 @@
             - decl: [factor, i32, 100]
             - if: [{ eq: [aim.name.len, 0] }, true]
               then:
-                - call: [error.push, "${what}: target '${effect.target}' is not in the catalog"]
+                - call: [error.push, "${what}: target '${aim_name}' is not in the catalog"]
               else:
                 - set: [factor, aim.cost]
                 - if: [{ eq: [{ call: [aim.uses.contains, skill.use] }, false] }, true]
                   then:
-                    - call: [error.push, "${what}: a ${skill.use} skill cannot aim at '${effect.target}'"]
+                    - call: [error.push, "${what}: a ${use_name} skill cannot aim at '${aim_name}'"]
             - decl: [amount, i32, { cast: [{ call: [math.max, 0, { call: [math.min, effect.amount, row.max] }] }, i32] }]
             - return: { "/": [{ "*": [{ "/": [{ "*": [amount, 100] }, row.max] }, factor] }, 100] }
 
@@ -136,26 +148,27 @@
             - call: [<.text_check, error, "Name", skill.name, cat.name_max]
             - call: [<.text_check, error, "Description", skill.description, cat.text_max]
             - call: [<.text_check, error, "Story", skill.story, cat.story_max]
-            - call: [<.in_catalog, error, "School", skill.school, cat.schools]
-            - call: [<.in_catalog, error, "Use", skill.use, cat.uses]
-            - call: [<.in_catalog, error, "Role", skill.role, cat.roles]
-            - call: [<.in_catalog, error, "Element", skill.element, cat.elements]
-            - call: [<.in_catalog, error, "Source", skill.source, cat.sources]
-            - decl: [origins, list<string>, ["template", "ai"]]
-            - if: [{ eq: [{ call: [origins.contains, skill.origin] }, false] }, true]
-              then:
-                - call: [error.push, "Origin '${skill.origin}' is neither 'template' nor 'ai'"]
+            - decl: [nms, ref<SkillNames>, cat.names]
+            - call: [<.in_range, error, "School", skill.school, cat.schools.len]
+            - call: [<.in_range, error, "Use", skill.use, cat.uses.len]
+            - call: [<.in_range, error, "Role", skill.role, cat.roles.len]
+            - call: [<.in_range, error, "Element", skill.element, cat.elements.len]
+            - call: [<.in_range, error, "Source", skill.source, cat.sources.len]
+            - decl: [origins, list<string>, { call: [nms.origins] }]
+            - call: [<.in_range, error, "Origin", skill.origin, origins.len]
+            - decl: [use_name, string, { call: [nms.use, skill.use] }]
+            - decl: [role_name, string, { call: [nms.role, skill.role] }]
             - if: [{ gt: [skill.source_ref.len, 64] }, true]
               then:
                 - call: [error.push, "source_ref is longer than 64 characters"]
-            - decl: [active, bool, { eq: [skill.use, "active"] }]
-            - decl: [no_role, bool, { eq: [skill.role, "none"] }]
+            - decl: [active, bool, { eq: [skill.use, SkillUse.active] }]
+            - decl: [no_role, bool, { eq: [skill.role, SkillRole.none] }]
             - if: [{ and: [{ eq: [active, true] }, { eq: [no_role, true] }] }, true]
               then:
                 - call: [error.push, "An active skill needs a role other than 'none'"]
             - if: [{ and: [{ eq: [active, false] }, { eq: [no_role, false] }] }, true]
               then:
-                - call: [error.push, "A ${skill.use} skill has role 'none', not '${skill.role}'"]
+                - call: [error.push, "A ${use_name} skill has role 'none', not '${role_name}'"]
             - decl: [budget, i32, { call: [cat.budget, skill.tier, skill.use] }]
             - if: [{ eq: [budget, 0] }, true]
               then:
@@ -196,10 +209,10 @@
                   - set: [idx, { +: [idx, 1] }]
             - if: [{ and: [{ eq: [active, true] }, { eq: [role_met, false] }, { gt: [skill.effects.len, 0] }] }, true]
               then:
-                - call: [error.push, "Role '${skill.role}' needs at least one effect of that role"]
+                - call: [error.push, "Role '${role_name}' needs at least one effect of that role"]
             - if: [{ gt: [spent, budget] }, true]
               then:
-                - call: [error.push, "Effects cost ${spent} %, tier ${skill.tier} ${skill.use} allows ${budget} %"]
+                - call: [error.push, "Effects cost ${spent} %, tier ${skill.tier} ${use_name} allows ${budget} %"]
             # summon <-> creature, transform <-> form
             - if: [{ eq: [summons, true] }, true]
               then:
@@ -230,13 +243,13 @@
             - if: [{ or: [{ lt: [ctx.tier, 1] }, { gt: [ctx.tier, cap] }] }, true]
               then:
                 - call: [error.push, "Context: tier ${ctx.tier} is not between 1 and ${cap} at level ${ctx.level}"]
-            - if: [{ gt: [ctx.school.len, 0] }, true]
+            - if: [{ neq: [ctx.school, SkillSchool.any] }, true]
               then:
-                - call: [<.in_catalog, error, "Context: school", ctx.school, cat.schools]
-            - if: [{ gt: [ctx.use.len, 0] }, true]
+                - call: [<.in_range, error, "Context: school", ctx.school, cat.schools.len]
+            - if: [{ neq: [ctx.use, SkillUse.any] }, true]
               then:
-                - call: [<.in_catalog, error, "Context: use", ctx.use, cat.uses]
-            - call: [<.in_catalog, error, "Context: source", ctx.source, cat.sources]
+                - call: [<.in_range, error, "Context: use", ctx.use, cat.uses.len]
+            - call: [<.in_range, error, "Context: source", ctx.source, cat.sources.len]
             - if: [{ and: [{ gt: [ctx.focus.len, 0] }, { neq: [ctx.focus.len, cat.schools.len] }] }, true]
               then:
                 - call: [error.push, "Context: ${ctx.focus.len} focus values for ${cat.schools.len} schools"]
@@ -261,15 +274,22 @@
             - if: [{ neq: [skill.tier, ctx.tier] }, true]
               then:
                 - call: [error.push, "Tier ${skill.tier} was asked as ${ctx.tier}"]
-            - if: [{ and: [{ gt: [ctx.school.len, 0] }, { neq: [skill.school, ctx.school] }] }, true]
+            - decl: [nms, ref<SkillNames>, <.skill_catalog.names]
+            - if: [{ and: [{ neq: [ctx.school, SkillSchool.any] }, { neq: [skill.school, ctx.school] }] }, true]
               then:
-                - call: [error.push, "School '${skill.school}' was asked as '${ctx.school}'"]
-            - if: [{ and: [{ gt: [ctx.use.len, 0] }, { neq: [skill.use, ctx.use] }] }, true]
+                - decl: [got, string, { call: [nms.school, skill.school] }]
+                - decl: [asked, string, { call: [nms.school, ctx.school] }]
+                - call: [error.push, "School '${got}' was asked as '${asked}'"]
+            - if: [{ and: [{ neq: [ctx.use, SkillUse.any] }, { neq: [skill.use, ctx.use] }] }, true]
               then:
-                - call: [error.push, "Use '${skill.use}' was asked as '${ctx.use}'"]
+                - decl: [got_use, string, { call: [nms.use, skill.use] }]
+                - decl: [asked_use, string, { call: [nms.use, ctx.use] }]
+                - call: [error.push, "Use '${got_use}' was asked as '${asked_use}'"]
             - if: [{ or: [{ neq: [skill.source, ctx.source] }, { neq: [skill.source_ref, ctx.source_ref] }] }, true]
               then:
-                - call: [error.push, "Source '${skill.source}:${skill.source_ref}' was asked as '${ctx.source}:${ctx.source_ref}'"]
+                - decl: [got_source, string, { call: [nms.source, skill.source] }]
+                - decl: [asked_source, string, { call: [nms.source, ctx.source] }]
+                - call: [error.push, "Source '${got_source}:${skill.source_ref}' was asked as '${asked_source}:${ctx.source_ref}'"]
             - decl: [lowered, string, { call: [skill.name.lower] }]
             - set: [idx, 0]
             - while:

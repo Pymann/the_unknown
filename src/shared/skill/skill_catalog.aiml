@@ -3,6 +3,7 @@
 # SkillValidator checks against them.  Client and server load the same file.
 
 - import: "src/shared/player/attribute_table.aiml"
+- import: "src/shared/skill/skill_enums.aiml"
 
 # One row of `skills.channels`.  A name ending in ".*" takes an attribute
 # name as parameter (attr.* -> attr.strength).
@@ -10,8 +11,8 @@
     name: SkillChannel
     fields:
       - [name,        string]
-      - [use,         string]
-      - [role,        string]
+      - [use,         SkillUse]
+      - [role,        SkillRole]
       - [min,         i32]
       - [max,         i32]
       - [seconds_max, i32]
@@ -23,7 +24,8 @@
     fields:
       - [name, string]
       - [cost, i32]
-      - [uses, list<string>]
+      - [kind, EffectTarget]
+      - [uses, list<SkillUse>]
 
 - class:
     name: SkillCatalog
@@ -54,13 +56,26 @@
       - [focus_floor,  i32, 10,  { access: public }]
       - [insight_need, i32, 300, { access: public }]
       - [deed_names,   list<string>, null, { access: public }]
-      - [deed_schools, list<string>, null, { access: public }]
-      - [deed_uses,    list<string>, null, { access: public }]
+      - [deed_schools, list<SkillSchool>, null, { access: public }]
+      - [deed_uses,    list<SkillUse>, null, { access: public }]
       # the 17 attribute names (AttributeTable)
       - [attributes,   list<string>, null, { access: public }]
       # "" = loaded, otherwise the reason
       - [error, string, "", { access: public }]
+      - [names, ptr<SkillNames>, null, { access: public }]
     methods:
+      # The bible's list `what` must name the enum's members in order
+      # (`fixed`; schools and uses without the trailing `any`).
+      - def:
+          name: same_order
+          args: [[what, string], [listed, list<string>], [fixed, list<string>]]
+          body:
+            - decl: [have, string, { call: [listed.join, ", "] }]
+            - decl: [want, string, { call: [fixed.join, ", "] }]
+            - if: [{ neq: [have, want] }, true]
+              then:
+                - set: [<.error, "skills.${what} [${have}] differs from the enum [${want}] (src/shared/skill/skill_enums.aiml)"]
+
       - def:
           name: list_read
           args: [[node, ref<yaml_node>], [target, list<string>]]
@@ -122,6 +137,16 @@
             - call: [<.list_read, { call: [yaml.get, sec, "sources"] }, <.sources]
             - call: [<.list_read, { call: [yaml.get, sec, "creatures"] }, <.creatures]
             - call: [<.list_read, { call: [yaml.get, sec, "forms"] }, <.forms]
+            - set: [<.names, { new: SkillNames }]
+            - decl: [fixed_schools, list<string>, { call: [<.names.schools] }]
+            - call: [fixed_schools.pop]
+            - decl: [fixed_uses, list<string>, { call: [<.names.uses] }]
+            - call: [fixed_uses.pop]
+            - call: [<.same_order, "schools", <.schools, fixed_schools]
+            - call: [<.same_order, "uses", <.uses, fixed_uses]
+            - call: [<.same_order, "roles", <.roles, { call: [<.names.roles] }]
+            - call: [<.same_order, "elements", <.elements, { call: [<.names.elements] }]
+            - call: [<.same_order, "sources", <.sources, { call: [<.names.sources] }]
             - call: [<.numbers_read, { call: [yaml.get, sec, "tier_budget"] }, <.tier_budget]
             - call: [<.numbers_read, { call: [yaml.get, sec, "tier_levels"] }, <.tier_levels]
             - set: [<.passive_budget, { call: [<.number_read, sec, "passive_budget", <.passive_budget] }]
@@ -149,9 +174,22 @@
                   - decl: [t_line, ref<yaml_node>, { call: [yaml.item, t_rows, t_idx] }]
                   - decl: [target, SkillTarget]
                   - set: [target.name, { call: [<.cell, t_line, 0] }]
+                  - decl: [kind, i32, { call: [<.names.target_of, target.name] }]
+                  - if: [{ lt: [kind, 0] }, true]
+                    then:
+                      - set: [<.error, "${path}: target '${target.name}' is not in the enum EffectTarget"]
+                      - set: [kind, 0]
+                  - set: [target.kind, kind]
                   - decl: [cost_text, string, { call: [<.cell, t_line, 1] }]
                   - set: [target.cost, { call: [cost_text.parse_i32] }]
-                  - call: [<.list_read, { call: [yaml.item, t_line, 2] }, target.uses]
+                  - decl: [use_names, list<string>]
+                  - call: [<.list_read, { call: [yaml.item, t_line, 2] }, use_names]
+                  - decl: [u_idx, i32, 0]
+                  - while:
+                      condition: { lt: [u_idx, use_names.len] }
+                      body:
+                        - call: [target.uses.push, { call: [<.use_value, { at: [use_names, u_idx] }] }]
+                        - set: [u_idx, { +: [u_idx, 1] }]
                   - call: [<.targets.push, target]
                   - set: [t_idx, { +: [t_idx, 1] }]
             # channels: [name, use, role, min, max, seconds_max, unit]
@@ -163,8 +201,9 @@
                   - decl: [c_line, ref<yaml_node>, { call: [yaml.item, c_rows, c_idx] }]
                   - decl: [chan, SkillChannel]
                   - set: [chan.name, { call: [<.cell, c_line, 0] }]
-                  - set: [chan.use, { call: [<.cell, c_line, 1] }]
-                  - set: [chan.role, { call: [<.cell, c_line, 2] }]
+                  - decl: [use_name, string, { call: [<.cell, c_line, 1] }]
+                  - decl: [role_name, string, { call: [<.cell, c_line, 2] }]
+                  - set: [chan.use, { call: [<.use_value, use_name] }]
                   - decl: [low, string, { call: [<.cell, c_line, 3] }]
                   - decl: [high, string, { call: [<.cell, c_line, 4] }]
                   - decl: [secs, string, { call: [<.cell, c_line, 5] }]
@@ -172,12 +211,15 @@
                   - set: [chan.max, { call: [high.parse_i32] }]
                   - set: [chan.seconds_max, { call: [secs.parse_i32] }]
                   - set: [chan.unit, { call: [<.cell, c_line, 6] }]
-                  - if: [{ eq: [{ call: [<.uses.contains, chan.use] }, false] }, true]
+                  - if: [{ eq: [{ call: [<.uses.contains, use_name] }, false] }, true]
                     then:
-                      - set: [<.error, "${path}: channel '${chan.name}' has unknown use '${chan.use}'"]
-                  - if: [{ eq: [{ call: [<.roles.contains, chan.role] }, false] }, true]
+                      - set: [<.error, "${path}: channel '${chan.name}' has unknown use '${use_name}'"]
+                  - decl: [role_no, i32, { call: [<.roles.index_of, role_name] }]
+                  - if: [{ lt: [role_no, 0] }, true]
                     then:
-                      - set: [<.error, "${path}: channel '${chan.name}' has unknown role '${chan.role}'"]
+                      - set: [<.error, "${path}: channel '${chan.name}' has unknown role '${role_name}'"]
+                    else:
+                      - set: [chan.role, role_no]
                   - if: [{ or: [{ lt: [chan.min, 1] }, { lt: [chan.max, chan.min] }] }, true]
                     then:
                       - set: [<.error, "${path}: channel '${chan.name}' has range ${chan.min}..${chan.max}"]
@@ -196,12 +238,39 @@
                     then:
                       - set: [<.error, "${path}: skill deed with unknown school '${deed_school}'"]
                   - call: [<.deed_names.push, { call: [<.cell, d_line, 0] }]
-                  - call: [<.deed_schools.push, "${deed_school}"]
-                  - call: [<.deed_uses.push, "${deed_use}"]
+                  - call: [<.deed_schools.push, { call: [<.school_value, deed_school] }]
+                  - call: [<.deed_uses.push, { call: [<.use_value, deed_use] }]
                   - set: [d_idx, { +: [d_idx, 1] }]
             - if: [{ or: [{ neq: [<.tier_budget.len, <.tier_levels.len] }, { eq: [<.tier_budget.len, 0] }] }, true]
               then:
                 - set: [<.error, "${path}: tier_budget and tier_levels differ in length"]
+
+      # A school or use by name; "" or unknown = any.
+      - def:
+          name: school_value
+          access: public
+          args: [[label, string]]
+          return: SkillSchool
+          body:
+            - decl: [out, SkillSchool, SkillSchool.any]
+            - decl: [value, i32, { call: [<.schools.index_of, label] }]
+            - if: [{ ge: [value, 0] }, true]
+              then:
+                - set: [out, value]
+            - return: out
+
+      - def:
+          name: use_value
+          access: public
+          args: [[label, string]]
+          return: SkillUse
+          body:
+            - decl: [out, SkillUse, SkillUse.any]
+            - decl: [value, i32, { call: [<.uses.index_of, label] }]
+            - if: [{ ge: [value, 0] }, true]
+              then:
+                - set: [out, value]
+            - return: out
 
       - def:
           name: load_default
@@ -238,11 +307,11 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: none
 
-      # The target row for `name`; name "" if unknown.
+      # The target row for `kind`; name "" if the bible has none.
       - def:
           name: target
           access: public
-          args: [[name, string]]
+          args: [[kind, EffectTarget]]
           return: SkillTarget
           body:
             - decl: [none, SkillTarget]
@@ -251,7 +320,7 @@
                 condition: { lt: [idx, <.targets.len] }
                 body:
                   - decl: [row, SkillTarget, { at: [<.targets, idx] }]
-                  - if: [{ eq: [row.name, name] }, true]
+                  - if: [{ eq: [row.kind, kind] }, true]
                     then:
                       - return: row
                   - set: [idx, { +: [idx, 1] }]
@@ -279,7 +348,7 @@
       - def:
           name: budget
           access: public
-          args: [[tier, i32], [use, string]]
+          args: [[tier, i32], [use, SkillUse]]
           return: i32
           body:
             - if: [{ or: [{ lt: [tier, 1] }, { gt: [tier, <.tier_budget.len] }] }, true]
@@ -287,12 +356,10 @@
                 - return: 0
             - decl: [full, i32, { at: [<.tier_budget, { -: [tier, 1] }] }]
             - decl: [share, i32, 100]
-            - decl: [calm, list<string>, ["passive", "mechanic"]]
-            - decl: [which, i32, { call: [calm.index_of, use] }]
-            - if: [{ eq: [which, 0] }, true]
+            - if: [{ eq: [use, SkillUse.passive] }, true]
               then:
                 - set: [share, <.passive_budget]
-            - if: [{ eq: [which, 1] }, true]
+            - if: [{ eq: [use, SkillUse.mechanic] }, true]
               then:
                 - set: [share, <.mechanic_budget]
             - return: { "/": [{ "*": [full, share] }, 100] }
@@ -313,6 +380,8 @@
                   - if: [{ gt: [row.seconds_max, 0] }, true]
                     then:
                       - set: [secs, ", up to ${row.seconds_max} s"]
-                  - set: [text, "${text}- ${row.name}: ${row.use}, role ${row.role}, ${row.min}..${row.max} ${row.unit}${secs}\n"]
+                  - decl: [use_name, string, { call: [<.names.use, row.use] }]
+                  - decl: [role_name, string, { call: [<.names.role, row.role] }]
+                  - set: [text, "${text}- ${row.name}: ${use_name}, role ${role_name}, ${row.min}..${row.max} ${row.unit}${secs}\n"]
                   - set: [idx, { +: [idx, 1] }]
             - return: text

@@ -12,6 +12,7 @@
 # the ServerCore.
 
 - import: "src/shared/skill/skill_validator.aiml"
+- import: "src/shared/skill/skill_wire_codec.aiml"
 - import: "src/shared/player/stats.aiml"
 - import: "src/shared/api/ai_job.aiml"
 
@@ -20,6 +21,7 @@
     members:
       - [skill_catalog, ref<SkillCatalog>,   null, { access: public }]
       - [skills, ref<SkillValidator>, null, { access: public }]
+      - [codec, ptr<SkillWireCodec>, null, { access: public }]
     methods:
       # Focus and practice in school order; a new character looks everywhere
       # alike (100 split evenly, the first schools get the rest).
@@ -56,12 +58,12 @@
       - def:
           name: focus_set
           access: public
-          args: [[state, ref<CharacterSkills>], [school, string], [value, i32]]
+          args: [[state, ref<CharacterSkills>], [school, SkillSchool], [value, i32]]
           return: bool
           body:
             - call: [<.ready, state]
-            - decl: [slot, i32, { call: [<.skill_catalog.schools.index_of, school] }]
-            - if: [{ lt: [slot, 0] }, true]
+            - decl: [slot, i32, school]
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.skill_catalog.schools.len] }] }, true]
               then:
                 - return: false
             - decl: [wanted, i32, { cast: [{ call: [math.max, 0, { call: [math.min, value, 100] }] }, i32] }]
@@ -112,9 +114,10 @@
       - def:
           name: known_in
           access: public
-          args: [[state, ref<CharacterSkills>], [school, string]]
+          args: [[state, ref<CharacterSkills>], [school, SkillSchool]]
           return: i32
           body:
+            - decl: [label, string, { call: [<.skill_catalog.names.school, school] }]
             - decl: [count, i32, 0]
             - decl: [idx, i32, 0]
             - while:
@@ -130,7 +133,7 @@
                 condition: { lt: [idx, state.insights.len] }
                 body:
                   - decl: [line, string, { at: [state.insights, idx] }]
-                  - if: [{ eq: [{ call: [line.starts_with, "${school}:"] }, 1] }, true]
+                  - if: [{ eq: [{ call: [line.starts_with, "${label}:"] }, 1] }, true]
                     then:
                       - set: [count, { +: [count, 1] }]
                   - set: [idx, { +: [idx, 1] }]
@@ -150,23 +153,28 @@
             - if: [{ lt: [row, 0] }, true]
               then:
                 - return: ""
-            - decl: [school, string, { at: [cat.deed_schools, row] }]
-            - decl: [use, string, { at: [cat.deed_uses, row] }]
+            - decl: [school, SkillSchool, { at: [cat.deed_schools, row] }]
+            - decl: [use, SkillUse, { at: [cat.deed_uses, row] }]
+            - decl: [use_name, string, ""]
+            - if: [{ neq: [use, SkillUse.any] }, true]
+              then:
+                - set: [use_name, { call: [cat.names.use, use] }]
             - decl: [found, string, ""]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, cat.schools.len] }
                 body:
                   - decl: [name, string, { at: [cat.schools, idx] }]
-                  - if: [{ or: [{ eq: [school.len, 0] }, { eq: [name, school] }] }, true]
+                  - decl: [here, SkillSchool, idx]
+                  - if: [{ or: [{ eq: [school, SkillSchool.any] }, { eq: [here, school] }] }, true]
                     then:
                       - decl: [gain, i32, { "/": [{ "*": [cat.deed_points, { +: [{ at: [state.focus, idx] }, cat.focus_floor] }] }, 100] }]
                       - decl: [sum, i32, { +: [{ at: [state.practice, idx] }, gain] }]
-                      - decl: [need, i32, { "*": [cat.insight_need, { +: [1, { call: [<.known_in, state, name] }] }] }]
+                      - decl: [need, i32, { "*": [cat.insight_need, { +: [1, { call: [<.known_in, state, here] }] }] }]
                       - if: [{ ge: [sum, need] }, true]
                         then:
                           - set: [sum, { -: [sum, need] }]
-                          - set: [found, "${name}:${use}:${deed}"]
+                          - set: [found, "${name}:${use_name}:${deed}"]
                           - call: [state.insights.push, "${found}"]
                       - idx: [state.practice, idx, sum]
                   - set: [idx, { +: [idx, 1] }]
@@ -177,7 +185,7 @@
       - def:
           name: insight_tier
           access: public
-          args: [[state, ref<CharacterSkills>], [school, string], [level, i32]]
+          args: [[state, ref<CharacterSkills>], [school, SkillSchool], [level, i32]]
           return: i32
           body:
             - decl: [tier, i32, { +: [1, { "/": [{ call: [<.known_in, state, school] }, 2] }] }]
@@ -236,10 +244,10 @@
                 body:
                   - call: [parts.push, ""]
             - decl: [ask, SkillContext]
-            - set: [ask.school, { at: [parts, 0] }]
-            - set: [ask.use, { at: [parts, 1] }]
+            - set: [ask.school, { call: [<.skill_catalog.school_value, { at: [parts, 0] }] }]
+            - set: [ask.use, { call: [<.skill_catalog.use_value, { at: [parts, 1] }] }]
             - set: [ask.tier, { call: [<.insight_tier, state, ask.school, stats.level] }]
-            - set: [ask.source, "deed"]
+            - set: [ask.source, SkillSource.deed]
             - set: [ask.source_ref, { at: [parts, 2] }]
             - return: { call: [<.context, state, stats, race, ask] }
 
@@ -256,24 +264,29 @@
             - decl: [task, AiJob]
             - set: [task.kind, "skill_generate"]
             - set: [task.cache_key, ""]
-            - set: [task.context, { call: [sys.serialize, ctx] }]
+            # the AI reads names, not enum numbers
+            - if: [{ eq: [<.codec, null] }, true]
+              then:
+                - set: [<.codec, { new: SkillWireCodec }]
+            - decl: [wire, ContextWire, { call: [<.codec.context_out, ctx] }]
+            - set: [task.context, { call: [sys.serialize, wire] }]
             - decl: [school_rule, string, "Pick the school that fits the character's focus and story."]
-            - if: [{ gt: [ctx.school.len, 0] }, true]
+            - if: [{ gt: [wire.school.len, 0] }, true]
               then:
-                - set: [school_rule, "The school is ${ctx.school}."]
+                - set: [school_rule, "The school is ${wire.school}."]
             - decl: [use_rule, string, "Pick active, passive or mechanic."]
-            - if: [{ gt: [ctx.use.len, 0] }, true]
+            - if: [{ gt: [wire.use.len, 0] }, true]
               then:
-                - set: [use_rule, "The use is ${ctx.use}."]
-            - decl: [budget, i32, { call: [cat.budget, ctx.tier, "active"] }]
-            - decl: [calm, i32, { call: [cat.budget, ctx.tier, "passive"] }]
-            - decl: [outside, i32, { call: [cat.budget, ctx.tier, "mechanic"] }]
+                - set: [use_rule, "The use is ${wire.use}."]
+            - decl: [budget, i32, { call: [cat.budget, ctx.tier, SkillUse.active] }]
+            - decl: [calm, i32, { call: [cat.budget, ctx.tier, SkillUse.passive] }]
+            - decl: [outside, i32, { call: [cat.budget, ctx.tier, SkillUse.mechanic] }]
             - decl: [schools, string, { call: [cat.schools.join, ", "] }]
             - decl: [creatures, string, { call: [cat.creatures.join, ", "] }]
             - decl: [forms, string, { call: [cat.forms.join, ", "] }]
             - decl: [elements, string, { call: [cat.elements.join, ", "] }]
             - decl: [channels, string, { call: [cat.channel_text] }]
-            - set: [task.task, "Write one new skill for this character (context: race, level, attributes, focus sliders over the schools ${schools}, known skills). ${school_rule} ${use_rule} Tier ${ctx.tier}, source ${ctx.source} '${ctx.source_ref}'. The skill grows with 1 to ${cat.scales_max} attributes that suit the character. 1 to ${cat.effects_max} effects, each from these channels (amount in the given range; an effect costs amount/max in %, times 1.5 on group or area; a channel ending in .* takes an attribute name, e.g. attr.strength):\n${channels}Budget: ${budget} % for active, ${calm} % for passive, ${outside} % for mechanic skills. Active skills have a role matching one effect and a cooldown of ${cat.cooldown_min}..${cat.cooldown_max} s; passive skills role none, cooldown 0; mechanic skills role none, cooldown 0 (always on) or ${cat.mechanic_cooldown_min}..${cat.cooldown_max} s. A summon.count effect needs a creature (${creatures}), a transform effect a form (${forms}). Element one of ${elements}. Name not among the known skills. 'story' is one sentence on how the skill grew from this character's past."]
+            - set: [task.task, "Write one new skill for this character (context: race, level, attributes, focus sliders over the schools ${schools}, known skills). ${school_rule} ${use_rule} Tier ${ctx.tier}, source ${wire.source} '${ctx.source_ref}'. The skill grows with 1 to ${cat.scales_max} attributes that suit the character. 1 to ${cat.effects_max} effects, each from these channels (amount in the given range; an effect costs amount/max in %, times 1.5 on group or area; a channel ending in .* takes an attribute name, e.g. attr.strength):\n${channels}Budget: ${budget} % for active, ${calm} % for passive, ${outside} % for mechanic skills. Active skills have a role matching one effect and a cooldown of ${cat.cooldown_min}..${cat.cooldown_max} s; passive skills role none, cooldown 0; mechanic skills role none, cooldown 0 (always on) or ${cat.mechanic_cooldown_min}..${cat.cooldown_max} s. A summon.count effect needs a creature (${creatures}), a transform effect a form (${forms}). Element one of ${elements}. Name not among the known skills. 'story' is one sentence on how the skill grew from this character's past."]
             - set: [task.input, "${player_text}"]
             - return: task
 

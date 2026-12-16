@@ -25,8 +25,7 @@
       - while:
           condition: { lt: [roll, count] }
           body:
-            - decl: [school, string, { call: [kit.lore.school_pick, state, roll] }]
-            - decl: [slot, i32, { call: [kit.skill_catalog.schools.index_of, school] }]
+            - decl: [slot, i32, { call: [kit.lore.school_pick, state, roll] }]
             - idx: [hits, slot, { +: [{ at: [hits, slot] }, 1] }]
             - set: [roll, { +: [roll, 1] }]
       - return: hits
@@ -65,7 +64,7 @@
 
       # finds follow the focus: summoning at 60 % (weight 70 of 160) turns up most
       - decl: [state, CharacterSkills]
-      - call: [kit.rules.focus_set, state, "summoning", 60]
+      - call: [kit.rules.focus_set, state, SkillSchool.summoning, 60]
       - decl: [hits, list<i32>, { call: [spread, kit, state, 1600] }]
       - decl: [summon_hits, i32, { at: [hits, 1] }]
       - decl: [martial_hits, i32, { at: [hits, 2] }]
@@ -73,15 +72,15 @@
         then:
           - set: [red, { +: [red, { call: [missing, "school spread: summoning ${summon_hits}, martial ${martial_hits} of 1600"] }] }]
       # chance: 3 % + focus * 20 %: summoning 15 %, martial 4 %
-      - decl: [summon_chance, i32, { call: [kit.lore.find_chance, state, "summoning"] }]
-      - decl: [martial_chance, i32, { call: [kit.lore.find_chance, state, "martial"] }]
+      - decl: [summon_chance, i32, { call: [kit.lore.find_chance, state, SkillSchool.summoning] }]
+      - decl: [martial_chance, i32, { call: [kit.lore.find_chance, state, SkillSchool.martial] }]
       - if: [{ or: [{ neq: [summon_chance, 15] }, { neq: [martial_chance, 4] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "find chance ${summon_chance} / ${martial_chance}"] }] }]
       # a find: rolls 0..18 land in faith, 30 in summoning
       - decl: [rolls, list<i32>, [30, 10, 0]]
       - decl: [found, Lore, { call: [kit.lore.find, state, 7, "old_chest", rolls] }]
-      - if: [{ or: [{ neq: [found.school, "summoning"] }, { neq: [found.tier, 3] }, { eq: [found.kind, "essence"] }, { eq: [found.kind.len, 0] }, { neq: [found.origin, "old_chest"] }] }, true]
+      - if: [{ or: [{ neq: [found.school, SkillSchool.summoning] }, { neq: [found.tier, 3] }, { eq: [found.kind, "essence"] }, { eq: [found.kind.len, 0] }, { neq: [found.origin, "old_chest"] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "find: '${found.kind}' ${found.school} tier ${found.tier}"] }] }]
       - decl: [miss_rolls, list<i32>, [30, 15, 0]]
@@ -91,7 +90,7 @@
           - set: [red, { +: [red, { call: [missing, "find above the chance gave '${nothing.kind}'"] }] }]
 
       # an essence from a special enemy, as an item
-      - decl: [drop, Lore, { call: [kit.lore.essence, "necromancer", 5, "summoning"] }]
+      - decl: [drop, Lore, { call: [kit.lore.essence, "necromancer", 5, SkillSchool.summoning] }]
       - decl: [drop_error, list<string>, { call: [kit.lore.lore_check, drop] }]
       - if: [{ or: [{ neq: [drop.tier, 2] }, { neq: [drop.kind, "essence"] }, { gt: [drop_error.len, 0] }] }, true]
         then:
@@ -117,7 +116,7 @@
       - set: [stats.level, 4]
       - set: [study, { call: [kit.lore.study, state, stats, "elf", essence] }]
       - decl: [ctx, SkillContext, study.context]
-      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, false] }, { neq: [ctx.school, "summoning"] }, { neq: [ctx.source, "essence"] }, { neq: [ctx.source_ref, "necromancer"] }, { neq: [ctx.tier, 2] }, { neq: [ctx.attributes.len, 17] }] }, true]
+      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, false] }, { neq: [ctx.school, SkillSchool.summoning] }, { neq: [ctx.source, SkillSource.essence] }, { neq: [ctx.source_ref, "necromancer"] }, { neq: [ctx.tier, 2] }, { neq: [ctx.attributes.len, 17] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "study essence: '${study.error}' ${ctx.school} ${ctx.source}:${ctx.source_ref}"] }] }]
       - decl: [ctx_error, list<string>, { call: [kit.skills.context_check, ctx] }]
@@ -128,11 +127,13 @@
       # a book with an open school goes to what the reader looks at most; kept, teaches once
       - decl: [open_book, Lore]
       - set: [open_book.kind, "book"]
+      - set: [open_book.school, SkillSchool.any]
+      - set: [open_book.use, SkillUse.any]
       - set: [open_book.tier, 1]
       - set: [open_book.origin, "ruin_library"]
       - decl: [book, Item, { call: [kit.lore.item, open_book] }]
       - set: [study, { call: [kit.lore.study, state, stats, "elf", book] }]
-      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, true] }, { neq: [study.context.school, "summoning"] }, { neq: [book.name, "Tome of the Unknown"] }] }, true]
+      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, true] }, { neq: [study.context.school, SkillSchool.summoning] }, { neq: [book.name, "Tome of the Unknown"] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "open book: '${study.error}' ${study.context.school} '${book.name}'"] }] }]
       - call: [kit.lore.learned, state, book]

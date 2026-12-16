@@ -155,8 +155,8 @@
     body:
       - decl: [tome, Lore]
       - set: [tome.kind, "book"]
-      - set: [tome.school, "faith"]
-      - set: [tome.use, "active"]
+      - set: [tome.school, SkillSchool.faith]
+      - set: [tome.use, SkillUse.active]
       - set: [tome.tier, 1]
       - set: [tome.origin, "test_shelf"]
       - call: [game.inventory.pick_up, { call: [game.skill_play.kit.lore.item, tome] }]

@@ -33,6 +33,7 @@
 - import: "src/shared/api/ai_job.aiml"
 - import: "src/shared/story/story_validator.aiml"
 - import: "src/shared/skill/skill_validator.aiml"
+- import: "src/shared/skill/skill_wire_codec.aiml"
 - import: "src/shared/world/zone_plan.aiml"
 - import: "src/server/store/data_store.aiml"
 - import: "src/server/ai/chronicle_keeper.aiml"
@@ -234,17 +235,25 @@
                 - decl: [checker, ptr<ZonePlanChecker>, { new: ZonePlanChecker }]
                 - call: [checker.setup, <.validator.catalogs.enemy_kinds]
                 - return: { call: [checker.check, plan] }
-            # skill_generate: job.context is the SkillContext as JSON; the
-            # skill must fit it (tier, school, use, source, not known yet)
+            # skill_generate: the answer and job.context (ContextWire) carry
+            # names; as enums the skill must fit the request (tier, school,
+            # use, source, not known yet).  Unknown names are findings too.
             - if: [{ eq: [which, 4] }, true]
               then:
-                - decl: [skill, Skill, { call: [sys.deserialize, json, "Skill"] }]
+                - decl: [codec, ptr<SkillWireCodec>, { new: SkillWireCodec }]
+                - decl: [wrong, list<string>]
+                - decl: [skill, Skill, { call: [codec.skill_json, json, wrong] }]
                 - decl: [ctx_text, string, { call: [<.job.context.trim] }]
+                - decl: [found, list<string>]
                 - if: [{ eq: [{ call: [ctx_text.starts_with, "{"] }, 0] }, true]
                   then:
-                    - return: { call: [<.skills.skill_check, skill] }
-                - decl: [ctx, SkillContext, { call: [sys.deserialize, ctx_text, "SkillContext"] }]
-                - return: { call: [<.skills.skill_fits, skill, ctx] }
+                    - set: [found, { call: [<.skills.skill_check, skill] }]
+                  else:
+                    - decl: [ctx_wire, ContextWire, { call: [sys.deserialize, ctx_text, "ContextWire"] }]
+                    - decl: [ctx, SkillContext, { call: [codec.context_in, ctx_wire, wrong] }]
+                    - set: [found, { call: [<.skills.skill_fits, skill, ctx] }]
+                - call: [wrong.extend, found]
+                - return: wrong
             - call: [error.push, "No check for kind '${entry.kind}'"]
             - return: error
 
