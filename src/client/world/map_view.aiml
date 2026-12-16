@@ -301,6 +301,11 @@
             - if: [{ and: [{ gt: [<.skin_layer.len, 0] }, { eq: [layer, <.skin_layer] }] }, true]
               then:
                 - return: "tile_${map.skin}_${mask}"
+            # Wasser und Fels gibt es je Haut mit deren Grund (draussen).
+            - decl: [skinned, list<string>, ["water", "rock"]]
+            - if: [{ and: [{ eq: [<.skin_layer, "path"] }, { call: [skinned.contains, layer] }] }, true]
+              then:
+                - return: "tile_${layer}_${map.skin}_${mask}"
             - return: { call: [<.graphics.tile, map.sentence_layer, map.sentence_trunk, layer, mask] }
 
       - def:

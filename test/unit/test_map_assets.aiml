@@ -34,6 +34,22 @@
                   - set: [error, { +: [error, { call: [missing, { call: [graphics.tile, "", "", { at: [layers, l_idx] }, mask] }] }] }]
                   - set: [mask, { +: [mask, 1] }]
             - set: [l_idx, { +: [l_idx, 1] }]
+      # Wasser und Fels je Haut draussen: tile_<boden>_<haut>_<maske>
+      - decl: [outside_skins, list<string>, ["meadow", "cursed"]]
+      - decl: [skinned, list<string>, ["water", "rock"]]
+      - decl: [o_idx, i32, 0]
+      - while:
+          condition: { lt: [o_idx, 4] }
+          body:
+            - decl: [o_mask, i32, 0]
+            - while:
+                condition: { lt: [o_mask, 16] }
+                body:
+                  - decl: [o_layer, string, { at: [skinned, { "/": [o_idx, 2] }] }]
+                  - decl: [o_skin, string, { at: [outside_skins, { "%": [o_idx, 2] }] }]
+                  - set: [error, { +: [error, { call: [missing, "tile_${o_layer}_${o_skin}_${o_mask}"] }] }]
+                  - set: [o_mask, { +: [o_mask, 1] }]
+            - set: [o_idx, { +: [o_idx, 1] }]
       # Haeute (Nikolais Saetze): tile_<haut>_<maske>
       - decl: [skins, list<string>, ["meadow", "cursed", "dungeon"]]
       - decl: [s_idx, i32, 0]
