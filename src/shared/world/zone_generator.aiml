@@ -11,6 +11,11 @@
 # geprueft) kommen Name, Beschreibung, Boden und Gegnerarten aus dem Plan;
 # der Grundriss bleibt Sache dieses Generators.  Danach stellt der
 # ZoneFurnisher Haendler, Bewohner, Hoehle oder Portal.
+#
+# Groesse je Zone zufaellig (Nikolai, 16.12.2026: "unterschiedlich halt"):
+# 20x15, 32x24, 48x36 oder 64x48 Kacheln (`size_roll`).  Plant Claude eine
+# Siedlung (Haendler oder zwei Bewohner), wird sie mindestens 48x36 gross.
+# Flecken, Baeume und Gegner wachsen mit der Flaeche (`area`).
 
 - import: "src/shared/world/map_validator.aiml"
 - import: "src/shared/combat/enemy_catalog.aiml"
@@ -32,7 +37,44 @@
       - [plan_ready,  bool, false, { access: public }]
       # Zonen vom Start bis hierher (ZoneTravel setzt es vor `generate`).
       - [depth,       i32, 1, { access: public }]
+      # Flaeche in Einheiten von 20x15 (1 = klein), gesetzt von size_roll
+      - [area,        i32, 1, { access: public }]
+      # 1 = immer 20x15 (Tests mit fester Groesse)
+      - [size_fixed,  i32, 0, { access: public }]
     methods:
+      # Groesse der naechsten Zone aus dem Seed (deterministisch).
+      - def:
+          name: size_roll
+          access: public
+          args: [[seed, i32]]
+          body:
+            - set: [<.width, 20]
+            - set: [<.height, 15]
+            - set: [<.area, 1]
+            - if: [{ eq: [<.size_fixed, 1] }, true]
+              then:
+                - return: null
+            - call: [<.sow, { +: [{ "*": [seed, 31] }, 11] }]
+            - decl: [roll, i32, { call: [<.chance, 100] }]
+            - decl: [step, i32, 0]
+            - if: [{ ge: [roll, 40] }, true]
+              then:
+                - set: [step, 1]
+            - if: [{ ge: [roll, 70] }, true]
+              then:
+                - set: [step, 2]
+            - if: [{ ge: [roll, 88] }, true]
+              then:
+                - set: [step, 3]
+            - if: [{ and: [{ eq: [<.plan_ready, true] }, { or: [{ eq: [<.plan.merchant, true] }, { ge: [<.plan.npcs.len, 2] }] }, { lt: [step, 2] }] }, true]
+              then:
+                - set: [step, 2]
+            - decl: [widths, list<i32>, [20, 32, 48, 64]]
+            - decl: [heights, list<i32>, [15, 24, 36, 48]]
+            - set: [<.width, { at: [widths, step] }]
+            - set: [<.height, { at: [heights, step] }]
+            - set: [<.area, { "/": [{ "*": [<.width, <.height] }, 300] }]
+
       # Minimal-Standard-Generator (Park/Miller, Schrage-Zerlegung), ganz in
       # i32, damit derselbe Seed nativ und in WASM dieselbe Zone ergibt
       # (math.random ist nicht seedbar; i64 verhaelt sich in wasm32 anders).
@@ -299,7 +341,7 @@
                 body:
                   - call: [lines.push, grass]
                   - set: [row, { +: [row, 1] }]
-            - decl: [patches, i32, { +: [4, { call: [<.chance, 3] }] }]
+            - decl: [patches, i32, { "*": [{ +: [4, { call: [<.chance, 3] }] }, <.area] }]
             - decl: [f_idx, i32, 0]
             - while:
                 condition: { lt: [f_idx, patches] }
@@ -357,11 +399,11 @@
                 body:
                   - set: [round, { +: [round, 1] }]
             # Baeume auf Gras, nicht direkt am Weg.
-            - decl: [trees, i32, { +: [4, { call: [<.chance, 5] }] }]
+            - decl: [trees, i32, { "*": [{ +: [4, { call: [<.chance, 5] }] }, <.area] }]
             - decl: [b_idx, i32, 0]
             - decl: [b_attempt, i32, 0]
             - while:
-                condition: { and: [{ lt: [b_idx, trees] }, { lt: [b_attempt, 60] }] }
+                condition: { and: [{ lt: [b_idx, trees] }, { lt: [b_attempt, { "*": [60, <.area] }] }] }
                 body:
                   - set: [b_attempt, { +: [b_attempt, 1] }]
                   - decl: [tree_x, i32, { +: [1, { call: [<.chance, { -: [<.width, 2] }] }] }]
@@ -437,6 +479,7 @@
                 - set: [<.furnisher, { new: ZoneFurnisher }]
             - decl: [cat, ref<EnemyCatalog>, <.enemy_catalog]
             - decl: [with_enemies, bool, { gt: [cat.kinds.len, 0] }]
+            - call: [<.size_roll, seed]
             - decl: [attempt, i32, 0]
             - decl: [ask, WorldFragment]
             - while:
@@ -538,11 +581,11 @@
               then:
                 - return: null
             # Draussen ein bis drei; Hoehlenbewohner zaehlen nicht mit.
-            - decl: [count, i32, { +: [ask.enemy.len, { +: [1, { call: [<.chance, 3] }] }] }]
-            - set: [count, { call: [math.min, count, cat.per_zone] }]
+            - decl: [count, i32, { +: [ask.enemy.len, { "*": [{ +: [1, { call: [<.chance, 3] }] }, <.area] }] }]
+            - set: [count, { call: [math.min, count, { "*": [cat.per_zone, <.area] }] }]
             - decl: [attempts, i32, 0]
             - while:
-                condition: { and: [{ lt: [ask.enemy.len, count] }, { lt: [attempts, 60] }] }
+                condition: { and: [{ lt: [ask.enemy.len, count] }, { lt: [attempts, { "*": [60, <.area] }] }] }
                 body:
                   - set: [attempts, { +: [attempts, 1] }]
                   - decl: [column, i32, { +: [3, { call: [<.chance, { -: [<.width, 6] }] }] }]

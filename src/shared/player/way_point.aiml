@@ -1,0 +1,12 @@
+# WayPoint: ein gemerkter Ort des Wegsteins (Nikolai, 16.12.2026: "ein Item,
+# in dem man 3 Orte speichern kann, zu denen man sich beamen kann").
+# Steht im SaveState (`waypoints`).  zone_id "" = Platz frei.
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: WayPoint
+    fields:
+      - [zone_id,   string]
+      - [zone_name, string]
+      - [column,    i32]
+      - [row,       i32]

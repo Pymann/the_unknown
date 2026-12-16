@@ -1,0 +1,218 @@
+# WaystoneWindow: der Wegstein (Nikolai, 16.12.2026: "ein Item, in dem man
+# 3 Orte speichern kann, zu denen man sich beamen kann").
+#
+# Jeder Held hat einen Wegstein im Beutel (`ensure`).  Im Beutel "USE" oeffnet
+# dieses Fenster: drei Plaetze, je "MARK" (merkt den Ort, an dem der Held
+# draussen steht) und "GO" (springt dorthin, ZoneTravel.jump).  Die Orte
+# stehen im SaveState (`waypoints`).  Die Logik (`mark`, `line`) laeuft ohne
+# GL und hat einen Unit-Test.
+
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/world/zone_travel.aiml"
+- import: "src/shared/player/inventory.aiml"
+- import: "src/shared/player/way_point.aiml"
+
+- prefab:
+    name: WaystonePanel
+    width: 320
+    height: 200
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 200 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 200, height: 10, label: "WAYSTONE", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 286, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: place_0, type: label, pos_x: 12, pos_y: 44, width: 160, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: mark_0, type: button, pos_x: 176, pos_y: 36, width: 64, height: 30, label: "MARK", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: jump_0, type: button, pos_x: 246, pos_y: 36, width: 64, height: 30, label: "GO", bg_color: 0x3A2060FF, hover_color: 0x5A3090FF, active_color: 0x7A40B0FF, border_color: 0xB060FFFF, border_width: 1.0, color: 0xF4E0FFFF, font: "press_start", font_size: 8 }
+      - { name: place_1, type: label, pos_x: 12, pos_y: 92, width: 160, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: mark_1, type: button, pos_x: 176, pos_y: 84, width: 64, height: 30, label: "MARK", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: jump_1, type: button, pos_x: 246, pos_y: 84, width: 64, height: 30, label: "GO", bg_color: 0x3A2060FF, hover_color: 0x5A3090FF, active_color: 0x7A40B0FF, border_color: 0xB060FFFF, border_width: 1.0, color: 0xF4E0FFFF, font: "press_start", font_size: 8 }
+      - { name: place_2, type: label, pos_x: 12, pos_y: 140, width: 160, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: mark_2, type: button, pos_x: 176, pos_y: 132, width: 64, height: 30, label: "MARK", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: jump_2, type: button, pos_x: 246, pos_y: 132, width: 64, height: 30, label: "GO", bg_color: 0x3A2060FF, hover_color: 0x5A3090FF, active_color: 0x7A40B0FF, border_color: 0xB060FFFF, border_width: 1.0, color: 0xF4E0FFFF, font: "press_start", font_size: 8 }
+      - { name: hint_text, type: label, pos_x: 12, pos_y: 176, width: 296, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: WaystoneWindow
+    members:
+      - [panel,  prefab_instance, null, { access: public }]
+      # immer genau drei Plaetze (zone_id "" = frei)
+      - [points, list<WayPoint>, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - while:
+                condition: { lt: [<.points.len, 3] }
+                body:
+                  - decl: [empty, WayPoint]
+                  - call: [<.points.push, empty]
+
+      # Gespeicherte Orte uebernehmen (alter Stand: leer).
+      - def:
+          name: adopt
+          access: public
+          args: [[saved, list<WayPoint>]]
+          body:
+            - call: [<.points.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { and: [{ lt: [idx, saved.len] }, { lt: [idx, 3] }] }
+                body:
+                  - call: [<.points.push, { at: [saved, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.setup]
+
+      # Ein Wegstein im Beutel, falls keiner da ist (und Platz ist).
+      - def:
+          name: ensure
+          access: public
+          args: [[inventory, ref<Inventory>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, inventory.bag.len] }
+                body:
+                  - decl: [thing, Item, { at: [inventory.bag, idx] }]
+                  - if: [{ eq: [thing.item_id, "waystone"] }, true]
+                    then:
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [stone, Item]
+            - set: [stone.item_id, "waystone"]
+            - set: [stone.name, "Waystone"]
+            - set: [stone.symbol, "rune"]
+            - set: [stone.description, "Remembers three places. USE: mark where you stand, or go back to a mark."]
+            - call: [inventory.pick_up, stone]
+
+      # Platz `slot` mit dem Ort des Helden belegen.  Drinnen geht es nicht.
+      - def:
+          name: mark
+          access: public
+          args: [[slot, i32], [world, ref<WorldScene>]]
+          return: string
+          body:
+            - call: [<.setup]
+            - if: [{ ge: [world.place_idx, 0] }, true]
+              then:
+                - return: "The waystone only listens under the open sky."
+            - decl: [point, WayPoint]
+            - set: [point.zone_id, "${world.fragment.zone.zone_id}"]
+            - set: [point.zone_name, "${world.fragment.zone.name}"]
+            - set: [point.column, { call: [world.hero.column] }]
+            - set: [point.row, { call: [world.hero.row] }]
+            - idx: [<.points, slot, point]
+            - return: "Marked: ${point.zone_name}."
+
+      # Text eines Platzes.
+      - def:
+          name: line
+          access: public
+          args: [[slot, i32]]
+          return: string
+          body:
+            - call: [<.setup]
+            - decl: [point, WayPoint, { at: [<.points, slot] }]
+            - decl: [number, i32, { +: [slot, 1] }]
+            - if: [{ eq: [point.zone_id.len, 0] }, true]
+              then:
+                - return: "${number}: (empty)"
+            - return: "${number}: ${point.zone_name}"
+
+      # Zum Platz `slot` springen.  "" = leer.
+      - def:
+          name: travel
+          access: public
+          args: [[slot, i32], [world, ref<WorldScene>], [travel, ref<ZoneTravel>]]
+          return: string
+          body:
+            - call: [<.setup]
+            - decl: [point, WayPoint, { at: [<.points, slot] }]
+            - if: [{ eq: [point.zone_id.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [notice, string, { call: [travel.jump, world, point.zone_id, point.column, point.row] }]
+            - if: [{ eq: [notice.len, 0] }, true]
+              then:
+                - return: "The waystone has forgotten that place."
+            - return: notice
+
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>]]
+          body:
+            - call: [<.setup]
+            - set: [<.panel, { call: [engine.instantiate, "WaystonePanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 320, 200] }]
+            - call: [<.panel.set_z, 50]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.hide]
+
+      - def:
+          name: show
+          access: public
+          args: [[pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.refresh]
+            - call: [<.panel.set_text, "hint_text", "MARK where you stand, GO to jump."]
+            - call: [<.panel.set_pos, pos_x, pos_y]
+            - call: [<.panel.set_visible, 1]
+
+      - def:
+          name: refresh
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - call: [<.panel.set_text, "place_${idx}", { call: [<.line, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      - def:
+          name: shown
+          access: public
+          return: bool
+          body:
+            - return: { eq: [{ call: [<.panel.get_visible] }, 1] }
+
+      # Ein Bild.  Rueckgabe: Meldung fuers HUD; "@close" = schliessen,
+      # "@go:<text>" = gesprungen (Fenster zu, Zone neu).
+      - def:
+          name: tick
+          access: public
+          args: [[world, ref<WorldScene>], [travel, ref<ZoneTravel>]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: ""
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+              then:
+                - return: "@close"
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - if: [{ call: [<.panel.child_clicked, "mark_${idx}"] }, true]
+                    then:
+                      - decl: [said, string, { call: [<.mark, idx, world] }]
+                      - call: [<.refresh]
+                      - call: [<.panel.set_text, "hint_text", said]
+                      - return: ""
+                  - if: [{ call: [<.panel.child_clicked, "jump_${idx}"] }, true]
+                    then:
+                      - decl: [went, string, { call: [<.travel, idx, world, travel] }]
+                      - if: [{ gt: [went.len, 0] }, true]
+                        then:
+                          - return: "@go:${went}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""

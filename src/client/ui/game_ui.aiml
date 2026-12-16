@@ -33,6 +33,7 @@
 - import: "src/client/world/special_places.aiml"
 - import: "src/client/ui/skill_sheet.aiml"
 - import: "src/client/world/way_marks.aiml"
+- import: "src/client/ui/waystone_window.aiml"
 
 - class:
     name: GameUi
@@ -95,6 +96,7 @@
       - [skill_sheet, ptr<SkillSheet>, null, { access: public }]
       # quest arrow at the hero, portal labels (WayMarks)
       - [way,        ptr<WayMarks>, null, { access: public }]
+      - [waystone,   ptr<WaystoneWindow>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -162,6 +164,8 @@
             - call: [<.quest_log.build, <.painter]
             - set: [<.way, { new: WayMarks }]
             - call: [<.way.build]
+            - set: [<.waystone, { new: WaystoneWindow }]
+            - call: [<.waystone.build, <.painter]
             - set: [<.skill_play, { new: SkillPlay }]
             - call: [<.skill_play.setup]
             - set: [<.skill_play.ai_client, <.story.ai_client]
@@ -367,6 +371,7 @@
             - call: [<.points.apply, <.stats]
             - call: [<.points.hide]
             - call: [<.creation.hide]
+            - call: [<.waystone.ensure, <.inventory]
             - call: [<.key_adopt]
             - if: [{ gt: [<.creation.claude_key.len, 0] }, true]
               then:
@@ -464,6 +469,7 @@
             - set: [progress.has_stats, true]
             - set: [progress.stats, <.stats]
             - set: [progress.skills, <.skill_play.state]
+            - set: [progress.waypoints, <.waystone.points]
             - call: [<.store.progress_write, progress]
             - call: [<.store.facts_write, <.story.facts.facts]
 
@@ -479,12 +485,14 @@
                 - set: [<.stats, progress.stats]
                 - call: [<.attributes.fill_missing, <.stats]
             - call: [<.skill_play.adopt, progress.skills]
+            - call: [<.waystone.adopt, progress.waypoints]
             - if: [{ eq: [progress.has_inventory, false] }, true]
               then:
                 - return: null
             - set: [<.inventory.bag, progress.bag]
             - set: [<.inventory.equipment, progress.equipment]
             - set: [<.inventory.gold, progress.gold]
+            - call: [<.waystone.ensure, <.inventory]
             # Fakten vom Server (ein alter Stand ist dort schon umgezogen)
             - decl: [known_facts, list<WorldFact>, { call: [<.store.facts_read] }]
             - decl: [idx, i32, 0]
@@ -727,11 +735,26 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: all
 
+      # Wegstein-Fenster: MARK/GO; nach einem Sprung schliessen (schreibt).
+      - def:
+          name: waystone_tick
+          access: public
+          body:
+            - decl: [said, string, { call: [<.waystone.tick, <.world, <.travel] }]
+            - if: [{ eq: [said, "@close"] }, true]
+              then:
+                - call: [<.window_close]
+            - if: [{ call: [said.starts_with, "@go:"] }, true]
+              then:
+                - call: [<.window_close]
+                - call: [<.hud.report, { call: [said.substr, 4] }]
+
       - def:
           name: window_close
           access: public
           body:
             - call: [<.inventory_window.hide]
+            - call: [<.waystone.hide]
             - call: [<.sheet.hide]
             - call: [<.menu.hide]
             - call: [<.map.hide]
@@ -1400,6 +1423,14 @@
             - if: [{ eq: [bag_choice, 1] }, true]
               then:
                 - call: [<.window_close]
+            - if: [{ eq: [bag_choice, 3] }, true]
+              then:
+                - call: [<.window_close]
+                - set: [<.world.locked, 1]
+                # open 0 (Beutel): window_close schreibt den Stand mit den Orten
+                - set: [<.open, 0]
+                - call: [<.waystone.show, { call: [<.start.layout.window_x, 320, 58] }, { call: [<.start.layout.window_y, 200, 104] }]
+            - call: [<.waystone_tick]
             - if: [{ eq: [bag_choice, 2] }, true]
               then:
                 - call: [<.skill_say, { call: [<.skill_play.read, <.inventory, <.inventory_window.read_slot, <.stats, <.hero.race] }]

@@ -80,6 +80,7 @@
           body:
             - decl: [with, WorldFragment, { call: [generator.generate, { "*": [g_seed, 104729] }, "start_town", "north"] }]
             - decl: [g_error, list<string>]
+            - set: [checker.zone_area, generator.area]
             - call: [checker.check, g_error, with.enemy]
             - decl: [outside, i32, 0]
             - decl: [g_idx, i32, 0]
@@ -97,7 +98,7 @@
                           - print: ["FAIL enemy ${foe.enemy_id} does not stand on grass"]
                           - set: [failures, { +: [failures, 1] }]
                   - set: [g_idx, { +: [g_idx, 1] }]
-            - if: [{ or: [{ lt: [outside, 1] }, { gt: [outside, 3] }, { gt: [g_error.len, 0] }] }, true]
+            - if: [{ or: [{ lt: [outside, 1] }, { gt: [outside, { "*": [3, generator.area] }] }, { gt: [g_error.len, 0] }] }, true]
               then:
                 - print: ["FAIL seed ${g_seed}: ${outside} enemies outside, ${g_error.len} errors"]
                 - set: [failures, { +: [failures, 1] }]

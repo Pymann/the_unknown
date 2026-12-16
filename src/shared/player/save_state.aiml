@@ -13,6 +13,7 @@
 - import: "src/shared/story/world_fact.aiml"
 - import: "src/shared/player/stats.aiml"
 - import: "src/shared/skill/skill_state.aiml"
+- import: "src/shared/player/way_point.aiml"
 
 - model:
     name: SaveState
@@ -36,6 +37,8 @@
       # skills, focus sliders, practice, insights (doc/spec/skills.md);
       # an older save reads as empty: SkillRules.ready fills focus and practice
       - [skills,      CharacterSkills]
+      # die drei Orte des Wegsteins (WaystoneWindow); alter Stand: leer
+      - [waypoints,   list<WayPoint>]
 
 - model:
     name: ZoneProgress

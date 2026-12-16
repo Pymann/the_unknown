@@ -239,6 +239,11 @@
                   then:
                     - call: [<.panel.set_text, "button_action", "READ"]
                     - call: [<.panel.set_child_visible, "button_action", 1]
+                # the waystone: USE (WaystoneWindow)
+                - if: [{ eq: [thing.item_id, "waystone"] }, true]
+                  then:
+                    - call: [<.panel.set_text, "button_action", "USE"]
+                    - call: [<.panel.set_child_visible, "button_action", 1]
             - if: [{ eq: [<.selection_kind, 2] }, true]
               then:
                 - set: [thing, { at: [<.inventory.equipment, <.selection_idx] }]
@@ -323,6 +328,11 @@
                 - if: [{ eq: [<.selection_kind, 1] }, true]
                   then:
                     - decl: [chosen, Item, { at: [<.inventory.bag, <.selection_idx] }]
+                    - if: [{ eq: [chosen.item_id, "waystone"] }, true]
+                      then:
+                        - set: [<.selection_kind, 0]
+                        - set: [<.selection_idx, -1]
+                        - return: 3
                     - if: [{ gt: [chosen.lore.kind.len, 0] }, true]
                       then:
                         - set: [<.read_slot, <.selection_idx]

@@ -65,8 +65,9 @@
                       - decl: [place, Place, { at: [ask.places, o_idx] }]
                       - if: [{ eq: [place.place_type, "cave_entrance"] }, true]
                         then:
-                          - decl: [bottom, string, { at: [place.inside.ground, 9] }]
-                          - if: [{ or: [{ neq: [place.inside.width, 14] }, { neq: [place.inside.objects.len, 1] }, { neq: [{ call: [bottom.substr, 6, 2] }, "__"] }] }, true]
+                          - decl: [bottom, string, { at: [place.inside.ground, { -: [place.inside.height, 1] }] }]
+                          - decl: [door_x, i32, { -: [{ "/": [place.inside.width, 2] }, 1] }]
+                          - if: [{ or: [{ lt: [place.inside.width, 14] }, { neq: [place.inside.ground.len, place.inside.height] }, { neq: [place.inside.objects.len, 1] }, { neq: [{ call: [bottom.substr, door_x, 2] }, "__"] }] }, true]
                             then:
                               - print: ["FAIL seed ${seed}: cave without chest or exit"]
                               - set: [red, { +: [red, 1] }]
