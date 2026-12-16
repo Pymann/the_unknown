@@ -264,6 +264,11 @@
             - call: [<.world.show, <.state]
             - call: [<.travel.remember, ask]
             - call: [<.story.facts.off_fragment, ask]
+            # der Held steht jetzt dort: Ortsanzeige mitziehen
+            - set: [<.hero.zone_id, "${ask.zone.zone_id}"]
+            - if: [{ eq: [<.state, 1] }, true]
+              then:
+                - call: [<.stat_show]
 
       # Nach dem Laden der Voelker (race_add) aufrufen.
       - def:
@@ -286,6 +291,10 @@
                     then:
                       - return: zone.name
                   - set: [idx, { +: [idx, 1] }]
+            # geladen, aber noch nicht in der Zonenliste: der Name aus dem Fragment
+            - if: [{ and: [{ eq: [<.world.fragment.zone.zone_id, <.hero.zone_id] }, { gt: [<.hero.zone_id.len, 0] }] }, true]
+              then:
+                - return: "${<.world.fragment.zone.name}"
             - return: "Unknown"
 
       # Start: gibt es Charaktere auf dem Geraet, die Auswahl zeigen, sonst
