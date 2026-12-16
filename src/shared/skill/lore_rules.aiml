@@ -41,8 +41,9 @@
       - [skill_catalog, ref<SkillCatalog>, null, { access: public }]
       - [rules, ref<SkillRules>, null, { access: public }]
       - [kinds, list<LoreKind>, null, { access: public }]
-      - [find_base,  i32, 3,  { access: public }]
-      - [find_focus, i32, 20, { access: public }]
+      # per mille (lore_find, lore_find_focus)
+      - [find_base,  i32, 4,  { access: public }]
+      - [find_focus, i32, 30, { access: public }]
       - [level_per_tier, i32, 3, { access: public }]
       # special enemies that may leave an essence (skills.essence_drops)
       - [drop_kinds,   list<string>, null, { access: public }]
@@ -239,7 +240,7 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: SkillSchool.faith
 
-      # Chance in % that a find of `school` holds lore at all.
+      # Chance in per mille that a find of `school` holds lore at all.
       - def:
           name: find_chance
           access: public
@@ -254,7 +255,7 @@
             - return: { +: [<.find_base, { "/": [{ "*": [{ at: [state.focus, slot] }, <.find_focus] }, 100] }] }
 
       # A chest or a defeated enemy at `level`: lore or nothing (kind "").
-      # rolls: [school, chance 0..99, kind] (math.random_int in the game,
+      # rolls: [school, chance 0..999, kind] (math.random_int in the game,
       # fixed numbers in tests).  Essences come only from special enemies.
       - def:
           name: find

@@ -64,8 +64,8 @@ Every lore kind is also a skill `source`; `source_ref` is the lore's origin
   school is picked along the weights `focus + focus_floor`, so what the
   character looks out for turns up most and nothing is impossible; the
   chance that the find holds lore at all is
-  `lore_find + focus(school) * lore_find_focus / 100` %: 3 % for a school
-  at 0, 23 % at 100.  The kind is any kind not learned on pickup; the tier
+  `lore_find + focus(school) * lore_find_focus / 100` per mille: 4 ‰ for a
+  school at 0, 34 ‰ at 100.  The kind is any kind not learned on pickup; the tier
   is `1 + level / lore_level_per_tier`.
 - **Essences** (`essence`) come only from special enemies: school from the
   enemy, tier from its level, origin = enemy kind.
@@ -92,18 +92,28 @@ The deeds are the same as for the attributes (`attributes.deeds`).
 `skills.deeds` gives each a school (or "" = every school) and a use:
 
 ```
-gain per deed = deed_points * (focus[school] + focus_floor) / 100
+gain per deed = deed_points * (focus[school] + focus_floor)   (hundredths)
 ```
 
-With `deed_points` 10 and `focus_floor` 10: a fighter with martial at 40 %
-gets 5 practice per hit, someone who never looks at martial arts still gets
-1.  Once a school's practice reaches
-`insight_need * (1 + skills known or pending in that school)` (300, 600, ...),
-the character has an **insight** `"<school>:<use>:<deed>"`: a new skill is
-ready to be written.  Measured in the test: the first martial insight after
-60 hits at 40 % focus, the second after 120 more, a pure summoner needs 300
-hits; a deed without a school (victory) feeds every school by its focus, so
-the summoner's victories turn into summoning insights (28 wins).
+With `deed_points` 2 and `focus_floor` 10 (practice counts in hundredths,
+so nothing rounds away): a fighter with martial at 40 % gets 100 per hit,
+someone who never looks at martial arts still gets 20.  Once a school's
+practice reaches `insight_need * 100 * (1 + skills known or pending in that
+school)` (60000, 120000, ...), the character has an **insight**
+`"<school>:<use>:<deed>"`: a new skill is ready to be written.  Measured in
+the test: the first martial insight after 600 hits at 40 % focus, the second
+after 1200 more, a pure summoner needs 3000 hits; a deed without a school
+(victory) feeds every school by its focus, so the summoner's victories turn
+into summoning insights (273 wins).
+
+**Pace** (Nikolai, 16.12.2026: skills came far too often; every number is in
+the world bible).  A fight is about 6 deeds.  A school at 60 % focus gives
+its first skill after ~430 deeds (~70 fights), at an even 17 % after ~1100;
+each further skill of a school takes as long again as the one before.  Lore
+turns up in per mille per chest or defeated enemy: `lore_find` 4 +
+focus * `lore_find_focus` 30 / 100, about one find in 110 at even sliders,
+one in 30 for a school at 100 %.  Essences: mist spirit 8 %, giant spider
+6 %, highwayman 3 %.  Before: about 8 times as often.
 
 The tier of a skill from an insight is `1 + known in school / 2`, capped by
 the level (`tier_levels`).
@@ -267,7 +277,7 @@ maximum (`skills.channels`), so stacking never breaks the game.  A form
   | `heal.supply` | supplies come back: hit, then critical, then streaks |
   | `stun` | the nearest enemy in sight stands still and does not strike |
   | `summon.count` | creatures for the effect's seconds; together they strike the nearest enemy every `summon_strike_s` / count seconds |
-  | `transform` | the form's bonuses for the effect's seconds ("You are yourself again." afterwards) |
+  | `transform` | the form's bonuses for the effect's seconds ("You are yourself again." afterwards); on the map the hero shows the form's sprite where there is one (`FormImages`, `assets/map/form_<form>_<facing>.png`: wolf so far) |
   | `ward.chance`, `weaken.chance`, `slow.tempo`, `buff.attr.*`, others | timed buffs |
 
   Seconds: the effect's own, else the channel's `seconds_max`, else 30.

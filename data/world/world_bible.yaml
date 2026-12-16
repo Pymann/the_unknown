@@ -290,9 +290,13 @@ skills:
   # each by its own focus.  Once a school's practice reaches
   # insight_need * (1 + skills known in it), the character has an insight:
   # a new skill of that school (and use, "" = any) is ready to be written.
-  deed_points: 10
+  # Rough pace (a fight is about 6 deeds): a school at 60 % focus gives its
+  # first skill after ~430 deeds (~70 fights), at an even 17 % after ~1100;
+  # every further skill of that school takes as long again as the last.
+  # Practice counts in hundredths, so small numbers still add up.
+  deed_points: 2
   focus_floor: 10
-  insight_need: 300
+  insight_need: 600
   # [deed, school, use]
   deeds:
     - [hit,          martial,  active]
@@ -319,16 +323,18 @@ skills:
     - [crystal, essence, use,    yes, Crystal]
   # Finding lore (a chest, a defeated enemy): the school is picked by the
   # focus sliders (focus + focus_floor), and the chance grows with that
-  # school's focus: lore_find + focus * lore_find_focus / 100 (in %).
-  lore_find: 3
-  lore_find_focus: 20
+  # school's focus: lore_find + focus * lore_find_focus / 100, in per mille
+  # (‰) per chest or defeated enemy.  Even focus (17 %): ~9 ‰, about one
+  # find in 110; a school at 100 %: 34 ‰, about one in 30.
+  lore_find: 4
+  lore_find_focus: 30
   # tier of found lore: 1 + level / lore_level_per_tier (enemy or zone level)
   lore_level_per_tier: 3
   # Special enemies that may leave an essence: [enemy kind, school, chance %]
   essence_drops:
-    - [mist_spirit,  occult,         35]
-    - [giant_spider, transformation, 30]
-    - [highwayman,   martial,        10]
+    - [mist_spirit,  occult,         8]
+    - [giant_spider, transformation, 6]
+    - [highwayman,   martial,        3]
   # Template skills, used when no AI is at hand (no key, AI off, refusal):
   # one per school and use.  The name gets the tier as a numeral above 1.
   # [school, use, name, role, channel, amount, seconds, target, cooldown, element, creature/form, description]

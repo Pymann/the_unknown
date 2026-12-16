@@ -215,6 +215,8 @@
       # Laufbild und Aura (HeroAnimation); aura_on 0 blendet die Aura aus.
       - [animation,    ptr<HeroAnimation>, null, { access: public }]
       - [hero_image,   string, "", { access: public }]
+      # Verwandlung des Helden (Skill transform), "" = er selbst
+      - [hero_form,    string, "", { access: public }]
       - [aura_back,    prefab_instance, null, { access: public }]
       - [aura_fore,    prefab_instance, null, { access: public }]
       - [aura_on,      i32, 1, { access: public }]
@@ -540,6 +542,12 @@
           args: [[facing, string]]
           return: string
           body:
+            - if: [{ gt: [<.hero_form.len, 0] }, true]
+              then:
+                - decl: [shapes, ptr<FormImages>, { new: FormImages }]
+                - if: [{ call: [shapes.has, <.hero_form] }, true]
+                  then:
+                    - return: "form_${<.hero_form}_${facing}"
             - if: [{ and: [{ neq: [<.animation, null] }, { eq: [<.animation.walking, 1] }] }, true]
               then:
                 - decl: [walk, string, { call: [<.graphics.hero_walk, facing, <.animation.frame] }]
