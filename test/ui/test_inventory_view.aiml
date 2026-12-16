@@ -61,7 +61,7 @@
       - decl: [inv, ptr<Inventory>, { new: Inventory }]
       - call: [inv.setup]
       - call: [inv.pick_up, { call: [thing, "short_sword", "Short Sword", "weapon", "sword", "Notched, but loyal."] }]
-      - call: [inv.pick_up, { call: [thing, "healing_potion", "Mist Potion", "", "potion", "Smells of rain."] }]
+      - call: [inv.pick_up, { call: [thing, "healing_potion", "Mist Potion", "", "potion", "Smells of rain and old stone; one sip and the fog in your head lifts for a while."] }]
       - call: [inv.pick_up, { call: [thing, "leather_helm", "Leather Helm", "head", "hero", "Soft and warm."] }]
       - call: [inv.pick_up, { call: [thing, "wooden_shield", "Wooden Shield", "shield", "shield", "With a red cross."] }]
       - call: [inv.pick_up, { call: [thing, "copper_ring", "Copper Ring", "jewelry", "ring", "A stone that glows."] }]
@@ -70,7 +70,13 @@
       - decl: [painter, ptr<FramePainter>, { new: FramePainter }]
       - set: [g_test.view, { new: InventoryView }]
       - call: [g_test.view.build, painter, inv]
-      - set: [g_test.view.stat_line, "Strength 6\nDexterity 4"]
+      - set: [g_test.view.stat_line, { call: [g_test.view.stat_text_for, 6, 4, 1234] }]
+      # Regression: drei Zeilen ragten ueber die Trennlinie in die Item-Info.
+      - decl: [stat_lines, list<string>, { call: [g_test.view.stat_line.split, "\n"] }]
+      - if: [{ gt: [stat_lines.len, 2] }, true]
+        then:
+          - print: ["FAIL stat text has more than 2 lines"]
+          - return: 1
       - call: [g_test.view.show, g_test.symbols, { call: [g_test.start.layout.middle_x, 340] }, 40.0]
 
       - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, g_test.start.window, "post", app_frame] }]

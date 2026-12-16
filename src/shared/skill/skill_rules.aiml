@@ -168,9 +168,10 @@
                   - decl: [here, SkillSchool, idx]
                   - if: [{ or: [{ eq: [school, SkillSchool.any] }, { eq: [here, school] }] }, true]
                     then:
-                      - decl: [gain, i32, { "/": [{ "*": [cat.deed_points, { +: [{ at: [state.focus, idx] }, cat.focus_floor] }] }, 100] }]
+                      # in hundredths: no rounding away of small gains
+                      - decl: [gain, i32, { "*": [cat.deed_points, { +: [{ at: [state.focus, idx] }, cat.focus_floor] }] }]
                       - decl: [sum, i32, { +: [{ at: [state.practice, idx] }, gain] }]
-                      - decl: [need, i32, { "*": [cat.insight_need, { +: [1, { call: [<.known_in, state, here] }] }] }]
+                      - decl: [need, i32, { "*": [{ "*": [cat.insight_need, 100] }, { +: [1, { call: [<.known_in, state, here] }] }] }]
                       - if: [{ ge: [sum, need] }, true]
                         then:
                           - set: [sum, { -: [sum, need] }]

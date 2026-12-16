@@ -758,7 +758,7 @@
             - decl: [lay, ref<UiLayout>, <.start.layout]
             - if: [{ eq: [button, 0] }, true]
               then:
-                - set: [<.inventory_window.stat_line, "Strength ${<.stats.strength}\nDexterity ${<.stats.dexterity}\nGold ${<.inventory.gold}"]
+                - set: [<.inventory_window.stat_line, { call: [<.inventory_window.stat_text_for, <.stats.strength, <.stats.dexterity, <.inventory.gold] }]
                 - call: [<.inventory_window.show, <.symbols, { call: [lay.window_x, 340, 58] }, { call: [lay.window_y, 290, 104] }]
             - if: [{ eq: [button, 1] }, true]
               then:
@@ -777,7 +777,7 @@
             - if: [{ eq: [button, 5] }, true]
               then:
                 - call: [<.menu_present]
-                - call: [<.menu.show, { call: [lay.window_x, 300, 58] }, { call: [lay.window_y, 252, 56] }]
+                - call: [<.menu.show, { call: [lay.window_x, 300, 58] }, { call: [lay.window_y, 268, 56] }]
             - if: [{ eq: [button, 6] }, true]
               then:
                 - call: [<.social_apply]

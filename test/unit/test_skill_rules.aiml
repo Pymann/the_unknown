@@ -108,31 +108,31 @@
         then:
           - set: [red, { +: [red, { call: [missing, "unknown school accepted"] }] }]
 
-      # deeds: martial at 40 % -> 10 * 50 / 100 = 5 per hit -> 300 / 5 = 60 hits
-      - decl: [hits, i32, { call: [deeds_until, kit, state, "hit", 500] }]
-      - if: [{ neq: [hits, 60] }, true]
+      # deeds (hundredths): martial at 40 % -> 2 * 50 = 100 per hit -> 600 * 100 / 100 = 600 hits
+      - decl: [hits, i32, { call: [deeds_until, kit, state, "hit", 2000] }]
+      - if: [{ neq: [hits, 600] }, true]
         then:
-          - set: [red, { +: [red, { call: [missing, "first martial insight after ${hits} hits instead of 60"] }] }]
+          - set: [red, { +: [red, { call: [missing, "first martial insight after ${hits} hits instead of 600"] }] }]
       - if: [{ or: [{ neq: [state.insights.len, 1] }, { neq: [{ at: [state.insights, 0] }, "martial:active:hit"] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "insight list"] }] }]
       # the second insight in a school needs twice the practice (one pending)
-      - set: [hits, { call: [deeds_until, kit, state, "hit", 500] }]
-      - if: [{ neq: [hits, 120] }, true]
+      - set: [hits, { call: [deeds_until, kit, state, "hit", 2000] }]
+      - if: [{ neq: [hits, 1200] }, true]
         then:
-          - set: [red, { +: [red, { call: [missing, "second martial insight after ${hits} hits instead of 120"] }] }]
+          - set: [red, { +: [red, { call: [missing, "second martial insight after ${hits} hits instead of 1200"] }] }]
       # someone who never looks at martial arts still learns, slowly (focus_floor)
       - decl: [summoner, CharacterSkills]
       - call: [kit.rules.focus_set, summoner, SkillSchool.summoning, 100]
-      - set: [hits, { call: [deeds_until, kit, summoner, "hit", 1000] }]
-      - if: [{ neq: [hits, 300] }, true]
+      - set: [hits, { call: [deeds_until, kit, summoner, "hit", 4000] }]
+      - if: [{ neq: [hits, 3000] }, true]
         then:
-          - set: [red, { +: [red, { call: [missing, "summoner's martial insight after ${hits} hits instead of 300"] }] }]
+          - set: [red, { +: [red, { call: [missing, "summoner's martial insight after ${hits} hits instead of 3000"] }] }]
       # a deed without a school feeds every school by its focus: the summoner learns summoning
       - decl: [winner, CharacterSkills]
       - call: [kit.rules.focus_set, winner, SkillSchool.summoning, 100]
-      - decl: [wins, i32, { call: [deeds_until, kit, winner, "victory", 100] }]
-      - if: [{ or: [{ neq: [wins, 28] }, { neq: [{ at: [winner.insights, 0] }, "summoning:passive:victory"] }] }, true]
+      - decl: [wins, i32, { call: [deeds_until, kit, winner, "victory", 400] }]
+      - if: [{ or: [{ neq: [wins, 273] }, { neq: [{ at: [winner.insights, 0] }, "summoning:passive:victory"] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "victory insight after ${wins}"] }] }]
       - decl: [nothing, string, { call: [kit.rules.deed, winner, "juggling"] }]

@@ -134,6 +134,17 @@ SE`; bei meadow und cursed ist der Weg der Sonderboden, also Maske
 Der MapValidator laesst nur diese Haeute zu.  Die Platzhalter-Grafik
 ignoriert die Haut.
 
+Wasser und Fels (`tile_water_*`, `tile_rock_*`) sind seit 16.12.2026 ebenfalls
+Nikolais Dark-Fantasy-Saetze (`water_dark_sheet.png`, `rock_dark_sheet.png`,
+`terrain.json`: Eckbit = Gras-Ecke, also Maske `15 − roh`).  Ihr Gras ist
+pixelgleich mit dem Weg-Satz.  Fuer die Haeute meadow und cursed gibt es
+`tile_water_<skin>_*` und `tile_rock_<skin>_*`: dieselben Kacheln, nur die
+Graspixel durch den Grund der Haut ersetzt (Pixel fuer Pixel an derselben
+Stelle).  Die mitgelieferten Kollisionsmasken (`*_collision.png`) liegen in
+`doc/assets/`, werden aber nicht benutzt: Kollision bleibt je Kachel, damit
+Client und Server-Validator gleich rechnen; die Kunst weicht nur an den
+Rundungen um wenige Pixel ab.
+
 Welche Grafik gezeichnet wird, waehlt der Knopf im Menue ("B/W" bzw.
 "Pixel art", gespeichert unter `tu_graphics`); `TU_GRAPHICS` geht vor
 (Tests, Rechner).  `test/unit/test_map_assets.aiml` prueft, dass jede Datei,

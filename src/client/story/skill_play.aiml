@@ -137,7 +137,7 @@
             - call: [rolls.push, { call: [math.random_int, 0, 100000] }]
             # find.chance: a luckier roll
             - decl: [luck, i32, { +: [100, { call: [<.effect, "find.chance"] }] }]
-            - call: [rolls.push, { "/": [{ "*": [{ call: [math.random_int, 0, 99] }, 100] }, luck] }]
+            - call: [rolls.push, { "/": [{ "*": [{ call: [math.random_int, 0, 999] }, 100] }, luck] }]
             - call: [rolls.push, { call: [math.random_int, 0, 1000] }]
             - decl: [found, Lore, { call: [<.kit.lore.find, <.state, level, origin, rolls] }]
             - if: [{ eq: [found.kind.len, 0] }, true]

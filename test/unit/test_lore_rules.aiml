@@ -71,10 +71,10 @@
       - if: [{ or: [{ lt: [summon_hits, 650] }, { lt: [martial_hits, 150] }, { gt: [martial_hits, 300] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "school spread: summoning ${summon_hits}, martial ${martial_hits} of 1600"] }] }]
-      # chance: 3 % + focus * 20 %: summoning 15 %, martial 4 %
+      # chance in per mille: 4 + focus * 30 / 100: summoning 22, martial 6
       - decl: [summon_chance, i32, { call: [kit.lore.find_chance, state, SkillSchool.summoning] }]
       - decl: [martial_chance, i32, { call: [kit.lore.find_chance, state, SkillSchool.martial] }]
-      - if: [{ or: [{ neq: [summon_chance, 15] }, { neq: [martial_chance, 4] }] }, true]
+      - if: [{ or: [{ neq: [summon_chance, 22] }, { neq: [martial_chance, 6] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "find chance ${summon_chance} / ${martial_chance}"] }] }]
       # a find: rolls 0..18 land in faith, 30 in summoning
@@ -83,7 +83,7 @@
       - if: [{ or: [{ neq: [found.school, SkillSchool.summoning] }, { neq: [found.tier, 3] }, { eq: [found.kind, "essence"] }, { eq: [found.kind.len, 0] }, { neq: [found.origin, "old_chest"] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "find: '${found.kind}' ${found.school} tier ${found.tier}"] }] }]
-      - decl: [miss_rolls, list<i32>, [30, 15, 0]]
+      - decl: [miss_rolls, list<i32>, [30, 22, 0]]
       - decl: [nothing, Lore, { call: [kit.lore.find, state, 7, "old_chest", miss_rolls] }]
       - if: [{ gt: [nothing.kind.len, 0] }, true]
         then:

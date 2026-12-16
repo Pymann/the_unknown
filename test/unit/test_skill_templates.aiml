@@ -62,8 +62,8 @@
         then:
           - set: [red, { +: [red, { call: [missing, "tier 3 template '${blow.name}' amount ${first.amount}"] }] }]
       # essences: special enemies only, under their chance
-      - decl: [drop, Lore, { call: [kit.lore.essence_drop, "mist_spirit", 4, 10] }]
-      - decl: [no_drop, Lore, { call: [kit.lore.essence_drop, "mist_spirit", 4, 90] }]
+      - decl: [drop, Lore, { call: [kit.lore.essence_drop, "mist_spirit", 4, 5] }]
+      - decl: [no_drop, Lore, { call: [kit.lore.essence_drop, "mist_spirit", 4, 8] }]
       - decl: [wolf_drop, Lore, { call: [kit.lore.essence_drop, "wolf", 4, 0] }]
       - if: [{ or: [{ neq: [drop.kind, "essence"] }, { neq: [drop.school, SkillSchool.occult] }, { neq: [drop.tier, 2] }, { neq: [drop.origin, "mist_spirit"] }, { gt: [no_drop.kind.len, 0] }, { gt: [wolf_drop.kind.len, 0] }] }, true]
         then:

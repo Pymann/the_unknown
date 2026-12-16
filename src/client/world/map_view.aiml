@@ -96,6 +96,14 @@
 
 # Kartenobjekte mit eigenem Bild (ObjectImages).
 - prefab:
+    name: MapImage120x120
+    width: 120
+    height: 120
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 120, height: 120 }
+
+- prefab:
     name: MapImage132x120
     width: 132
     height: 120
@@ -215,6 +223,8 @@
       # Laufbild und Aura (HeroAnimation); aura_on 0 blendet die Aura aus.
       - [animation,    ptr<HeroAnimation>, null, { access: public }]
       - [hero_image,   string, "", { access: public }]
+      # Verwandlung des Helden (Skill transform), "" = er selbst
+      - [hero_form,    string, "", { access: public }]
       - [aura_back,    prefab_instance, null, { access: public }]
       - [aura_fore,    prefab_instance, null, { access: public }]
       - [aura_on,      i32, 1, { access: public }]
@@ -299,6 +309,11 @@
             - if: [{ and: [{ gt: [<.skin_layer.len, 0] }, { eq: [layer, <.skin_layer] }] }, true]
               then:
                 - return: "tile_${map.skin}_${mask}"
+            # Wasser und Fels gibt es je Haut mit deren Grund (draussen).
+            - decl: [skinned, list<string>, ["water", "rock"]]
+            - if: [{ and: [{ eq: [<.skin_layer, "path"] }, { call: [skinned.contains, layer] }] }, true]
+              then:
+                - return: "tile_${layer}_${map.skin}_${mask}"
             - return: { call: [<.graphics.tile, map.sentence_layer, map.sentence_trunk, layer, mask] }
 
       - def:
@@ -553,6 +568,12 @@
           args: [[facing, string]]
           return: string
           body:
+            - if: [{ gt: [<.hero_form.len, 0] }, true]
+              then:
+                - decl: [shapes, ptr<FormImages>, { new: FormImages }]
+                - if: [{ call: [shapes.has, <.hero_form] }, true]
+                  then:
+                    - return: "form_${<.hero_form}_${facing}"
             - if: [{ and: [{ neq: [<.animation, null] }, { eq: [<.animation.walking, 1] }] }, true]
               then:
                 - decl: [walk, string, { call: [<.graphics.hero_walk, facing, <.animation.frame] }]

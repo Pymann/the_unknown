@@ -212,6 +212,20 @@
           - print: ["FAIL skill bar slot 0 was not used"]
           - return: 1
       - call: [photo, drv, "04c_skill_bar"]
+      # a wolf shape on slot 1: the hero shows the wolf sprite
+      - decl: [ask, SkillContext]
+      - set: [ask.school, SkillSchool.transformation]
+      - set: [ask.use, SkillUse.active]
+      - set: [ask.tier, 1]
+      - call: [game.skill_play.state.skills.push, { call: [game.skill_play.kit.templates.make, ask] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.hud.field, "action_1"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.world.view.hero_form, "wolf"] }, true]
+        then:
+          - print: ["FAIL wolf shape: hero form '${game.world.view.hero_form}'"]
+          - return: 1
+      - call: [photo, drv, "04d_wolf_form"]
       - return: 0
 
 - def:

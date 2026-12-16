@@ -42,6 +42,8 @@
       - [struck, i32, 0, { access: public }]
       - [base_tempo, f32, 88.0, { access: public }]
       - [walk_base,  string, ".=:_", { access: public }]
+      # the form the hero has taken ("" = none); the map shows it
+      - [form,       string, "", { access: public }]
     methods:
       # Is this skill used on purpose (a slot on the bar)?
       - def:
@@ -188,8 +190,10 @@
             - if: [{ eq: [kind, 2] }, true]
               then:
                 - call: [<.kit.effects.form_take, form, seconds]
+                - set: [<.form, "${form}"]
                 - call: [<.kit.effects.buff, "transform", 1, seconds]
-                - return: "you take the shape of ${form}"
+                - decl: [shape, string, { call: [form.replace, "_", " "] }]
+                - return: "you take the shape of a ${shape}"
             - call: [<.kit.effects.buff, effect.channel, effect.amount, seconds]
             - if: [{ eq: [kind, 3] }, true]
               then:
@@ -341,8 +345,24 @@
             - call: [<.summons, state, delta, world, field, stats]
             - if: [{ and: [{ eq: [was_form, true] }, { eq: [{ call: [<.kit.effects.has, state, "transform"] }, false] }] }, true]
               then:
+                - set: [<.form, ""]
+                - call: [<.form_show, world]
                 - return: "You are yourself again."
+            - call: [<.form_show, world]
             - return: ""
+
+      # The hero's look on the map follows the form.
+      - def:
+          name: form_show
+          access: public
+          args: [[world, ref<WorldScene>]]
+          body:
+            - if: [{ eq: [world.view, null] }, true]
+              then:
+                - return: null
+            - if: [{ neq: [world.view.hero_form, <.form] }, true]
+              then:
+                - set: [world.view.hero_form, "${<.form}"]
 
       # The sums of the combat channels go to the field.
       - def:

@@ -174,10 +174,18 @@
       - if: [{ neq: [field.hero_p_pct, 20] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "wolf form chance: ${field.hero_p_pct}, '${said}'"] }] }]
+      # the map shows the hero as a wolf (assets/map/form_wolf_<facing>.png)
+      - decl: [look, string, { call: [scene.view.hero_trunk, "west"] }]
+      - if: [{ or: [{ neq: [scene.view.hero_form, "wolf"] }, { neq: [look, "form_wolf_west"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "wolf look: '${scene.view.hero_form}' '${look}'"] }] }]
       - set: [said, { call: [play.frame, 100.0, scene, field, stats] }]
       - if: [{ or: [{ eq: [{ call: [said.contains, "yourself again"] }, false] }, { neq: [field.hero_p_pct, 8] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "form end: '${said}' ${field.hero_p_pct}"] }] }]
+      - if: [{ neq: [scene.view.hero_form.len, 0] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "still a wolf on the map"] }] }]
 
       # weaken: the enemies' chance drops
       - set: [said, { call: [play.press, 4, scene, field, stats] }]

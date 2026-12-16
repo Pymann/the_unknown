@@ -23,6 +23,7 @@
         }
     ],
     "output_type": "wasm",
+    "pre_compilation": "tools/hooks/build_version.aiml",
     "sources": [
         "src/client/client_main.aiml"
     ],
@@ -34,6 +35,7 @@
         "flags": [
             "--preload-file=data/world@data/world",
             "--preload-file=data/schemas@data/schemas",
+            "--preload-file=data/build@data/build",
             "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString','ccall','cwrap','Asyncify']",
             "-sASYNCIFY=1",
             "-sASYNCIFY_STACK_SIZE=131072",

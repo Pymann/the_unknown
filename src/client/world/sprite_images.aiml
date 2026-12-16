@@ -4,10 +4,12 @@
 #                 Knochenfuerst (Boss, 128 px); aus Nikolais Figurenblatt
 #                 Riesenspinne und Wegelagerer mit vier Blickrichtungen
 #                 (enemy_<art>_<south|east|north|west>).
-#   NpcImages     assets/map/npc_<figur>_<richtung> (68 px, Fuesse bei 34/56
-#                 wie der Held): sechs Figuren, je Rolle eine.
+#   FormImages    assets/map/form_<form>_<richtung>: der Held in einer
+#                 Verwandlung (Skill `transform`), z. B. als Wolf (PixelLab).
 #   ObjectImages  assets/map/obj_<art>: aus Nikolais Tileset freigestellt
 #                 (doppelte Groesse, Fuesse unten mittig auf der Grundflaeche).
+#                 Portal und Tor: Nikolais Runenportal (16.12.2026), Magenta
+#                 freigestellt, auf 120 x 120 verkleinert (doc/assets/portal_source.png).
 #
 # Gibt es kein eigenes Bild, malt die Grafik wie bisher den Platzhalter.
 
@@ -68,14 +70,14 @@
           access: public
           return: list<string>
           body:
-            - return: ["house", "tree", "well", "rock", "stall", "cave"]
+            - return: ["house", "tree", "well", "rock", "stall", "cave", "portal", "gate"]
 
       - def:
           name: sizes
           access: public
           return: list<i32>
           body:
-            - return: [132, 120, 92, 96, 64, 80, 42, 34, 76, 66, 100, 92]
+            - return: [132, 120, 92, 96, 64, 80, 42, 34, 76, 66, 100, 92, 120, 120, 120, 120]
 
       - def:
           name: has
@@ -115,75 +117,13 @@
             - return: { at: [all, { +: [{ "*": [spot, 2] }, 1] }] }
 
 - class:
-    name: NpcImages
+    name: FormImages
     methods:
-      # Rolle -> Figur (gleiche Reihenfolge).  Unbekannte Rollen: Wanderer.
       - def:
-          name: roles
+          name: has
           access: public
-          return: list<string>
+          args: [[form, string]]
+          return: bool
           body:
-            - return: ["host", "merchant", "guard", "scholar", "wanderer", "craftsman", "hermit"]
-
-      - def:
-          name: figures
-          access: public
-          return: list<string>
-          body:
-            - return: ["woman", "craftsman", "guard", "wanderer", "wanderer", "craftsman", "witch"]
-
-      - def:
-          name: figure
-          access: public
-          args: [[role, string]]
-          return: string
-          body:
-            - decl: [all, list<string>, { call: [<.roles] }]
-            - decl: [spot, i32, { call: [all.index_of, role] }]
-            - if: [{ lt: [spot, 0] }, true]
-              then:
-                - return: "wanderer"
-            - decl: [names, list<string>, { call: [<.figures] }]
-            - return: { at: [names, spot] }
-
-      - def:
-          name: image
-          access: public
-          args: [[role, string], [facing, string]]
-          return: string
-          body:
-            - decl: [name, string, { call: [<.figure, role] }]
-            - return: "npc_${name}_${facing}"
-
-      # Blickrichtung eines NPCs: zum Helden, wenn der hoechstens `reach`
-      # Kacheln entfernt ist (d_x, d_y = Held minus NPC), sonst nach Sueden.
-      - def:
-          name: toward
-          access: public
-          args: [[d_x, i32], [d_y, i32], [reach, i32]]
-          return: string
-          body:
-            - decl: [far_x, i32, d_x]
-            - if: [{ lt: [far_x, 0] }, true]
-              then:
-                - set: [far_x, { -: [0, d_x] }]
-            - decl: [far_y, i32, d_y]
-            - if: [{ lt: [far_y, 0] }, true]
-              then:
-                - set: [far_y, { -: [0, d_y] }]
-            - if: [{ or: [{ gt: [far_x, reach] }, { gt: [far_y, reach] }] }, true]
-              then:
-                - return: "south"
-            - if: [{ and: [{ eq: [far_x, 0] }, { eq: [far_y, 0] }] }, true]
-              then:
-                - return: "south"
-            - if: [{ gt: [far_x, far_y] }, true]
-              then:
-                - if: [{ gt: [d_x, 0] }, true]
-                  then:
-                    - return: "east"
-                - return: "west"
-            - if: [{ gt: [d_y, 0] }, true]
-              then:
-                - return: "south"
-            - return: "north"
+            - decl: [forms, list<string>, ["wolf"]]
+            - return: { call: [forms.contains, form] }

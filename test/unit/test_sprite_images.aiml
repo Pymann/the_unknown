@@ -36,6 +36,7 @@
       - set: [error, { +: [error, { call: [check, "two sizes per kind", sizes.len, { "*": [kinds.len, 2] }] }] }]
       - set: [error, { +: [error, { call: [check, "house width", { call: [own.width, "house"] }, 132] }] }]
       - set: [error, { +: [error, { call: [check, "cave height", { call: [own.height, "cave"] }, 92] }] }]
+      - set: [error, { +: [error, { call: [check, "portal width", { call: [own.width, "portal"] }, 120] }] }]
       - set: [error, { +: [error, { call: [check, "barrel has none", { cast: [{ call: [own.has, "barrel"] }, i32] }, 0] }] }]
 
       # Bilddateien: jede da, Groesse wie in der Tabelle (PNG-Kopf).

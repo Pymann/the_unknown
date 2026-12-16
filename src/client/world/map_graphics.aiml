@@ -18,6 +18,7 @@
 
 - import: "src/client/world/placeholder_painter.aiml"
 - import: "src/client/world/sprite_images.aiml"
+- import: "src/client/world/npc_images.aiml"
 
 - interface:
     name: MapGraphics

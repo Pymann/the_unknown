@@ -3,7 +3,7 @@
 # CharacterSkills is stored with the character (SaveState.skills).  `focus`
 # holds the six sliders (school order of `skills.schools`, sum 100); they
 # can be moved at any time and steer which schools a deed teaches.
-# `practice` is one counter per school; `insights` are skills that are ready
+# `practice` is one counter per school (in hundredths); `insights` are skills that are ready
 # to be written ("<school>:<use>", use may be empty).
 #
 # SkillContext is what the game hands the AI when a skill is to be written:
