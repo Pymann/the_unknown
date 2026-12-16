@@ -161,9 +161,20 @@
                     then:
                       - decl: [door_x, i32, { +: [obj.pos_x, obj.door_dx] }]
                       - decl: [door_y, i32, { +: [obj.pos_y, obj.door_dy] }]
-                      - if: [{ and: [{ ge: [door_x, 0] }, { ge: [door_y, 0] }, { lt: [door_x, map.width] }, { lt: [door_y, map.height] }] }, true]
+                      # Hoehle: die ganze Reihe der Tuer ist Eingang (die
+                      # Oeffnung im Bild liegt mittig, nicht auf einer Kachel).
+                      - decl: [door_end, i32, door_x]
+                      - if: [{ eq: [obj.kind, "cave"] }, true]
                         then:
-                          - idx: [race, { +: [{ "*": [door_y, map.width] }, door_x] }, 2]
+                          - set: [door_x, obj.pos_x]
+                          - set: [door_end, { -: [{ +: [obj.pos_x, obj.width] }, 1] }]
+                      - while:
+                          condition: { le: [door_x, door_end] }
+                          body:
+                            - if: [{ and: [{ ge: [door_x, 0] }, { ge: [door_y, 0] }, { lt: [door_x, map.width] }, { lt: [door_y, map.height] }] }, true]
+                              then:
+                                - idx: [race, { +: [{ "*": [door_y, map.width] }, door_x] }, 2]
+                            - set: [door_x, { +: [door_x, 1] }]
                   - set: [o_idx, { +: [o_idx, 1] }]
             - return: race
 
@@ -190,6 +201,10 @@
                 body:
                   - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
                   - if: [{ and: [{ eq: [obj.has_door, true] }, { eq: [{ +: [obj.pos_x, obj.door_dx] }, column] }, { eq: [{ +: [obj.pos_y, obj.door_dy] }, row] }] }, true]
+                    then:
+                      - return: o_idx
+                  # Hoehle: jede Kachel der Tuer-Reihe
+                  - if: [{ and: [{ eq: [obj.has_door, true] }, { eq: [obj.kind, "cave"] }, { eq: [{ +: [obj.pos_y, obj.door_dy] }, row] }, { ge: [column, obj.pos_x] }, { lt: [column, { +: [obj.pos_x, obj.width] }] }] }, true]
                     then:
                       - return: o_idx
                   - set: [o_idx, { +: [o_idx, 1] }]

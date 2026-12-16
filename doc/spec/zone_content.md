@@ -98,6 +98,11 @@ sein und eine Höhle auch."
   Beutel.  "USE" öffnet drei Plätze: MARK merkt den Ort draußen, GO springt
   dorthin (`ZoneTravel.jump`).  Die Orte stehen im SaveState (`waypoints`).
   Test: `test/unit/test_waystone.aiml`.
+- Jede Höhle ist begehbar (Nikolai: "nicht jede Höhle ist begehbar"): beim
+  Laden einer Zone bekommt jedes Objekt `cave` ohne Tür oder Innenraum einen
+  Höhlenraum (`ZoneFurnisher.caves_open`, aus seiner Lage gewürfelt).  Die
+  ganze untere Reihe einer Höhle ist Eingang, weil die Öffnung im Bild mittig
+  liegt (`MapCollision`).  Test: `test/unit/test_cave_open.aiml`.
 
 ## Noch offen
 
