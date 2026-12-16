@@ -19,7 +19,38 @@
       - [name_max,     i32, 40,  { access: public }]
       - [description_max, i32, 160, { access: public }]
       - [error,       string, "", { access: public }]
+      # Bosse (`bosses`): nie als gewoehnliche Gegner, nur selten und erst
+      # ab boss_depth Zonen vom Start (ZoneGenerator.enemy_set).
+      - [boss_kinds,  list<string>, null, { access: public }]
+      - [boss_depth,  i32, 4,   { access: public }]
+      - [boss_chance, i32, 15,  { access: public }]
     methods:
+      - def:
+          name: is_boss
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - return: { call: [<.boss_kinds.contains, kind] }
+
+      # Gegnerarten ohne Bosse.
+      - def:
+          name: common_kinds
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kinds.len] }
+                body:
+                  - decl: [kind, string, { at: [<.kinds, idx] }]
+                  - if: [{ eq: [{ call: [<.is_boss, kind] }, false] }, true]
+                    then:
+                      - call: [out.push, "${kind}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out
+
       - def:
           name: number_at
           args: [[line, ref<yaml_node>], [spot, i32]]
@@ -92,6 +123,15 @@
             - set: [<.per_zone, { call: [<.limit, lim, "enemy_per_zone", <.per_zone] }]
             - set: [<.name_max, { call: [<.limit, lim, "name_max", <.name_max] }]
             - set: [<.description_max, { call: [<.limit, lim, "description_max", <.description_max] }]
+            - set: [<.boss_depth, { call: [<.limit, lim, "boss_depth", <.boss_depth] }]
+            - set: [<.boss_chance, { call: [<.limit, lim, "boss_chance", <.boss_chance] }]
+            - decl: [bosses, ref<yaml_node>, { call: [yaml.get, section, "bosses"] }]
+            - decl: [b_idx, i32, 0]
+            - while:
+                condition: { lt: [b_idx, { call: [yaml.len, bosses] }] }
+                body:
+                  - call: [<.boss_kinds.push, { call: [yaml.scalar, { call: [yaml.item, bosses, b_idx] }] }]
+                  - set: [b_idx, { +: [b_idx, 1] }]
 
       - def:
           name: load_default

@@ -1,0 +1,82 @@
+# Unit-Test: Bosse (Weltbibel combat.bosses) erscheinen nie als gewoehnliche
+# Gegner, nie in Startnaehe und weit weg nur selten, hoechstens einer je Zone.
+
+- import: "src/shared/world/zone_generator.aiml"
+- import: "src/shared/combat/enemy_catalog.aiml"
+
+- def:
+    name: bosses_in
+    args: [[ask, WorldFragment], [cat, ref<EnemyCatalog>]]
+    return: i32
+    body:
+      - decl: [found, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, ask.enemy.len] }
+          body:
+            - decl: [foe, Enemy, { at: [ask.enemy, idx] }]
+            - if: [{ call: [cat.is_boss, foe.kind] }, true]
+              then:
+                - set: [found, { +: [found, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - return: found
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [error, i32, 0]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [generator.enemy_catalog, { new: EnemyCatalog }]
+      - call: [generator.enemy_catalog.load_default]
+      - decl: [cat, ref<EnemyCatalog>, generator.enemy_catalog]
+      - if: [{ eq: [{ call: [cat.is_boss, "bone_lord"] }, false] }, true]
+        then:
+          - print: ["FAIL bone_lord is not a boss"]
+          - set: [error, { +: [error, 1] }]
+      - decl: [common, list<string>, { call: [cat.common_kinds] }]
+      - if: [{ or: [{ call: [common.contains, "bone_lord"] }, { eq: [{ call: [common.contains, "skeleton"] }, false] }] }, true]
+        then:
+          - print: ["FAIL common kinds: ${common.len}"]
+          - set: [error, { +: [error, 1] }]
+
+      # Startnaehe: in 40 Zonen kein einziger Boss.
+      - set: [generator.depth, 1]
+      - decl: [near, i32, 0]
+      - decl: [seed, i32, 1]
+      - while:
+          condition: { le: [seed, 40] }
+          body:
+            - decl: [ask, WorldFragment, { call: [generator.generate, { "*": [seed, 7919] }, "start_town", "north"] }]
+            - set: [near, { +: [near, { call: [bosses_in, ask, cat] }] }]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ neq: [near, 0] }, true]
+        then:
+          - print: ["FAIL ${near} bosses next to the start"]
+          - set: [error, { +: [error, 1] }]
+
+      # Weit weg: selten (etwa boss_chance %), nie zwei in einer Zone.
+      - set: [generator.depth, 10]
+      - decl: [zones_with, i32, 0]
+      - set: [seed, 1]
+      - while:
+          condition: { le: [seed, 60] }
+          body:
+            - decl: [far, WorldFragment, { call: [generator.generate, { "*": [seed, 104729] }, "start_town", "north"] }]
+            - decl: [count, i32, { call: [bosses_in, far, cat] }]
+            - if: [{ gt: [count, 1] }, true]
+              then:
+                - print: ["FAIL ${count} bosses in one zone"]
+                - set: [error, { +: [error, 1] }]
+            - if: [{ gt: [count, 0] }, true]
+              then:
+                - set: [zones_with, { +: [zones_with, 1] }]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ or: [{ lt: [zones_with, 1] }, { gt: [zones_with, 20] }] }, true]
+        then:
+          - print: ["FAIL boss in ${zones_with} of 60 far zones"]
+          - set: [error, { +: [error, 1] }]
+      - if: [{ eq: [error, 0] }, true]
+        then:
+          - print: ["boss rules ok (${zones_with} of 60 far zones)"]
+      - return: error

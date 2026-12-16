@@ -43,7 +43,8 @@ story:
   dialog_actions: [none, quest_offer, item_give, step_fulfilled]
   need_kinds:    [npc, item, place, enemy]
   positions:           [near, far]
-  enemy_kinds:    [wolf, highwayman, mist_spirit, giant_spider, skeleton, bone_lord]
+  # bosses (combat.bosses) are not offered to quests
+  enemy_kinds:    [wolf, highwayman, mist_spirit, giant_spider, skeleton]
   # names beyond these (pool, no game rules): data/world/item_vocabulary.yaml
   items:    [bread, healing_potion, torch, rope, old_key, grain_sack, letter, amulet, short_sword, wooden_shield, leather_jerkin, walking_boots]
   # things a dialog may visibly place in the room (DialogThing.kind)
@@ -123,6 +124,9 @@ combat:
     - [skeleton,     Skeleton,     2, 2, 1, 2, 3, 3, 1, guarded,              50]
     # boss: big picture (128 px), strong, slow
     - [bone_lord,    Bone Lord,    6, 6, 3, 5, 6, 5, 4, guarded,              40]
+  # never a common enemy: at most one, from `boss_depth` zones away from the
+  # start on, in `boss_chance` % of the new zones (ZoneGenerator.enemy_set)
+  bosses: [bone_lord]
   limits:
     level_max:        10
     attribute_max:     30
@@ -130,6 +134,8 @@ combat:
     tempo_min:        20
     tempo_max:        110
     enemy_per_zone:  4
+    boss_depth:       4
+    boss_chance:      15
     name_max:         40
     description_max: 160
 
