@@ -160,6 +160,23 @@
         then:
           - print: ["FAIL standing hero shows '${game.world.view.hero_image}' instead of hero_east"]
           - return: 1
+      # Skill-Effekte (Platzhalter): Feuerball nach rechts, Heilung, Saeure, Ranken.
+      - decl: [hero_x, f32, game.world.hero.pos_x]
+      - decl: [hero_y, f32, game.world.hero.pos_y]
+      - decl: [here, list<f32>, [hero_x, hero_y]]
+      - decl: [right, list<f32>, [{ +: [hero_x, 160.0] }, hero_y]]
+      - decl: [below, list<f32>, [hero_x, { +: [hero_y, 90.0] }]]
+      - decl: [left, list<f32>, [{ -: [hero_x, 90.0] }, hero_y]]
+      - call: [game.world.view.effect_play, FxKind.fireball, here, right, 0.0]
+      - call: [game.world.view.effect_play, FxKind.heal, here, here, 0.0]
+      - call: [game.world.view.effect_play, FxKind.acid, here, below, 3.0]
+      - call: [game.world.view.effect_play, FxKind.entangle, here, left, 3.0]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/world_03c_skill_effects.png"]
+      - if: [{ or: [{ eq: [game.world.view.effects.with_gl, 0] }, { lt: [game.world.view.effects.running.len, 1] }] }, true]
+        then:
+          - print: ["FAIL skill effects not drawn"]
+          - return: 1
 
       # Auf dem Nordpfad aus der Karte: eine neue Zone entsteht (ohne
       # PixelLab-Schluessel mit den mitgelieferten Kacheln).

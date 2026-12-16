@@ -39,6 +39,9 @@
       - [image,      prefab_instance, null, { access: public }]
       # seconds left stunned (a skill): stands still, does not strike
       - [stunned,    f32, 0.0, { access: public }]
+      # Fusspunkt im Bild: 34/56 (68er wie der Held), 32/62 (64er), 64/124 (Boss)
+      - [image_half, f32, 34.0, { access: public }]
+      - [image_foot, f32, 56.0, { access: public }]
     methods:
       - def:
           name: side
@@ -164,7 +167,14 @@
                       - call: [fig.supplies.fill, foe.streaks, foe.hit, foe.critical]
                       - if: [{ eq: [scene.with_graphics, 1] }, true]
                         then:
-                          - set: [fig.image, { call: [engine.instantiate, "MapHero"] }]
+                          - decl: [extent, i32, { call: [scene.view.graphics.enemy_extent, foe.kind] }]
+                          - decl: [prefab, string, "MapHero"]
+                          - if: [{ neq: [extent, 68] }, true]
+                            then:
+                              - set: [prefab, "MapEnemy${extent}"]
+                              - set: [fig.image_half, { cast: [{ "/": [extent, 2] }, f32] }]
+                              - set: [fig.image_foot, { cast: [{ -: [extent, { "/": [extent, 32] }] }, f32] }]
+                          - set: [fig.image, { call: [engine.instantiate, prefab] }]
                           - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, { call: [scene.view.graphics.enemy, foe.kind] }] }]
                           - call: [fig.image.set_z, 3]
                           - call: [fig.image.set_visible, scene.visible]
@@ -326,7 +336,7 @@
                   - if: [{ neq: [fig.image, null] }, true]
                     then:
                       - call: [fig.image.set_visible, scene.visible]
-                      - call: [fig.image.set_pos, { call: [math.floor, { -: [{ -: [fig.movement.pos_x, 34.0] }, scene.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [fig.movement.pos_y, 56.0] }, scene.view.camera_y] }] }]
+                      - call: [fig.image.set_pos, { call: [math.floor, { -: [{ -: [fig.movement.pos_x, fig.image_half] }, scene.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [fig.movement.pos_y, fig.image_foot] }, scene.view.camera_y] }] }]
                       - if: [{ gt: [fig.movement.pos_y, scene.hero.pos_y] }, true]
                         then:
                           - call: [fig.image.set_z, 5]
