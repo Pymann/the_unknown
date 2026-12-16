@@ -118,6 +118,42 @@
         then:
           - print: ["FAIL trade line for bread"]
           - return: 1
+      # Kaufen und Verkaufen ueber die Auswahl (BUY/SELL), Preiszeilen.
+      - decl: [logic, ptr<TradeLogic>, { new: TradeLogic }]
+      - call: [logic.load_default]
+      - set: [shop.trade, logic]
+      - call: [shop.things.push, chain]
+      - set: [inv.gold, 100]
+      - set: [shop.selection_kind, 1]
+      - set: [shop.selection_idx, 0]
+      - decl: [cost, i32, { call: [logic.cost, 0] }]
+      - if: [{ neq: [{ call: [shop.price_line, 1, 0] }, "${cost} G"] }, true]
+        then:
+          - print: ["FAIL price line"]
+          - return: 1
+      - decl: [bag_before, i32, inv.bag.len]
+      - if: [{ or: [{ eq: [{ call: [shop.act] }, false] }, { neq: [inv.gold, { -: [100, cost] }] }, { neq: [inv.bag.len, { +: [bag_before, 1] }] }, { neq: [shop.selection_kind, 1] }] }, true]
+        then:
+          - print: ["FAIL buy via act: gold ${inv.gold}"]
+          - return: 1
+      - set: [shop.selection_kind, 2]
+      - set: [shop.selection_idx, bag_before]
+      - decl: [sale, string, { call: [shop.price_line, 2, bag_before] }]
+      - decl: [gold_before, i32, inv.gold]
+      - if: [{ or: [{ eq: [{ call: [shop.act] }, false] }, { le: [inv.gold, gold_before] }, { neq: [inv.bag.len, bag_before] }, { neq: [shop.selection_kind, 0] }, { neq: [{ call: [sale.substr, 0, 1] }, "+"] }] }, true]
+        then:
+          - print: ["FAIL sell via act: gold ${inv.gold}, '${sale}'"]
+          - return: 1
+      - if: [{ call: [shop.act] }, true]
+        then:
+          - print: ["FAIL act without a choice trades"]
+          - return: 1
+      # Bonus-Zeile: nur Aenderungen, Farben.
+      - decl: [cells, list<string>, { call: [rules.cell_texts, [0, -1, 4]] }]
+      - if: [{ or: [{ neq: [cells.len, 2] }, { neq: [{ at: [cells, 0] }, "Dex -1"] }, { neq: [{ call: [rules.color_for, -1] }, 0xE8604CFF] }, { neq: [{ call: [rules.color_for, 2] }, 0x7CDC6BFF] }] }, true]
+        then:
+          - print: ["FAIL cells"]
+          - return: 1
       - decl: [bag, ptr<InventoryView>, { new: InventoryView }]
       - set: [bag.gear, { new: GearRules }]
       - call: [bag.gear.load_default]

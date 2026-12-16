@@ -121,14 +121,19 @@
         - decl: [bag_prior, i32, game.inventory.bag.len]
         - call: [game.window_open, 6]
         - call: [drv.wait_frames, 1]
-        - call: [drv.click, game.trade_window.panel, "buy_0"]
+        - call: [drv.click, game.trade_window.panel, "ware_0"]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.expect_visible, game.trade_window.panel, "button_action", 1]
+        - call: [drv.click, game.trade_window.panel, "button_action"]
         - call: [drv.wait_frames, 1]
         - if: [{ or: [{ neq: [game.inventory.gold, 38] }, { neq: [game.inventory.bag.len, { +: [bag_prior, 1] }] }] }, true]
           then:
             - print: ["FAIL buy: gold ${game.inventory.gold}, bag ${game.inventory.bag.len}"]
             - return: 1
         - call: [photo, drv, "05c_trade"]
-        - call: [drv.click, game.trade_window.panel, "sell_0"]
+        - call: [drv.click, game.trade_window.panel, "bag_0"]
+        - call: [drv.wait_frames, 1]
+        - call: [drv.click, game.trade_window.panel, "button_action"]
         - call: [drv.wait_frames, 1]
         - if: [{ le: [game.inventory.gold, 38] }, true]
           then:
