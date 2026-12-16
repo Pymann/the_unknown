@@ -1,0 +1,565 @@
+# PuzzleWorld: Raetsel in der begehbaren Welt (doc/spec/puzzles.md).
+#
+#   - Betritt der Held eine Zone mit Portal (oder Tor), das noch kein Raetsel
+#     hat, wird es versiegelt: Claude entwirft einen PuzzlePlan (Art vom Spiel
+#     gewuerfelt, Auftrag `puzzle_plan`), ohne Schluessel oder bei Fehlern
+#     nimmt das Spiel eine Vorlage.  PuzzleRules prueft jeden Plan, der
+#     PuzzleBuilder stellt die Teile auf die Karte.  Wer durch ein Portal
+#     ankommt, findet das Gegenportal offen.
+#   - Ein versiegeltes Portal traegt die Inschrift (riddle).  Beim zweiten
+#     Besuch kommt der Hinweis des Bewohners dazu, ab dem dritten der klare
+#     Hinweis aus der Loesung (clue): so ist jedes Raetsel fair angedeutet.
+#   - Ein Bewohner der Zone gruesst mit seinem Hinweis (npc_hint).
+#   - Eine Quest mit Schritt `solve` stellt ein Raetsel dieser Art mit einer
+#     Stele (Inschrift) in die Zone.
+#   - `tick` gibt die Position des Helden an den PuzzleTracker.  0 nichts,
+#     3 Meldung in `notice`, 4 geloest (Art in `solved_kind`).
+#
+# Zustand (geloest, Flammen) steht in WorldFragment.puzzles und wird mit der
+# Zone gespeichert; der Server prueft ihn dort erneut (WorldValidator).
+
+- import: "src/client/world/world_scene.aiml"
+- import: "src/client/net/ai_client.aiml"
+- import: "src/shared/puzzle/puzzle_builder.aiml"
+- import: "src/shared/puzzle/puzzle_tracker.aiml"
+
+- class:
+    name: PuzzleWorld
+    members:
+      - [builder,   ptr<PuzzleBuilder>, null, { access: public }]
+      - [tracker,   ptr<PuzzleTracker>, null, { access: public }]
+      - [ai_client, ref<AiClient>, null, { access: public }]
+      - [ai_enabled, bool, true, { access: public }]
+      - [now_ms,    i32, 0, { access: public }]
+      # 0 = zufaellig, sonst fester Seed (Tests)
+      - [seed,      i32, 0, { access: public }]
+      # "" = Art wuerfeln, sonst diese Art (Tests)
+      - [kind_force, string, "", { access: public }]
+      # Zonen, fuer die schon entschieden ist (versiegelt oder nicht)
+      - [asked,     list<string>, null, { access: public }]
+      # Claude entwirft gerade: Zone, Art, Siegel-Objekt
+      - [waits,     i32, 0, { access: public }]
+      - [wait_zone, string, "", { access: public }]
+      - [wait_kind, string, "", { access: public }]
+      - [wait_seal, string, "", { access: public }]
+      - [plan_source, string, "", { access: public }]
+      # zuletzt gesehene Zone; durch ein Portal angekommen?
+      - [last_zone, string, "", { access: public }]
+      - [by_portal, bool, false, { access: public }]
+      # Besuche am Siegel des Raetsels `visit_id`
+      - [visit_id,  string, "", { access: public }]
+      - [visits,    i32, 0, { access: public }]
+      - [beside_seal, string, "", { access: public }]
+      - [notice,    string, "", { access: public }]
+      - [solved_kind, string, "", { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ neq: [<.builder, null] }, true]
+              then:
+                - return: null
+            - set: [<.builder, { new: PuzzleBuilder }]
+            - call: [<.builder.setup]
+            - set: [<.tracker, { new: PuzzleTracker }]
+
+      - def:
+          name: ai_set
+          access: public
+          args: [[ai_client, ref<AiClient>]]
+          body:
+            - set: [<.ai_client, ai_client]
+
+      - def:
+          name: roll_seed
+          access: public
+          return: i32
+          body:
+            - if: [{ neq: [<.seed, 0] }, true]
+              then:
+                - set: [<.seed, { +: [<.seed, 7] }]
+                - return: <.seed
+            - return: { call: [math.random_int, 1, 2000000000] }
+
+      - def:
+          name: say
+          access: public
+          args: [[text, string]]
+          body:
+            - if: [{ eq: [<.notice.len, 0] }, true]
+              then:
+                - set: [<.notice, "${text}"]
+              else:
+                - set: [<.notice, "${<.notice} ${text}"]
+
+      # Index des ungeloesten Raetsels, das dieses Objekt versiegelt, sonst -1.
+      - def:
+          name: seal_of
+          access: public
+          args: [[scene, ref<WorldScene>], [object_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.puzzles.len] }
+                body:
+                  - decl: [one, Puzzle, { at: [scene.fragment.puzzles, idx] }]
+                  - if: [{ eq: [one.solved, false] }, true]
+                    then:
+                      - if: [{ eq: [one.seal_id, object_id] }, true]
+                        then:
+                          - return: idx
+                      - if: [{ eq: [{ call: [<.builder.object_id, one.puzzle_id, "stele"] }, object_id] }, true]
+                        then:
+                          - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Hat das Raetsel schon ein Raetsel fuer dieses Siegel (geloest oder nicht)?
+      - def:
+          name: has_seal
+          access: public
+          args: [[scene, ref<WorldScene>], [object_id, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.puzzles.len] }
+                body:
+                  - decl: [one, Puzzle, { at: [scene.fragment.puzzles, idx] }]
+                  - if: [{ eq: [one.seal_id, object_id] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # Ist das Portal/Tor `object_id` versiegelt?
+      - def:
+          name: sealed
+          access: public
+          args: [[scene, ref<WorldScene>], [object_id, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.seal_of, scene, object_id] }, 0] }
+
+      # Der Held tritt an ein versiegeltes Portal (oder eine Stele): Inschrift,
+      # dann Hinweis des Bewohners, ab dem dritten Besuch der klare Hinweis.
+      - def:
+          name: seal_read
+          access: public
+          args: [[scene, ref<WorldScene>], [object_id, string]]
+          return: bool
+          body:
+            - decl: [p_idx, i32, { call: [<.seal_of, scene, object_id] }]
+            - if: [{ lt: [p_idx, 0] }, true]
+              then:
+                - return: false
+            - decl: [one, Puzzle, { at: [scene.fragment.puzzles, p_idx] }]
+            - if: [{ neq: [<.visit_id, one.puzzle_id] }, true]
+              then:
+                - set: [<.visit_id, "${one.puzzle_id}"]
+                - set: [<.visits, 0]
+            - set: [<.visits, { +: [<.visits, 1] }]
+            - decl: [what, string, "The portal is sealed"]
+            - if: [{ eq: [one.seal, "quest"] }, true]
+              then:
+                - set: [what, "An old stele"]
+            - call: [<.say, "${what}: ${one.title}. The runes read: \"${one.riddle}\""]
+            - if: [{ and: [{ ge: [<.visits, 2] }, { gt: [one.npc_hint.len, 0] }, { eq: [one.npc_id.len, 0] }] }, true]
+              then:
+                - call: [<.say, "Scratched below: \"${one.npc_hint}\""]
+            - if: [{ ge: [<.visits, 3] }, true]
+              then:
+                - call: [<.say, "The runes rearrange into plain words: ${one.clue}"]
+            - return: true
+
+      # Gruss eines Bewohners: sein Hinweis, solange sein Raetsel offen ist.
+      - def:
+          name: greeting
+          access: public
+          args: [[scene, ref<WorldScene>], [npc_id, string], [normal, string]]
+          return: string
+          body:
+            - if: [{ eq: [npc_id.len, 0] }, true]
+              then:
+                - return: "${normal}"
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.puzzles.len] }
+                body:
+                  - decl: [one, Puzzle, { at: [scene.fragment.puzzles, idx] }]
+                  - if: [{ and: [{ eq: [one.solved, false] }, { eq: [one.npc_id, npc_id] }, { gt: [one.npc_hint.len, 0] }] }, true]
+                    then:
+                      - return: "${one.npc_hint}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "${normal}"
+
+      # Bewohner der Zone fuer den Hinweis: lieber draussen, nie Haendler ("" = keiner).
+      - def:
+          name: resident
+          access: public
+          static_off: ["str_cmp"]
+          args: [[scene, ref<WorldScene>]]
+          return: string
+          body:
+            # Haendler gruessen mit ihrer Ware, nicht mit dem Hinweis
+            - decl: [inside, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [scene.fragment.npcs, idx] }]
+                  - if: [{ neq: [npc.role, "merchant"] }, true]
+                    then:
+                      - if: [{ eq: [npc.place_id.len, 0] }, true]
+                        then:
+                          - return: "${npc.npc_id}"
+                      - if: [{ eq: [inside.len, 0] }, true]
+                        then:
+                          - set: [inside, "${npc.npc_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "${inside}"
+
+      # Den Plan aufstellen.  seal "portal": seal_obj ist das Portal; "quest":
+      # seal_obj ist die Stele, seal_id die Quest.  false = kein Platz.
+      - def:
+          name: build
+          access: public
+          args: [[scene, ref<WorldScene>], [plan, PuzzlePlan], [origin, string], [seal_obj, MapObject], [seal_id, string]]
+          return: bool
+          body:
+            - call: [<.setup]
+            - decl: [zone_id, string, "${scene.fragment.zone.zone_id}"]
+            - decl: [puzzle_id, string, "${zone_id}_pz${scene.fragment.puzzles.len}"]
+            - decl: [map_new, TileMap, scene.fragment.map]
+            - decl: [puzzle, Puzzle, { call: [<.builder.place, plan, map_new, puzzle_id, seal_obj, { call: [<.roll_seed] }] }]
+            - if: [{ eq: [puzzle.puzzle_id.len, 0] }, true]
+              then:
+                - call: [log.warn, "[puzzle] no room for a ${plan.kind} puzzle in ${zone_id}"]
+                - return: false
+            - set: [puzzle.zone_id, "${zone_id}"]
+            - set: [puzzle.origin, "${origin}"]
+            - set: [puzzle.seal, "portal"]
+            - if: [{ neq: [seal_id, seal_obj.object_id] }, true]
+              then:
+                - set: [puzzle.seal, "quest"]
+                - set: [puzzle.seal_id, "${seal_id}"]
+            - if: [{ gt: [puzzle.npc_hint.len, 0] }, true]
+              then:
+                - set: [puzzle.npc_id, { call: [<.resident, scene] }]
+            - decl: [frag, WorldFragment, scene.fragment]
+            - call: [frag.puzzles.push, puzzle]
+            - set: [frag.map, map_new]
+            - set: [scene.fragment, frag]
+            - if: [{ lt: [scene.place_idx, 0] }, true]
+              then:
+                - call: [scene.map_set, map_new]
+            - call: [log.info, "[puzzle] ${puzzle.kind} '${puzzle.title}' in ${zone_id} (${origin})"]
+            - return: true
+
+      # Ein Portal der Zone ohne Raetsel versiegeln.  Rueckgabe: true, wenn
+      # gerade etwas entstanden ist oder Claude gefragt wurde.
+      - def:
+          name: ensure
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: bool
+          body:
+            - call: [<.setup]
+            - if: [{ or: [{ eq: [{ call: [scene.has_map] }, false] }, { ge: [scene.place_idx, 0] }, { neq: [<.waits, 0] }] }, true]
+              then:
+                - return: false
+            - decl: [zone_id, string, "${scene.fragment.zone.zone_id}"]
+            - if: [{ neq: [zone_id, <.last_zone] }, true]
+              then:
+                - set: [<.last_zone, "${zone_id}"]
+                - if: [{ eq: [<.by_portal, true] }, true]
+                  then:
+                    - set: [<.by_portal, false]
+                    - if: [{ eq: [{ call: [<.asked.contains, zone_id] }, false] }, true]
+                      then:
+                        - call: [<.asked.push, zone_id]
+            - if: [{ call: [<.asked.contains, zone_id] }, true]
+              then:
+                - return: false
+            - call: [<.asked.push, zone_id]
+            # das erste Portal/Tor ohne Raetsel
+            - decl: [passages, list<string>, ["portal", "gate"]]
+            - decl: [seal, MapObject]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.fragment.map.objects, idx] }]
+                  - if: [{ and: [{ eq: [seal.object_id.len, 0] }, { call: [passages.contains, obj.kind] }, { eq: [{ call: [<.has_seal, scene, obj.object_id] }, false] }] }, true]
+                    then:
+                      - set: [seal, obj]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [seal.object_id.len, 0] }, true]
+              then:
+                - return: false
+            - decl: [roll, i32, { "%": [{ call: [<.roll_seed] }, 100] }]
+            - if: [{ ge: [roll, <.builder.rules.catalog.seal_percent] }, true]
+              then:
+                - return: false
+            - decl: [kinds, list<string>, <.builder.rules.catalog.kinds]
+            - decl: [kind, string, { at: [kinds, { "%": [{ call: [<.roll_seed] }, kinds.len] }] }]
+            - if: [{ gt: [<.kind_force.len, 0] }, true]
+              then:
+                - set: [kind, "${<.kind_force}"]
+            - if: [{ call: [<.ai_requests, scene, kind, seal] }, true]
+              then:
+                - return: true
+            - decl: [templates, ptr<PuzzleTemplates>, { new: PuzzleTemplates }]
+            - decl: [plan, PuzzlePlan, { call: [templates.plan, kind, { call: [<.roll_seed] }] }]
+            - if: [{ call: [<.build, scene, plan, "template", seal, seal.object_id] }, true]
+              then:
+                - call: [<.say, "Runes flare on the portal and fade: it is sealed. Step up to it to read them."]
+            - return: true
+
+      # Auftrag an Claude (wie ZoneTravel.plan_requests).  false = keine KI.
+      - def:
+          name: ai_requests
+          access: public
+          args: [[scene, ref<WorldScene>], [kind, string], [seal, MapObject]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.ai_enabled, false] }, { eq: [<.ai_client, null] }] }, true]
+              then:
+                - return: false
+            - if: [{ or: [{ eq: [{ call: [<.ai_client.ready] }, false] }, { neq: [<.ai_client.state, 0] }] }, true]
+              then:
+                - return: false
+            - decl: [zone, Zone, scene.fragment.zone]
+            - decl: [people, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [scene.fragment.npcs, idx] }]
+                  - call: [people.push, "${npc.name} (${npc.role})"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [who, string, { call: [people.join, ", "] }]
+            - decl: [job, AiJob]
+            - set: [job.kind, "puzzle_plan"]
+            - set: [job.cache_key, "${zone.zone_id}_${kind}"]
+            - set: [job.zone_id, "${zone.zone_id}"]
+            - call: [job.focus.push, "${zone.zone_id}"]
+            - set: [job.context, "Zone ${zone.name} (ground ${zone.terrain}): ${zone.description} Residents: ${who}. A portal stands here; the puzzle seals it until it is solved."]
+            - set: [job.task, { call: [<.task, kind] }]
+            - set: [job.input, ""]
+            - if: [{ eq: [{ call: [<.ai_client.start, job, <.now_ms] }, false] }, true]
+              then:
+                - return: false
+            - set: [<.waits, 1]
+            - set: [<.wait_zone, "${zone.zone_id}"]
+            - set: [<.wait_kind, "${kind}"]
+            - set: [<.wait_seal, "${seal.object_id}"]
+            - return: true
+
+      # Die Aufgabe fuer Claude je Art (Regeln, die PuzzleRules prueft).
+      - def:
+          name: task
+          access: public
+          static_off: ["str_cmp"]
+          args: [[kind, string]]
+          return: string
+          body:
+            - decl: [rule, string, ""]
+            - if: [{ eq: [kind, "figure_eight"] }, true]
+              then:
+                - set: [rule, "The player must walk a figure eight around two anchors: once around one, then the other way round the other. pieces: exactly 2 anchors (kind standing_stone, dead_tree or crystal). order: both piece_ids. count: eights, 1 or 2. turn: empty. The riddle and npc_hint together must name both labels exactly and speak of an eight (eight, figure, knot or infinity)."]
+            - if: [{ eq: [kind, "circle"] }, true]
+              then:
+                - set: [rule, "The player must walk laps around one anchor. pieces: exactly 1 anchor (kind standing_stone, dead_tree or crystal). order: its piece_id. turn: sunwise (clockwise) or widdershins (counterclockwise). count: laps, 1 to 3. The hints must name the label, the way round (sunwise, with the sun, clockwise; or widdershins, against the sun, counterclockwise; never both) and, for more than one lap, the number (twice, thrice, 3)."]
+            - if: [{ eq: [kind, "sequence"] }, true]
+              then:
+                - set: [rule, "The player must touch 3 to 5 stones (kind standing_stone or crystal) in a fixed order. order: all piece_ids in the solution order. turn: empty. count: 0. The riddle or the npc_hint must name every label in exactly that order (other words in between are fine)."]
+            - if: [{ eq: [kind, "braziers"] }, true]
+              then:
+                - set: [rule, "3 to 5 braziers (kind brazier). Touching one flips it and the braziers in its links (0 to 2 other piece_ids); lit: which burn at the start. The goal is all burning; choose links and lit so that this needs at least 2 touches and is possible. order: empty. turn: empty. count: 0. The hints should say that the fires stir their neighbours."]
+            - if: [{ eq: [kind, "hidden_step"] }, true]
+              then:
+                - set: [rule, "The player must stand on a hidden spot count paces from one anchor. pieces: exactly 1 anchor (kind standing_stone, dead_tree or crystal). order: its piece_id. turn: north, east, south or west. count: paces, 2 to 4. The hints must name the label, the direction word and the number of paces."]
+            - return: "Design an environmental puzzle of kind ${kind} as a PuzzlePlan. ${rule} title: 3 to 40 characters. Each piece: piece_id (short, like p1), kind, label: a short name starting with 'the' (3 to 28 characters, like 'the heron stone'), all labels clearly different and none contained in another; lit false and links empty unless the kind uses them. riddle: the inscription on the sealed portal, 10 to 200 characters, mysterious but fair. npc_hint: what a resident says about it, 10 to 200 characters, or empty. Invent your own imagery that fits this zone; do not borrow from existing games. No brackets, underscores or other special characters in texts."
+
+      # Antwort von Claude: pruefen und aufstellen, sonst Vorlage.
+      - def:
+          name: collect
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.waits, 0] }, { eq: [<.ai_client, null] }] }, true]
+              then:
+                - return: false
+            - call: [<.ai_client.tick, <.now_ms]
+            - if: [{ eq: [{ call: [<.ai_client.done] }, false] }, true]
+              then:
+                - return: false
+            - if: [{ neq: [{ call: [<.ai_client.finished_kind] }, "puzzle_plan"] }, true]
+              then:
+                - return: false
+            - decl: [res, AiResult, { call: [<.ai_client.collect] }]
+            - set: [<.waits, 0]
+            - set: [<.plan_source, "${res.source}"]
+            # Held inzwischen woanders: spaeter neu entscheiden
+            - if: [{ neq: [scene.fragment.zone.zone_id, <.wait_zone] }, true]
+              then:
+                - decl: [spot, i32, { call: [<.asked.index_of, <.wait_zone] }]
+                - if: [{ ge: [spot, 0] }, true]
+                  then:
+                    - call: [<.asked.remove, spot]
+                - return: false
+            - decl: [seal, MapObject]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.fragment.map.objects, idx] }]
+                  - if: [{ eq: [obj.object_id, <.wait_seal] }, true]
+                    then:
+                      - set: [seal, obj]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [templates, ptr<PuzzleTemplates>, { new: PuzzleTemplates }]
+            - decl: [plan, PuzzlePlan, { call: [templates.plan, <.wait_kind, { call: [<.roll_seed] }] }]
+            - decl: [origin, string, "template"]
+            - decl: [sources, list<string>, ["ai", "cache"]]
+            - if: [{ call: [sources.contains, res.source] }, true]
+              then:
+                - decl: [offer, PuzzlePlan, { call: [sys.deserialize, res.json, "PuzzlePlan"] }]
+                - decl: [error, list<string>, { call: [<.builder.rules.plan_check, offer] }]
+                - if: [{ neq: [offer.kind, <.wait_kind] }, true]
+                  then:
+                    - call: [error.push, "kind '${offer.kind}' was not asked for"]
+                - if: [{ eq: [error.len, 0] }, true]
+                  then:
+                    - set: [plan, offer]
+                    - set: [origin, "ai"]
+                  else:
+                    - decl: [first, string, { at: [error, 0] }]
+                    - call: [log.warn, "[puzzle] plan rejected: ${first}"]
+              else:
+                - call: [log.warn, "[puzzle] plan: ${res.notice}"]
+            - if: [{ call: [<.build, scene, plan, origin, seal, seal.object_id] }, true]
+              then:
+                - call: [<.say, "Runes flare on the portal and fade: it is sealed. Step up to it to read them."]
+            - return: true
+
+      # Quest-Schritt `solve`: ein Raetsel dieser Art mit Stele in die Zone.
+      - def:
+          name: quest_spot
+          access: public
+          args: [[scene, ref<WorldScene>], [quest_id, string], [kind, string]]
+          return: bool
+          body:
+            - call: [<.setup]
+            - if: [{ or: [{ eq: [{ call: [scene.has_map] }, false] }, { ge: [scene.place_idx, 0] }] }, true]
+              then:
+                - return: false
+            - if: [{ call: [<.has_seal, scene, quest_id] }, true]
+              then:
+                - return: false
+            - decl: [slot, list<i32>, { call: [scene.free_near, { call: [scene.hero.column] }, { +: [{ call: [scene.hero.row] }, 2] }] }]
+            - decl: [puzzle_id, string, "${scene.fragment.zone.zone_id}_pz${scene.fragment.puzzles.len}"]
+            - decl: [stele, MapObject]
+            - set: [stele.object_id, { call: [<.builder.object_id, puzzle_id, "stele"] }]
+            - set: [stele.kind, "stele"]
+            - set: [stele.pos_x, { at: [slot, 0] }]
+            - set: [stele.pos_y, { at: [slot, 1] }]
+            - set: [stele.width, 1]
+            - set: [stele.height, 1]
+            - decl: [templates, ptr<PuzzleTemplates>, { new: PuzzleTemplates }]
+            - decl: [plan, PuzzlePlan, { call: [templates.plan, kind, { call: [<.roll_seed] }] }]
+            - if: [{ eq: [{ call: [<.build, scene, plan, "template", stele, quest_id] }, false] }, true]
+              then:
+                - return: false
+            - call: [scene.object_outside, stele]
+            - call: [<.say, "An old stele rises from the ground nearby: ${plan.title}."]
+            - return: true
+
+      # Ein Takt.  0 nichts, 3 Meldung (notice), 4 geloest (solved_kind).
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: i32
+          body:
+            - call: [<.setup]
+            - set: [<.notice, ""]
+            - set: [<.solved_kind, ""]
+            - call: [<.collect, scene]
+            - call: [<.ensure, scene]
+            - if: [{ or: [{ eq: [{ call: [scene.has_map] }, false] }, { ge: [scene.place_idx, 0] }] }, true]
+              then:
+                - return: { call: [<.result] }
+            # Stele einer Quest: lesen wie ein Siegel
+            - decl: [stele_now, string, ""]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, o_idx] }]
+                  - if: [{ eq: [obj.kind, "stele"] }, true]
+                    then:
+                      - decl: [d_x, i32, { -: [{ call: [scene.hero.column] }, obj.pos_x] }]
+                      - decl: [d_y, i32, { -: [{ call: [scene.hero.row] }, obj.pos_y] }]
+                      - if: [{ and: [{ ge: [d_x, -1] }, { le: [d_x, 1] }, { ge: [d_y, -1] }, { le: [d_y, 1] }] }, true]
+                        then:
+                          - set: [stele_now, "${obj.object_id}"]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - if: [{ and: [{ gt: [stele_now.len, 0] }, { neq: [stele_now, <.beside_seal] }] }, true]
+              then:
+                - call: [<.seal_read, scene, stele_now]
+            - set: [<.beside_seal, "${stele_now}"]
+            # offene Raetsel der Zone
+            - decl: [frag, WorldFragment, scene.fragment]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, frag.puzzles.len] }
+                body:
+                  - decl: [one, Puzzle, { at: [frag.puzzles, idx] }]
+                  - if: [{ eq: [one.solved, false] }, true]
+                    then:
+                      - decl: [step, i32, { call: [<.tracker.step, one, scene.hero.pos_x, scene.hero.pos_y] }]
+                      - if: [{ gt: [step, 0] }, true]
+                        then:
+                          - idx: [frag.puzzles, idx, one]
+                          - set: [scene.fragment, frag]
+                          - decl: [said, list<string>, { call: [<.tracker.notice_collect] }]
+                          - if: [{ gt: [said.len, 0] }, true]
+                            then:
+                              - call: [<.say, { call: [said.join, " "] }]
+                          - decl: [map_new, TileMap, scene.fragment.map]
+                          - if: [{ call: [<.builder.objects_sync, one, map_new] }, true]
+                            then:
+                              - call: [scene.map_change, map_new]
+                      - if: [{ eq: [step, 2] }, true]
+                        then:
+                          - call: [<.solved, one]
+                          - return: 4
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { call: [<.result] }
+
+      - def:
+          name: solved
+          access: public
+          args: [[puzzle, Puzzle]]
+          body:
+            - set: [<.solved_kind, "${puzzle.kind}"]
+            - if: [{ eq: [puzzle.seal, "portal"] }, true]
+              then:
+                - call: [<.say, "${puzzle.title}: solved! The runes of the portal flare up. The way is open."]
+              else:
+                - call: [<.say, "${puzzle.title}: solved! The stele hums and falls silent."]
+
+      - def:
+          name: result
+          access: public
+          return: i32
+          body:
+            - if: [{ gt: [<.notice.len, 0] }, true]
+              then:
+                - return: 3
+            - return: 0

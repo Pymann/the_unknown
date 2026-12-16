@@ -1,0 +1,626 @@
+# PuzzleRules: der Validator fuer Raetsel (CLAUDE.md: alles, was ein Modell
+# liefert, laeuft durch einen Validator).  Laeuft im Client, bevor ein Plan
+# in die Welt kommt, und auf dem Server (AiService, Art `puzzle_plan`, und
+# WorldValidator beim Speichern einer Zone).
+#
+# `plan_check` prueft drei Dinge, Rueckgabe wie ueberall: Liste kurzer
+# Meldungen, leer = angenommen.
+#   Form      Art aus dem Katalog, Anzahl und Art der Teile, eindeutige Ids
+#             und Namen, Laengen, keine Steuer- oder Sonderzeichen.
+#   Loesbar   Reihenfolge/Anker zeigen auf Teile, Richtung und Anzahl in
+#             Grenzen; Feuerschalen: Suche ueber alle Schaltfolgen, die
+#             kuerzeste Loesung liegt zwischen moves_min und der Zahl der Schalen.
+#             (Dass man um Anker herum und zu Steinen hin laufen kann, prueft
+#             PuzzleBuilder.placement_check auf der Karte.)
+#   Fair      Die Hinweise (Inschrift + Bewohner) nennen, was man wissen muss:
+#             jeden Anker beim Namen, die Steine in Loesungsreihenfolge, die
+#             Richtung (sunwise/widdershins, Himmelsrichtung) und die Anzahl.
+#
+# `clue` schreibt aus der Loesung einen klaren Hinweis, den das Spiel nach
+# ein paar Versuchen zeigt (Hinweis-Stufe 2): er ist immer richtig, egal wie
+# raetselhaft die Inschrift der KI ist.
+
+- import: "src/shared/puzzle/puzzle.aiml"
+- import: "src/shared/puzzle/puzzle_catalog.aiml"
+
+- class:
+    name: PuzzleRules
+    members:
+      - [catalog,   ptr<PuzzleCatalog>, null, { access: public }]
+      - [forbidden, string, "{}<>[]\\@#$%^*=|`~_", { access: public }]
+      # true: ein gespeichertes Raetsel (Server, WorldValidator).  Feuerschalen
+      # muessen dann nur noch loesbar sein (der Spieler hat vielleicht schon
+      # geschaltet), geloeste (`solved`) gar nicht mehr.
+      - [stored, bool, false, { access: public }]
+      - [solved, bool, false, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ neq: [<.catalog, null] }, true]
+              then:
+                - return: null
+            - set: [<.catalog, { new: PuzzleCatalog }]
+            - call: [<.catalog.load_default]
+
+      # ---- Text --------------------------------------------------------
+
+      # "The Heron Stone" -> "heron stone" (ohne Artikel, klein).
+      - def:
+          name: core
+          access: public
+          args: [[label, string]]
+          return: string
+          body:
+            - decl: [lowered, string, { call: [label.lower] }]
+            - decl: [low, string, { call: [lowered.trim] }]
+            - decl: [articles, list<string>, ["the ", "an ", "a "]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, articles.len] }
+                body:
+                  - decl: [art, string, { at: [articles, idx] }]
+                  - if: [{ eq: [{ call: [low.starts_with, art] }, 1] }, true]
+                    then:
+                      - return: { call: [low.substr, art.len] }
+                  - set: [idx, { +: [idx, 1] }]
+            - return: low
+
+      - def:
+          name: mentions
+          access: public
+          args: [[text, string], [label, string]]
+          return: bool
+          body:
+            - decl: [low, string, { call: [text.lower] }]
+            - return: { eq: [{ call: [low.contains, { call: [<.core, label] }] }, 1] }
+
+      - def:
+          name: any_word
+          access: public
+          args: [[text, string], [words, list<string>]]
+          return: bool
+          body:
+            - decl: [low, string, { call: [text.lower] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, words.len] }
+                body:
+                  - if: [{ eq: [{ call: [low.contains, { at: [words, idx] }] }, 1] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # Nennt der Text alle Namen in dieser Reihenfolge?
+      - def:
+          name: in_order
+          access: public
+          args: [[text, string], [labels, list<string>]]
+          return: bool
+          body:
+            - decl: [rest, string, { call: [text.lower] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, labels.len] }
+                body:
+                  - decl: [word, string, { call: [<.core, { at: [labels, idx] }] }]
+                  - decl: [spot, i32, { call: [rest.index_of, word] }]
+                  - if: [{ lt: [spot, 0] }, true]
+                    then:
+                      - return: false
+                  - set: [rest, { call: [rest.substr, { +: [spot, word.len] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      # Welche Laufrichtung nennt der Text?  "widdershins", "sunwise" oder "".
+      # Gegen-Woerter zuerst ("counterclockwise" enthaelt "clockwise").
+      - def:
+          name: turn_in
+          access: public
+          args: [[text, string]]
+          return: string
+          body:
+            - decl: [low, string, { call: [text.lower] }]
+            - if: [{ call: [<.any_word, low, <.catalog.widdershins_words] }, true]
+              then:
+                - return: "widdershins"
+            - if: [{ call: [<.any_word, low, <.catalog.sunwise_words] }, true]
+              then:
+                - return: "sunwise"
+            - return: ""
+
+      # Woerter fuer eine Anzahl (1..5).
+      - def:
+          name: number_words
+          access: public
+          args: [[count, i32]]
+          return: list<string>
+          body:
+            - decl: [words, list<string>]
+            - call: [words.push, "${count}"]
+            - if: [{ eq: [count, 1] }, true]
+              then:
+                - call: [words.push, "once"]
+                - call: [words.push, "one"]
+            - if: [{ eq: [count, 2] }, true]
+              then:
+                - call: [words.push, "twice"]
+                - call: [words.push, "two"]
+            - if: [{ eq: [count, 3] }, true]
+              then:
+                - call: [words.push, "thrice"]
+                - call: [words.push, "three"]
+            - if: [{ eq: [count, 4] }, true]
+              then:
+                - call: [words.push, "four"]
+            - if: [{ eq: [count, 5] }, true]
+              then:
+                - call: [words.push, "five"]
+            - return: words
+
+      - def:
+          name: number_word
+          access: public
+          args: [[count, i32]]
+          return: string
+          body:
+            - decl: [words, list<string>, ["no", "once", "twice", "three times", "four times", "five times"]]
+            - if: [{ and: [{ ge: [count, 0] }, { lt: [count, words.len] }] }, true]
+              then:
+                - return: { at: [words, count] }
+            - return: "${count} times"
+
+      - def:
+          name: text_check
+          access: public
+          args: [[error, list<string>], [what, string], [text, string], [min_len, i32], [max_len, i32]]
+          body:
+            - if: [{ or: [{ lt: [text.len, min_len] }, { gt: [text.len, max_len] }] }, true]
+              then:
+                - call: [error.push, "${what} must be ${min_len} to ${max_len} characters long"]
+                - return: null
+            - if: [{ or: [{ eq: [{ call: [text.contains, "\n"] }, 1] }, { eq: [{ call: [text.contains, "\t"] }, 1] }] }, true]
+              then:
+                - call: [error.push, "${what} contains control characters"]
+                - return: null
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.forbidden.len] }
+                body:
+                  - if: [{ eq: [{ call: [text.contains, { call: [<.forbidden.substr, idx, 1] }] }, 1] }, true]
+                    then:
+                      - call: [error.push, "${what} contains special characters"]
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+
+      # ---- Teile -------------------------------------------------------
+
+      - def:
+          name: piece_index
+          access: public
+          args: [[pieces, list<PuzzlePiece>], [piece_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, pieces.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [pieces, idx] }]
+                  - if: [{ eq: [one.piece_id, piece_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: label_of
+          access: public
+          args: [[pieces, list<PuzzlePiece>], [piece_id, string]]
+          return: string
+          body:
+            - decl: [idx, i32, { call: [<.piece_index, pieces, piece_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - return: "${piece_id}"
+            - decl: [one, PuzzlePiece, { at: [pieces, idx] }]
+            - return: "${one.label}"
+
+      # Erlaubte Teil-Arten je Raetsel-Art.
+      - def:
+          name: kinds_for
+          access: public
+          static_off: ["str_cmp"]
+          args: [[kind, string]]
+          return: list<string>
+          body:
+            - if: [{ eq: [kind, "sequence"] }, true]
+              then:
+                - return: <.catalog.touch_kinds
+            - if: [{ eq: [kind, "braziers"] }, true]
+              then:
+                - return: <.catalog.flame_kinds
+            - return: <.catalog.anchor_kinds
+
+      # [mindestens, hoechstens] Teile je Art.
+      - def:
+          name: piece_range
+          access: public
+          static_off: ["str_cmp"]
+          args: [[kind, string]]
+          return: list<i32>
+          body:
+            - if: [{ eq: [kind, "figure_eight"] }, true]
+              then:
+                - return: [2, 2]
+            - if: [{ or: [{ eq: [kind, "circle"] }, { eq: [kind, "hidden_step"] }] }, true]
+              then:
+                - return: [1, 1]
+            - return: [<.catalog.pieces_min, <.catalog.pieces_max]
+
+      - def:
+          name: pieces_check
+          args: [[error, list<string>], [plan, PuzzlePlan]]
+          body:
+            - decl: [range, list<i32>, { call: [<.piece_range, plan.kind] }]
+            - decl: [low, i32, { at: [range, 0] }]
+            - decl: [high, i32, { at: [range, 1] }]
+            - if: [{ or: [{ lt: [plan.pieces.len, low] }, { gt: [plan.pieces.len, high] }] }, true]
+              then:
+                - call: [error.push, "A ${plan.kind} puzzle needs ${low} to ${high} pieces, not ${plan.pieces.len}"]
+            - decl: [allowed, list<string>, { call: [<.kinds_for, plan.kind] }]
+            - decl: [ids, list<string>]
+            - decl: [cores, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, plan.pieces.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [plan.pieces, idx] }]
+                  - decl: [name, string, "Piece ${idx}"]
+                  - if: [{ or: [{ eq: [one.piece_id.len, 0] }, { gt: [one.piece_id.len, 16] }] }, true]
+                    then:
+                      - call: [error.push, "${name}: piece_id must be 1 to 16 characters long"]
+                  - call: [<.text_check, error, "${name}: piece_id", one.piece_id, 1, 16]
+                  - if: [{ call: [ids.contains, one.piece_id] }, true]
+                    then:
+                      - call: [error.push, "${name}: piece_id '${one.piece_id}' is duplicated"]
+                  - call: [ids.push, "${one.piece_id}"]
+                  - if: [{ eq: [{ call: [allowed.contains, one.kind] }, false] }, true]
+                    then:
+                      - decl: [names, string, { call: [allowed.join, ", "] }]
+                      - call: [error.push, "${name}: kind '${one.kind}' is not allowed here (${names})"]
+                  - call: [<.text_check, error, "${name}: label", one.label, 3, <.catalog.label_max]
+                  - decl: [word, string, { call: [<.core, one.label] }]
+                  - decl: [c_idx, i32, 0]
+                  - while:
+                      condition: { lt: [c_idx, cores.len] }
+                      body:
+                        - decl: [other, string, { at: [cores, c_idx] }]
+                        - if: [{ or: [{ eq: [{ call: [other.contains, word] }, 1] }, { eq: [{ call: [word.contains, other] }, 1] }] }, true]
+                          then:
+                            - call: [error.push, "${name}: label '${one.label}' is too close to another label"]
+                        - set: [c_idx, { +: [c_idx, 1] }]
+                  - call: [cores.push, word]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # ---- Feuerschalen ------------------------------------------------
+
+      # Kuerzeste Loesung (Zahl der Beruehrungen), -1 = unloesbar, 0 = brennt
+      # schon alles.  Schalten ist vertauschbar und hebt sich doppelt auf,
+      # also genuegt es, jede Teilmenge der Schalen einmal zu probieren.
+      - def:
+          name: brazier_moves
+          access: public
+          args: [[pieces, list<PuzzlePiece>]]
+          return: i32
+          body:
+            - decl: [found, list<i32>, { call: [<.brazier_solution, pieces] }]
+            - return: { at: [found, 0] }
+
+      # [Zahl der Beruehrungen (-1 = unloesbar), Index, Index, ...]
+      - def:
+          name: brazier_solution
+          access: public
+          args: [[pieces, list<PuzzlePiece>]]
+          return: list<i32>
+          body:
+            - decl: [count, i32, pieces.len]
+            - decl: [total, i32, 1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - set: [total, { "*": [total, 2] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [best, i32, -1]
+            - decl: [best_subset, i32, 0]
+            - decl: [subset, i32, 0]
+            - while:
+                condition: { lt: [subset, total] }
+                body:
+                  - decl: [lit, list<bool>]
+                  - set: [idx, 0]
+                  - while:
+                      condition: { lt: [idx, count] }
+                      body:
+                        - decl: [one, PuzzlePiece, { at: [pieces, idx] }]
+                        - call: [lit.push, one.lit]
+                        - set: [idx, { +: [idx, 1] }]
+                  - decl: [presses, i32, 0]
+                  - decl: [rest, i32, subset]
+                  - set: [idx, 0]
+                  - while:
+                      condition: { lt: [idx, count] }
+                      body:
+                        - if: [{ eq: [{ "%": [rest, 2] }, 1] }, true]
+                          then:
+                            - set: [presses, { +: [presses, 1] }]
+                            - call: [<.flip, pieces, lit, idx]
+                        - set: [rest, { "/": [rest, 2] }]
+                        - set: [idx, { +: [idx, 1] }]
+                  # (list<bool>.contains bringt den Compiler zum Absturz)
+                  - decl: [all_lit, bool, true]
+                  - set: [idx, 0]
+                  - while:
+                      condition: { lt: [idx, count] }
+                      body:
+                        - if: [{ eq: [{ at: [lit, idx] }, false] }, true]
+                          then:
+                            - set: [all_lit, false]
+                        - set: [idx, { +: [idx, 1] }]
+                  - if: [{ eq: [all_lit, true] }, true]
+                    then:
+                      - if: [{ or: [{ lt: [best, 0] }, { lt: [presses, best] }] }, true]
+                        then:
+                          - set: [best, presses]
+                          - set: [best_subset, subset]
+                  - set: [subset, { +: [subset, 1] }]
+            - decl: [out, list<i32>]
+            - call: [out.push, best]
+            - decl: [rest_best, i32, best_subset]
+            - set: [idx, 0]
+            - while:
+                condition: { and: [{ ge: [best, 0] }, { lt: [idx, count] }] }
+                body:
+                  - if: [{ eq: [{ "%": [rest_best, 2] }, 1] }, true]
+                    then:
+                      - call: [out.push, idx]
+                  - set: [rest_best, { "/": [rest_best, 2] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out
+
+      # Beruehrung der Schale `idx`: sie und ihre links schalten um.
+      - def:
+          name: flip
+          access: public
+          args: [[pieces, list<PuzzlePiece>], [lit, list<bool>], [idx, i32]]
+          body:
+            - idx: [lit, idx, { not: { at: [lit, idx] } }]
+            - decl: [one, PuzzlePiece, { at: [pieces, idx] }]
+            - decl: [l_idx, i32, 0]
+            - while:
+                condition: { lt: [l_idx, one.links.len] }
+                body:
+                  - decl: [other, i32, { call: [<.piece_index, pieces, { at: [one.links, l_idx] }] }]
+                  - if: [{ ge: [other, 0] }, true]
+                    then:
+                      - idx: [lit, other, { not: { at: [lit, other] } }]
+                  - set: [l_idx, { +: [l_idx, 1] }]
+
+      - def:
+          name: braziers_check
+          args: [[error, list<string>], [plan, PuzzlePlan]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, plan.pieces.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [plan.pieces, idx] }]
+                  - if: [{ gt: [one.links.len, 2] }, true]
+                    then:
+                      - call: [error.push, "Brazier '${one.piece_id}' has more than 2 links"]
+                  - decl: [l_idx, i32, 0]
+                  - while:
+                      condition: { lt: [l_idx, one.links.len] }
+                      body:
+                        - decl: [link, string, { at: [one.links, l_idx] }]
+                        - if: [{ or: [{ eq: [link, one.piece_id] }, { lt: [{ call: [<.piece_index, plan.pieces, link] }, 0] }] }, true]
+                          then:
+                            - call: [error.push, "Brazier '${one.piece_id}': link '${link}' is not another brazier"]
+                        - set: [l_idx, { +: [l_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [error.len, 0] }, true]
+              then:
+                - return: null
+            - if: [{ and: [{ eq: [<.stored, true] }, { eq: [<.solved, true] }] }, true]
+              then:
+                - return: null
+            - decl: [moves, i32, { call: [<.brazier_moves, plan.pieces] }]
+            - if: [{ lt: [moves, 0] }, true]
+              then:
+                - call: [error.push, "The braziers can never all burn; change links or which burn at the start"]
+                - return: null
+            - if: [{ eq: [<.stored, true] }, true]
+              then:
+                - return: null
+            - if: [{ or: [{ lt: [moves, <.catalog.moves_min] }, { gt: [moves, plan.pieces.len] }] }, true]
+              then:
+                - call: [error.push, "The braziers need ${moves} touches; it must be ${<.catalog.moves_min} to ${plan.pieces.len}"]
+
+      # ---- Gesamtpruefung ----------------------------------------------
+
+      - def:
+          name: plan_check
+          access: public
+          static_off: ["str_cmp"]
+          args: [[plan, PuzzlePlan]]
+          return: list<string>
+          body:
+            - call: [<.setup]
+            - decl: [error, list<string>]
+            - if: [{ eq: [{ call: [<.catalog.kinds.contains, plan.kind] }, false] }, true]
+              then:
+                - decl: [names, string, { call: [<.catalog.kinds.join, ", "] }]
+                - call: [error.push, "kind '${plan.kind}' is not in the catalog (${names})"]
+                - return: error
+            - call: [<.text_check, error, "title", plan.title, 3, <.catalog.title_max]
+            - call: [<.text_check, error, "riddle", plan.riddle, 10, <.catalog.hint_max]
+            - if: [{ gt: [plan.npc_hint.len, 0] }, true]
+              then:
+                - call: [<.text_check, error, "npc_hint", plan.npc_hint, 10, <.catalog.hint_max]
+            - call: [<.pieces_check, error, plan]
+            - if: [{ gt: [error.len, 0] }, true]
+              then:
+                - return: error
+            - decl: [hints, string, "${plan.riddle} | ${plan.npc_hint}"]
+            - decl: [kind, string, "${plan.kind}"]
+            # Anker und Reihenfolge
+            - decl: [need, i32, plan.pieces.len]
+            - if: [{ eq: [kind, "braziers"] }, true]
+              then:
+                - set: [need, 0]
+            - if: [{ neq: [plan.order.len, need] }, true]
+              then:
+                - call: [error.push, "order must list ${need} piece_ids, not ${plan.order.len}"]
+            - decl: [seen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, plan.order.len] }
+                body:
+                  - decl: [one, string, { at: [plan.order, idx] }]
+                  - if: [{ lt: [{ call: [<.piece_index, plan.pieces, one] }, 0] }, true]
+                    then:
+                      - call: [error.push, "order: '${one}' is not a piece_id"]
+                  - if: [{ call: [seen.contains, one] }, true]
+                    then:
+                      - call: [error.push, "order: '${one}' is duplicated"]
+                  - call: [seen.push, one]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [error.len, 0] }, true]
+              then:
+                - return: error
+            - decl: [labels, list<string>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, plan.order.len] }
+                body:
+                  - call: [labels.push, { call: [<.label_of, plan.pieces, { at: [plan.order, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [kind, "figure_eight"] }, true]
+              then:
+                - if: [{ or: [{ lt: [plan.count, 1] }, { gt: [plan.count, 2] }] }, true]
+                  then:
+                    - call: [error.push, "count (eights) must be 1 or 2"]
+                - if: [{ eq: [{ call: [<.any_word, hints, <.catalog.eight_words] }, false] }, true]
+                  then:
+                    - decl: [words, string, { call: [<.catalog.eight_words.join, ", "] }]
+                    - call: [error.push, "The hints must speak of an eight (one of: ${words})"]
+            - if: [{ eq: [kind, "circle"] }, true]
+              then:
+                - if: [{ or: [{ lt: [plan.count, 1] }, { gt: [plan.count, <.catalog.laps_max] }] }, true]
+                  then:
+                    - call: [error.push, "count (laps) must be 1 to ${<.catalog.laps_max}"]
+                - if: [{ eq: [{ call: [<.catalog.turns.contains, plan.turn] }, false] }, true]
+                  then:
+                    - call: [error.push, "turn '${plan.turn}' must be sunwise or widdershins"]
+                  else:
+                    - if: [{ neq: [{ call: [<.turn_in, hints] }, plan.turn] }, true]
+                      then:
+                        - call: [error.push, "The hints must give the way round as ${plan.turn} (e.g. 'sunwise' or 'against the sun'), and only that way"]
+            - if: [{ eq: [kind, "hidden_step"] }, true]
+              then:
+                - if: [{ or: [{ lt: [plan.count, <.catalog.paces_min] }, { gt: [plan.count, <.catalog.paces_max] }] }, true]
+                  then:
+                    - call: [error.push, "count (paces) must be ${<.catalog.paces_min} to ${<.catalog.paces_max}"]
+                - if: [{ eq: [{ call: [<.catalog.directions.contains, plan.turn] }, false] }, true]
+                  then:
+                    - call: [error.push, "turn '${plan.turn}' must be north, east, south or west"]
+                  else:
+                    - decl: [hint_low, string, { call: [hints.lower] }]
+                    - if: [{ eq: [{ call: [hint_low.contains, plan.turn] }, 0] }, true]
+                      then:
+                        - call: [error.push, "The hints must name the direction '${plan.turn}'"]
+            - if: [{ or: [{ eq: [kind, "circle"] }, { eq: [kind, "hidden_step"] }] }, true]
+              then:
+                - if: [{ or: [{ gt: [plan.count, 1] }, { eq: [kind, "hidden_step"] }] }, true]
+                  then:
+                    - if: [{ eq: [{ call: [<.any_word, hints, { call: [<.number_words, plan.count] }] }, false] }, true]
+                      then:
+                        - call: [error.push, "The hints must say the number ${plan.count} (a digit or a word like 'twice')"]
+            - if: [{ eq: [kind, "sequence"] }, true]
+              then:
+                - if: [{ and: [{ eq: [{ call: [<.in_order, plan.riddle, labels] }, false] }, { eq: [{ call: [<.in_order, plan.npc_hint, labels] }, false] }] }, true]
+                  then:
+                    - call: [error.push, "The riddle or the npc_hint must name every piece label in the solution order"]
+              else:
+                # jeder Anker beim Namen
+                - set: [idx, 0]
+                - while:
+                    condition: { lt: [idx, labels.len] }
+                    body:
+                      - decl: [label, string, { at: [labels, idx] }]
+                      - if: [{ eq: [{ call: [<.mentions, hints, label] }, false] }, true]
+                        then:
+                          - call: [error.push, "The hints must name '${label}'"]
+                      - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [kind, "braziers"] }, true]
+              then:
+                - call: [<.braziers_check, error, plan]
+            - return: error
+
+      # ---- Klarer Hinweis ----------------------------------------------
+
+      - def:
+          name: clue
+          access: public
+          static_off: ["str_cmp"]
+          args: [[plan, PuzzlePlan]]
+          return: string
+          body:
+            - decl: [names, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, plan.order.len] }
+                body:
+                  - call: [names.push, { call: [<.label_of, plan.pieces, { at: [plan.order, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [plan.kind, "figure_eight"] }, true]
+              then:
+                - decl: [first, string, { at: [names, 0] }]
+                - decl: [second, string, { at: [names, 1] }]
+                - decl: [many, string, ""]
+                - if: [{ gt: [plan.count, 1] }, true]
+                  then:
+                    - decl: [times, string, { call: [<.number_word, plan.count] }]
+                    - set: [many, " Do it ${times}."]
+                - return: "Walk a figure eight: once around ${first}, then the other way round ${second}.${many}"
+            - if: [{ eq: [plan.kind, "circle"] }, true]
+              then:
+                - decl: [way, string, "clockwise"]
+                - if: [{ eq: [plan.turn, "widdershins"] }, true]
+                  then:
+                    - set: [way, "counterclockwise"]
+                - decl: [anchor, string, { at: [names, 0] }]
+                - decl: [laps, string, { call: [<.number_word, plan.count] }]
+                - return: "Walk around ${anchor} ${laps}, ${way}."
+            - if: [{ eq: [plan.kind, "sequence"] }, true]
+              then:
+                - decl: [row, string, { call: [names.join, ", then "] }]
+                - return: "Touch them in this order: ${row}."
+            - if: [{ eq: [plan.kind, "hidden_step"] }, true]
+              then:
+                - decl: [anchor, string, { at: [names, 0] }]
+                - return: "Stand ${plan.count} paces ${plan.turn} of ${anchor}."
+            # braziers: welche Schalen man beruehren muss
+            - decl: [found, list<i32>, { call: [<.brazier_solution, plan.pieces] }]
+            - decl: [touch, list<string>]
+            - set: [idx, 1]
+            - while:
+                condition: { lt: [idx, found.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [plan.pieces, { at: [found, idx] }] }]
+                  - call: [touch.push, "${one.label}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [which, string, { call: [touch.join, " and "] }]
+            - return: "Each brazier flips its neighbours too. Touch ${which}, once each, and all will burn."

@@ -1,0 +1,375 @@
+# Unit-Test PuzzleWorld mit SpecialPlaces (ohne Fenster, ohne KI):
+#   eine Zone mit Portal wird beim Betreten versiegelt (je Art einmal)
+#   am versiegelten Portal: Inschrift statt Reise, ab dem dritten Besuch der
+#   klare Hinweis; der Bewohner gruesst mit seinem Hinweis
+#   der Held laeuft die Loesung: Takt meldet 4, das Raetsel ist geloest und
+#   das Portal fuehrt wieder (2); der Zustand steht im Fragment
+#   wer durch ein Portal ankommt, findet die Zone unversiegelt
+#   Quest-Schritt solve: Stele und Raetsel, Loesung meldet die Art
+#   Server: der WorldValidator nimmt die versiegelte Zone an und lehnt eine
+#   geaenderte ab (Inschrift ohne Namen, Stein auf der Zielkachel)
+
+- import: "src/shared/world/zone_generator.aiml"
+- import: "src/client/world/special_places.aiml"
+- import: "src/server/world_service.aiml"
+
+# Laeuft Loesungen ab: setzt den Helden und fragt SpecialPlaces je Schritt.
+- class:
+    name: Solver
+    members:
+      - [special, ref<SpecialPlaces>, null, { access: public }]
+      - [best, i32, 0, { access: public }]
+      - [said, string, "", { access: public }]
+      - [kind, string, "", { access: public }]
+    methods:
+      - def:
+          name: put
+          access: public
+          args: [[scene, ref<WorldScene>], [p_x, f32], [p_y, f32]]
+          body:
+            - set: [scene.hero.pos_x, p_x]
+            - set: [scene.hero.pos_y, p_y]
+            - decl: [got, i32, { call: [<.special.tick, scene] }]
+            - if: [{ gt: [got, <.best] }, true]
+              then:
+                - set: [<.best, got]
+            - if: [{ eq: [got, 4] }, true]
+              then:
+                - set: [<.kind, "${<.special.solved_kind}"]
+            - if: [{ gt: [<.special.notice.len, 0] }, true]
+              then:
+                - set: [<.said, "${<.said} ${<.special.notice}"]
+
+      # Gehen wie im Spiel: in kleinen Schritten von der jetzigen Stelle aus.
+      - def:
+          name: walk_to
+          access: public
+          args: [[scene, ref<WorldScene>], [p_x, f32], [p_y, f32]]
+          body:
+            - decl: [from_x, f32, scene.hero.pos_x]
+            - decl: [from_y, f32, scene.hero.pos_y]
+            - decl: [far, f32, { call: [math.sqrt, { +: [{ "*": [{ -: [p_x, from_x] }, { -: [p_x, from_x] }] }, { "*": [{ -: [p_y, from_y] }, { -: [p_y, from_y] }] }] }] }]
+            - decl: [steps, i32, { +: [{ cast: [{ "/": [far, 8.0] }, i32] }, 1] }]
+            - decl: [idx, i32, 1]
+            - while:
+                condition: { le: [idx, steps] }
+                body:
+                  - decl: [part, f32, { "/": [{ cast: [idx, f32] }, { cast: [steps, f32] }] }]
+                  - call: [<.put, scene, { +: [from_x, { "*": [{ -: [p_x, from_x] }, part] }] }, { +: [from_y, { "*": [{ -: [p_y, from_y] }, part] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: tile
+          access: public
+          args: [[scene, ref<WorldScene>], [column, i32], [row, i32]]
+          body:
+            - call: [<.put, scene, { cast: [{ +: [{ "*": [column, 32] }, 16] }, f32] }, { cast: [{ +: [{ "*": [row, 32] }, 24] }, f32] }]
+
+      # Kreis (sign 1 = Uhrzeigersinn) um die Mitte eines Teils.
+      - def:
+          name: around
+          access: public
+          args: [[scene, ref<WorldScene>], [piece, PuzzlePiece], [laps, i32], [sign, i32]]
+          body:
+            - decl: [c_x, f32, { cast: [{ +: [{ "*": [piece.pos_x, 32] }, 16] }, f32] }]
+            - decl: [c_y, f32, { cast: [{ +: [{ "*": [piece.pos_y, 32] }, 16] }, f32] }]
+            # von Sueden heran (ausser Reichweite anfangen), nicht durch den Anker
+            - call: [<.put, scene, { +: [c_x, 40.0] }, { +: [c_y, 300.0] }]
+            - call: [<.walk_to, scene, { +: [c_x, 40.0] }, c_y]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { le: [idx, { +: [{ "*": [laps, 60] }, 4] }] }
+                body:
+                  - decl: [turn, f32, { "*": [{ cast: [{ "*": [idx, sign] }, f32] }, 0.1047198] }]
+                  - call: [<.put, scene, { +: [c_x, { "*": [40.0, { call: [math.cos, turn] }] }] }, { +: [c_y, { "*": [40.0, { call: [math.sin, turn] }] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Acht (Lemniskate) um zwei Anker auf einer Reihe.
+      - def:
+          name: eight
+          access: public
+          args: [[scene, ref<WorldScene>], [first, PuzzlePiece], [second, PuzzlePiece], [count, i32]]
+          body:
+            - decl: [m_x, f32, { cast: [{ +: [{ "*": [{ +: [first.pos_x, second.pos_x] }, 16] }, 16] }, f32] }]
+            - decl: [m_y, f32, { cast: [{ +: [{ "*": [first.pos_y, 32] }, 16] }, f32] }]
+            - call: [<.put, scene, { +: [m_x, 120.0] }, { +: [m_y, 300.0] }]
+            - call: [<.walk_to, scene, { +: [m_x, 120.0] }, m_y]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { le: [idx, { +: [{ "*": [count, 80] }, 6] }] }
+                body:
+                  - decl: [turn, f32, { "*": [{ cast: [idx, f32] }, 0.0785398] }]
+                  - call: [<.put, scene, { +: [m_x, { "*": [120.0, { call: [math.cos, turn] }] }] }, { +: [m_y, { "*": [120.0, { "*": [{ call: [math.sin, turn] }, { call: [math.cos, turn] }] }] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Die Loesung des Raetsels ablaufen.
+      - def:
+          name: solve
+          access: public
+          static_off: ["str_cmp"]
+          args: [[scene, ref<WorldScene>], [puzzle, Puzzle]]
+          body:
+            - decl: [rules, ptr<PuzzleRules>, { new: PuzzleRules }]
+            - call: [rules.setup]
+            - if: [{ eq: [puzzle.kind, "circle"] }, true]
+              then:
+                - decl: [sign, i32, 1]
+                - if: [{ eq: [puzzle.turn, "widdershins"] }, true]
+                  then:
+                    - set: [sign, -1]
+                - call: [<.around, scene, { at: [puzzle.pieces, 0] }, puzzle.count, sign]
+            - if: [{ eq: [puzzle.kind, "figure_eight"] }, true]
+              then:
+                - call: [<.eight, scene, { at: [puzzle.pieces, 0] }, { at: [puzzle.pieces, 1] }, puzzle.count]
+            - if: [{ eq: [puzzle.kind, "hidden_step"] }, true]
+              then:
+                - decl: [builder, ptr<PuzzleBuilder>, { new: PuzzleBuilder }]
+                - decl: [target, list<i32>, { call: [builder.hidden_target, puzzle] }]
+                - call: [<.tile, scene, { at: [target, 0] }, { at: [target, 1] }]
+            - decl: [touch, list<string>]
+            - if: [{ eq: [puzzle.kind, "sequence"] }, true]
+              then:
+                - set: [touch, puzzle.order]
+            - if: [{ eq: [puzzle.kind, "braziers"] }, true]
+              then:
+                - decl: [found, list<i32>, { call: [rules.brazier_solution, puzzle.pieces] }]
+                - decl: [f_idx, i32, 1]
+                - while:
+                    condition: { lt: [f_idx, found.len] }
+                    body:
+                      - decl: [hit, PuzzlePiece, { at: [puzzle.pieces, { at: [found, f_idx] }] }]
+                      - call: [touch.push, "${hit.piece_id}"]
+                      - set: [f_idx, { +: [f_idx, 1] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, touch.len] }
+                body:
+                  - decl: [p_idx, i32, { call: [rules.piece_index, puzzle.pieces, { at: [touch, idx] }] }]
+                  - decl: [one, PuzzlePiece, { at: [puzzle.pieces, p_idx] }]
+                  # erst weg (zwei Reihen unter dem Raster), dann daneben
+                  - call: [<.tile, scene, one.pos_x, { +: [one.pos_y, 4] }]
+                  - call: [<.tile, scene, one.pos_x, { -: [one.pos_y, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [red, i32, 0]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [generator.enemy_catalog, { new: EnemyCatalog }]
+      - call: [generator.enemy_catalog.load_default]
+      - decl: [ask, WorldFragment, { call: [generator.generate, 5, "start_town", "east"] }]
+      - set: [generator.furnisher.portal_force, 1]
+      - decl: [kinds, list<string>, ["figure_eight", "circle", "sequence", "braziers", "hidden_step"]]
+      - decl: [k_idx, i32, 0]
+      - while:
+          condition: { lt: [k_idx, kinds.len] }
+          body:
+            - decl: [kind, string, { at: [kinds, k_idx] }]
+            - set: [generator.furnisher.portal_force, 1]
+            - set: [ask, { call: [generator.generate, { +: [3001, k_idx] }, "start_town", "east"] }]
+            - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+            - call: [scene.load, ask, 0]
+            - decl: [special, ptr<SpecialPlaces>, { new: SpecialPlaces }]
+            - decl: [none, ptr<AiClient>, null]
+            - call: [special.puzzle_setup, none]
+            - set: [special.puzzles.seed, { +: [11, k_idx] }]
+            - set: [special.puzzles.kind_force, "${kind}"]
+            - decl: [solver, ptr<Solver>, { new: Solver }]
+            - set: [solver.special, special]
+            # Betreten: versiegelt
+            - call: [solver.tile, scene, 1, 1]
+            - if: [{ neq: [scene.fragment.puzzles.len, 1] }, true]
+              then:
+                - print: ["FAIL ${kind}: zone with portal not sealed (${scene.fragment.puzzles.len})"]
+                - set: [red, { +: [red, 1] }]
+              else:
+                - decl: [puzzle, Puzzle, { at: [scene.fragment.puzzles, 0] }]
+                - decl: [portal, MapObject]
+                - decl: [o_idx, i32, 0]
+                - while:
+                    condition: { lt: [o_idx, scene.map.objects.len] }
+                    body:
+                      - decl: [obj, MapObject, { at: [scene.map.objects, o_idx] }]
+                      - if: [{ eq: [obj.object_id, puzzle.seal_id] }, true]
+                        then:
+                          - set: [portal, obj]
+                      - set: [o_idx, { +: [o_idx, 1] }]
+                - if: [{ neq: [puzzle.kind, kind] }, true]
+                  then:
+                    - print: ["FAIL asked for ${kind}, got ${puzzle.kind}"]
+                    - set: [red, { +: [red, 1] }]
+                # Server-Sicht: das versiegelte Fragment besteht die Pruefung
+                - decl: [placed, list<string>]
+                - call: [special.puzzles.builder.placement_check, placed, puzzle, scene.fragment.map]
+                - if: [{ gt: [placed.len, 0] }, true]
+                  then:
+                    - decl: [all_placed, string, { call: [placed.join, "; "] }]
+                    - print: ["FAIL ${kind} placement: ${all_placed}"]
+                    - set: [red, { +: [red, 1] }]
+                # dreimal ans Portal: Inschrift, dann klarer Hinweis, keine Reise
+                - decl: [visit, i32, 0]
+                - while:
+                    condition: { lt: [visit, 3] }
+                    body:
+                      - set: [solver.said, ""]
+                      - call: [solver.tile, scene, portal.pos_x, { +: [portal.pos_y, portal.height] }]
+                      - if: [{ eq: [solver.best, 2] }, true]
+                        then:
+                          - print: ["FAIL ${kind}: the sealed portal lets the hero travel"]
+                          - set: [red, { +: [red, 1] }]
+                      - call: [solver.tile, scene, 1, 1]
+                      - set: [visit, { +: [visit, 1] }]
+                - if: [{ or: [{ eq: [{ call: [solver.said.contains, puzzle.riddle] }, 0] }, { eq: [{ call: [solver.said.contains, puzzle.clue] }, 0] }] }, true]
+                  then:
+                    - print: ["FAIL ${kind}: third visit shows no riddle and clue: ${solver.said}"]
+                    - set: [red, { +: [red, 1] }]
+                # Loesung laufen
+                - set: [solver.best, 0]
+                - set: [solver.said, ""]
+                - call: [solver.solve, scene, puzzle]
+                - decl: [after, Puzzle, { at: [scene.fragment.puzzles, 0] }]
+                - if: [{ or: [{ neq: [solver.best, 4] }, { eq: [after.solved, false] }] }, true]
+                  then:
+                    - print: ["FAIL ${kind} not solved (best ${solver.best}): ${solver.said} | clue: ${puzzle.clue}"]
+                    - set: [red, { +: [red, 1] }]
+                - if: [{ eq: [{ call: [solver.said.contains, "The way is open"] }, 0] }, true]
+                  then:
+                    - print: ["FAIL ${kind}: no notice when solved: ${solver.said}"]
+                    - set: [red, { +: [red, 1] }]
+                # jetzt reist man
+                - set: [solver.best, 0]
+                - call: [solver.tile, scene, 1, 1]
+                - call: [solver.tile, scene, portal.pos_x, { +: [portal.pos_y, portal.height] }]
+                - if: [{ neq: [solver.best, 2] }, true]
+                  then:
+                    - print: ["FAIL ${kind}: the opened portal does not lead on (${solver.best})"]
+                    - set: [red, { +: [red, 1] }]
+                # die Feuerschalen tragen ihren Zustand auf der Karte
+                - if: [{ eq: [kind, "braziers"] }, true]
+                  then:
+                    - decl: [cold, i32, 0]
+                    - set: [o_idx, 0]
+                    - while:
+                        condition: { lt: [o_idx, scene.fragment.map.objects.len] }
+                        body:
+                          - decl: [obj, MapObject, { at: [scene.fragment.map.objects, o_idx] }]
+                          - if: [{ eq: [obj.kind, "brazier_cold"] }, true]
+                            then:
+                              - set: [cold, { +: [cold, 1] }]
+                          - set: [o_idx, { +: [o_idx, 1] }]
+                    - if: [{ gt: [cold, 0] }, true]
+                      then:
+                        - print: ["FAIL braziers: ${cold} still cold on the map"]
+                        - set: [red, { +: [red, 1] }]
+                # durch ein Portal angekommen: Gegenportal bleibt offen
+                - decl: [far, WorldFragment, { call: [generator.generate, { +: [4001, k_idx] }, "start_town", "west"] }]
+                - set: [special.puzzles.by_portal, true]
+                - call: [scene.load, far, 0]
+                - call: [solver.tile, scene, 1, 1]
+                - if: [{ gt: [scene.fragment.puzzles.len, 0] }, true]
+                  then:
+                    - print: ["FAIL ${kind}: arrival portal got sealed"]
+                    - set: [red, { +: [red, 1] }]
+            - set: [k_idx, { +: [k_idx, 1] }]
+
+      # Bewohner: sein Gruss ist der Hinweis, solange das Raetsel offen ist
+      - set: [generator.furnisher.portal_force, 1]
+      - decl: [home, WorldFragment, { call: [generator.generate, 5005, "start_town", "north"] }]
+      - decl: [npc, Npc]
+      - set: [npc.npc_id, "mira"]
+      - set: [npc.zone_id, "${home.zone.zone_id}"]
+      - set: [npc.name, "Mira"]
+      - set: [npc.role, "hermit"]
+      - call: [home.npcs.push, npc]
+      - decl: [scene_h, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene_h.load, home, 0]
+      - decl: [special_h, ptr<SpecialPlaces>, { new: SpecialPlaces }]
+      - decl: [none_h, ptr<AiClient>, null]
+      - call: [special_h.puzzle_setup, none_h]
+      - set: [special_h.puzzles.seed, 77]
+      - set: [special_h.puzzles.kind_force, "sequence"]
+      - call: [special_h.tick, scene_h]
+      - decl: [hint_puzzle, Puzzle, { at: [scene_h.fragment.puzzles, 0] }]
+      - decl: [hello, string, { call: [special_h.puzzles.greeting, scene_h, "mira", "Hm? A new face."] }]
+      - if: [{ or: [{ neq: [hint_puzzle.npc_id, "mira"] }, { neq: [hello, hint_puzzle.npc_hint] }] }, true]
+        then:
+          - print: ["FAIL resident does not give the hint: '${hello}' (npc '${hint_puzzle.npc_id}')"]
+          - set: [red, { +: [red, 1] }]
+
+      # Quest-Schritt solve: Stele + Raetsel; Loesung meldet die Art
+      - decl: [quest_zone, WorldFragment, { call: [generator.generate, 6006, "start_town", "south"] }]
+      - decl: [scene_q, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene_q.load, quest_zone, 0]
+      - decl: [special_q, ptr<SpecialPlaces>, { new: SpecialPlaces }]
+      - decl: [none_q, ptr<AiClient>, null]
+      - call: [special_q.puzzle_setup, none_q]
+      - set: [special_q.puzzles.seed, 99]
+      # die Zone hat kein Portal: nur die Quest stellt etwas auf
+      - call: [special_q.tick, scene_q]
+      - decl: [before, i32, scene_q.fragment.puzzles.len]
+      - if: [{ eq: [{ call: [special_q.puzzles.quest_spot, scene_q, "q_stones", "circle"] }, false] }, true]
+        then:
+          - print: ["FAIL quest puzzle not placed"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ call: [special_q.puzzles.quest_spot, scene_q, "q_stones", "circle"] }, true]
+        then:
+          - print: ["FAIL quest puzzle placed twice"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [quest_puzzle, Puzzle, { at: [scene_q.fragment.puzzles, before] }]
+      - decl: [solver_q, ptr<Solver>, { new: Solver }]
+      - set: [solver_q.special, special_q]
+      - call: [solver_q.solve, scene_q, quest_puzzle]
+      - if: [{ or: [{ neq: [solver_q.best, 4] }, { neq: [solver_q.kind, "circle"] }] }, true]
+        then:
+          - print: ["FAIL quest puzzle: best ${solver_q.best}, kind '${special_q.solved_kind}': ${solver_q.said}"]
+          - set: [red, { +: [red, 1] }]
+
+      # Server: WorldValidator mit den Katalogen der Weltbibel
+      - decl: [service, ptr<WorldService>, { new: WorldService }]
+      - call: [service.bible_load, "data/world/world_bible.yaml"]
+      - set: [generator.furnisher.portal_force, 1]
+      - decl: [sealed_zone, WorldFragment, { call: [generator.generate, 8008, "start_town", "north"] }]
+      - decl: [scene_s, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene_s.load, sealed_zone, 0]
+      - decl: [special_s, ptr<SpecialPlaces>, { new: SpecialPlaces }]
+      - decl: [none_s, ptr<AiClient>, null]
+      - call: [special_s.puzzle_setup, none_s]
+      - set: [special_s.puzzles.seed, 31]
+      - set: [special_s.puzzles.kind_force, "hidden_step"]
+      - call: [special_s.tick, scene_s]
+      - decl: [accepted, list<string>, { call: [service.validator.check, scene_s.fragment] }]
+      - if: [{ gt: [accepted.len, 0] }, true]
+        then:
+          - decl: [all_accepted, string, { call: [accepted.join, "; "] }]
+          - print: ["FAIL server rejects the sealed zone: ${all_accepted}"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [sealed_copy, WorldFragment, scene_s.fragment]
+      - decl: [wire, string, { call: [sys.serialize, sealed_copy] }]
+      - decl: [tampered, WorldFragment, { call: [sys.deserialize, wire, "WorldFragment"] }]
+      - decl: [bad, Puzzle, { at: [tampered.puzzles, 0] }]
+      - set: [bad.riddle, "Somewhere around here, a door waits for you."]
+      - set: [bad.npc_hint, ""]
+      - decl: [target, list<i32>, { call: [special_s.puzzles.builder.hidden_target, bad] }]
+      - idx: [tampered.puzzles, 0, bad]
+      - decl: [blocker, MapObject]
+      - set: [blocker.object_id, "blocker"]
+      - set: [blocker.kind, "rock"]
+      - set: [blocker.pos_x, { at: [target, 0] }]
+      - set: [blocker.pos_y, { at: [target, 1] }]
+      - set: [blocker.width, 1]
+      - set: [blocker.height, 1]
+      - call: [tampered.map.objects.push, blocker]
+      - decl: [rejected, list<string>, { call: [service.validator.check, tampered] }]
+      - decl: [all_rejected, string, { call: [rejected.join, "; "] }]
+      - if: [{ or: [{ eq: [{ call: [all_rejected.contains, "The hints must name"] }, 0] }, { eq: [{ call: [all_rejected.contains, "nobody can stand on the hidden step"] }, 0] }] }, true]
+        then:
+          - print: ["FAIL server accepts a tampered puzzle: ${all_rejected}"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok puzzle world"]
+      - return: red

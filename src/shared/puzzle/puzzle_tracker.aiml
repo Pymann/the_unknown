@@ -1,0 +1,392 @@
+# PuzzleTracker: prueft die Loesung eines Raetsels waehrend des Spiels.
+#
+# Das Spiel gibt jeden Takt die Position des Helden (Fusspunkt in
+# Karten-Pixeln, wie HeroMovement) an `step`.  Der Tracker
+#   - zaehlt Umrundungen: je Anker wird der Winkel des Helden um die
+#     Ankermitte aufsummiert (atan2, Spruenge ueber +-pi ausgeglichen).  Eine
+#     volle Drehung (2 pi) in eine Richtung, gemessen vom tiefsten bzw.
+#     hoechsten Stand seit der letzten Runde, ist eine Runde; Richtung:
+#     positiv = im Uhrzeigersinn auf dem Bildschirm (y nach unten) = sunwise.
+#     Eine Acht ist eine Runde um den einen Anker und direkt danach eine
+#     Runde in der Gegenrichtung um den anderen; ein Kreis um beide zaehlt
+#     fuer beide in derselben Richtung und ist deshalb keine Acht.  Wer sich
+#     mehr als 6 Kacheln entfernt, faengt beim Zurueckkommen neu an.
+#   - merkt, neben welchen Teilen der Held neu steht (Beruehrung): Steine in
+#     Reihenfolge, Feuerschalen umschalten, Namen der Teile zeigen.
+#   - prueft den versteckten Schritt (Kachel = Anker + count * Richtung).
+#
+# Rueckgabe von `step`: 0 nichts, 1 Meldungen in `notices`, 2 geloest.
+# Der Fortschritt (Runden, Reihenfolge) ist fluechtig; nur `solved` und die
+# Flammen stehen im Puzzle selbst (und damit im gespeicherten Fragment).
+
+- import: "src/shared/puzzle/puzzle.aiml"
+
+- class:
+    name: PuzzleTracker
+    members:
+      - [puzzle_id, string, "", { access: public }]
+      # je Anker (Index in order): schon ein Winkel da?, letzter Winkel, Summe
+      - [started,  list<i32>, null, { access: public }]
+      - [angles,   list<f32>, null, { access: public }]
+      - [turned,   list<f32>, null, { access: public }]
+      # kleinste und groesste Summe seit der letzten Runde: eine Runde ist eine
+      # volle Drehung in eine Richtung, egal wie man vorher hin und her lief
+      - [lows,     list<f32>, null, { access: public }]
+      - [highs,    list<f32>, null, { access: public }]
+      # Acht: Laenge der Folge abwechselnder Runden, letzter Anker, Richtung
+      - [streak,      i32, 0, { access: public }]
+      - [last_anchor, i32, -1, { access: public }]
+      - [last_sign,   i32, 0, { access: public }]
+      # Kreis: richtige Runden; Reihenfolge: beruehrte Steine
+      - [progress, i32, 0, { access: public }]
+      # piece_ids, neben denen der Held im letzten Takt stand
+      - [near,     list<string>, null, { access: public }]
+      - [notices,  list<string>, null, { access: public }]
+      # Anker, deren Namen schon gezeigt wurden (einmal je Raetsel)
+      - [named,    list<string>, null, { access: public }]
+      - [full_turn, f32, 6.2831853, { access: public }]
+      # Umrundungen zaehlen nur in diesem Abstand zur Ankermitte (6 Kacheln)
+      - [reach, f32, 192.0, { access: public }]
+      - [half_turn, f32, 3.1415927, { access: public }]
+    methods:
+      - def:
+          name: reset
+          access: public
+          args: [[puzzle_id, string]]
+          body:
+            - set: [<.puzzle_id, "${puzzle_id}"]
+            - decl: [no_i32, list<i32>]
+            - decl: [no_f32, list<f32>]
+            - decl: [no_f32b, list<f32>]
+            - decl: [no_low, list<f32>]
+            - decl: [no_high, list<f32>]
+            - set: [<.lows, no_low]
+            - set: [<.highs, no_high]
+            - decl: [no_str, list<string>]
+            - decl: [no_names, list<string>]
+            - set: [<.named, no_names]
+            - set: [<.started, no_i32]
+            - set: [<.angles, no_f32]
+            - set: [<.turned, no_f32b]
+            - set: [<.near, no_str]
+            - set: [<.streak, 0]
+            - set: [<.last_anchor, -1]
+            - set: [<.last_sign, 0]
+            - set: [<.progress, 0]
+
+      - def:
+          name: notice_collect
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>, <.notices]
+            - decl: [empty, list<string>]
+            - set: [<.notices, empty]
+            - return: out
+
+      # "the heron stone" -> "The heron stone"
+      - def:
+          name: capital
+          access: public
+          args: [[text, string]]
+          return: string
+          body:
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [head, string, { call: [text.substr, 0, 1] }]
+            - decl: [rest, string, { call: [text.substr, 1] }]
+            - decl: [upper, string, { call: [head.upper] }]
+            - return: "${upper}${rest}"
+
+      - def:
+          name: piece_index
+          access: public
+          args: [[puzzle, ref<Puzzle>], [piece_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, puzzle.pieces.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [puzzle.pieces, idx] }]
+                  - if: [{ eq: [one.piece_id, piece_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Die Kachel des versteckten Schritts als [spalte, reihe].
+      - def:
+          name: hidden_tile
+          access: public
+          static_off: ["str_cmp"]
+          args: [[puzzle, ref<Puzzle>]]
+          return: list<i32>
+          body:
+            - decl: [anchor, PuzzlePiece, { at: [puzzle.pieces, 0] }]
+            - decl: [d_x, i32, 0]
+            - decl: [d_y, i32, 0]
+            - if: [{ eq: [puzzle.turn, "north"] }, true]
+              then:
+                - set: [d_y, -1]
+            - if: [{ eq: [puzzle.turn, "south"] }, true]
+              then:
+                - set: [d_y, 1]
+            - if: [{ eq: [puzzle.turn, "east"] }, true]
+              then:
+                - set: [d_x, 1]
+            - if: [{ eq: [puzzle.turn, "west"] }, true]
+              then:
+                - set: [d_x, -1]
+            - return: [{ +: [anchor.pos_x, { "*": [d_x, puzzle.count] }] }, { +: [anchor.pos_y, { "*": [d_y, puzzle.count] }] }]
+
+      # Eine volle Runde um den Anker `a_idx` (Index in order), Richtung sign.
+      - def:
+          name: lap
+          access: public
+          static_off: ["str_cmp"]
+          args: [[puzzle, ref<Puzzle>], [a_idx, i32], [sign, i32]]
+          return: i32
+          body:
+            - decl: [piece_idx, i32, { call: [<.piece_index, puzzle, { at: [puzzle.order, a_idx] }] }]
+            - decl: [anchor, PuzzlePiece, { at: [puzzle.pieces, piece_idx] }]
+            - decl: [name, string, { call: [<.capital, anchor.label] }]
+            - if: [{ eq: [puzzle.kind, "circle"] }, true]
+              then:
+                - decl: [want, i32, 1]
+                - if: [{ eq: [puzzle.turn, "widdershins"] }, true]
+                  then:
+                    - set: [want, -1]
+                - if: [{ neq: [sign, want] }, true]
+                  then:
+                    - set: [<.progress, 0]
+                    - call: [<.notices.push, "${name} grows cold. Begin again."]
+                    - return: 1
+                - set: [<.progress, { +: [<.progress, 1] }]
+                - if: [{ ge: [<.progress, puzzle.count] }, true]
+                  then:
+                    - return: 2
+                - call: [<.notices.push, "${name} hums (${<.progress} of ${puzzle.count})."]
+                - return: 1
+            # Acht: Runden muessen sich in Anker und Richtung abwechseln
+            - if: [{ and: [{ gt: [<.streak, 0] }, { neq: [a_idx, <.last_anchor] }, { eq: [sign, { -: [0, <.last_sign] }] }] }, true]
+              then:
+                - set: [<.streak, { +: [<.streak, 1] }]
+              else:
+                - set: [<.streak, 1]
+            - set: [<.last_anchor, a_idx]
+            - set: [<.last_sign, sign]
+            - if: [{ ge: [<.streak, { "*": [2, puzzle.count] }] }, true]
+              then:
+                - return: 2
+            - if: [{ eq: [{ "%": [<.streak, 2] }, 0] }, true]
+              then:
+                - decl: [eights, i32, { "/": [<.streak, 2] }]
+                - call: [<.notices.push, "The runes answer: ${eights} of ${puzzle.count} eights."]
+                - return: 1
+            - call: [<.notices.push, "${name} hums."]
+            - return: 1
+
+      # Umrundungen aller Anker weiterzaehlen.
+      - def:
+          name: wind
+          access: public
+          args: [[puzzle, ref<Puzzle>], [hero_x, f32], [hero_y, f32]]
+          return: i32
+          body:
+            - decl: [result, i32, 0]
+            - while:
+                condition: { lt: [<.started.len, puzzle.order.len] }
+                body:
+                  - call: [<.started.push, 0]
+                  - call: [<.angles.push, 0.0]
+                  - call: [<.turned.push, 0.0]
+                  - call: [<.lows.push, 0.0]
+                  - call: [<.highs.push, 0.0]
+            - decl: [a_idx, i32, 0]
+            - while:
+                condition: { lt: [a_idx, puzzle.order.len] }
+                body:
+                  - decl: [piece_idx, i32, { call: [<.piece_index, puzzle, { at: [puzzle.order, a_idx] }] }]
+                  - if: [{ ge: [piece_idx, 0] }, true]
+                    then:
+                      - decl: [anchor, PuzzlePiece, { at: [puzzle.pieces, piece_idx] }]
+                      - decl: [c_x, f32, { cast: [{ +: [{ "*": [anchor.pos_x, 32] }, 16] }, f32] }]
+                      - decl: [c_y, f32, { cast: [{ +: [{ "*": [anchor.pos_y, 32] }, 16] }, f32] }]
+                      - decl: [angle, f32, { call: [math.atan2, { -: [hero_y, c_y] }, { -: [hero_x, c_x] }] }]
+                      # weit weg (mehr als `reach` Pixel): neu anfangen zu zaehlen
+                      - decl: [off_x, f32, { -: [hero_x, c_x] }]
+                      - decl: [off_y, f32, { -: [hero_y, c_y] }]
+                      - if: [{ gt: [{ +: [{ "*": [off_x, off_x] }, { "*": [off_y, off_y] }] }, { "*": [<.reach, <.reach] }] }, true]
+                        then:
+                          - idx: [<.started, a_idx, 0]
+                          - idx: [<.turned, a_idx, 0.0]
+                      - if: [{ eq: [{ at: [<.started, a_idx] }, 0] }, true]
+                        then:
+                          - idx: [<.started, a_idx, 1]
+                          - idx: [<.turned, a_idx, 0.0]
+                          - idx: [<.lows, a_idx, 0.0]
+                          - idx: [<.highs, a_idx, 0.0]
+                        else:
+                          - decl: [delta, f32, { -: [angle, { at: [<.angles, a_idx] }] }]
+                          - if: [{ gt: [delta, <.half_turn] }, true]
+                            then:
+                              - set: [delta, { -: [delta, <.full_turn] }]
+                          - if: [{ lt: [delta, { -: [0.0, <.half_turn] }] }, true]
+                            then:
+                              - set: [delta, { +: [delta, <.full_turn] }]
+                          - decl: [sum, f32, { +: [{ at: [<.turned, a_idx] }, delta] }]
+                          - decl: [low, f32, { call: [math.min, { at: [<.lows, a_idx] }, sum] }]
+                          - decl: [high, f32, { call: [math.max, { at: [<.highs, a_idx] }, sum] }]
+                          - decl: [sign, i32, 0]
+                          - if: [{ ge: [{ -: [sum, low] }, <.full_turn] }, true]
+                            then:
+                              - set: [sign, 1]
+                          - if: [{ ge: [{ -: [high, sum] }, <.full_turn] }, true]
+                            then:
+                              - set: [sign, -1]
+                          - if: [{ neq: [sign, 0] }, true]
+                            then:
+                              - set: [low, sum]
+                              - set: [high, sum]
+                          - idx: [<.lows, a_idx, low]
+                          - idx: [<.highs, a_idx, high]
+                          - idx: [<.turned, a_idx, sum]
+                          - if: [{ neq: [sign, 0] }, true]
+                            then:
+                              - set: [result, { call: [math.max, result, { call: [<.lap, puzzle, a_idx, sign] }] }]
+                      - idx: [<.angles, a_idx, angle]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            - return: result
+
+      # Der Held steht neu neben dem Teil `piece_idx`.
+      - def:
+          name: touch
+          access: public
+          static_off: ["str_cmp"]
+          args: [[puzzle, ref<Puzzle>], [piece_idx, i32]]
+          return: i32
+          body:
+            - decl: [one, PuzzlePiece, { at: [puzzle.pieces, piece_idx] }]
+            - decl: [name, string, { call: [<.capital, one.label] }]
+            - if: [{ eq: [puzzle.kind, "sequence"] }, true]
+              then:
+                - decl: [total, i32, puzzle.order.len]
+                - decl: [want, string, { at: [puzzle.order, <.progress] }]
+                - if: [{ eq: [one.piece_id, want] }, true]
+                  then:
+                    - set: [<.progress, { +: [<.progress, 1] }]
+                    - if: [{ ge: [<.progress, total] }, true]
+                      then:
+                        - return: 2
+                    - call: [<.notices.push, "${name} rings (${<.progress} of ${total})."]
+                    - return: 1
+                - decl: [first, string, { at: [puzzle.order, 0] }]
+                - if: [{ eq: [one.piece_id, first] }, true]
+                  then:
+                    - set: [<.progress, 1]
+                    - call: [<.notices.push, "${name} rings (1 of ${total}). The song begins anew."]
+                    - return: 1
+                - if: [{ gt: [<.progress, 0] }, true]
+                  then:
+                    - set: [<.progress, 0]
+                    - call: [<.notices.push, "${name} stays mute. The ringing fades."]
+                    - return: 1
+                - call: [<.notices.push, "${name}. It is silent."]
+                - return: 1
+            - if: [{ eq: [puzzle.kind, "braziers"] }, true]
+              then:
+                - decl: [lit, list<i32>]
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { lt: [idx, puzzle.pieces.len] }
+                    body:
+                      - decl: [each, PuzzlePiece, { at: [puzzle.pieces, idx] }]
+                      - if: [{ eq: [each.lit, true] }, true]
+                        then:
+                          - call: [lit.push, 1]
+                        else:
+                          - call: [lit.push, 0]
+                      - set: [idx, { +: [idx, 1] }]
+                - idx: [lit, piece_idx, { -: [1, { at: [lit, piece_idx] }] }]
+                - set: [idx, 0]
+                - while:
+                    condition: { lt: [idx, one.links.len] }
+                    body:
+                      - decl: [other, i32, { call: [<.piece_index, puzzle, { at: [one.links, idx] }] }]
+                      - if: [{ ge: [other, 0] }, true]
+                        then:
+                          - idx: [lit, other, { -: [1, { at: [lit, other] }] }]
+                      - set: [idx, { +: [idx, 1] }]
+                - decl: [burning, i32, 0]
+                - set: [idx, 0]
+                - while:
+                    condition: { lt: [idx, puzzle.pieces.len] }
+                    body:
+                      - decl: [each, PuzzlePiece, { at: [puzzle.pieces, idx] }]
+                      - set: [each.lit, { eq: [{ at: [lit, idx] }, 1] }]
+                      - idx: [puzzle.pieces, idx, each]
+                      - set: [burning, { +: [burning, { at: [lit, idx] }] }]
+                      - set: [idx, { +: [idx, 1] }]
+                - if: [{ eq: [burning, puzzle.pieces.len] }, true]
+                  then:
+                    - return: 2
+                - call: [<.notices.push, "The flames shift: ${burning} of ${puzzle.pieces.len} burn."]
+                - return: 1
+            # Anker: einmal den Namen zeigen (so lernt man, wie sie heissen)
+            - if: [{ call: [<.named.contains, one.piece_id] }, true]
+              then:
+                - return: 0
+            - call: [<.named.push, "${one.piece_id}"]
+            - call: [<.notices.push, "${name}."]
+            - return: 1
+
+      # Ein Takt.  hero_x/hero_y: Fusspunkt in Karten-Pixeln.
+      - def:
+          name: step
+          access: public
+          static_off: ["str_cmp"]
+          args: [[puzzle, ref<Puzzle>], [hero_x, f32], [hero_y, f32]]
+          return: i32
+          body:
+            - if: [{ eq: [puzzle.solved, true] }, true]
+              then:
+                - return: 0
+            - if: [{ neq: [<.puzzle_id, puzzle.puzzle_id] }, true]
+              then:
+                - call: [<.reset, puzzle.puzzle_id]
+            - decl: [column, i32, { cast: [{ call: [math.floor, { "/": [hero_x, 32.0] }] }, i32] }]
+            - decl: [row, i32, { cast: [{ call: [math.floor, { "/": [{ -: [hero_y, 1.0] }, 32.0] }] }, i32] }]
+            - decl: [result, i32, 0]
+            - decl: [winds, list<string>, ["figure_eight", "circle"]]
+            - if: [{ call: [winds.contains, puzzle.kind] }, true]
+              then:
+                - set: [result, { call: [<.wind, puzzle, hero_x, hero_y] }]
+            - if: [{ eq: [puzzle.kind, "hidden_step"] }, true]
+              then:
+                - decl: [tile, list<i32>, { call: [<.hidden_tile, puzzle] }]
+                - if: [{ and: [{ eq: [column, { at: [tile, 0] }] }, { eq: [row, { at: [tile, 1] }] }] }, true]
+                  then:
+                    - set: [result, 2]
+            # Beruehrungen: neu neben einem Teil
+            - decl: [now_near, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, puzzle.pieces.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [puzzle.pieces, idx] }]
+                  - decl: [d_x, i32, { call: [math.abs, { -: [column, one.pos_x] }] }]
+                  - decl: [d_y, i32, { call: [math.abs, { -: [row, one.pos_y] }] }]
+                  - if: [{ and: [{ le: [d_x, 1] }, { le: [d_y, 1] }] }, true]
+                    then:
+                      - call: [now_near.push, "${one.piece_id}"]
+                      - if: [{ and: [{ eq: [{ call: [<.near.contains, one.piece_id] }, false] }, { lt: [result, 2] }] }, true]
+                        then:
+                          - set: [result, { call: [math.max, result, { call: [<.touch, puzzle, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.near, now_near]
+            - if: [{ eq: [result, 2] }, true]
+              then:
+                - set: [puzzle.solved, true]
+            - return: result

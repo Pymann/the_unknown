@@ -1,0 +1,74 @@
+# Raetsel in der Welt (doc/spec/puzzles.md, Nikolai 16.12.2026).
+#
+# Ein Raetsel besteht aus Bausteinen mit festen Spielregeln (Code, nie KI):
+#   figure_eight  in einer Acht um zwei Anker laufen (einmal links-, einmal
+#                 rechtsherum, `count` Achten)
+#   circle        `count` Runden um einen Anker, sunwise oder widdershins
+#   sequence      Steine in der Reihenfolge `order` beruehren
+#   braziers      Feuerschalen: jede Beruehrung schaltet die Schale und ihre
+#                 `links` um; Ziel: alle brennen
+#   hidden_step   `count` Schritte in Richtung `turn` vom Anker stehen
+#
+# Die KI liefert nur einen PuzzlePlan: Art (vom Spiel vorgegeben), Namen der
+# Teile, Reihenfolge/Richtung/Anzahl und die Hinweistexte.  Wo die Teile
+# stehen, legt der PuzzleBuilder fest; PuzzleRules prueft, dass das Raetsel
+# loesbar ist und die Hinweise nennen, was man zum Loesen braucht.
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: PuzzlePiece
+    fields:
+      - [piece_id, string]
+      # standing_stone, dead_tree, crystal, brazier (puzzles.*_kinds)
+      - [kind,     string]
+      # was der Held liest, wenn er daneben steht ("the heron stone")
+      - [label,    string]
+      - [pos_x,    i32]
+      - [pos_y,    i32]
+      # braziers: brennt gerade
+      - [lit,      bool]
+      # braziers: welche anderen Schalen mit umschalten (piece_ids)
+      - [links,    list<string>]
+
+# Was die KI (oder die Vorlage) vorschlaegt, ohne Positionen.
+- model:
+    name: PuzzlePlan
+    fields:
+      - [kind,     string]
+      - [title,    string]
+      - [pieces,   list<PuzzlePiece>]
+      # sequence: piece_ids in Loesungsreihenfolge; figure_eight: die zwei
+      # Anker; circle, hidden_step: der Anker
+      - [order,    list<string>]
+      # circle: sunwise | widdershins; hidden_step: north | east | south | west
+      - [turn,     string]
+      # circle: Runden, figure_eight: Achten, hidden_step: Schritte
+      - [count,    i32]
+      # Inschrift am Siegel (Portal oder Stele)
+      - [riddle,   string]
+      # was ein Bewohner der Zone dazu sagt ("" = keiner)
+      - [npc_hint, string]
+
+- model:
+    name: Puzzle
+    fields:
+      - [puzzle_id, string]
+      - [zone_id,   string]
+      - [kind,      string]
+      - [title,     string]
+      - [pieces,    list<PuzzlePiece>]
+      - [order,     list<string>]
+      - [turn,      string]
+      - [count,     i32]
+      - [riddle,    string]
+      - [npc_hint,  string]
+      # Bewohner, der npc_hint sagt ("" = keiner)
+      - [npc_id,    string]
+      # klarer Hinweis, vom Spiel aus der Loesung geschrieben (immer richtig)
+      - [clue,      string]
+      # "portal": sperrt das Portal `seal_id`; "quest": Schritt der Quest `seal_id`
+      - [seal,      string]
+      - [seal_id,   string]
+      - [solved,    bool]
+      # "template" oder "ai"
+      - [origin,    string]

@@ -7,6 +7,7 @@
 # beschreiben, was zu aendern ist.
 
 - import: "src/shared/world/map_validator.aiml"
+- import: "src/shared/puzzle/puzzle_builder.aiml"
 
 - class:
     name: WorldValidator
@@ -168,4 +169,53 @@
                       - set: [k_idx, { +: [k_idx, 1] }]
                 - call: [maps.check, error, ask.map, ask.zone.exits, place_ids]
             - call: [<.interior_check, error, ask]
+            - call: [<.puzzles_check, error, ask]
             - return: error
+
+      # Raetsel (doc/spec/puzzles.md): was der Client schickt, prueft der
+      # Server erneut: Form, Fairness und Loesbarkeit (PuzzleRules, im
+      # gespeicherten Zustand) und ob die Teile so auf der Karte stehen, dass
+      # man es loesen kann (PuzzleBuilder.placement_check).
+      - def:
+          name: puzzles_check
+          args: [[error, list<string>], [ask, WorldFragment]]
+          body:
+            - if: [{ eq: [ask.puzzles.len, 0] }, true]
+              then:
+                - return: null
+            - if: [{ gt: [ask.puzzles.len, 4] }, true]
+              then:
+                - call: [error.push, "At most 4 puzzles per zone, not ${ask.puzzles.len}"]
+            - decl: [builder, ptr<PuzzleBuilder>, { new: PuzzleBuilder }]
+            - call: [builder.setup]
+            - set: [builder.rules.stored, true]
+            - decl: [ids, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, ask.puzzles.len] }
+                body:
+                  - decl: [one, Puzzle, { at: [ask.puzzles, idx] }]
+                  - decl: [name, string, "Puzzle '${one.puzzle_id}'"]
+                  - call: [<.text_check, error, "puzzle_id", one.puzzle_id, 64]
+                  - if: [{ call: [ids.contains, one.puzzle_id] }, true]
+                    then:
+                      - call: [error.push, "${name} is duplicated"]
+                  - call: [ids.push, one.puzzle_id]
+                  - if: [{ neq: [one.zone_id, ask.zone.zone_id] }, true]
+                    then:
+                      - call: [error.push, "${name} belongs to zone '${one.zone_id}'"]
+                  - set: [builder.rules.solved, one.solved]
+                  - decl: [found, list<string>, { call: [builder.rules.plan_check, { call: [builder.plan_of, one] }] }]
+                  - decl: [f_idx, i32, 0]
+                  - while:
+                      condition: { lt: [f_idx, found.len] }
+                      body:
+                        - decl: [one_error, string, { at: [found, f_idx] }]
+                        - call: [error.push, "${name}: ${one_error}"]
+                        - set: [f_idx, { +: [f_idx, 1] }]
+                  - if: [{ gt: [ask.map.width, 0] }, true]
+                    then:
+                      - call: [builder.placement_check, error, one, ask.map]
+                    else:
+                      - call: [error.push, "${name} needs a map"]
+                  - set: [idx, { +: [idx, 1] }]

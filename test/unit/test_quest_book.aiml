@@ -175,7 +175,25 @@
       - call: [story.conversation.choose, 0]
       - call: [story.conversation.address, maren]
       - call: [story.conversation.choose, 1]
-      - if: [{ neq: [{ call: [node_check, story, "none_work", "no work expected after three quests"] }, 0] }, true]
+      # 5b. Vierte Arbeit: das Raetsel der Steine (Quest-Schritt solve).
+      - if: [{ neq: [{ call: [node_check, story, "work4", "fourth work (stones) not reached"] }, 0] }, true]
+        then:
+          - return: 1
+      - call: [story.conversation.choose, 0]
+      - call: [story.conversation.new_quests_collect]
+      - decl: [riddles, list<string>, { call: [story.quest_book.current_targets, "solve"] }]
+      - if: [{ or: [{ neq: [riddles.len, 1] }, { neq: [{ at: [riddles, 0] }, "sequence"] }] }, true]
+        then:
+          - return: { call: [missing, "stones quest does not ask for a sequence riddle"] }
+      - call: [story.quest_book.event, "solve", "sequence"]
+      - set: [done, { call: [story.conversation.address, maren] }]
+      - if: [{ neq: [done.len, 1] }, true]
+        then:
+          - return: { call: [missing, "stones quest not completed (${done.len})"] }
+      - call: [story.conversation.choose, 0]
+      - call: [story.conversation.address, maren]
+      - call: [story.conversation.choose, 1]
+      - if: [{ neq: [{ call: [node_check, story, "none_work", "no work expected after four quests"] }, 0] }, true]
         then:
           - return: 1
 

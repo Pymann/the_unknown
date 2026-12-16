@@ -37,6 +37,8 @@
       - [object_kinds,    list<string>, null, { access: public }]
       - [thing_max,       i32, 2,   { access: public }]
       - [gather_kinds,    list<string>, null, { access: public }]
+      # solve: Ziel ist eine Raetsel-Art (`puzzles.kinds`, doc/spec/puzzles.md)
+      - [puzzle_kinds,    list<string>, null, { access: public }]
       # attributes a quest may raise (AttributeTable), at most attribute_max
       - [attributes,      list<string>, null, { access: public }]
       - [attribute_max,   i32, 1,   { access: public }]
@@ -89,6 +91,7 @@
             - call: [<.list_of_read, { call: [yaml.get, { call: [yaml.get, root, "catalogs"] }, "directions"] }, <.directions]
             - call: [<.list_of_read, { call: [yaml.get, story_node, "thing_kinds"] }, <.thing_kinds]
             - call: [<.list_of_read, { call: [yaml.get, story_node, "gather_kinds"] }, <.gather_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, { call: [yaml.get, root, "puzzles"] }, "kinds"] }, <.puzzle_kinds]
             - call: [<.list_of_read, { call: [yaml.get, { call: [yaml.get, root, "catalogs"] }, "object_kinds"] }, <.object_kinds]
             - decl: [kinds, ref<yaml_node>, { call: [yaml.get, story_node, "fact_kinds"] }]
             - decl: [count, i32, { call: [yaml.len, kinds] }]

@@ -1,0 +1,112 @@
+# PuzzleCatalog: die Raetsel-Bausteine und Grenzen aus der Weltbibel
+# (`puzzles:` in data/world/world_bible.yaml).  Client und Server lesen
+# dieselbe Datei; ohne Datei gelten die Werte unten (Tests ohne Assets).
+
+- class:
+    name: PuzzleCatalog
+    members:
+      - [kinds,        list<string>, null, { access: public }]
+      - [anchor_kinds, list<string>, null, { access: public }]
+      - [touch_kinds,  list<string>, null, { access: public }]
+      - [flame_kinds,  list<string>, null, { access: public }]
+      - [turns,        list<string>, null, { access: public }]
+      - [directions,   list<string>, null, { access: public }]
+      - [sunwise_words,     list<string>, null, { access: public }]
+      - [widdershins_words, list<string>, null, { access: public }]
+      - [eight_words,       list<string>, null, { access: public }]
+      - [title_max,  i32, 40,  { access: public }]
+      - [label_max,  i32, 28,  { access: public }]
+      - [hint_max,   i32, 200, { access: public }]
+      - [pieces_min, i32, 3,   { access: public }]
+      - [pieces_max, i32, 5,   { access: public }]
+      - [laps_max,   i32, 3,   { access: public }]
+      - [paces_min,  i32, 2,   { access: public }]
+      - [paces_max,  i32, 4,   { access: public }]
+      - [moves_min,  i32, 2,   { access: public }]
+      - [seal_percent, i32, 100, { access: public }]
+      - [error,      string, "", { access: public }]
+    methods:
+      - def:
+          name: presets
+          access: public
+          body:
+            - set: [<.kinds, ["figure_eight", "circle", "sequence", "braziers", "hidden_step"]]
+            - set: [<.anchor_kinds, ["standing_stone", "dead_tree", "crystal"]]
+            - set: [<.touch_kinds, ["standing_stone", "crystal"]]
+            - set: [<.flame_kinds, ["brazier"]]
+            - set: [<.turns, ["sunwise", "widdershins"]]
+            - set: [<.directions, ["north", "east", "south", "west"]]
+            - set: [<.sunwise_words, ["sunwise", "clockwise", "with the sun", "as the sun"]]
+            - set: [<.widdershins_words, ["widdershins", "counterclockwise", "anticlockwise", "counter-clockwise", "against the sun"]]
+            - set: [<.eight_words, ["eight", "figure", "knot", "infinity", "twin loop"]]
+
+      - def:
+          name: list_of_read
+          args: [[node, ref<yaml_node>], [target, list<string>]]
+          body:
+            - decl: [count, i32, { call: [yaml.len, node] }]
+            - if: [{ eq: [count, 0] }, true]
+              then:
+                - return: null
+            - call: [target.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [value, string, { call: [yaml.scalar, { call: [yaml.item, node, idx] }] }]
+                  - call: [target.push, "${value}"]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: number_read
+          args: [[limits, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, limits, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - call: [<.presets]
+            - if: [{ eq: [{ call: [io.exists, path] }, false] }, true]
+              then:
+                - set: [<.error, "${path} is missing"]
+                - return: null
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [node, ref<yaml_node>, { call: [yaml.get, root, "puzzles"] }]
+            - if: [{ neq: [{ call: [yaml.kind, node] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'puzzles' is missing"]
+                - return: null
+            - call: [<.list_of_read, { call: [yaml.get, node, "kinds"] }, <.kinds]
+            - call: [<.list_of_read, { call: [yaml.get, node, "anchor_kinds"] }, <.anchor_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, node, "touch_kinds"] }, <.touch_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, node, "flame_kinds"] }, <.flame_kinds]
+            - call: [<.list_of_read, { call: [yaml.get, node, "turns"] }, <.turns]
+            - call: [<.list_of_read, { call: [yaml.get, node, "sunwise_words"] }, <.sunwise_words]
+            - call: [<.list_of_read, { call: [yaml.get, node, "widdershins_words"] }, <.widdershins_words]
+            - call: [<.list_of_read, { call: [yaml.get, node, "eight_words"] }, <.eight_words]
+            - decl: [lim, ref<yaml_node>, { call: [yaml.get, node, "limits"] }]
+            - set: [<.title_max, { call: [<.number_read, lim, "title_max", <.title_max] }]
+            - set: [<.label_max, { call: [<.number_read, lim, "label_max", <.label_max] }]
+            - set: [<.hint_max, { call: [<.number_read, lim, "hint_max", <.hint_max] }]
+            - set: [<.pieces_min, { call: [<.number_read, lim, "pieces_min", <.pieces_min] }]
+            - set: [<.pieces_max, { call: [<.number_read, lim, "pieces_max", <.pieces_max] }]
+            - set: [<.laps_max, { call: [<.number_read, lim, "laps_max", <.laps_max] }]
+            - set: [<.paces_min, { call: [<.number_read, lim, "paces_min", <.paces_min] }]
+            - set: [<.paces_max, { call: [<.number_read, lim, "paces_max", <.paces_max] }]
+            - set: [<.moves_min, { call: [<.number_read, lim, "moves_min", <.moves_min] }]
+            - set: [<.seal_percent, { call: [<.number_read, node, "seal_percent", <.seal_percent] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]

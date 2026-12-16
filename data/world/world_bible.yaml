@@ -26,7 +26,7 @@ catalogs:
   terrains:   [riverbank, forest, meadow, hills, mountains, swamp, coast, ruins, cave]
   place_types:  [square, inn, merchant, forge, temple, ruin, camp, cave_entrance, lookout]
   roles:     [host, merchant, guard, scholar, wanderer, craftsman, hermit]
-  object_kinds: [house, tree, fence, well, rock, stall, jetty, bar_counter, table, barrel, crate, chest, mushroom, herb, berry, cave, portal, gate]
+  object_kinds: [house, tree, fence, well, rock, stall, jetty, bar_counter, table, barrel, crate, chest, mushroom, herb, berry, cave, portal, gate, standing_stone, dead_tree, crystal, brazier, brazier_cold, stele]
 
 limits:
   zone_description_max: 1200
@@ -37,7 +37,8 @@ limits:
 # (StoryCatalogs, src/shared/story/story_catalogs.aiml).
 story:
   # examine: target = kind of a thing (thing_kinds), gather: target = gather_kinds
-  step_kinds:   [go_to, talk_with, defeat, bring, find, examine, gather]
+  # solve: target = puzzle kind (puzzles.kinds)
+  step_kinds:   [go_to, talk_with, defeat, bring, find, examine, gather, solve]
   quest_modes:      [personal, world, faction]
   dialog_follow:   [onward, quest_accept, reject, end]
   dialog_actions: [none, quest_offer, item_give, step_fulfilled]
@@ -88,6 +89,39 @@ story:
     attribute_max:  1      # attributes a quest reward may raise (+1 each)
     deadline_max_min:  10080
 
+# Puzzles (doc/spec/puzzles.md, PuzzleRules in src/shared/puzzle/): building
+# blocks with fixed game rules.  The AI only names the pieces, picks order,
+# way round and count and writes the hints; PuzzleRules checks that every
+# puzzle can be solved and that its hints name what a player needs.
+#   figure_eight  walk an eight around two anchors (count = eights, 1..2)
+#   circle        walk count laps around one anchor, sunwise or widdershins
+#   sequence      touch 3..5 stones in the order of `order`
+#   braziers      each touch flips a brazier and its links; light them all
+#   hidden_step   stand count paces north/east/south/west of the anchor
+puzzles:
+  kinds: [figure_eight, circle, sequence, braziers, hidden_step]
+  anchor_kinds: [standing_stone, dead_tree, crystal]
+  touch_kinds:  [standing_stone, crystal]
+  flame_kinds:  [brazier]
+  turns:        [sunwise, widdershins]
+  # words a hint may use for the way round (widdershins words are checked first)
+  sunwise_words:     [sunwise, clockwise, with the sun, as the sun]
+  widdershins_words: [widdershins, counterclockwise, counter-clockwise, anticlockwise, against the sun]
+  # a figure_eight hint must use one of these
+  eight_words:       [eight, figure, knot, infinity, twin loop]
+  limits:
+    title_max:  40
+    label_max:  28
+    hint_max:   200
+    pieces_min: 3     # sequence, braziers
+    pieces_max: 5
+    laps_max:   3
+    paces_min:  2
+    paces_max:  4
+    moves_min:  2     # braziers: the shortest solution needs at least this many touches
+  # how often a new zone's portal is sealed by a puzzle (percent)
+  seal_percent: 100
+
 # AI jobs (AiService, src/client/ai/ai_service.aiml).  Per kind: model,
 # effort, max_tokens and the JSON schema of the answer.  Without a key, on
 # errors, refusal or after the time limit the game uses the template.
@@ -105,6 +139,7 @@ ai:
     - [dialog_turn,    claude-haiku-5-5, low, 1500, data/schemas/dialog_turn.json, 1400, yes]
     - [zone_plan,      claude-sonnet-5-5, low, 3000, data/schemas/zone_plan.json,  600,  no]
     - [skill_generate, claude-opus-5-5,  low, 3000, data/schemas/skill.json,       600,  no]
+    - [puzzle_plan,    claude-sonnet-5-5, low, 3000, data/schemas/puzzle_plan.json, 600,  no]
 
 # Combat (doc/spec/character_system.md): enemy kinds with base stats, the
 # behavior from a fixed catalog and limits for everything the AI delivers
@@ -208,6 +243,7 @@ attributes:
     examine:      [intuition, focus]      # examining a quest thing
     gather:       [instinct]              # gathering herbs, mushrooms, berries
     discover:     [clairvoyance]          # finding a chest or a portal
+    solve:        [logic, intuition]      # solving a puzzle (doc/spec/puzzles.md)
   # damping of 2^d for prices and quest rewards (0.5: about 71 % .. 141 %)
   price_spread: 0.5
   reward_spread: 0.5
