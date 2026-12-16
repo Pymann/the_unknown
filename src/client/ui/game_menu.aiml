@@ -7,16 +7,19 @@
 # Speicher des Geraets ab (CLAUDE.md: Schluessel gehoeren dem Spieler).
 # Leer + OK entfernt einen Schluessel.  Dazu Weiterspielen, Speichern und der
 # Grafik-Knopf (zeigt die aktuelle Kartengrafik: "B/W" Platzhalter oder
-# "Pixel art" Bilddateien; Tippen wechselt, Nikolai 16.12.2026).
+# "Pixel art" Bilddateien; Tippen wechselt, Nikolai 16.12.2026).  Unten steht
+# die Version des Baus (BuildVersion, data/build/version.txt), damit man auf
+# dem Telefon sieht, welche APK laeuft.
 
 - import: "src/client/ui/frame_painter.aiml"
+- import: "src/shared/build/build_version.aiml"
 
 - prefab:
     name: MenuPanel
     width: 300
-    height: 252
+    height: 268
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 300, height: 252 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 300, height: 268 }
       - { name: menu_title, type: label, pos_x: 12, pos_y: 10, width: 240, height: 16, label: "Menu", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: button_close, type: button, pos_x: 266, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: button_onward, type: button, pos_x: 12, pos_y: 32, width: 86, height: 26, label: "Continue", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
@@ -36,6 +39,7 @@
       - { name: sep_three, type: rect, pos_x: 12, pos_y: 206, width: 276, height: 1, bg_color: 0xE8D9A844 }
       - { name: hint_one, type: label, pos_x: 12, pos_y: 212, width: 276, height: 16, label: "Keys stay on this device only.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
       - { name: hint_two, type: label, pos_x: 12, pos_y: 228, width: 276, height: 16, label: "Empty field + OK removes the key.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: version_label, type: label, pos_x: 12, pos_y: 250, width: 276, height: 10, label: "dev", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
 
 - class:
     name: GameMenu
@@ -52,7 +56,10 @@
           body:
             - set: [<.panel, { call: [engine.instantiate, "MenuPanel"] }]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 300, 252] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 300, 268] }]
+            - decl: [build, ptr<BuildVersion>, { new: BuildVersion }]
+            - call: [build.load, "data/build/version.txt"]
+            - call: [<.panel.set_text, "version_label", build.name]
             - call: [<.panel.set_z, 40]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.panel.set_visible, 0]

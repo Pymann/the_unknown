@@ -3,20 +3,29 @@ plugins {
 }
 
 // versionCode muss bei jedem neuen Bau steigen, sonst lehnt Android das Update
-// ab.  Quelle: Commit-Zeit von HEAD in Minuten seit 2026-01-01 - gleich, ob
-// GitHub Actions oder eine lokale Umgebung baut (frueher: GITHUB_RUN_NUMBER,
-// lokal immer 1).  APK_VERSION_CODE ueberschreibt, falls kein git da ist.
+// ab.  Quelle: data/build/version.txt, geschrieben vom pre_compilation-Hook
+// tools/hooks/build_version.aiml beim WASM-Bau (Zeile 1 versionCode = Minuten
+// seit 2026-01-01 laut Commit-Zeit, Zeile 2 lesbarer Name).  Fehlt die Datei,
+// rechnet Gradle dasselbe aus der Commit-Zeit von HEAD.  APK_VERSION_CODE
+// ueberschreibt.
 fun git(vararg args: String): String? = try {
     providers.exec { commandLine("git", *args) }.standardOutput.asText.get().trim()
         .ifEmpty { null }
 } catch (e: Exception) {
     null
 }
-val commitSekunden: Long = git("log", "-1", "--format=%ct")?.toLongOrNull()
-    ?: (System.currentTimeMillis() / 1000)
+val versionDatei = rootProject.file("../data/build/version.txt")
+val versionZeilen: List<String> =
+    if (versionDatei.isFile) versionDatei.readLines().map { it.trim() } else emptyList()
 val apkVersionCode: Int = System.getenv("APK_VERSION_CODE")?.toIntOrNull()
-    ?: ((commitSekunden - 1767225600L) / 60L).toInt().coerceAtLeast(1000)
-val apkCommit: String = git("rev-parse", "--short=7", "HEAD") ?: "lokal"
+    ?: versionZeilen.getOrNull(0)?.toIntOrNull()
+    ?: run {
+        val sekunden = git("log", "-1", "--format=%ct")?.toLongOrNull()
+            ?: (System.currentTimeMillis() / 1000)
+        ((sekunden - 1767225600L) / 60L).toInt().coerceAtLeast(1000)
+    }
+val apkVersionName: String = versionZeilen.getOrNull(1)?.ifEmpty { null }
+    ?: "v0.1.0 build $apkVersionCode (${git("rev-parse", "--short=7", "HEAD") ?: "local"})"
 
 android {
     namespace = "de.theunknown.client"
@@ -27,7 +36,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = apkVersionCode
-        versionName = "0.1.$apkVersionCode-$apkCommit"
+        versionName = apkVersionName
     }
 
     // Fester Schluessel (selbst erzeugt, Passwort "android", kein Geheimnis;

@@ -1,0 +1,88 @@
+# BuildVersion: Versionsnummer jedes Baus (Nikolai, 16.12.2026: "die
+# Versionszahl im APK wachsen lassen" per pre_compilation-Hook in
+# exodus-web.json).
+#
+# Die Zahl (`code`) ist die Commit-Zeit von HEAD in Minuten seit
+# 2026-01-01, mindestens 1000.  Sie steigt mit jedem Commit, egal ob GitHub
+# Actions oder eine lokale Umgebung baut, und ist Androids versionCode: nur
+# mit hoeherem versionCode nimmt das Telefon eine APK als Update an.
+# `name` ist die lesbare Form "v0.1.0 build 504123 (abc1234)" mit der
+# Version aus exodus-web.json; das Spielmenue zeigt sie.
+#
+# Der Hook tools/hooks/build_version.aiml schreibt data/build/version.txt
+# (Zeile 1 code, Zeile 2 name); der Client liest die Datei, Gradle auch.
+# Fehlt sie (Tests, lokaler Lauf ohne Hook), gilt code 0, name "dev".
+
+- class:
+    name: BuildVersion
+    members:
+      - [code, i64, 0, { access: public }]
+      - [name, string, "dev", { access: public }]
+    methods:
+      # Minuten seit 2026-01-01T00:00Z (1767225600), mindestens 1000, damit
+      # jede Zahl ueber den alten Laufnummern (bis 102) liegt.
+      - def:
+          name: code_for
+          access: public
+          return: i64
+          args: [[commit_seconds, i64]]
+          body:
+            - decl: [minutes, i64, { "/": [{ -: [commit_seconds, 1767225600] }, 60] }]
+            - if: [{ lt: [minutes, 1000] }, true]
+              then:
+                - return: 1000
+            - return: minutes
+
+      - def:
+          name: name_for
+          access: public
+          return: string
+          args: [[base, string], [num, i64], [commit, string]]
+          body:
+            - return: "v${base} build ${num} (${commit})"
+
+      # Aus Commit-Zeit, Basisversion und Commit setzen.
+      - def:
+          name: make
+          access: public
+          args: [[commit_seconds, i64], [base, string], [commit, string]]
+          body:
+            - set: [<.code, { call: [<.code_for, commit_seconds] }]
+            - set: [<.name, { call: [<.name_for, base, <.code, commit] }]
+
+      - def:
+          name: text
+          access: public
+          return: string
+          body:
+            - return: "${<.code}\n${<.name}\n"
+
+      # Inhalt von version.txt lesen; Unbrauchbares laesst "dev" stehen.
+      - def:
+          name: parse
+          access: public
+          args: [[content, string]]
+          body:
+            - decl: [lines, list<string>, { call: [content.split, "\n"] }]
+            - if: [{ lt: [lines.len, 2] }, true]
+              then:
+                - { return }
+            - decl: [first, string, { at: [lines, 0] }]
+            - decl: [num, i64, "${first}"]
+            - decl: [second, string, { at: [lines, 1] }]
+            - decl: [label, string, { call: [second.trim] }]
+            - if: [{ or: [{ le: [num, 0] }, { eq: [label.len, 0] }] }, true]
+              then:
+                - { return }
+            - set: [<.code, num]
+            - set: [<.name, label]
+
+      - def:
+          name: load
+          access: public
+          args: [[file, string]]
+          body:
+            - if: [{ not: { call: [io.exists, file] } }, true]
+              then:
+                - { return }
+            - call: [<.parse, { call: [io.read_file, file] }]

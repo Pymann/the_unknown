@@ -1,0 +1,56 @@
+# pre_compilation-Hook von exodus-web.json (spec/68 F68-87): schreibt
+# data/build/version.txt, bevor der Client gebaut wird.  Die Datei kommt per
+# --preload-file in den Client (Anzeige im Spielmenue) und liefert Gradle den
+# versionCode der APK.  Rechnung und Format: src/shared/build/build_version.aiml.
+#
+# Ohne git (kein Repo) zaehlt die aktuelle Zeit statt der Commit-Zeit.
+
+- import: "src/shared/build/build_version.aiml"
+
+- def:
+    name: git_line
+    return: string
+    args: [[argv, list<string>]]
+    body:
+      - decl: [proc, process, { call: [sys.exe, argv, { capture: true, timeout: 10000 }] }]
+      - if: [{ neq: [{ call: [proc.wait] }, 0] }, true]
+        then:
+          - return: ""
+      - decl: [out, string, proc.stdout_buffer]
+      - return: { call: [out.trim] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [ver, ptr<BuildVersion>, { new: BuildVersion }]
+      - decl: [time_argv, list<string>, ["git", "log", "-1", "--format=%ct", "HEAD"]]
+      - decl: [stamp, string, { call: [git_line, time_argv] }]
+      - decl: [seconds, i64, "${stamp}"]
+      - if: [{ le: [seconds, 0] }, true]
+        then:
+          - set: [seconds, { "/": [{ call: [time.now] }, 1000] }]
+      - decl: [sha_argv, list<string>, ["git", "rev-parse", "--short=7", "HEAD"]]
+      - decl: [commit, string, { call: [git_line, sha_argv] }]
+      - if: [{ eq: [commit.len, 0] }, true]
+        then:
+          - set: [commit, "local"]
+      # Basisversion aus dem Feld "version" der Konfiguration
+      - decl: [base, string, "0.0.0"]
+      - decl: [vars, map<string:string>, { call: [sys.env] }]
+      - decl: [config, string, { call: [vars.get, "AIML_BUILD_CONFIG"] }]
+      - if: [{ gt: [config.len, 0] }, true]
+        then:
+          - decl: [doc, ptr<json_doc>, { call: [json.parse, { call: [io.read_file, config] }] }]
+          - decl: [field, ref<json_node>, { call: [json.get, { call: [json.root, doc] }, "version"] }]
+          - if: [{ eq: [{ call: [json.kind, field] }, json.string] }, true]
+            then:
+              - set: [base, { call: [json.scalar, field] }]
+      - call: [ver.make, seconds, base, commit]
+      - call: [io.mkdir_all, "data/build"]
+      - if: [{ neq: [{ call: [io.write_file, "data/build/version.txt", { call: [ver.text] }] }, 0] }, true]
+        then:
+          - print: ["build_version: data/build/version.txt not writable"]
+          - return: 1
+      - print: ["build_version: ${ver.name}"]
+      - return: 0

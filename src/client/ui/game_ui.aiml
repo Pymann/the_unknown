@@ -777,7 +777,7 @@
             - if: [{ eq: [button, 5] }, true]
               then:
                 - call: [<.menu_present]
-                - call: [<.menu.show, { call: [lay.window_x, 300, 58] }, { call: [lay.window_y, 252, 56] }]
+                - call: [<.menu.show, { call: [lay.window_x, 300, 58] }, { call: [lay.window_y, 268, 56] }]
             - if: [{ eq: [button, 6] }, true]
               then:
                 - call: [<.social_apply]

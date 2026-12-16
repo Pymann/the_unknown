@@ -17,8 +17,14 @@ abgelehnt).
 
 Behebung:
 
-- versionCode = Commit-Zeit von HEAD in Minuten seit 2026-01-01 (mindestens
-  1000), ueberall gleich berechnet; versionName `0.1.<code>-<commit>`.
+- Der pre_compilation-Hook `tools/hooks/build_version.aiml` in
+  `exodus-web.json` schreibt bei jedem WASM-Bau `data/build/version.txt`:
+  versionCode = Commit-Zeit von HEAD in Minuten seit 2026-01-01 (mindestens
+  1000), Name `v<version aus exodus-web.json> build <code> (<commit>)`
+  (Rechnung: `src/shared/build/build_version.aiml`, Test
+  `test/unit/test_build_version.aiml`).
+- Gradle nimmt versionCode und versionName aus dieser Datei (ohne Datei
+  dieselbe Rechnung aus git); das Spielmenue zeigt den Namen unten an.
 - `apk.yml` bricht ab, wenn Schluessel, applicationId oder versionCode (> 102)
   nicht stimmen.
 - APKs in den Projektdateien heissen `the_unknown_<versionCode>_<commit>.apk`.

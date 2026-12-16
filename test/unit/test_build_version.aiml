@@ -1,0 +1,46 @@
+# Unit-Test BuildVersion: versionCode aus der Commit-Zeit, lesbarer Name,
+# version.txt hin und zurueck, "dev" ohne Datei.
+
+- import: "src/shared/build/build_version.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [ver, ptr<BuildVersion>, { new: BuildVersion }]
+      # 2026-06-16 10:00Z -> 239640 Minuten seit 2026-01-01
+      - if: [{ neq: [{ call: [ver.code_for, 1781604000] }, 239640] }, true]
+        then:
+          - print: ["FAIL code_for 1781604000"]
+          - return: 1
+      - if: [{ neq: [{ call: [ver.code_for, 1767225600] }, 1000] }, true]
+        then:
+          - print: ["FAIL code before the floor must be 1000"]
+          - return: 1
+      # Spaeterer Commit -> hoehere Zahl
+      - if: [{ le: [{ call: [ver.code_for, 1781604060] }, { call: [ver.code_for, 1781604000] }] }, true]
+        then:
+          - print: ["FAIL later commit must give a higher code"]
+          - return: 1
+      - call: [ver.make, 1781604000, "0.1.0", "abc1234"]
+      - if: [{ neq: [ver.name, "v0.1.0 build 239640 (abc1234)"] }, true]
+        then:
+          - print: ["FAIL name: ${ver.name}"]
+          - return: 1
+      # Hin und zurueck ueber den Dateitext
+      - decl: [back, ptr<BuildVersion>, { new: BuildVersion }]
+      - call: [back.parse, { call: [ver.text] }]
+      - if: [{ or: [{ neq: [back.code, 239640] }, { neq: [back.name, ver.name] }] }, true]
+        then:
+          - print: ["FAIL parse: ${back.code} ${back.name}"]
+          - return: 1
+      # Ohne Datei oder mit Unsinn: dev
+      - decl: [none, ptr<BuildVersion>, { new: BuildVersion }]
+      - call: [none.load, "data/build/gibt_es_nicht.txt"]
+      - call: [none.parse, "kaputt"]
+      - if: [{ or: [{ neq: [none.code, 0] }, { neq: [none.name, "dev"] }] }, true]
+        then:
+          - print: ["FAIL default must be dev: ${none.code} ${none.name}"]
+          - return: 1
+      - print: ["ok build_version"]
+      - return: 0
