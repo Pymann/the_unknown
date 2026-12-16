@@ -96,12 +96,12 @@
 
 # Kartenobjekte mit eigenem Bild (ObjectImages).
 - prefab:
-    name: MapImage80x80
-    width: 80
-    height: 80
+    name: MapImage120x120
+    width: 120
+    height: 120
     input_transparent: true
     children:
-      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 80, height: 80 }
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 120, height: 120 }
 
 - prefab:
     name: MapImage132x120
