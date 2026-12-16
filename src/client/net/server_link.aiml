@@ -324,3 +324,39 @@
             - decl: [server_resp, AiStatusResp, { call: [<.server.api.ai_poll, server_req] }]
             - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
             - return: { call: [sys.deserialize, wire_out, "AiStatusResp"] }
+
+      - def:
+          name: guilds_get
+          args: [[req, GuildReq]]
+          return: GuildResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, GuildReq, { call: [sys.deserialize, wire_in, "GuildReq"] }]
+            - decl: [server_resp, GuildResp, { call: [<.server.api.guilds_get, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "GuildResp"] }
+
+      - def:
+          name: guild_join
+          args: [[req, GuildReq]]
+          return: GuildResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, GuildReq, { call: [sys.deserialize, wire_in, "GuildReq"] }]
+            - decl: [server_resp, GuildResp, { call: [<.server.api.guild_join, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "GuildResp"] }
+
+      - def:
+          name: guild_battle
+          args: [[req, GuildReq]]
+          return: GuildResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, GuildReq, { call: [sys.deserialize, wire_in, "GuildReq"] }]
+            - decl: [server_resp, GuildResp, { call: [<.server.api.guild_battle, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "GuildResp"] }

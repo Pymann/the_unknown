@@ -19,6 +19,7 @@
 - import: "src/server/store/character_repository.aiml"
 - import: "src/server/ai/ai_service.aiml"
 - import: "src/server/pixellab/pixellab_gateway.aiml"
+- import: "src/server/guild/guild_keeper.aiml"
 
 - class:
     name: GameApiServer
@@ -32,6 +33,7 @@
       - [validator,  ref<StoryValidator>,      null, { access: public }]
       - [skills,     ref<SkillValidator>,      null, { access: public }]
       - [chronicle,  ref<ChronicleKeeper>,     null, { access: public }]
+      - [guilds,     ref<GuildKeeper>,         null, { access: public }]
       - [next_id,    i32, 1, { access: public }]
       - [now_ms,     i32, 0, { access: public }]
     methods:
@@ -53,6 +55,7 @@
                 - set: [<.now_ms, now_ms]
             - call: [<.claude.tick, <.now_ms]
             - call: [<.tiles.tick, <.now_ms]
+            - call: [<.guilds.tick, <.now_ms]
 
       # ── Welt ────────────────────────────────────────────────────────────
       - def:
@@ -591,4 +594,38 @@
             - if: [{ eq: [error.len, 0] }, true]
               then:
                 - set: [resp.book, { call: [<.chronicle.load, req.character_id] }]
+            - return: resp
+
+      # ── Gilden ──────────────────────────────────────────────────────────
+      - def:
+          name: guilds_get
+          args: [[req, GuildReq]]
+          return: GuildResp
+          body:
+            - return: { call: [<.guilds.answer, req.character_id, req.zone_id] }
+
+      - def:
+          name: guild_join
+          args: [[req, GuildReq]]
+          return: GuildResp
+          body:
+            - decl: [error, list<string>, { call: [<.id_check, req.character_id] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - set: [error, { call: [<.guilds.join, req.character_id, req.guild_id] }]
+            - decl: [resp, GuildResp, { call: [<.guilds.answer, req.character_id, req.zone_id] }]
+            - set: [resp.error, error]
+            - return: resp
+
+      - def:
+          name: guild_battle
+          args: [[req, GuildReq]]
+          return: GuildResp
+          body:
+            - decl: [error, list<string>, { call: [<.id_check, req.character_id] }]
+            - if: [{ eq: [error.len, 0] }, true]
+              then:
+                - set: [error, { call: [<.guilds.battle, req.character_id, req.zone_id, req.winner_id, { gt: [req.guild_id.len, 0] }] }]
+            - decl: [resp, GuildResp, { call: [<.guilds.answer, req.character_id, req.zone_id] }]
+            - set: [resp.error, error]
             - return: resp

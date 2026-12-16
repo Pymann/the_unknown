@@ -209,7 +209,7 @@
       # 6. NPC ohne eigene Vorlage bekommt die allgemeine.
       - decl: [foreign, Npc, maren]
       - set: [foreign.npc_id, "start_town_innkeeper"]
-      - set: [foreign.role, "guard"]
+      - set: [foreign.role, "hermit"]
       - call: [story.conversation.address, foreign]
       - decl: [sentence_text, string, { call: [story.conversation.text] }]
       - if: [{ neq: [sentence_text, "Hm? I do not know you. The mist brings new faces every day."] }, true]

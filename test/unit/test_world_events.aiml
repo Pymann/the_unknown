@@ -1,0 +1,279 @@
+# Unit-Test WorldEvents (ohne Fenster, doc/spec/guilds.md):
+#   1. Dorfverteidigung im Startort: Brann ruft zu den Waffen, die Quest
+#      "Defend Mistford" kommt ins QuestBook, Brann kaempft als Verbuendeter,
+#      drei Wellen; der Sieg meldet "defend" und erfuellt die Quest.
+#   2. Ein Verbuendeter schlaegt einen Gegner neben sich.
+#   3. Beute: ein besiegter Wolf gibt ein Wolfsfell fuer eine Sammelquest;
+#      die Quest stellt Woelfe statt Felle ins Gras.
+#   4. Gildenkampf in einer Zone: der Server meldet ihn, das Scharmuetzel
+#      stellt beide Seiten auf; ein Neutraler wird erst angegriffen, wenn er
+#      zuschlaegt; sein Sieg geht an den Server.
+
+- import: "src/client/world/world_events.aiml"
+- import: "src/client/world/quest_world.aiml"
+- import: "src/client/story/game_story.aiml"
+- import: "src/shared/world/zone_generator.aiml"
+
+- def:
+    name: step
+    args: [[kind, string], [target, string], [count, i32]]
+    return: QuestStep
+    body:
+      - decl: [new, QuestStep]
+      - set: [new.kind, "${kind}"]
+      - set: [new.target_id, "${target}"]
+      - set: [new.count, count]
+      - set: [new.hint, "${kind} ${target}"]
+      - return: new
+
+# Alle Gegner dieser Ids im Feld besiegen (kritisch, bis sie fallen).
+- def:
+    name: defeat_all
+    args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [ids, list<string>]]
+    return: i32
+    body:
+      - decl: [count, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, ids.len] }
+          body:
+            - decl: [guard, i32, 0]
+            - while:
+                condition: { and: [{ ge: [{ call: [field.spot_of, { at: [ids, idx] }] }, 0] }, { lt: [guard, 30] }] }
+                body:
+                  - call: [field.exit_apply, scene, { call: [field.spot_of, { at: [ids, idx] }] }, 3]
+                  - set: [guard, { +: [guard, 1] }]
+            - set: [count, { +: [count, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - return: count
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, start, 0]
+      - call: [scene.spots, 6, 9, "south"]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - call: [field.set_up, scene]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - call: [story.quest_book.clear]
+      - call: [story.facts.off_fragment, start]
+      - decl: [events, ptr<WorldEvents>, { new: WorldEvents }]
+      - call: [events.setup, story.link, story.quest_book, story.validator]
+      - set: [events.defense.first_after, 0.5]
+      - set: [events.defense.warning, 0.2]
+      - set: [events.defense.pause, 0.2]
+
+      # 1. Dorfverteidigung
+      - if: [{ lt: [{ call: [events.defense.guard_in, scene] }, 0] }, true]
+        then:
+          - print: ["FAIL no guard outside in the start town (roles: ${{ call: [scene.npc_roles.join, \",\"] }})"]
+          - return: 1
+      - decl: [frames, i32, 0]
+      - while:
+          condition: { and: [{ eq: [events.defense.phase, 0] }, { lt: [frames, 40] }] }
+          body:
+            - call: [events.tick, scene, field, 0.05, "tu_"]
+            - set: [frames, { +: [frames, 1] }]
+      - if: [{ eq: [events.defense.phase, 0] }, true]
+        then:
+          - print: ["FAIL no raid after ${frames} frames"]
+          - return: 1
+      - decl: [quests, list<Quest>, { call: [story.quest_book.active] }]
+      - decl: [defend_quest, string, ""]
+      - decl: [q_idx, i32, 0]
+      - while:
+          condition: { lt: [q_idx, quests.len] }
+          body:
+            - decl: [one, Quest, { at: [quests, q_idx] }]
+            - if: [{ call: [one.quest_id.starts_with, "defend_start_town_"] }, true]
+              then:
+                - set: [defend_quest, "${one.quest_id}"]
+            - set: [q_idx, { +: [q_idx, 1] }]
+      - if: [{ eq: [defend_quest.len, 0] }, true]
+        then:
+          - print: ["FAIL no defense quest in the quest book (${quests.len} active)"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [events.guards.allies.len, 1] }, true]
+        then:
+          - print: ["FAIL ${events.guards.allies.len} allies, expected Brann"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          - decl: [brann, ref<AllyFigure>, { at: [events.guards.allies, 0] }]
+          - if: [{ neq: [brann.data.name, "Brann"] }, true]
+            then:
+              - print: ["FAIL the ally is '${brann.data.name}', expected Brann"]
+              - set: [red, { +: [red, 1] }]
+      - decl: [waves, i32, 0]
+      - decl: [won, bool, false]
+      - set: [frames, 0]
+      - while:
+          condition: { and: [{ eq: [won, false] }, { lt: [frames, 400] }] }
+          body:
+            - call: [events.tick, scene, field, 0.05, "tu_"]
+            - if: [{ eq: [events.defense.phase, 2] }, true]
+              then:
+                - if: [{ eq: [events.defense.raider_ids.len, 0] }, true]
+                  then:
+                    - print: ["FAIL wave ${events.defense.wave} without raiders"]
+                    - return: 1
+                # Angreifer marschieren auf die Mitte
+                - decl: [first_spot, i32, { call: [field.spot_of, { at: [events.defense.raider_ids, 0] }] }]
+                - if: [{ ge: [first_spot, 0] }, true]
+                  then:
+                    - decl: [raider, ref<EnemyFigure>, { at: [field.figures, first_spot] }]
+                    - if: [{ eq: [raider.march_on, 0] }, true]
+                      then:
+                        - print: ["FAIL raider does not march"]
+                        - set: [red, { +: [red, 1] }]
+                - call: [defeat_all, scene, field, events.defense.raider_ids]
+                - set: [waves, { +: [waves, 1] }]
+            - if: [{ gt: [events.event_kinds.len, 0] }, true]
+              then:
+                - set: [won, true]
+            - set: [frames, { +: [frames, 1] }]
+      - if: [{ or: [{ eq: [won, false] }, { neq: [waves, 3] }] }, true]
+        then:
+          - print: ["FAIL defense not won (waves ${waves}, phase ${events.defense.phase}, hp ${events.defense.village_hp})"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          - if: [{ or: [{ neq: [{ at: [events.event_kinds, 0] }, "defend"] }, { neq: [{ at: [events.event_targets, 0] }, "start_town"] }] }, true]
+            then:
+              - print: ["FAIL victory event '${{ at: [events.event_kinds, 0] }}' '${{ at: [events.event_targets, 0] }}'"]
+              - set: [red, { +: [red, 1] }]
+          - decl: [done, list<Quest>, { call: [story.quest_book.event, "defend", "start_town"] }]
+          - if: [{ neq: [done.len, 1] }, true]
+            then:
+              - print: ["FAIL the defend event completed ${done.len} quests"]
+              - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ gt: [events.guards.allies.len, 0] }, { gt: [events.defense.cooldown, events.defense.every] }, { le: [events.defense.cooldown, 0.0] }] }, true]
+        then:
+          - print: ["FAIL after the raid: ${events.guards.allies.len} allies, cooldown ${events.defense.cooldown}"]
+          - set: [red, { +: [red, 1] }]
+
+      - decl: [stage, ref<WorldScene>, scene]
+      # 2. Ein Verbuendeter schlaegt den Gegner neben sich
+      - decl: [values, Enemy, { call: [events.catalog.generate, "highwayman", "ally_test", 10, 10] }]
+      - set: [values.name, "Tester"]
+      - call: [events.guards.add, stage, values, "guard", "village", 0xFFFFFFFF]
+      - decl: [ally, ref<AllyFigure>, { at: [events.guards.allies, 0] }]
+      - decl: [wolf, Enemy, { call: [events.catalog.generate, "wolf", "wolf_test", { call: [ally.movement.column] }, { +: [{ call: [ally.movement.row] }, 1] }] }]
+      - decl: [target, ref<EnemyFigure>, { at: [field.figures, { call: [field.spawn, stage, wolf] }] }]
+      - set: [target.peaceful, 1]
+      - set: [frames, 0]
+      - while:
+          condition: { and: [{ ge: [{ call: [field.spot_of, "wolf_test"] }, 0] }, { lt: [frames, 600] }] }
+          body:
+            - call: [events.guards.tick, stage, field, 0.05]
+            - set: [frames, { +: [frames, 1] }]
+      - if: [{ ge: [{ call: [field.spot_of, "wolf_test"] }, 0] }, true]
+        then:
+          - print: ["FAIL the ally did not defeat the wolf beside him in ${frames} frames"]
+          - set: [red, { +: [red, 1] }]
+      - call: [events.guards.clear]
+
+      # 3. Beute fuer Sammelquests
+      - decl: [world, ptr<QuestWorld>, { new: QuestWorld }]
+      - decl: [checker, ptr<EnemyValidator>, { new: EnemyValidator }]
+      - set: [checker.catalog, events.catalog]
+      - decl: [pelts, Quest]
+      - set: [pelts.quest_id, "q_pelts"]
+      - set: [pelts.title, "Pelts"]
+      - call: [pelts.steps.push, { call: [step, "gather", "wolf_pelt", 2] }]
+      - call: [story.quest_book.accept, pelts]
+      - decl: [objects_before, i32, stage.fragment.map.objects.len]
+      - call: [world.spots, stage, field, checker, pelts]
+      - if: [{ neq: [stage.fragment.map.objects.len, objects_before] }, true]
+        then:
+          - print: ["FAIL wolf pelts were scattered in the grass"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [wolves, i32, 0]
+      - decl: [e_idx, i32, 0]
+      - while:
+          condition: { lt: [e_idx, stage.fragment.enemy.len] }
+          body:
+            - decl: [foe, Enemy, { at: [stage.fragment.enemy, e_idx] }]
+            - if: [{ and: [{ eq: [foe.kind, "wolf"] }, { eq: [foe.quest_id, "q_pelts"] }] }, true]
+              then:
+                - set: [wolves, { +: [wolves, 1] }]
+            - set: [e_idx, { +: [e_idx, 1] }]
+      - if: [{ neq: [wolves, 2] }, true]
+        then:
+          - print: ["FAIL ${wolves} wolves for the pelt quest, expected 2"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [world.drop_for, "wolf", story.quest_book] }, "wolf_pelt"] }, true]
+        then:
+          - print: ["FAIL a wolf drops no pelt for the quest"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [bone_drop, string, { call: [world.drop_for, "skeleton", story.quest_book] }]
+      - if: [{ gt: [bone_drop.len, 0] }, true]
+        then:
+          - print: ["FAIL a skeleton drops something nobody wants"]
+          - set: [red, { +: [red, 1] }]
+
+      # 4. Gildenkampf in einer anderen Zone
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [far, WorldFragment, { call: [generator.generate, 777, "start_town", "north"] }]
+      - call: [far.enemy.clear]
+      - call: [stage.load, far, 0]
+      - call: [stage.spots, 3, 3, "south"]
+      - call: [field.set_up, stage]
+      - decl: [keeper, ref<GuildKeeper>, story.link.server.guilds]
+      - call: [keeper.ensure]
+      - call: [keeper.land_add, far.zone.zone_id, far.zone.name]
+      - decl: [spot, i32, { call: [keeper.land_index, far.zone.zone_id] }]
+      - decl: [land, Territory, { at: [keeper.state.lands, spot] }]
+      - set: [land.guild_id, "mist_wardens"]
+      - idx: [keeper.state.lands, spot, land]
+      - call: [keeper.battle_begin, spot, "ashen_spears"]
+      - call: [events.tick, stage, field, 0.05, "tu_"]
+      - if: [{ eq: [{ call: [events.skirmish.running] }, false] }, true]
+        then:
+          - print: ["FAIL no skirmish in a contested zone"]
+          - return: { +: [red, 1] }
+      - if: [{ or: [{ neq: [events.fighters.allies.len, 3] }, { neq: [events.skirmish.hostile_ids.len, 3] }] }, true]
+        then:
+          - print: ["FAIL ${events.fighters.allies.len} allies and ${events.skirmish.hostile_ids.len} hostiles, expected 3 and 3"]
+          - set: [red, { +: [red, 1] }]
+      # neutral: die Angreifer lassen den Helden in Ruhe
+      - decl: [h_spot, i32, { call: [field.spot_of, { at: [events.skirmish.hostile_ids, 0] }] }]
+      - decl: [hostile, ref<EnemyFigure>, { at: [field.figures, h_spot] }]
+      - if: [{ or: [{ neq: [hostile.peaceful, 1] }, { neq: [hostile.faction, "ashen_spears"] }, { neq: [hostile.data.kind, "guild_spear"] }] }, true]
+        then:
+          - print: ["FAIL hostile: peaceful ${hostile.peaceful}, faction '${hostile.faction}', kind '${hostile.data.kind}'"]
+          - set: [red, { +: [red, 1] }]
+      - call: [field.provoke, h_spot]
+      - call: [defeat_all, stage, field, events.skirmish.hostile_ids]
+      - call: [events.tick, stage, field, 0.05, "tu_"]
+      - set: [land, { at: [keeper.state.lands, spot] }]
+      - if: [{ or: [{ gt: [land.attacker_id.len, 0] }, { neq: [land.guild_id, "mist_wardens"] }] }, true]
+        then:
+          - print: ["FAIL after the skirmish: owner '${land.guild_id}', attacker '${land.attacker_id}'"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [heard, string, { call: [events.heard.join, " | "] }]
+      - if: [{ eq: [{ call: [heard.contains, "+40 gold"] }, false] }, true]
+        then:
+          - print: ["FAIL no reward for helping: ${heard}"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [rumor, string, { call: [events.rumor] }]
+      - if: [{ eq: [rumor.len, 0] }, true]
+        then:
+          - print: ["FAIL no rumor about the guilds"]
+          - set: [red, { +: [red, 1] }]
+
+      # 5. Beitreten ueber das Fenster-Kommando (ohne Fenster: join)
+      - call: [events.join, "black_hoods"]
+      - if: [{ neq: [events.member_of, "black_hoods"] }, true]
+        then:
+          - print: ["FAIL member_of '${events.member_of}' after joining"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok world events"]
+      - return: red

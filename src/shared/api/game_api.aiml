@@ -23,6 +23,7 @@
 - import: "src/shared/api/check_api.aiml"
 - import: "src/shared/api/skill_api.aiml"
 - import: "src/shared/api/chronicle_api.aiml"
+- import: "src/shared/api/guild_api.aiml"
 
 - interface:
     name: GameApi
@@ -58,3 +59,7 @@
       # Faktenstand des Charakters, wie ihn der Server haelt
       - [facts_load,      [[req, CharacterRef]],     FactList]
       - [facts_save,      [[req, FactSaveReq]],      CheckResp]
+      # Gilden (doc/spec/guilds.md): Stand, beitreten, Kampf miterlebt
+      - [guilds_get,      [[req, GuildReq]],         GuildResp]
+      - [guild_join,      [[req, GuildReq]],         GuildResp]
+      - [guild_battle,    [[req, GuildReq]],         GuildResp]

@@ -65,6 +65,7 @@ Teil der Welt wird.
 | Einstieg | `src/main.aiml` | leer |
 | Client-UI | `src/client/` | Retro-UI mit Demo-Daten, alle Bildschirme getestet ([doc/spec/ui_style.md](doc/spec/ui_style.md)) |
 | Client-Welt | – | Schritt 6 |
+| Gilden, Ereignisse | `src/server/guild/`, `src/client/world/world_events.aiml` | Gildenkaempfe, Dorfverteidigung, Beute fuer Sammelquests ([doc/spec/guilds.md](doc/spec/guilds.md)) |
 | KI-Anbindung | `src/server/ai/`, `src/server/pixellab/` | Claude und PixelLab auf der Server-Seite |
 
 Der Plan steht in [doc/spec/plan_vertical_slice.md](doc/spec/plan_vertical_slice.md), die

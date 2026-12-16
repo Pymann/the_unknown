@@ -38,10 +38,10 @@
           - print: ["FAIL start on a blocked tile"]
           - set: [red, { +: [red, 1] }]
 
-      # Draussen steht niemand (die Wirtin ist in der Herberge).
-      - if: [{ neq: [scene.npc_number, 0] }, true]
+      # Draussen steht nur Brann, die Wache (die Wirtin ist in der Herberge).
+      - if: [{ neq: [scene.npc_number, 1] }, true]
         then:
-          - print: ["FAIL ${scene.npc_number} NPCs outside instead of 0"]
+          - print: ["FAIL ${scene.npc_number} NPCs outside instead of 1"]
           - set: [red, { +: [red, 1] }]
 
       # 2. Nach Osten gegen den Fluss (Spalte 15 ist Wasser): bleibt davor.

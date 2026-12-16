@@ -1,0 +1,375 @@
+# AllyFighters: Figuren, die an der Seite des Helden kaempfen (Nikolai,
+# 16.12.2026: "Wir haben ja schon einen Kollegen mit Speer, der auch kaempfen
+# koennte").  Die Wache des Dorfs bei einer Verteidigung (VillageDefense),
+# die eigene Gilde in einem Scharmuetzel (GuildSkirmish).
+#
+# Ein Verbuendeter geht auf den naechsten Gegner des CombatField in Sicht zu
+# und schlaegt mit derselben Kampfformel (HitRoll) wie der Held; was er
+# besiegt, verschwindet wie sonst aus dem Feld.  Gegner, die gerade nicht
+# den Helden jagen, gehen auf den naechsten Verbuendeten los und schlagen ihn.
+# Ist sein Vorrat leer, sinkt er verwundet zu Boden (down) und kaempft nicht
+# mehr, bis `heal_all`.  Ohne Gegner kehrt er auf seinen Posten zurueck.
+#
+# Die Werte kommen als Enemy (Art aus dem Katalog, auf die Stufe des Helden
+# gebracht), damit Gegner und Verbuendete dieselben Regeln haben.
+
+- import: "src/client/world/combat_field.aiml"
+
+- class:
+    name: AllyFigure
+    members:
+      - [data,       Enemy, null, { access: public }]
+      # Bild: "guard" (Speertraeger) oder eine Gegnerart (guild_blade ...)
+      - [look,       string, "guard", { access: public }]
+      - [faction,    string, "", { access: public }]
+      - [movement,   ptr<HeroMovement>, null, { access: public }]
+      - [supplies,   ptr<CombatSupplies>, null, { access: public }]
+      - [post_x,     f32, 0.0, { access: public }]
+      - [post_y,     f32, 0.0, { access: public }]
+      - [decay,      f32, 0.8, { access: public }]
+      - [flash,      f32, 0.0, { access: public }]
+      - [down,       i32, 0, { access: public }]
+      - [tint,       i32, 0xFFFFFFFF, { access: public }]
+      - [image,      prefab_instance, null, { access: public }]
+      - [shown_facing, string, "", { access: public }]
+      # Angreifer marschieren auf ihren Posten, Verteidiger halten ihn
+      - [kills,      i32, 0, { access: public }]
+      # Weg um Waende herum (MarchRoute)
+      - [route,      ptr<MarchRoute>, null, { access: public }]
+    methods:
+      - def:
+          name: side
+          access: public
+          return: list<i32>
+          body:
+            - return: [<.data.level, <.data.strength, <.data.dexterity]
+
+      - def:
+          name: gap
+          access: public
+          args: [[target_x, f32], [target_y, f32]]
+          return: f32
+          body:
+            - decl: [d_x, f32, { -: [target_x, <.movement.pos_x] }]
+            - decl: [d_y, f32, { -: [target_y, <.movement.pos_y] }]
+            - return: { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }
+
+- class:
+    name: AllyFighters
+    members:
+      - [allies,    list<ptr<AllyFigure>>, null, { access: public }]
+      - [roll,      ptr<HitRoll>, null, { access: public }]
+      - [view,      f32, 240.0, { access: public }]
+      - [reach,     f32, 40.0, { access: public }]
+      - [blow_tick, f32, 1.5, { access: public }]
+      # Meldungen eines Takts (wer gefallen ist), holt WorldEvents ab
+      - [notices,   list<string>, null, { access: public }]
+      # Gegner, die Verbuendete in diesem Takt besiegt haben (Arten)
+      - [defeated,  list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: clear
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.allies.len] }
+                body:
+                  - decl: [ally, ref<AllyFigure>, { at: [<.allies, idx] }]
+                  - if: [{ neq: [ally.image, null] }, true]
+                    then:
+                      - call: [engine.destroy, ally.image]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.allies.clear]
+
+      # Einen Verbuendeten auf Kachel (spalte, reihe) stellen; dort ist sein
+      # Posten.  `data` bringt Name und Werte (Stufe schon angepasst).
+      # Rueckgabe: sein Platz in `allies`.
+      - def:
+          name: add
+          access: public
+          args: [[scene, ref<WorldScene>], [data, Enemy], [look, string], [faction, string], [tint, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [<.roll, null] }, true]
+              then:
+                - set: [<.roll, { new: HitRoll }]
+            - decl: [ally, ptr<AllyFigure>, { new: AllyFigure }]
+            - set: [ally.data, data]
+            - set: [ally.look, "${look}"]
+            - set: [ally.faction, "${faction}"]
+            - set: [ally.tint, tint]
+            - set: [ally.movement, { new: HeroMovement }]
+            - decl: [slot, list<i32>, { call: [scene.free_near, data.column, data.row] }]
+            - call: [ally.movement.up_tile, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+            - set: [ally.movement.tempo, { cast: [data.tempo, f32] }]
+            - set: [ally.post_x, ally.movement.pos_x]
+            - set: [ally.post_y, ally.movement.pos_y]
+            - set: [ally.supplies, { new: CombatSupplies }]
+            - call: [ally.supplies.fill, data.streaks, data.hit, data.critical]
+            - if: [{ eq: [scene.with_graphics, 1] }, true]
+              then:
+                - set: [ally.image, { call: [engine.instantiate, "MapHero"] }]
+                - call: [ally.image.set_z, 3]
+                - call: [ally.image.set_visible, scene.visible]
+            - call: [<.allies.push, ally]
+            - return: { -: [<.allies.len, 1] }
+
+      # Posten versetzen (Angreifer marschieren auf die Mitte).
+      - def:
+          name: post_set
+          access: public
+          args: [[ally, ref<AllyFigure>], [post_x, f32], [post_y, f32]]
+          body:
+            - set: [ally.post_x, post_x]
+            - set: [ally.post_y, post_y]
+
+      - def:
+          name: standing
+          access: public
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.allies.len] }
+                body:
+                  - decl: [ally, ref<AllyFigure>, { at: [<.allies, idx] }]
+                  - if: [{ eq: [ally.down, 0] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      # Alle wieder auf die Beine (nach dem Kampf).
+      - def:
+          name: heal_all
+          access: public
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.allies.len] }
+                body:
+                  - decl: [ally, ref<AllyFigure>, { at: [<.allies, idx] }]
+                  - set: [ally.down, 0]
+                  - call: [ally.supplies.fill, ally.data.streaks, ally.data.hit, ally.data.critical]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Naechster kaempfende Gegner zum Punkt, -1 = keiner in `far`.
+      - def:
+          name: foe_near
+          access: public
+          args: [[field, ref<CombatField>], [pos_x, f32], [pos_y, f32], [far, f32]]
+          return: i32
+          body:
+            - decl: [best, i32, -1]
+            - decl: [best_far, f32, far]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, field.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [field.figures, idx] }]
+                  - if: [{ eq: [fig.flight, 0] }, true]
+                    then:
+                      - decl: [gap, f32, { call: [fig.gap, pos_x, pos_y] }]
+                      - if: [{ lt: [gap, best_far] }, true]
+                        then:
+                          - set: [best, idx]
+                          - set: [best_far, gap]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      # Naechster stehende Verbuendete zum Punkt, -1 = keiner in `far`.
+      - def:
+          name: ally_near
+          access: public
+          args: [[pos_x, f32], [pos_y, f32], [far, f32]]
+          return: i32
+          body:
+            - decl: [best, i32, -1]
+            - decl: [best_far, f32, far]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.allies.len] }
+                body:
+                  - decl: [ally, ref<AllyFigure>, { at: [<.allies, idx] }]
+                  - if: [{ eq: [ally.down, 0] }, true]
+                    then:
+                      - decl: [gap, f32, { call: [ally.gap, pos_x, pos_y] }]
+                      - if: [{ lt: [gap, best_far] }, true]
+                        then:
+                          - set: [best, idx]
+                          - set: [best_far, gap]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      # Ein Takt: Verbuendete laufen und schlagen, Gegner schlagen zurueck.
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [delta, f32]]
+          body:
+            - call: [<.notices.clear]
+            - call: [<.defeated.clear]
+            - if: [{ eq: [<.roll, null] }, true]
+              then:
+                - set: [<.roll, { new: HitRoll }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.allies.len] }
+                body:
+                  - decl: [ally, ref<AllyFigure>, { at: [<.allies, idx] }]
+                  - if: [{ gt: [ally.flash, 0.0] }, true]
+                    then:
+                      - set: [ally.flash, { -: [ally.flash, delta] }]
+                  - if: [{ eq: [ally.down, 0] }, true]
+                    then:
+                      - call: [<.ally_tick, scene, field, ally, delta]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.foes_tick, scene, field, delta]
+            - call: [<.draw, scene]
+
+      # Ein Schritt des Verbuendeten auf goal [x, y], um Waende herum.
+      - def:
+          name: ally_walk
+          access: public
+          args: [[scene, ref<WorldScene>], [ally, ref<AllyFigure>], [goal, list<f32>], [delta, f32]]
+          body:
+            - if: [{ eq: [ally.route, null] }, true]
+              then:
+                - set: [ally.route, { new: MarchRoute }]
+            - call: [ally.route.aim, scene.map, scene.grid, { at: [goal, 0] }, { at: [goal, 1] }]
+            - decl: [way, list<f32>, { call: [ally.route.via, ally.movement.pos_x, ally.movement.pos_y, { at: [goal, 0] }, { at: [goal, 1] }] }]
+            - call: [ally.movement.step, scene.map, scene.grid, { -: [{ at: [way, 0] }, ally.movement.pos_x] }, { -: [{ at: [way, 1] }, ally.movement.pos_y] }, delta]
+
+      - def:
+          name: ally_tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [ally, ref<AllyFigure>], [delta, f32]]
+          body:
+            - decl: [spot, i32, { call: [<.foe_near, field, ally.movement.pos_x, ally.movement.pos_y, <.view] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                # niemand in Sicht: zurueck auf den Posten
+                - if: [{ gt: [{ call: [ally.gap, ally.post_x, ally.post_y] }, 24.0] }, true]
+                  then:
+                    - call: [<.ally_walk, scene, ally, [ally.post_x, ally.post_y], delta]
+                - return: null
+            - decl: [fig, ref<EnemyFigure>, { at: [field.figures, spot] }]
+            - decl: [gap, f32, { call: [fig.gap, ally.movement.pos_x, ally.movement.pos_y] }]
+            - if: [{ gt: [gap, <.reach] }, true]
+              then:
+                - call: [<.ally_walk, scene, ally, [fig.movement.pos_x, fig.movement.pos_y], delta]
+                - return: null
+            - set: [ally.decay, { -: [ally.decay, delta] }]
+            - if: [{ gt: [ally.decay, 0.0] }, true]
+              then:
+                - return: null
+            - set: [ally.decay, <.blow_tick]
+            - decl: [kind, string, "${fig.data.kind}"]
+            - decl: [exit, i32, { call: [<.roll.roll_mod, { call: [ally.side] }, { call: [fig.side] }, 100, 0, 0] }]
+            - call: [field.exit_apply, scene, spot, exit]
+            - if: [{ eq: [field.end, 1] }, true]
+              then:
+                - set: [ally.kills, { +: [ally.kills, 1] }]
+                - call: [<.defeated.push, kind]
+
+      # Gegner, die nicht den Helden jagen, gehen auf Verbuendete los.
+      - def:
+          name: foes_tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [delta, f32]]
+          body:
+            - if: [{ eq: [<.allies.len, 0] }, true]
+              then:
+                - return: null
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, field.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [field.figures, idx] }]
+                  - if: [{ and: [{ eq: [fig.hunts, 0] }, { eq: [fig.flight, 0] }, { le: [fig.stunned, 0.0] }] }, true]
+                    then:
+                      - call: [<.foe_tick, scene, field, fig, delta]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: foe_tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [fig, ref<EnemyFigure>], [delta, f32]]
+          body:
+            - decl: [spot, i32, { call: [<.ally_near, fig.movement.pos_x, fig.movement.pos_y, <.view] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: null
+            - decl: [ally, ref<AllyFigure>, { at: [<.allies, spot] }]
+            - decl: [gap, f32, { call: [ally.gap, fig.movement.pos_x, fig.movement.pos_y] }]
+            - if: [{ gt: [gap, <.reach] }, true]
+              then:
+                # wer marschiert, hat jetzt den Verbuendeten als Ziel (das
+                # CombatField laeuft hin); andere tun einen Schritt auf ihn zu
+                - if: [{ eq: [fig.march_on, 1] }, true]
+                  then:
+                    - set: [fig.march_x, ally.movement.pos_x]
+                    - set: [fig.march_y, ally.movement.pos_y]
+                  else:
+                    - set: [fig.march_x, ally.movement.pos_x]
+                    - set: [fig.march_y, ally.movement.pos_y]
+                    - call: [field.march_walk, scene, fig, { "*": [delta, 0.6] }]
+                - return: null
+            # in Reichweite: stehen bleiben und schlagen
+            - set: [fig.march_x, fig.movement.pos_x]
+            - set: [fig.march_y, fig.movement.pos_y]
+            - set: [fig.decay, { -: [fig.decay, delta] }]
+            - if: [{ gt: [fig.decay, 0.0] }, true]
+              then:
+                - return: null
+            - set: [fig.decay, <.blow_tick]
+            - decl: [exit, i32, { call: [<.roll.roll_mod, { call: [fig.side] }, { call: [ally.side] }, 100, 0, 0] }]
+            - if: [{ gt: [exit, 0] }, true]
+              then:
+                - set: [ally.flash, 0.25]
+            - if: [{ ge: [{ call: [ally.supplies.apply, exit] }, 1] }, true]
+              then:
+                - set: [ally.down, 1]
+                - call: [<.notices.push, "${ally.data.name} falls, wounded."]
+
+      # Bilder an die Kamera; Verwundete liegen blass am Boden.
+      - def:
+          name: draw
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.allies.len] }
+                body:
+                  - decl: [ally, ref<AllyFigure>, { at: [<.allies, idx] }]
+                  - if: [{ neq: [ally.image, null] }, true]
+                    then:
+                      - call: [ally.image.set_visible, scene.visible]
+                      - if: [{ neq: [ally.shown_facing, ally.movement.facing] }, true]
+                        then:
+                          - set: [ally.shown_facing, "${ally.movement.facing}"]
+                          - decl: [trunk, string, { call: [scene.view.graphics.npc_turn, "guard", ally.shown_facing] }]
+                          - if: [{ neq: [ally.look, "guard"] }, true]
+                            then:
+                              - set: [trunk, { call: [scene.view.graphics.enemy_turn, ally.look, ally.shown_facing] }]
+                          - call: [ally.image.set_texture, "tile_image", { call: [scene.view.texture, trunk] }]
+                      - call: [ally.image.set_pos, { call: [math.floor, { -: [{ -: [ally.movement.pos_x, 34.0] }, scene.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [ally.movement.pos_y, 56.0] }, scene.view.camera_y] }] }]
+                      - if: [{ gt: [ally.movement.pos_y, scene.hero.pos_y] }, true]
+                        then:
+                          - call: [ally.image.set_z, 5]
+                        else:
+                          - call: [ally.image.set_z, 3]
+                      - if: [{ gt: [ally.flash, 0.0] }, true]
+                        then:
+                          - call: [ally.image.set_color, "tile_image", 0xFF5040FF]
+                        else:
+                          - call: [ally.image.set_color, "tile_image", ally.tint]
+                      - if: [{ eq: [ally.down, 1] }, true]
+                        then:
+                          - call: [ally.image.set_alpha, 0.45]
+                        else:
+                          - call: [ally.image.set_alpha, 1.0]
+                  - set: [idx, { +: [idx, 1] }]

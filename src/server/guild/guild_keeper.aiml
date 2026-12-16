@@ -1,0 +1,602 @@
+# GuildKeeper: der Welt-Takt der Gilden auf dem Server
+# (doc/spec/guilds.md, doc/spec/story_and_quests.md "Welt-Takt").
+#
+# Gilden aus der Weltbibel (`guilds:`) kaempfen um die Zonen der Welt, ganz
+# ohne KI und ohne Spieler:
+#
+#   - Niemandes Land nimmt die Gilde mit den wenigsten Zonen kampflos.
+#   - Sonst marschiert alle tick_ms eine Gilde (nach Macht gewichtet) auf
+#     eine Zone einer anderen.  Der Kampf dauert battle_ms; steht kein Spieler
+#     dabei, entscheiden Macht und Glueck.
+#   - Ein Spieler in der Zone erlebt den Kampf auf der Karte (GuildSkirmish)
+#     und meldet den Ausgang (guild_battle).  Der Server prueft: die Zone muss
+#     umkaempft sein, der Sieger einer der beiden Seiten.
+#
+# Der Startort ist sicher (zone_tags "safe") und gehoert nie einer Gilde.
+# Der Stand liegt im DataStore unter guilds/world (doc/spec/server_storage.md).
+# Die Zeit kommt vom Gastgeber (tick); laeuft sie nach einem Neustart wieder
+# bei 0 los, werden zu ferne Zeitpunkte auf jetzt + Dauer gekuerzt.
+# Zufall: eigener Park/Miller-Generator wie im ZoneGenerator (seedbar, Tests).
+
+- import: "src/shared/api/guild_api.aiml"
+- import: "src/server/world_service.aiml"
+
+- class:
+    name: GuildKeeper
+    members:
+      - [data,       ref<DataStore>,    null, { access: public }]
+      - [world,      ref<WorldService>, null, { access: public }]
+      - [state,      GuildWorld,        null, { access: public }]
+      - [loaded,     bool, false, { access: public }]
+      - [tick_ms,    i32, 150000, { access: public }]
+      - [battle_ms,  i32, 120000, { access: public }]
+      - [side_size,  i32, 3,  { access: public }]
+      - [power_start, i32, 50, { access: public }]
+      - [power_win,  i32, 8,  { access: public }]
+      - [power_loss, i32, 5,  { access: public }]
+      - [power_min,  i32, 10, { access: public }]
+      - [power_max,  i32, 100, { access: public }]
+      - [news_max,   i32, 12, { access: public }]
+      - [now_ms,     i32, 0,  { access: public }]
+      - [seed,       i32, 20261216, { access: public }]
+      # Vorlage der Gilden aus der Weltbibel
+      - [catalog,    list<Guild>, null, { access: public }]
+      - [error,      string, "", { access: public }]
+      # Zonen, in denen gerade Spieler stehen (nicht gespeichert): dort
+      # bricht ein Kampf eher aus, damit man ihn erlebt
+      - [watched,    list<string>, null, { access: public }]
+    methods:
+      # Konstruktor der ServerCore: Gilden aus der Weltbibel.
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: number
+          args: [[section, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, section, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "guilds"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'guilds' is missing"]
+                - return: null
+            - set: [<.tick_ms, { "*": [{ call: [<.number, section, "tick_s", 150] }, 1000] }]
+            - set: [<.battle_ms, { "*": [{ call: [<.number, section, "battle_s", 120] }, 1000] }]
+            - set: [<.side_size, { call: [<.number, section, "side_size", <.side_size] }]
+            - set: [<.power_start, { call: [<.number, section, "power_start", <.power_start] }]
+            - set: [<.power_win, { call: [<.number, section, "power_win", <.power_win] }]
+            - set: [<.power_loss, { call: [<.number, section, "power_loss", <.power_loss] }]
+            - set: [<.power_min, { call: [<.number, section, "power_min", <.power_min] }]
+            - set: [<.power_max, { call: [<.number, section, "power_max", <.power_max] }]
+            - decl: [lines, ref<yaml_node>, { call: [yaml.get, section, "list"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, lines] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
+                  - decl: [guild, Guild]
+                  - set: [guild.guild_id, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - set: [guild.name, { call: [yaml.scalar, { call: [yaml.item, line, 1] }] }]
+                  - set: [guild.look, { call: [yaml.scalar, { call: [yaml.item, line, 2] }] }]
+                  - set: [guild.fighter, { call: [yaml.scalar, { call: [yaml.item, line, 3] }] }]
+                  - set: [guild.power, <.power_start]
+                  - call: [<.catalog.push, guild]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # ── Zufall (Park/Miller, ganz in i32) ─────────────────────────────────
+      - def:
+          name: chance
+          access: public
+          args: [[limit, i32]]
+          return: i32
+          body:
+            - if: [{ le: [limit, 1] }, true]
+              then:
+                - return: 0
+            - if: [{ or: [{ le: [<.seed, 0] }, { ge: [<.seed, 2147483647] }] }, true]
+              then:
+                - set: [<.seed, 20261216]
+            - decl: [high, i32, { "/": [<.seed, 127773] }]
+            - decl: [deep, i32, { "%": [<.seed, 127773] }]
+            - decl: [new, i32, { -: [{ "*": [16807, deep] }, { "*": [2836, high] }] }]
+            - if: [{ le: [new, 0] }, true]
+              then:
+                - set: [new, { +: [new, 2147483647] }]
+            - set: [<.seed, new]
+            - return: { "%": [{ "/": [new, 256] }, limit] }
+
+      # ── Stand ───────────────────────────────────────────────────────────
+      # Gespeicherten Stand lesen, sonst frisch aus dem Katalog.  Gilden, die
+      # neu in der Weltbibel stehen, kommen dazu.
+      - def:
+          name: ensure
+          access: public
+          body:
+            - if: [{ eq: [<.loaded, true] }, true]
+              then:
+                - return: null
+            - set: [<.loaded, true]
+            - if: [{ eq: [<.catalog.len, 0] }, true]
+              then:
+                - call: [<.load_default]
+            - decl: [raw, string, ""]
+            - if: [{ neq: [<.data, null] }, true]
+              then:
+                - set: [raw, { call: [<.data.read, "guilds", "world"] }]
+            - if: [{ gt: [raw.len, 0] }, true]
+              then:
+                - set: [<.state, { call: [sys.deserialize, raw, "GuildWorld"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.catalog.len] }
+                body:
+                  - decl: [guild, Guild, { at: [<.catalog, idx] }]
+                  - if: [{ lt: [{ call: [<.guild_index, guild.guild_id] }, 0] }, true]
+                    then:
+                      - call: [<.state.guilds.push, guild]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [<.state.next_tick_ms, 0] }, true]
+              then:
+                # die erste Bewegung kommt bald, damit man die Gilden sieht
+                - set: [<.state.next_tick_ms, { "/": [<.tick_ms, 3] }]
+
+      - def:
+          name: persist
+          access: public
+          body:
+            - if: [{ eq: [<.data, null] }, true]
+              then:
+                - return: null
+            - decl: [copy, GuildWorld, <.state]
+            - call: [<.data.write, "guilds", "world", { call: [sys.serialize, copy] }]
+
+      - def:
+          name: guild_index
+          access: public
+          args: [[guild_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.state.guilds.len] }
+                body:
+                  - decl: [guild, Guild, { at: [<.state.guilds, idx] }]
+                  - if: [{ eq: [guild.guild_id, guild_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: guild_name
+          access: public
+          args: [[guild_id, string]]
+          return: string
+          body:
+            - decl: [spot, i32, { call: [<.guild_index, guild_id] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: "nobody"
+            - decl: [guild, Guild, { at: [<.state.guilds, spot] }]
+            - return: "${guild.name}"
+
+      - def:
+          name: land_index
+          access: public
+          args: [[zone_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.state.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [<.state.lands, idx] }]
+                  - if: [{ eq: [land.zone_id, zone_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Zahl der Zonen einer Gilde.
+      - def:
+          name: holdings
+          access: public
+          args: [[guild_id, string]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.state.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [<.state.lands, idx] }]
+                  - if: [{ eq: [land.guild_id, guild_id] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      - def:
+          name: news_add
+          access: public
+          args: [[text, string]]
+          body:
+            - call: [<.state.news.push, "${text}"]
+            - set: [<.state.news_count, { +: [<.state.news_count, 1] }]
+            - while:
+                condition: { gt: [<.state.news.len, <.news_max] }
+                body:
+                  - call: [<.state.news.remove, 0]
+
+      - def:
+          name: member_of
+          access: public
+          args: [[character_id, string]]
+          return: string
+          body:
+            - decl: [spot, i32, { call: [<.state.member_ids.index_of, character_id] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.state.member_guilds, spot] }
+
+      # Jede Zone der Welt ausser sicheren (Startort) ist ein Gebiet.
+      - def:
+          name: lands_sync
+          access: public
+          body:
+            - if: [{ eq: [<.world, null] }, true]
+              then:
+                - return: null
+            - decl: [known, list<string>, { call: [<.world.zones.keys] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, known.len] }
+                body:
+                  - decl: [zone_id, string, { at: [known, idx] }]
+                  - if: [{ lt: [{ call: [<.land_index, zone_id] }, 0] }, true]
+                    then:
+                      - decl: [text, string, { call: [<.world.zone_text, zone_id] }]
+                      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+                      - if: [{ eq: [{ call: [ask.zone.zone_tags.contains, "safe"] }, false] }, true]
+                        then:
+                          - call: [<.land_add, zone_id, ask.zone.name]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: land_add
+          access: public
+          args: [[zone_id, string], [zone_name, string]]
+          body:
+            - if: [{ ge: [{ call: [<.land_index, zone_id] }, 0] }, true]
+              then:
+                - return: null
+            - decl: [land, Territory]
+            - set: [land.zone_id, "${zone_id}"]
+            - set: [land.zone_name, "${zone_name}"]
+            - call: [<.state.lands.push, land]
+
+      # ── Welt-Takt ───────────────────────────────────────────────────────
+      # Je Takt des Gastgebers.  Rueckgabe: true, wenn sich etwas geaendert hat.
+      - def:
+          name: tick
+          access: public
+          args: [[now_ms, i32]]
+          return: bool
+          body:
+            - call: [<.ensure]
+            - set: [<.now_ms, now_ms]
+            - decl: [changed, bool, false]
+            # Zeitpunkte aus einem frueheren Lauf (Uhr bei 0) kuerzen
+            - if: [{ gt: [<.state.next_tick_ms, { +: [now_ms, <.tick_ms] }] }, true]
+              then:
+                - set: [<.state.next_tick_ms, { +: [now_ms, <.tick_ms] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.state.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [<.state.lands, idx] }]
+                  - if: [{ gt: [land.attacker_id.len, 0] }, true]
+                    then:
+                      - if: [{ gt: [land.battle_end_ms, { +: [now_ms, <.battle_ms] }] }, true]
+                        then:
+                          - set: [land.battle_end_ms, { +: [now_ms, <.battle_ms] }]
+                          - idx: [<.state.lands, idx, land]
+                      - if: [{ le: [land.battle_end_ms, now_ms] }, true]
+                        then:
+                          - call: [<.settle, idx]
+                          - set: [changed, true]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ ge: [now_ms, <.state.next_tick_ms] }, true]
+              then:
+                - set: [<.state.next_tick_ms, { +: [now_ms, <.tick_ms] }]
+                - call: [<.step]
+                - set: [changed, true]
+            - if: [{ eq: [changed, true] }, true]
+              then:
+                - call: [<.persist]
+            - return: changed
+
+      # Ein Schritt der Gilden: Land nehmen oder einen Kampf beginnen.
+      - def:
+          name: step
+          access: public
+          body:
+            - call: [<.lands_sync]
+            - if: [{ lt: [<.state.guilds.len, 2] }, true]
+              then:
+                - return: null
+            # 1. Niemandes Land: die Gilde mit den wenigsten Zonen nimmt es
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.state.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [<.state.lands, idx] }]
+                  - if: [{ eq: [land.guild_id.len, 0] }, true]
+                    then:
+                      - decl: [taker, string, { call: [<.weakest] }]
+                      - set: [land.guild_id, "${taker}"]
+                      - idx: [<.state.lands, idx, land]
+                      - call: [<.news_add, "The ${{ call: [<.guild_name, taker] }} raise their banner over ${land.zone_name}."]
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+            # 2. Angriff: Angreifer nach Macht gewichtet, Ziel eine fremde Zone
+            - decl: [attacker, string, { call: [<.pick_attacker] }]
+            - decl: [targets, list<i32>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.state.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [<.state.lands, idx] }]
+                  - if: [{ and: [{ neq: [land.guild_id, attacker] }, { eq: [land.attacker_id.len, 0] }] }, true]
+                    then:
+                      - call: [targets.push, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [targets.len, 0] }, true]
+              then:
+                - return: null
+            - decl: [spot, i32, { at: [targets, { call: [<.chance, targets.len] }] }]
+            # jede zweite Bewegung zielt auf eine Zone, in der jemand steht
+            - decl: [seen, list<i32>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, targets.len] }
+                body:
+                  - decl: [candidate, Territory, { at: [<.state.lands, { at: [targets, idx] }] }]
+                  - if: [{ call: [<.watched.contains, candidate.zone_id] }, true]
+                    then:
+                      - call: [seen.push, { at: [targets, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ and: [{ gt: [seen.len, 0] }, { eq: [{ call: [<.chance, 2] }, 0] }] }, true]
+              then:
+                - set: [spot, { at: [seen, { call: [<.chance, seen.len] }] }]
+            - call: [<.battle_begin, spot, attacker]
+
+      # Kampf um Gebiet `spot` beginnen.
+      - def:
+          name: battle_begin
+          access: public
+          args: [[spot, i32], [attacker, string]]
+          body:
+            - decl: [land, Territory, { at: [<.state.lands, spot] }]
+            - set: [land.attacker_id, "${attacker}"]
+            - set: [land.battle_end_ms, { +: [<.now_ms, <.battle_ms] }]
+            - idx: [<.state.lands, spot, land]
+            - call: [<.news_add, "The ${{ call: [<.guild_name, attacker] }} march on ${land.zone_name}, held by the ${{ call: [<.guild_name, land.guild_id] }}."]
+
+      - def:
+          name: weakest
+          access: public
+          return: string
+          body:
+            - decl: [best, string, ""]
+            - decl: [best_count, i32, 99999]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.state.guilds.len] }
+                body:
+                  - decl: [guild, Guild, { at: [<.state.guilds, idx] }]
+                  - decl: [count, i32, { call: [<.holdings, guild.guild_id] }]
+                  - if: [{ lt: [count, best_count] }, true]
+                    then:
+                      - set: [best, "${guild.guild_id}"]
+                      - set: [best_count, count]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      - def:
+          name: pick_attacker
+          access: public
+          return: string
+          body:
+            - decl: [total, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.state.guilds.len] }
+                body:
+                  - decl: [guild, Guild, { at: [<.state.guilds, idx] }]
+                  - decl: [weight, i32, { call: [math.max, guild.power, 1] }]
+                  - set: [total, { +: [total, weight] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [roll, i32, { call: [<.chance, total] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.state.guilds.len] }
+                body:
+                  - decl: [guild, Guild, { at: [<.state.guilds, idx] }]
+                  - decl: [weight, i32, { call: [math.max, guild.power, 1] }]
+                  - set: [roll, { -: [roll, weight] }]
+                  - if: [{ lt: [roll, 0] }, true]
+                    then:
+                      - return: "${guild.guild_id}"
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [last, Guild, { at: [<.state.guilds, { -: [<.state.guilds.len, 1] }] }]
+            - return: "${last.guild_id}"
+
+      # Ohne Zeugen: Macht und Glueck entscheiden.
+      - def:
+          name: settle
+          access: public
+          args: [[spot, i32]]
+          body:
+            - decl: [land, Territory, { at: [<.state.lands, spot] }]
+            - decl: [att, i32, { call: [<.power_of, land.attacker_id] }]
+            - decl: [own, i32, { call: [<.power_of, land.guild_id] }]
+            # der Verteidiger hat den Vorteil des Gelaendes (+10)
+            - decl: [roll, i32, { call: [<.chance, { +: [{ +: [att, own] }, 10] }] }]
+            - decl: [winner, string, "${land.guild_id}"]
+            - if: [{ lt: [roll, att] }, true]
+              then:
+                - set: [winner, "${land.attacker_id}"]
+            - call: [<.outcome, spot, winner, ""]
+
+      - def:
+          name: power_of
+          access: public
+          args: [[guild_id, string]]
+          return: i32
+          body:
+            - decl: [spot, i32, { call: [<.guild_index, guild_id] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: 1
+            - decl: [guild, Guild, { at: [<.state.guilds, spot] }]
+            - decl: [weight, i32, { call: [math.max, guild.power, 1] }]
+            - return: weight
+
+      - def:
+          name: power_add
+          access: public
+          args: [[guild_id, string], [amount, i32]]
+          body:
+            - decl: [spot, i32, { call: [<.guild_index, guild_id] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: null
+            - decl: [guild, Guild, { at: [<.state.guilds, spot] }]
+            - decl: [raised, i32, { call: [math.max, { +: [guild.power, amount] }, <.power_min] }]
+            - decl: [capped, i32, { call: [math.min, raised, <.power_max] }]
+            - set: [guild.power, capped]
+            - idx: [<.state.guilds, spot, guild]
+
+      # Ausgang eines Kampfs anwenden.  `helper`: wer half ("" = niemand).
+      - def:
+          name: outcome
+          access: public
+          args: [[spot, i32], [winner, string], [helper, string]]
+          body:
+            - decl: [land, Territory, { at: [<.state.lands, spot] }]
+            - decl: [loser, string, "${land.attacker_id}"]
+            - if: [{ eq: [winner, land.attacker_id] }, true]
+              then:
+                - set: [loser, "${land.guild_id}"]
+            - decl: [help, string, ""]
+            - if: [{ gt: [helper.len, 0] }, true]
+              then:
+                - set: [help, " A wanderer fought at their side."]
+            - if: [{ eq: [winner, land.attacker_id] }, true]
+              then:
+                - call: [<.news_add, "The ${{ call: [<.guild_name, winner] }} take ${land.zone_name} from the ${{ call: [<.guild_name, loser] }}.${help}"]
+                - set: [land.guild_id, "${winner}"]
+              else:
+                - call: [<.news_add, "The ${{ call: [<.guild_name, winner] }} hold ${land.zone_name} against the ${{ call: [<.guild_name, loser] }}.${help}"]
+            - set: [land.attacker_id, ""]
+            - set: [land.battle_end_ms, 0]
+            - idx: [<.state.lands, spot, land]
+            - call: [<.power_add, winner, <.power_win]
+            - call: [<.power_add, loser, { -: [0, <.power_loss] }]
+
+      # ── Anfragen der Spieler ────────────────────────────────────────────
+      - def:
+          name: answer
+          access: public
+          args: [[character_id, string], [zone_id, string]]
+          return: GuildResp
+          body:
+            - call: [<.ensure]
+            - if: [{ and: [{ gt: [zone_id.len, 0] }, { eq: [{ call: [<.watched.contains, zone_id] }, false] }] }, true]
+              then:
+                - call: [<.watched.push, "${zone_id}"]
+                - if: [{ gt: [<.watched.len, 8] }, true]
+                  then:
+                    - call: [<.watched.remove, 0]
+            - decl: [resp, GuildResp]
+            - set: [resp.world, <.state]
+            - set: [resp.member_of, { call: [<.member_of, character_id] }]
+            - return: resp
+
+      # Beitreten (guild_id "" = austreten).  Fehler als Liste, leer = ok.
+      - def:
+          name: join
+          access: public
+          args: [[character_id, string], [guild_id, string]]
+          return: list<string>
+          body:
+            - call: [<.ensure]
+            - decl: [error, list<string>]
+            - if: [{ eq: [character_id.len, 0] }, true]
+              then:
+                - call: [error.push, "character_id is missing"]
+                - return: error
+            - if: [{ and: [{ gt: [guild_id.len, 0] }, { lt: [{ call: [<.guild_index, guild_id] }, 0] }] }, true]
+              then:
+                - call: [error.push, "Unknown guild '${guild_id}'"]
+                - return: error
+            - decl: [spot, i32, { call: [<.state.member_ids.index_of, character_id] }]
+            - if: [{ ge: [spot, 0] }, true]
+              then:
+                - call: [<.state.member_ids.remove, spot]
+                - call: [<.state.member_guilds.remove, spot]
+            - if: [{ gt: [guild_id.len, 0] }, true]
+              then:
+                - call: [<.state.member_ids.push, "${character_id}"]
+                - call: [<.state.member_guilds.push, "${guild_id}"]
+            - call: [<.persist]
+            - return: error
+
+      # Ein Spieler hat den Kampf in `zone_id` miterlebt.
+      - def:
+          name: battle
+          access: public
+          args: [[character_id, string], [zone_id, string], [winner_id, string], [helped, bool]]
+          return: list<string>
+          body:
+            - call: [<.ensure]
+            - decl: [error, list<string>]
+            - decl: [spot, i32, { call: [<.land_index, zone_id] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - call: [error.push, "Zone '${zone_id}' is no guild land"]
+                - return: error
+            - decl: [land, Territory, { at: [<.state.lands, spot] }]
+            - if: [{ eq: [land.attacker_id.len, 0] }, true]
+              then:
+                - call: [error.push, "There is no battle in '${zone_id}'"]
+                - return: error
+            - if: [{ and: [{ neq: [winner_id, land.attacker_id] }, { neq: [winner_id, land.guild_id] }] }, true]
+              then:
+                - call: [error.push, "'${winner_id}' does not fight in '${zone_id}'"]
+                - return: error
+            - decl: [helper, string, ""]
+            - if: [{ eq: [helped, true] }, true]
+              then:
+                - set: [helper, "${character_id}"]
+            - call: [<.outcome, spot, winner_id, helper]
+            - call: [<.persist]
+            - return: error

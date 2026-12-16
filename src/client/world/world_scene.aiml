@@ -822,3 +822,22 @@
                     - set: [notice, { call: [<.target_step, { call: [engine.dt] }] }]
             - call: [<.view.camera, <.hero.pos_x, <.hero.pos_y, <.hero.facing, view_b, view_h]
             - return: notice
+
+      # Was auf der aktuellen Karte steht, fuer den Kontext der KI-Dialoge
+      # ("bar_counter, barrel"; aus GameUi).
+      - def:
+          name: room_text
+          access: public
+          return: string
+          body:
+            - decl: [kinds, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [<.map.objects, idx] }]
+                  - if: [{ eq: [{ call: [kinds.contains, obj.kind] }, false] }, true]
+                    then:
+                      - call: [kinds.push, "${obj.kind}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { call: [kinds.join, ", "] }

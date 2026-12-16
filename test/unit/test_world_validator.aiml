@@ -14,6 +14,7 @@
       - call: [val.place_types.push, "square"]
       - call: [val.place_types.push, "inn"]
       - call: [val.roles.push, "host"]
+      - call: [val.roles.push, "guard"]
       - call: [val.directions.push, "north"]
       - call: [val.directions.push, "east"]
       - call: [val.directions.push, "south"]

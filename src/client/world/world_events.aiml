@@ -1,0 +1,411 @@
+# WorldEvents: was in der Welt von selbst geschieht und den Helden mitnimmt
+# (Nikolai, 16.12.2026): Monsterwellen gegen ein Dorf (VillageDefense) und
+# Gildenkaempfe um Zonen (GuildSkirmish, Stand vom Server: GuildKeeper).
+#
+# GameUi ruft je Bild `tick` und gibt die Quest-Ereignisse (event_kinds /
+# event_targets, z. B. "defend" fuer ein verteidigtes Dorf) an ihr QuestBook
+# weiter.  Meldungen gehen direkt ans HUD, Gold in den Beutel.
+#
+#   - Ruft eine Wache zu den Waffen, kommt eine Quest "Defend <Dorf>" ins
+#     QuestBook (durch den StoryValidator); der Sieg erfuellt sie.
+#   - Den Gildenstand holt `refresh` (guilds_get) beim Betreten einer Zone
+#     und alle poll_s Sekunden; neue Neuigkeiten erscheinen im HUD.
+#   - Steht in der Zone des Helden ein Kampf an, beginnt das Scharmuetzel;
+#     sein Ausgang geht an den Server (guild_battle).  Wer der eigenen Seite
+#     half, bekommt guilds.reward_gold.
+#   - Das Gildenfenster (Menue "Guilds") zeigt den Stand; JOIN/LEAVE gehen
+#     an den Server (guild_join).
+
+- import: "src/client/world/village_defense.aiml"
+- import: "src/client/world/guild_skirmish.aiml"
+- import: "src/client/ui/guild_window.aiml"
+- import: "src/client/ui/hud.aiml"
+- import: "src/client/story/quest_book.aiml"
+- import: "src/shared/story/story_validator.aiml"
+
+- class:
+    name: WorldEvents
+    members:
+      - [defense,   ptr<VillageDefense>, null, { access: public }]
+      - [skirmish,  ptr<GuildSkirmish>, null, { access: public }]
+      # Verbuendete: die Wache des Dorfs, die eigene Gilde
+      - [guards,    ptr<AllyFighters>, null, { access: public }]
+      - [fighters,  ptr<AllyFighters>, null, { access: public }]
+      - [catalog,   ptr<EnemyCatalog>, null, { access: public }]
+      - [window,    ptr<GuildWindow>, null, { access: public }]
+      - [link,      ref<ServerLink>, null, { access: public }]
+      - [book,      ref<QuestBook>, null, { access: public }]
+      - [validator, ref<StoryValidator>, null, { access: public }]
+      - [hud,       ref<Hud>, null, { access: public }]
+      - [inventory, ref<Inventory>, null, { access: public }]
+      - [character_id, string, "", { access: public }]
+      # letzter Gildenstand vom Server
+      - [guilds,    GuildWorld, null, { access: public }]
+      - [member_of, string, "", { access: public }]
+      - [news_seen, i32, -1, { access: public }]
+      - [poll,      f32, 0.0, { access: public }]
+      - [poll_s,    f32, 6.0, { access: public }]
+      - [zone_seen, string, "", { access: public }]
+      - [side_size, i32, 3, { access: public }]
+      - [reward_gold, i32, 40, { access: public }]
+      # Kampf, den der Held schon ausgefochten hat (Zone/Ende), nicht nochmal
+      - [fought,    string, "", { access: public }]
+      # Belohnung ohne Quest (wenn die Quest nicht angenommen werden konnte)
+      - [defense_quest, string, "", { access: public }]
+      - [status_wait, f32, 0.0, { access: public }]
+      # Ausgaben eines Takts
+      - [notices,   list<string>, null, { access: public }]
+      - [event_kinds,   list<string>, null, { access: public }]
+      - [event_targets, list<string>, null, { access: public }]
+      # alles, was gemeldet wurde (die letzten 40, fuer Tests und Log)
+      - [heard,     list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          args: [[link, ref<ServerLink>], [book, ref<QuestBook>], [validator, ref<StoryValidator>]]
+          body:
+            - set: [<.link, link]
+            - set: [<.book, book]
+            - set: [<.validator, validator]
+            - set: [<.defense, { new: VillageDefense }]
+            - call: [<.defense.load_default]
+            - set: [<.skirmish, { new: GuildSkirmish }]
+            - set: [<.guards, { new: AllyFighters }]
+            - set: [<.fighters, { new: AllyFighters }]
+            - set: [<.catalog, { new: EnemyCatalog }]
+            - call: [<.catalog.load_default]
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, "data/world/world_bible.yaml"] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, { call: [yaml.root, doc] }, "guilds"] }]
+            - decl: [size, string, { call: [yaml.scalar, { call: [yaml.get, section, "side_size"] }] }]
+            - if: [{ gt: [size.len, 0] }, true]
+              then:
+                - set: [<.side_size, { call: [size.parse_i32] }]
+            - decl: [gold, string, { call: [yaml.scalar, { call: [yaml.get, section, "reward_gold"] }] }]
+            - if: [{ gt: [gold.len, 0] }, true]
+              then:
+                - set: [<.reward_gold, { call: [gold.parse_i32] }]
+
+      # Mit Fenstern (im Spiel; Tests ohne GL lassen es weg).
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>], [hud, ref<Hud>], [inventory, ref<Inventory>]]
+          body:
+            - set: [<.hud, hud]
+            - set: [<.inventory, inventory]
+            - set: [<.window, { new: GuildWindow }]
+            - call: [<.window.build, painter]
+
+      - def:
+          name: say
+          access: public
+          args: [[texts, list<string>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, texts.len] }
+                body:
+                  - call: [<.notices.push, { at: [texts, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: gold_add
+          access: public
+          args: [[amount, i32], [why, string]]
+          body:
+            - if: [{ neq: [<.inventory, null] }, true]
+              then:
+                - set: [<.inventory.gold, { +: [<.inventory.gold, amount] }]
+            - call: [<.notices.push, "+${amount} gold (${why})"]
+
+      # ── Gildenstand vom Server ──────────────────────────────────────────
+      - def:
+          name: adopt
+          access: public
+          args: [[resp, GuildResp]]
+          body:
+            - set: [<.guilds, resp.world]
+            - set: [<.member_of, "${resp.member_of}"]
+            # Neuigkeiten: beim ersten Mal nur merken, danach die neueste melden
+            - if: [{ lt: [<.news_seen, 0] }, true]
+              then:
+                - set: [<.news_seen, resp.world.news_count]
+            - if: [{ and: [{ gt: [resp.world.news_count, <.news_seen] }, { gt: [resp.world.news.len, 0] }] }, true]
+              then:
+                - set: [<.news_seen, resp.world.news_count]
+                - call: [<.notices.push, { at: [resp.world.news, { -: [resp.world.news.len, 1] }] }]
+            - if: [{ neq: [<.window, null] }, true]
+              then:
+                - if: [{ call: [<.window.shown] }, true]
+                  then:
+                    - call: [<.window.fill, <.guilds, <.member_of]
+
+      - def:
+          name: refresh
+          access: public
+          args: [[zone_id, string]]
+          body:
+            - if: [{ eq: [<.link, null] }, true]
+              then:
+                - return: null
+            - decl: [req, GuildReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - set: [req.zone_id, "${zone_id}"]
+            - call: [<.adopt, { call: [<.link.guilds_get, req] }]
+
+      # Beitreten ("" = austreten).
+      - def:
+          name: join
+          access: public
+          args: [[guild_id, string]]
+          body:
+            - decl: [req, GuildReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - set: [req.zone_id, "${<.zone_seen}"]
+            - set: [req.guild_id, "${guild_id}"]
+            - decl: [resp, GuildResp, { call: [<.link.guild_join, req] }]
+            - call: [<.adopt, resp]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - call: [<.notices.push, { at: [resp.error, 0] }]
+                - return: null
+            - if: [{ eq: [guild_id.len, 0] }, true]
+              then:
+                - call: [<.notices.push, "You left your guild."]
+              else:
+                - call: [<.notices.push, "You joined the ${{ call: [<.window_name, guild_id] }}. Their battles are yours now."]
+
+      - def:
+          name: land_here
+          access: public
+          args: [[zone_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.guilds.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [<.guilds.lands, idx] }]
+                  - if: [{ eq: [land.zone_id, zone_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Fuer KI-Dialoge: was man sich ueber die Gilden erzaehlt ("" = nichts).
+      - def:
+          name: rumor
+          access: public
+          return: string
+          body:
+            - if: [{ eq: [<.guilds.news.len, 0] }, true]
+              then:
+                - return: ""
+            - return: "Rumor: ${{ at: [<.guilds.news, { -: [<.guilds.news.len, 1] }] }}"
+
+      # ── Ein Takt ────────────────────────────────────────────────────────
+      # Rueckgabe "@close": das Gildenfenster will zu.
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [delta, f32], [character_id, string]]
+          return: string
+          body:
+            - call: [<.event_kinds.clear]
+            - call: [<.event_targets.clear]
+            - set: [<.character_id, "${character_id}"]
+            - decl: [said, string, ""]
+            - if: [{ neq: [<.window, null] }, true]
+              then:
+                - set: [said, { call: [<.window.tick] }]
+                - if: [{ call: [said.starts_with, "@join:"] }, true]
+                  then:
+                    - call: [<.join, { call: [said.substr, 6] }]
+                    - set: [said, ""]
+                - if: [{ eq: [said, "@leave"] }, true]
+                  then:
+                    - call: [<.join, ""]
+                    - set: [said, ""]
+            - if: [{ call: [scene.has_map] }, true]
+              then:
+                - call: [<.world_tick, scene, field, delta]
+            - call: [<.report]
+            - return: said
+
+      - def:
+          name: world_tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [delta, f32]]
+          body:
+            - decl: [zone_id, string, "${scene.fragment.zone.zone_id}"]
+            - set: [<.poll, { -: [<.poll, delta] }]
+            - if: [{ or: [{ neq: [zone_id, <.zone_seen] }, { le: [<.poll, 0.0] }] }, true]
+              then:
+                - set: [<.zone_seen, "${zone_id}"]
+                - set: [<.poll, <.poll_s]
+                - call: [<.refresh, zone_id]
+            # Dorf: nicht, solange Gilden hier kaempfen
+            - if: [{ eq: [{ call: [<.skirmish.running] }, false] }, true]
+              then:
+                - call: [<.defense.tick, scene, field, <.guards, <.catalog, delta]
+                - if: [{ eq: [<.defense.started, 1] }, true]
+                  then:
+                    - set: [<.defense.started, 0]
+                    - call: [<.defense_offer, scene]
+                - if: [{ eq: [<.defense.won, 1] }, true]
+                  then:
+                    - set: [<.defense.won, 0]
+                    - call: [<.defense_won]
+                - call: [<.say, { call: [<.defense.notice_collect] }]
+            # Gilden: ein Kampf in dieser Zone, draussen, kein Dorfangriff
+            - if: [{ and: [{ eq: [{ call: [<.skirmish.running] }, false] }, { eq: [{ call: [<.defense.running] }, false] }, { lt: [scene.place_idx, 0] }] }, true]
+              then:
+                - decl: [spot, i32, { call: [<.land_here, zone_id] }]
+                - if: [{ ge: [spot, 0] }, true]
+                  then:
+                    - decl: [land, Territory, { at: [<.guilds.lands, spot] }]
+                    - decl: [key, string, "${land.zone_id}/${land.battle_end_ms}"]
+                    - if: [{ and: [{ gt: [land.attacker_id.len, 0] }, { neq: [key, <.fought] }] }, true]
+                      then:
+                        - set: [<.fought, "${key}"]
+                        - call: [<.skirmish.wire, field, <.fighters, <.catalog]
+                        - call: [<.skirmish.start, scene, <.guilds.guilds, land, <.member_of, <.side_size]
+            - call: [<.skirmish.tick, scene]
+            - if: [{ gt: [<.skirmish.winner_id.len, 0] }, true]
+              then:
+                - call: [<.battle_report]
+            - call: [<.say, { call: [<.skirmish.notice_collect] }]
+            - call: [<.guards.tick, scene, field, delta]
+            - call: [<.fighters.tick, scene, field, delta]
+            - call: [<.say, <.guards.notices]
+            - call: [<.say, <.fighters.notices]
+            # waehrend eines Angriffs: Stand des Dorfs alle paar Sekunden
+            - set: [<.status_wait, { -: [<.status_wait, delta] }]
+            - if: [{ and: [{ call: [<.defense.running] }, { le: [<.status_wait, 0.0] }, { eq: [<.notices.len, 0] }] }, true]
+              then:
+                - set: [<.status_wait, 5.0]
+                - call: [<.notices.push, { call: [<.defense.status_text] }]
+
+      # Die Wache ruft: Quest "Defend <Dorf>" ins QuestBook.
+      - def:
+          name: defense_offer
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          body:
+            - set: [<.defense_quest, ""]
+            - if: [{ or: [{ eq: [<.book, null] }, { eq: [<.validator, null] }] }, true]
+              then:
+                - return: null
+            - decl: [quest, Quest]
+            - set: [quest.quest_id, "defend_${<.defense.zone_id}_${{ call: [math.random_int, 1000, 999999] }}"]
+            - set: [quest.title, "Defend ${<.defense.zone_name}"]
+            - set: [quest.quest_giver_npc, { at: [scene.npc_ids, <.defense.guard_spot] }]
+            - set: [quest.occasion, "Monsters attack ${<.defense.zone_name}. ${<.defense.guard_name} holds the line with a spear."]
+            - set: [quest.mode, "personal"]
+            - set: [quest.origin, "template"]
+            - decl: [step, QuestStep]
+            - set: [step.kind, "defend"]
+            - set: [step.target_id, "${<.defense.zone_id}"]
+            - set: [step.count, 1]
+            - set: [step.hint, "Beat back the monster waves at ${<.defense.zone_name}."]
+            - call: [quest.steps.push, step]
+            - set: [quest.reward.gold, <.defense.reward_gold]
+            - call: [quest.reward.item_ids.push, "healing_potion"]
+            - call: [quest.reward.attribute_ids.push, "stamina"]
+            - decl: [error, list<string>, { call: [<.validator.quest_check, quest] }]
+            - if: [{ gt: [error.len, 0] }, true]
+              then:
+                - decl: [first, string, { at: [error, 0] }]
+                - call: [log.warn, "[events] defense quest rejected: ${first}"]
+                - return: null
+            - if: [{ call: [<.book.accept, quest] }, true]
+              then:
+                - set: [<.defense_quest, "${quest.quest_id}"]
+
+      - def:
+          name: defense_won
+          access: public
+          body:
+            - if: [{ gt: [<.defense_quest.len, 0] }, true]
+              then:
+                - call: [<.event_kinds.push, "defend"]
+                - call: [<.event_targets.push, "${<.defense.zone_id}"]
+                - set: [<.defense_quest, ""]
+                - return: null
+            # ohne Quest: die Belohnung direkt
+            - call: [<.gold_add, <.defense.reward_gold, "the village thanks you"]
+
+      # Ausgang des Scharmuetzels an den Server; Gold, wenn der Held half.
+      - def:
+          name: battle_report
+          access: public
+          body:
+            - decl: [winner, string, "${<.skirmish.winner_id}"]
+            - set: [<.skirmish.winner_id, ""]
+            - decl: [req, GuildReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - set: [req.zone_id, "${<.skirmish.zone_id}"]
+            - set: [req.winner_id, "${winner}"]
+            - if: [{ eq: [<.skirmish.helped, 1] }, true]
+              then:
+                - set: [req.guild_id, "${<.skirmish.friend_id}"]
+            - if: [{ neq: [<.link, null] }, true]
+              then:
+                - decl: [resp, GuildResp, { call: [<.link.guild_battle, req] }]
+                - if: [{ gt: [resp.error.len, 0] }, true]
+                  then:
+                    - decl: [first, string, { at: [resp.error, 0] }]
+                    - call: [log.warn, "[events] battle report: ${first}"]
+                - call: [<.adopt, resp]
+            - if: [{ and: [{ eq: [winner, <.skirmish.friend_id] }, { eq: [<.skirmish.helped, 1] }] }, true]
+              then:
+                - call: [<.gold_add, <.reward_gold, "the ${{ call: [<.window_name, winner] }} pay their helpers"]
+
+      - def:
+          name: window_name
+          access: public
+          args: [[guild_id, string]]
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.guilds.guilds.len] }
+                body:
+                  - decl: [guild, Guild, { at: [<.guilds.guilds, idx] }]
+                  - if: [{ eq: [guild.guild_id, guild_id] }, true]
+                    then:
+                      - return: "${guild.name}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "guild"
+
+      # Meldungen eines Takts ans HUD (in einer Zeile), dann leeren.
+      - def:
+          name: report
+          access: public
+          body:
+            - if: [{ eq: [<.notices.len, 0] }, true]
+              then:
+                - return: null
+            - if: [{ neq: [<.hud, null] }, true]
+              then:
+                - call: [<.hud.report, { call: [<.notices.join, " "] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.notices.len] }
+                body:
+                  - call: [<.heard.push, { at: [<.notices, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - while:
+                condition: { gt: [<.heard.len, 40] }
+                body:
+                  - call: [<.heard.remove, 0]
+            - call: [<.notices.clear]
+
+      - def:
+          name: window_show
+          access: public
+          args: [[pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.refresh, <.zone_seen]
+            - call: [<.window.show, <.guilds, <.member_of, pos_x, pos_y]

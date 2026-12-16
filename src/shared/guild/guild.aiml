@@ -1,0 +1,45 @@
+# Gilden: computergesteuerte Gilden kaempfen um Zonen (Nikolai, 16.12.2026:
+# "dass Gildenkaempfe entstehen, auch ruhig computergesteuert").
+#
+# Den Stand haelt der Server (GuildKeeper, src/server/guild/); der Client
+# bekommt ihn mit guilds_get und zeigt ihn im Gildenfenster.  Ein Kampf, bei
+# dem ein Spieler in der Zone steht, wird auf der Karte ausgefochten
+# (GuildSkirmish); sonst entscheidet der Server nach Macht und Glueck.
+# Neue Felder nur am ENDE anhaengen.
+
+- model:
+    name: Guild
+    fields:
+      - [guild_id, string]
+      - [name,     string]
+      # Farbe der Kaempfer: red, blue, grey (GuildLook im Client)
+      - [look,     string]
+      # Gegnerart der Kaempfer (guild_spear, guild_blade)
+      - [fighter,  string]
+      # Macht 0..100: wer stark ist, greift oefter an und siegt leichter
+      - [power,    i32]
+
+# Eine Zone, um die gekaempft wird.  guild_id "" = niemandes Land;
+# attacker_id "" = gerade kein Kampf.
+- model:
+    name: Territory
+    fields:
+      - [zone_id,       string]
+      - [zone_name,     string]
+      - [guild_id,      string]
+      - [attacker_id,   string]
+      - [battle_end_ms, i32]
+
+- model:
+    name: GuildWorld
+    fields:
+      - [guilds,        list<Guild>]
+      - [lands,         list<Territory>]
+      # Neuigkeiten, neueste zuletzt (hoechstens news_max)
+      - [news,          list<string>]
+      - [next_tick_ms,  i32]
+      # Mitglieder: character_id -> guild_id (gleich lange Listen)
+      - [member_ids,    list<string>]
+      - [member_guilds, list<string>]
+      # laufende Nummer der Neuigkeiten (der Client meldet nur neue)
+      - [news_count,    i32]

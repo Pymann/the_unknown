@@ -1,0 +1,24 @@
+# GameApi, Gilden: Stand holen (guilds_get), beitreten (guild_join), Ausgang
+# eines Kampfs melden, den der Spieler auf der Karte miterlebt hat
+# (guild_battle).  Der Server prueft jede Meldung (GuildKeeper).
+
+- import: "src/shared/guild/guild.aiml"
+
+- model:
+    name: GuildReq
+    fields:
+      - [character_id, string]
+      - [zone_id,      string]
+      # guild_join: die Gilde ("" = austreten); guild_battle: die Seite, fuer
+      # die der Spieler gekaempft hat ("" = nur zugesehen)
+      - [guild_id,     string]
+      # guild_battle: die Gilde, die das Feld gehalten hat
+      - [winner_id,    string]
+
+- model:
+    name: GuildResp
+    fields:
+      - [world,     GuildWorld]
+      # Gilde des Charakters, "" = keine
+      - [member_of, string]
+      - [error,     list<string>]

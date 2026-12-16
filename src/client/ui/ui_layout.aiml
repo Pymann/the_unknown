@@ -176,3 +176,25 @@
                 - decl: [free, i32, { -: [{ -: [<.design_h, edge] }, { "*": [<.rim, 2] }] }]
                 - return: { cast: [{ "/": [{ -: [free, height] }, 2] }, f32] }
             - return: { call: [<.middle_y, height] }
+
+      # Platz des Dialogfensters (aus GameUi): im Hochformat mittig ueber der
+      # Leiste, sonst links.
+      - def:
+          name: dialog_x
+          access: public
+          return: f32
+          body:
+            - if: [{ eq: [<.portrait, 1] }, true]
+              then:
+                - return: { call: [<.middle_x, 320] }
+            - return: { cast: [<.rim, f32] }
+
+      - def:
+          name: dialog_y
+          access: public
+          return: f32
+          body:
+            - if: [{ eq: [<.portrait, 1] }, true]
+              then:
+                - return: { -: [{ call: [<.bottom_y, 48] }, 400.0] }
+            - return: { call: [<.middle_y, 348] }
