@@ -18,6 +18,7 @@
 
 - import: "src/client/world/placeholder_painter.aiml"
 - import: "src/client/world/sprite_images.aiml"
+- import: "src/client/world/npc_images.aiml"
 
 - interface:
     name: MapGraphics
@@ -35,6 +36,9 @@
       - [hero_walk,        string, [[facing, string], [frame, i32]]]
       # Kantenlaenge des Gegnerbilds: 68 (wie der Held), 64 oder 128 (Boss).
       - [enemy_extent,     i32,    [[kind, string]]]
+      # Bild in Blickrichtung (south, east, north, west).
+      - [npc_turn,         string, [[role, string], [facing, string]]]
+      - [enemy_turn,       string, [[kind, string], [facing, string]]]
 
 # Bilddateien (bisheriges Aussehen).
 - class:
@@ -186,17 +190,23 @@
             - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
             - return: { call: [own.extent, kind] }
 
-      # Fuer NPCs gibt es noch keine Bilder: auch hier der Smiley.
+      # NPCs: Figur der Rolle (NpcImages), von vorn.
       - def:
           name: npc
           access: public
           args: [[role, string]]
           return: string
           body:
-            - if: [{ eq: [<.cache, null] }, true]
-              then:
-                - set: [<.cache, { new: PlaceholderCache }]
-            - return: { call: [<.cache.ready, "pl_npc", "npc", "smiley", 0, [68, 68]] }
+            - return: { call: [<.npc_turn, role, "south"] }
+
+      - def:
+          name: npc_turn
+          access: public
+          args: [[role, string], [facing, string]]
+          return: string
+          body:
+            - decl: [own, ptr<NpcImages>, { new: NpcImages }]
+            - return: { call: [own.image, role, facing] }
 
       # Gegner: eigenes Bild, wenn es eins gibt, sonst der Platzhalter.
       - def:
@@ -208,8 +218,20 @@
             - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
             - if: [{ call: [own.has, kind] }, true]
               then:
-                - return: "enemy_${kind}"
+                - return: { call: [own.image, kind, "south"] }
             - if: [{ eq: [<.cache, null] }, true]
               then:
                 - set: [<.cache, { new: PlaceholderCache }]
             - return: { call: [<.cache.ready, "pl_enemy", "enemy", "enemy", 0, [68, 68]] }
+
+      - def:
+          name: enemy_turn
+          access: public
+          args: [[kind, string], [facing, string]]
+          return: string
+          body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - if: [{ call: [own.has, kind] }, true]
+              then:
+                - return: { call: [own.image, kind, facing] }
+            - return: { call: [<.enemy, kind] }

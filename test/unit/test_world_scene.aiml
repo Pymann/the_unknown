@@ -66,6 +66,22 @@
             then:
               - print: ["FAIL ${scene.npc_number} NPCs in the inn instead of 1"]
               - set: [red, { +: [red, 1] }]
+            else:
+              # Die Wirtin schaut den Helden an, wenn er nah ist, sonst nach vorn.
+              - decl: [npc_col, i32, { at: [scene.npc_columns, 0] }]
+              - decl: [npc_row, i32, { at: [scene.npc_rows, 0] }]
+              - call: [scene.npcs_face, { +: [npc_col, 2] }, npc_row]
+              - decl: [looks, string, { at: [scene.npc_facings, 0] }]
+              - if: [{ neq: [looks, "east"] }, true]
+                then:
+                  - print: ["FAIL host looks ${looks} instead of east"]
+                  - set: [red, { +: [red, 1] }]
+              - call: [scene.npcs_face, npc_col, { +: [npc_row, 6] }]
+              - decl: [looks_far, string, { at: [scene.npc_facings, 0] }]
+              - if: [{ neq: [looks_far, "south"] }, true]
+                then:
+                  - print: ["FAIL host looks ${looks_far} instead of south when far"]
+                  - set: [red, { +: [red, 1] }]
           - if: [{ neq: [scene.map.width, 10] }, true]
             then:
               - print: ["FAIL interior map not set"]

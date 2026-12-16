@@ -1,7 +1,9 @@
 # Eigene Bilder fuer Gegner und Kartenobjekte (Platzhalter).
 #
 #   EnemyImages   assets/map/enemy_<art> (PixelLab): Skelett, Wolf (64 px),
-#                 Knochenfuerst (Boss, 128 px).
+#                 Knochenfuerst (Boss, 128 px); aus Nikolais Figurenblatt
+#                 Riesenspinne und Wegelagerer mit vier Blickrichtungen
+#                 (enemy_<art>_<south|east|north|west>).
 #   FormImages    assets/map/form_<form>_<richtung>: der Held in einer
 #                 Verwandlung (Skill `transform`), z. B. als Wolf (PixelLab).
 #   ObjectImages  assets/map/obj_<art>: aus Nikolais Tileset freigestellt
@@ -20,8 +22,30 @@
           args: [[kind, string]]
           return: bool
           body:
-            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord"]]
+            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord", "giant_spider", "highwayman"]]
             - return: { call: [kinds.contains, kind] }
+
+      # Gegner mit Bildern fuer alle vier Blickrichtungen.
+      - def:
+          name: turns
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [kinds, list<string>, ["giant_spider", "highwayman"]]
+            - return: { call: [kinds.contains, kind] }
+
+      # Texturname in Blickrichtung (south, east, north, west).
+      - def:
+          name: image
+          access: public
+          args: [[kind, string], [facing, string]]
+          return: string
+          body:
+            - if: [{ call: [<.turns, kind] }, true]
+              then:
+                - return: "enemy_${kind}_${facing}"
+            - return: "enemy_${kind}"
 
       - def:
           name: extent

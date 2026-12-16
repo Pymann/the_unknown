@@ -1,0 +1,95 @@
+# Unit-Test fuer NPC-Figuren (NpcImages) und Gegner mit Blickrichtungen
+# (Riesenspinne, Wegelagerer).  Kein Fenster, kein GL.
+
+- import: "src/client/world/placeholder_graphics.aiml"
+
+- def:
+    name: check_text
+    args: [[what, string], [actual, string], [wanted, string]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: '${actual}' instead of '${wanted}'"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: file_missing
+    args: [[trunk, string]]
+    return: i32
+    body:
+      - decl: [path, string, "assets/map/${trunk}.png"]
+      - if: [{ eq: [{ call: [io.exists, path] }, false] }, true]
+        then:
+          - print: ["FAIL missing ${path}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [error, i32, 0]
+      - decl: [own, ptr<NpcImages>, { new: NpcImages }]
+      - decl: [roles, list<string>, { call: [own.roles] }]
+      - decl: [figures, list<string>, { call: [own.figures] }]
+      - if: [{ neq: [roles.len, figures.len] }, true]
+        then:
+          - print: ["FAIL one figure per role"]
+          - set: [error, { +: [error, 1] }]
+      - set: [error, { +: [error, { call: [check_text, "guard", { call: [own.figure, "guard"] }, "guard"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "hermit", { call: [own.figure, "hermit"] }, "witch"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "unknown role", { call: [own.figure, "bard"] }, "wanderer"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "host west", { call: [own.image, "host", "west"] }, "npc_woman_west"] }] }]
+
+      # Blickrichtung: Held minus NPC, hoechstens drei Kacheln.
+      - set: [error, { +: [error, { call: [check_text, "hero east", { call: [own.toward, 2, 1, 3] }, "east"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "hero west", { call: [own.toward, -3, 0, 3] }, "west"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "hero north", { call: [own.toward, 1, -2, 3] }, "north"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "hero south", { call: [own.toward, 0, 1, 3] }, "south"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "hero far", { call: [own.toward, 0, -4, 3] }, "south"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "same tile", { call: [own.toward, 0, 0, 3] }, "south"] }] }]
+
+      # Bilddateien: jede Figur und beide Gegner in vier Richtungen.
+      - decl: [facings, list<string>, ["south", "east", "north", "west"]]
+      - decl: [enemies, list<string>, ["giant_spider", "highwayman"]]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, facings.len] }
+          body:
+            - decl: [facing, string, { at: [facings, idx] }]
+            - decl: [f_idx, i32, 0]
+            - while:
+                condition: { lt: [f_idx, figures.len] }
+                body:
+                  - decl: [figure, string, { at: [figures, f_idx] }]
+                  - set: [error, { +: [error, { call: [file_missing, "npc_${figure}_${facing}"] }] }]
+                  - set: [f_idx, { +: [f_idx, 1] }]
+            - decl: [e_idx, i32, 0]
+            - while:
+                condition: { lt: [e_idx, enemies.len] }
+                body:
+                  - decl: [kind, string, { at: [enemies, e_idx] }]
+                  - set: [error, { +: [error, { call: [file_missing, "enemy_${kind}_${facing}"] }] }]
+                  - set: [e_idx, { +: [e_idx, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+
+      # Kartengrafiken: Bilder statt Smiley und Monsterfratze.
+      - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
+      - set: [error, { +: [error, { call: [check_text, "images npc", { call: [images.npc, "merchant"] }, "npc_craftsman_south"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "images npc turn", { call: [images.npc_turn, "guard", "north"] }, "npc_guard_north"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "images spider", { call: [images.enemy, "giant_spider"] }, "enemy_giant_spider_south"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "images spider east", { call: [images.enemy_turn, "giant_spider", "east"] }, "enemy_giant_spider_east"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "images wolf turn", { call: [images.enemy_turn, "wolf", "west"] }, "enemy_wolf"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "highwayman", { call: [images.enemy_turn, "highwayman", "west"] }, "enemy_highwayman_west"] }] }]
+      - decl: [plain, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
+      - set: [plain.with_gl, 0]
+      - set: [error, { +: [error, { call: [check_text, "placeholder npc", { call: [plain.npc_turn, "guard", "east"] }, "npc_guard_east"] }] }]
+      - set: [plain.hero_image, 0]
+      - set: [error, { +: [error, { call: [check_text, "stick npc", { call: [plain.npc, "guard"] }, "pl_npc"] }] }]
+
+      - if: [{ eq: [error, 0] }, true]
+        then:
+          - print: ["npc images ok"]
+      - return: error

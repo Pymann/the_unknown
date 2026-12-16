@@ -134,13 +134,25 @@
                 - return: "hero_walk_${facing}_${frame}"
             - return: ""
 
-      # NPCs: Smiley (eine Grafik fuer alle Rollen).
+      # NPCs: mit hero_image 1 die Figur der Rolle, sonst ein Smiley.
       - def:
           name: npc
           access: public
           args: [[role, string]]
           return: string
           body:
+            - return: { call: [<.npc_turn, role, "south"] }
+
+      - def:
+          name: npc_turn
+          access: public
+          args: [[role, string], [facing, string]]
+          return: string
+          body:
+            - if: [{ eq: [<.hero_image, 1] }, true]
+              then:
+                - decl: [own, ptr<NpcImages>, { new: NpcImages }]
+                - return: { call: [own.image, role, facing] }
             - return: { call: [<.ready, "pl_npc", "npc", "smiley", 0, [68, 68]] }
 
       # Enemy: eigenes Bild (EnemyImages), sonst dunkler Leib mit Hoernern.
@@ -153,5 +165,17 @@
             - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
             - if: [{ and: [{ eq: [<.hero_image, 1] }, { call: [own.has, kind] }] }, true]
               then:
-                - return: "enemy_${kind}"
+                - return: { call: [own.image, kind, "south"] }
             - return: { call: [<.ready, "pl_enemy", "enemy", "enemy", 0, [68, 68]] }
+
+      - def:
+          name: enemy_turn
+          access: public
+          args: [[kind, string], [facing, string]]
+          return: string
+          body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - if: [{ and: [{ eq: [<.hero_image, 1] }, { call: [own.has, kind] }] }, true]
+              then:
+                - return: { call: [own.image, kind, facing] }
+            - return: { call: [<.enemy, kind] }

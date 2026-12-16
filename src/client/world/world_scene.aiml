@@ -45,6 +45,10 @@
       - [npc_rows, list<i32>, null, { access: public }]
       # 1 = keine Eingaben (Vollbild-Karte offen)
       - [locked,   i32, 0, { access: public }]
+      # Je NPC der Karte: Rolle, Blickrichtung, Platz der Figur in view.objects (-1 ohne Grafik)
+      - [npc_roles,   list<string>, null, { access: public }]
+      - [npc_facings, list<string>, null, { access: public }]
+      - [npc_figures, list<i32>, null, { access: public }]
     methods:
       # npc_id des NPCs auf der Kachel unter dem Kartenpunkt (Pixel), sonst "".
       - def:
@@ -157,6 +161,9 @@
             - call: [<.npc_ids.clear]
             - call: [<.npc_columns.clear]
             - call: [<.npc_rows.clear]
+            - call: [<.npc_roles.clear]
+            - call: [<.npc_facings.clear]
+            - call: [<.npc_figures.clear]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.fragment.npcs.len] }
@@ -182,9 +189,38 @@
                       - call: [<.npc_ids.push, "${npc.npc_id}"]
                       - call: [<.npc_columns.push, column]
                       - call: [<.npc_rows.push, row]
+                      - call: [<.npc_roles.push, "${npc.role}"]
+                      - call: [<.npc_facings.push, "south"]
+                      - decl: [figure, i32, -1]
                       - if: [{ eq: [<.with_graphics, 1] }, true]
                         then:
                           - call: [<.view.figure_set, column, row, { call: [<.view.graphics.npc, npc.role] }]
+                          - set: [figure, { -: [<.view.objects.len, 1] }]
+                      - call: [<.npc_figures.push, figure]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # NPCs schauen den Helden an, wenn er hoechstens drei Kacheln weg ist,
+      # sonst nach vorn (Sueden).  Mit Grafik wird das Bild getauscht.
+      - def:
+          name: npcs_face
+          access: public
+          args: [[column, i32], [row, i32]]
+          body:
+            - decl: [look, ptr<NpcImages>, { new: NpcImages }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.npc_facings.len] }
+                body:
+                  - decl: [d_x, i32, { -: [column, { at: [<.npc_columns, idx] }] }]
+                  - decl: [d_y, i32, { -: [row, { at: [<.npc_rows, idx] }] }]
+                  - decl: [facing, string, { call: [look.toward, d_x, d_y, 3] }]
+                  - if: [{ neq: [facing, { at: [<.npc_facings, idx] }] }, true]
+                    then:
+                      - idx: [<.npc_facings, idx, facing]
+                      - decl: [figure, i32, { at: [<.npc_figures, idx] }]
+                      - if: [{ ge: [figure, 0] }, true]
+                        then:
+                          - call: [<.view.figure_texture, figure, { call: [<.view.graphics.npc_turn, { at: [<.npc_roles, idx] }, facing] }]
                   - set: [idx, { +: [idx, 1] }]
 
       # Naechste freie Kachel zu (spalte, reihe), ringweise gesucht.
@@ -387,6 +423,7 @@
             - call: [<.hero.up_tile, column, row, facing]
             - set: [<.last_x, column]
             - set: [<.last_y, row]
+            - call: [<.npcs_face, column, row]
 
       # Fragment laden und den Helden auf die Zonenkarte stellen, moeglichst
       # nahe der Mitte.  with_graphics 0: ohne Fenster (Unit-Tests).
