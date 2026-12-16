@@ -42,6 +42,8 @@
       # Fusspunkt im Bild: 34/56 (68er wie der Held), 32/62 (64er), 64/124 (Boss)
       - [image_half, f32, 34.0, { access: public }]
       - [image_foot, f32, 56.0, { access: public }]
+      # Blickrichtung des gezeigten Bilds ("" = noch keins gesetzt)
+      - [shown_facing, string, "", { access: public }]
     methods:
       - def:
           name: side
@@ -336,6 +338,10 @@
                   - if: [{ neq: [fig.image, null] }, true]
                     then:
                       - call: [fig.image.set_visible, scene.visible]
+                      - if: [{ neq: [fig.shown_facing, fig.movement.facing] }, true]
+                        then:
+                          - set: [fig.shown_facing, "${fig.movement.facing}"]
+                          - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, { call: [scene.view.graphics.enemy_turn, fig.data.kind, fig.shown_facing] }] }]
                       - call: [fig.image.set_pos, { call: [math.floor, { -: [{ -: [fig.movement.pos_x, fig.image_half] }, scene.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [fig.movement.pos_y, fig.image_foot] }, scene.view.camera_y] }] }]
                       - if: [{ gt: [fig.movement.pos_y, scene.hero.pos_y] }, true]
                         then:

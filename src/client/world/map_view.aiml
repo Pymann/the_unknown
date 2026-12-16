@@ -479,6 +479,19 @@
             - call: [<.object_y.push, { cast: [{ -: [foot_y, 56] }, f32] }]
             - call: [<.object_foot.push, { cast: [foot_y, f32] }]
 
+      # Bild einer Figur tauschen (spot = ihr Platz in objects, z. B. beim
+      # Umdrehen eines NPCs).
+      - def:
+          name: figure_texture
+          access: public
+          args: [[spot, i32], [trunk, string]]
+          body:
+            - if: [{ or: [{ lt: [spot, 0] }, { ge: [spot, <.objects.len] }] }, true]
+              then:
+                - return: null
+            - decl: [inst, prefab_instance, { at: [<.objects, spot] }]
+            - call: [inst.set_texture, "tile_image", { call: [<.texture, trunk] }]
+
       - def:
           name: show
           access: public

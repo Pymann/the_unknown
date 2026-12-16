@@ -1,7 +1,11 @@
 # Eigene Bilder fuer Gegner und Kartenobjekte (Platzhalter).
 #
 #   EnemyImages   assets/map/enemy_<art> (PixelLab): Skelett, Wolf (64 px),
-#                 Knochenfuerst (Boss, 128 px).
+#                 Knochenfuerst (Boss, 128 px); aus Nikolais Figurenblatt
+#                 Riesenspinne und Wegelagerer mit vier Blickrichtungen
+#                 (enemy_<art>_<south|east|north|west>).
+#   NpcImages     assets/map/npc_<figur>_<richtung> (68 px, Fuesse bei 34/56
+#                 wie der Held): sechs Figuren, je Rolle eine.
 #   ObjectImages  assets/map/obj_<art>: aus Nikolais Tileset freigestellt
 #                 (doppelte Groesse, Fuesse unten mittig auf der Grundflaeche).
 #
@@ -16,8 +20,30 @@
           args: [[kind, string]]
           return: bool
           body:
-            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord"]]
+            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord", "giant_spider", "highwayman"]]
             - return: { call: [kinds.contains, kind] }
+
+      # Gegner mit Bildern fuer alle vier Blickrichtungen.
+      - def:
+          name: turns
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [kinds, list<string>, ["giant_spider", "highwayman"]]
+            - return: { call: [kinds.contains, kind] }
+
+      # Texturname in Blickrichtung (south, east, north, west).
+      - def:
+          name: image
+          access: public
+          args: [[kind, string], [facing, string]]
+          return: string
+          body:
+            - if: [{ call: [<.turns, kind] }, true]
+              then:
+                - return: "enemy_${kind}_${facing}"
+            - return: "enemy_${kind}"
 
       - def:
           name: extent
@@ -87,3 +113,77 @@
                 - return: 32
             - decl: [all, list<i32>, { call: [<.sizes] }]
             - return: { at: [all, { +: [{ "*": [spot, 2] }, 1] }] }
+
+- class:
+    name: NpcImages
+    methods:
+      # Rolle -> Figur (gleiche Reihenfolge).  Unbekannte Rollen: Wanderer.
+      - def:
+          name: roles
+          access: public
+          return: list<string>
+          body:
+            - return: ["host", "merchant", "guard", "scholar", "wanderer", "craftsman", "hermit"]
+
+      - def:
+          name: figures
+          access: public
+          return: list<string>
+          body:
+            - return: ["woman", "craftsman", "guard", "wanderer", "wanderer", "craftsman", "witch"]
+
+      - def:
+          name: figure
+          access: public
+          args: [[role, string]]
+          return: string
+          body:
+            - decl: [all, list<string>, { call: [<.roles] }]
+            - decl: [spot, i32, { call: [all.index_of, role] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: "wanderer"
+            - decl: [names, list<string>, { call: [<.figures] }]
+            - return: { at: [names, spot] }
+
+      - def:
+          name: image
+          access: public
+          args: [[role, string], [facing, string]]
+          return: string
+          body:
+            - decl: [name, string, { call: [<.figure, role] }]
+            - return: "npc_${name}_${facing}"
+
+      # Blickrichtung eines NPCs: zum Helden, wenn der hoechstens `reach`
+      # Kacheln entfernt ist (d_x, d_y = Held minus NPC), sonst nach Sueden.
+      - def:
+          name: toward
+          access: public
+          args: [[d_x, i32], [d_y, i32], [reach, i32]]
+          return: string
+          body:
+            - decl: [far_x, i32, d_x]
+            - if: [{ lt: [far_x, 0] }, true]
+              then:
+                - set: [far_x, { -: [0, d_x] }]
+            - decl: [far_y, i32, d_y]
+            - if: [{ lt: [far_y, 0] }, true]
+              then:
+                - set: [far_y, { -: [0, d_y] }]
+            - if: [{ or: [{ gt: [far_x, reach] }, { gt: [far_y, reach] }] }, true]
+              then:
+                - return: "south"
+            - if: [{ and: [{ eq: [far_x, 0] }, { eq: [far_y, 0] }] }, true]
+              then:
+                - return: "south"
+            - if: [{ gt: [far_x, far_y] }, true]
+              then:
+                - if: [{ gt: [d_x, 0] }, true]
+                  then:
+                    - return: "east"
+                - return: "west"
+            - if: [{ gt: [d_y, 0] }, true]
+              then:
+                - return: "south"
+            - return: "north"
