@@ -1,41 +1,98 @@
-# TradeWindow: Kaufen und Verkaufen beim Haendler (Nikolai, 13.12.2026).
+# TradeWindow: Kaufen und Verkaufen beim Haendler (Nikolai, 13.12.2026;
+# zwei Inventare nebeneinander seit 16.12.2026).
 #
-# Oben die Waren des Haendlers (fuenf je Seite, Pfeile blaettern), unten der
-# Beutel des Spielers (drei je Seite) mit dem Ankaufpreis.  Ein Tipp auf eine
-# Zeile kauft bzw. verkauft sofort; die Zeile darunter sagt, was geschah.
+# Links die Waren des Haendlers (3x4 Faecher, Pfeile blaettern), rechts der
+# Beutel des Spielers (4x4) wie im Beutelfenster.  Ein Tipp waehlt ein Fach;
+# darunter stehen Name, Preis bzw. Ankaufpreis, die Beschreibung und bei
+# anlegbaren Items der Vergleich mit dem Getragenen (GearRules, gruen besser,
+# rot schlechter).  Der Knopf BUY bzw. SELL handelt.
 # Die Rechnung macht TradeLogic; das Fenster zeigt nur und reicht weiter.
-# Anlegbare Waren zeigen hinter dem Preis, was sie gegenueber dem Getragenen
-# aendern (GearRules.compare, z. B. "Str +1  Dex -1").
-# 344x300 Design-Pixel: passt in Quer- und Hochformat.
+# 344x316 Design-Pixel: passt in Quer- und Hochformat.
 
 - import: "src/shared/player/trade.aiml"
 - import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/pixel_symbols.aiml"
 - import: "src/shared/player/gear_rules.aiml"
 
 - prefab:
     name: TradePanel
     width: 344
-    height: 300
+    height: 316
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 300 }
-      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 120, height: 10, label: "MERCHANT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: gold_text, type: label, pos_x: 150, pos_y: 10, width: 140, height: 10, label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 316 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 150, height: 10, label: "MERCHANT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: gold_text, type: label, pos_x: 164, pos_y: 10, width: 136, height: 10, label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
       - { name: button_close, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: buy_title, type: label, pos_x: 12, pos_y: 30, width: 200, height: 10, label: "BUY", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: buy_back, type: button, pos_x: 272, pos_y: 26, width: 28, height: 16, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: buy_before, type: button, pos_x: 304, pos_y: 26, width: 28, height: 16, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: buy_0, type: button, pos_x: 12, pos_y: 46, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: buy_1, type: button, pos_x: 12, pos_y: 72, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: buy_2, type: button, pos_x: 12, pos_y: 98, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: buy_3, type: button, pos_x: 12, pos_y: 124, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: buy_4, type: button, pos_x: 12, pos_y: 150, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: sell_title, type: label, pos_x: 12, pos_y: 184, width: 200, height: 10, label: "SELL", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: sell_back, type: button, pos_x: 272, pos_y: 180, width: 28, height: 16, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: sell_before, type: button, pos_x: 304, pos_y: 180, width: 28, height: 16, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: sell_0, type: button, pos_x: 12, pos_y: 200, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: sell_1, type: button, pos_x: 12, pos_y: 226, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: sell_2, type: button, pos_x: 12, pos_y: 252, width: 320, height: 24, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: hint_text, type: label, pos_x: 12, pos_y: 280, width: 320, height: 16, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: buy_title, type: label, pos_x: 12, pos_y: 28, width: 60, height: 8, label: "WARES", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: buy_back, type: button, pos_x: 82, pos_y: 24, width: 24, height: 14, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: buy_before, type: button, pos_x: 110, pos_y: 24, width: 24, height: 14, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sell_title, type: label, pos_x: 164, pos_y: 28, width: 160, height: 8, label: "YOUR BAG", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: sep_middle, type: rect, pos_x: 148, pos_y: 26, width: 1, height: 178, bg_color: 0xE8D9A844 }
+      - { name: ware_0, type: button, pos_x: 12, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_0, type: sprite, pos_x: 18, pos_y: 46, width: 24, height: 24 }
+      - { name: ware_1, type: button, pos_x: 54, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_1, type: sprite, pos_x: 60, pos_y: 46, width: 24, height: 24 }
+      - { name: ware_2, type: button, pos_x: 96, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_2, type: sprite, pos_x: 102, pos_y: 46, width: 24, height: 24 }
+      - { name: ware_3, type: button, pos_x: 12, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_3, type: sprite, pos_x: 18, pos_y: 88, width: 24, height: 24 }
+      - { name: ware_4, type: button, pos_x: 54, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_4, type: sprite, pos_x: 60, pos_y: 88, width: 24, height: 24 }
+      - { name: ware_5, type: button, pos_x: 96, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_5, type: sprite, pos_x: 102, pos_y: 88, width: 24, height: 24 }
+      - { name: ware_6, type: button, pos_x: 12, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_6, type: sprite, pos_x: 18, pos_y: 130, width: 24, height: 24 }
+      - { name: ware_7, type: button, pos_x: 54, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_7, type: sprite, pos_x: 60, pos_y: 130, width: 24, height: 24 }
+      - { name: ware_8, type: button, pos_x: 96, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_8, type: sprite, pos_x: 102, pos_y: 130, width: 24, height: 24 }
+      - { name: ware_9, type: button, pos_x: 12, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_9, type: sprite, pos_x: 18, pos_y: 172, width: 24, height: 24 }
+      - { name: ware_10, type: button, pos_x: 54, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_10, type: sprite, pos_x: 60, pos_y: 172, width: 24, height: 24 }
+      - { name: ware_11, type: button, pos_x: 96, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_11, type: sprite, pos_x: 102, pos_y: 172, width: 24, height: 24 }
+      - { name: bag_0, type: button, pos_x: 164, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_0, type: sprite, pos_x: 170, pos_y: 46, width: 24, height: 24 }
+      - { name: bag_1, type: button, pos_x: 206, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_1, type: sprite, pos_x: 212, pos_y: 46, width: 24, height: 24 }
+      - { name: bag_2, type: button, pos_x: 248, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_2, type: sprite, pos_x: 254, pos_y: 46, width: 24, height: 24 }
+      - { name: bag_3, type: button, pos_x: 290, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_3, type: sprite, pos_x: 296, pos_y: 46, width: 24, height: 24 }
+      - { name: bag_4, type: button, pos_x: 164, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_4, type: sprite, pos_x: 170, pos_y: 88, width: 24, height: 24 }
+      - { name: bag_5, type: button, pos_x: 206, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_5, type: sprite, pos_x: 212, pos_y: 88, width: 24, height: 24 }
+      - { name: bag_6, type: button, pos_x: 248, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_6, type: sprite, pos_x: 254, pos_y: 88, width: 24, height: 24 }
+      - { name: bag_7, type: button, pos_x: 290, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_7, type: sprite, pos_x: 296, pos_y: 88, width: 24, height: 24 }
+      - { name: bag_8, type: button, pos_x: 164, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_8, type: sprite, pos_x: 170, pos_y: 130, width: 24, height: 24 }
+      - { name: bag_9, type: button, pos_x: 206, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_9, type: sprite, pos_x: 212, pos_y: 130, width: 24, height: 24 }
+      - { name: bag_10, type: button, pos_x: 248, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_10, type: sprite, pos_x: 254, pos_y: 130, width: 24, height: 24 }
+      - { name: bag_11, type: button, pos_x: 290, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_11, type: sprite, pos_x: 296, pos_y: 130, width: 24, height: 24 }
+      - { name: bag_12, type: button, pos_x: 164, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_12, type: sprite, pos_x: 170, pos_y: 172, width: 24, height: 24 }
+      - { name: bag_13, type: button, pos_x: 206, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_13, type: sprite, pos_x: 212, pos_y: 172, width: 24, height: 24 }
+      - { name: bag_14, type: button, pos_x: 248, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_14, type: sprite, pos_x: 254, pos_y: 172, width: 24, height: 24 }
+      - { name: bag_15, type: button, pos_x: 290, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_15, type: sprite, pos_x: 296, pos_y: 172, width: 24, height: 24 }
+      - { name: sep_bottom, type: rect, pos_x: 12, pos_y: 210, width: 320, height: 1, bg_color: 0xE8D9A844 }
+      - { name: info_name, type: label, pos_x: 12, pos_y: 214, width: 200, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_price, type: label, pos_x: 212, pos_y: 216, width: 120, height: 12, anchor: right, label: "", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
+      - { name: info_text, type: label, pos_x: 12, pos_y: 230, width: 236, height: 32, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_note, type: label, pos_x: 12, pos_y: 266, width: 236, height: 14, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_0, type: label, pos_x: 12, pos_y: 284, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_1, type: label, pos_x: 90, pos_y: 284, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_2, type: label, pos_x: 168, pos_y: 284, width: 80, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: button_action, type: button, pos_x: 252, pos_y: 270, width: 80, height: 32, label: "BUY", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
 
 - class:
     name: TradeWindow
@@ -50,38 +107,28 @@
       - [hint,    string, "", { access: public }]
       - [merchant,   string, "", { access: public }]
       - [gear,       ptr<GearRules>, null, { access: public }]
+      - [symbols,    ref<PixelSymbols>, null, { access: public }]
+      # 0 nichts, 1 Ware (Index in things), 2 Beutelplatz
+      - [selection_kind, i32, 0, { access: public }]
+      - [selection_idx,  i32, -1, { access: public }]
+      - [wares_per_side, i32, 12, { access: public }]
     methods:
       - def:
           name: build
           access: public
-          args: [[painter, ref<FramePainter>]]
+          args: [[painter, ref<FramePainter>], [sym, ref<PixelSymbols>]]
           body:
             - set: [<.panel, { call: [engine.instantiate, "TradePanel"] }]
+            - set: [<.symbols, sym]
             - set: [<.gear, { new: GearRules }]
             - call: [<.gear.load_default]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 300] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 316] }]
             - call: [<.panel.set_z, 50]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.hide]
 
-      # Text einer Warenzeile (Seite beachtet); "" = leer.
-      - def:
-          name: buy_line
-          access: public
-          args: [[row, i32]]
-          return: string
-          body:
-            - decl: [idx, i32, { +: [{ "*": [<.buy_side, 5] }, row] }]
-            - if: [{ ge: [idx, <.things.len] }, true]
-              then:
-                - return: ""
-            - decl: [thing, Item, { at: [<.things, idx] }]
-            - decl: [cost, i32, { call: [<.trade.cost, idx] }]
-            - decl: [gain, string, { call: [<.gain_text, thing] }]
-            - return: "${thing.name}  ${cost} G${gain}"
-
-      # "  Str +1  Ward +4" gegenueber dem Getragenen; "" fuer nicht anlegbare.
+      # "  (Str +1  Ward +4)" gegenueber dem Getragenen; "" fuer nicht anlegbare.
       - def:
           name: gain_text
           access: public
@@ -91,79 +138,140 @@
             - if: [{ or: [{ eq: [thing.slot.len, 0] }, { eq: [<.gear, null] }] }, true]
               then:
                 - return: ""
-            - decl: [gain, list<i32>, { call: [<.gear.compare, <.inv, thing] }]
-            - decl: [out, string, ""]
-            - decl: [names, list<string>, ["Str", "Dex", "Ward"]]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, 3] }
-                body:
-                  - decl: [part, string, { call: [<.gear.text_for, { at: [names, idx] }, { at: [gain, idx] }] }]
-                  - if: [{ gt: [part.len, 0] }, true]
-                    then:
-                      - set: [out, "${out}  ${part}"]
-                  - set: [idx, { +: [idx, 1] }]
-            - if: [{ eq: [out.len, 0] }, true]
+            - decl: [texts, list<string>, { call: [<.gear.cell_texts, { call: [<.gear.compare, <.inv, thing] }] }]
+            - if: [{ eq: [{ at: [texts, 0] }, "No change"] }, true]
               then:
                 - return: "  (same)"
-            - decl: [inner, string, { call: [out.substr, 2] }]
+            - decl: [inner, string, { call: [texts.join, "  "] }]
             - return: "  (${inner})"
 
+      # Preiszeile der Auswahl: "98 G" fuer eine Ware, "+5 G" fuer den Beutel.
       - def:
-          name: sell_line
+          name: price_line
           access: public
-          args: [[row, i32]]
+          args: [[kind, i32], [idx, i32]]
           return: string
           body:
-            - decl: [idx, i32, { +: [{ "*": [<.sell_side, 3] }, row] }]
-            - if: [{ ge: [idx, <.inv.bag.len] }, true]
+            - if: [{ eq: [kind, 1] }, true]
               then:
-                - return: ""
-            - decl: [thing, Item, { at: [<.inv.bag, idx] }]
-            - decl: [proceeds, i32, { call: [<.trade.purchase, thing.item_id] }]
-            - return: "${thing.name}  +${proceeds} G"
+                - decl: [cost, i32, { call: [<.trade.cost, idx] }]
+                - return: "${cost} G"
+            - if: [{ and: [{ eq: [kind, 2] }, { lt: [idx, <.inv.bag.len] }] }, true]
+              then:
+                - decl: [thing, Item, { at: [<.inv.bag, idx] }]
+                - decl: [proceeds, i32, { call: [<.trade.purchase, thing.item_id] }]
+                - return: "+${proceeds} G"
+            - return: ""
 
+      # Das gewaehlte Item (leer, wenn nichts gewaehlt ist).
+      - def:
+          name: chosen
+          access: public
+          return: Item
+          body:
+            - decl: [thing, Item]
+            - if: [{ and: [{ eq: [<.selection_kind, 1] }, { ge: [<.selection_idx, 0] }, { lt: [<.selection_idx, <.things.len] }] }, true]
+              then:
+                - set: [thing, { at: [<.things, <.selection_idx] }]
+            - if: [{ and: [{ eq: [<.selection_kind, 2] }, { ge: [<.selection_idx, 0] }, { lt: [<.selection_idx, <.inv.bag.len] }] }, true]
+              then:
+                - set: [thing, { at: [<.inv.bag, <.selection_idx] }]
+            - return: thing
+
+      # Faecher, Symbole und die Info zur Auswahl neu setzen.
       - def:
           name: refresh
           access: public
           body:
-            - if: [{ gt: [<.sell_side, 0] }, true]
+            - if: [{ and: [{ eq: [<.selection_kind, 2] }, { ge: [<.selection_idx, <.inv.bag.len] }] }, true]
               then:
-                - if: [{ ge: [{ "*": [<.sell_side, 3] }, <.inv.bag.len] }, true]
-                  then:
-                    - set: [<.sell_side, { -: [<.sell_side, 1] }]
+                - set: [<.selection_kind, 0]
+                - set: [<.selection_idx, -1]
             - call: [<.panel.set_text, "gold_text", "GOLD ${<.inv.gold}"]
             - call: [<.panel.set_text, "title_text", "${<.merchant}"]
-            - decl: [row, i32, 0]
+            - decl: [first, i32, { "*": [<.buy_side, <.wares_per_side] }]
+            - decl: [cell, i32, 0]
             - while:
-                condition: { lt: [row, 5] }
+                condition: { lt: [cell, 12] }
                 body:
-                  - decl: [text, string, { call: [<.buy_line, row] }]
-                  - call: [<.panel.set_text, "buy_${row}", text]
-                  - decl: [view_buy, i32, 0]
-                  - if: [{ gt: [text.len, 0] }, true]
+                  - decl: [ware, i32, { +: [first, cell] }]
+                  - call: [<.panel.set_border_color, "ware_${cell}", 0x5C6699FF]
+                  - if: [{ lt: [ware, <.things.len] }, true]
                     then:
-                      - set: [view_buy, 1]
-                  - call: [<.panel.set_child_visible, "buy_${row}", view_buy]
-                  - set: [row, { +: [row, 1] }]
-            - set: [row, 0]
+                      - decl: [thing, Item, { at: [<.things, ware] }]
+                      - call: [<.panel.set_texture, "ware_image_${cell}", { call: [<.symbols.get, thing.symbol] }]
+                      - call: [<.panel.set_child_visible, "ware_image_${cell}", 1]
+                      - if: [{ and: [{ eq: [<.selection_kind, 1] }, { eq: [<.selection_idx, ware] }] }, true]
+                        then:
+                          - call: [<.panel.set_border_color, "ware_${cell}", 0xFFD86BFF]
+                    else:
+                      - call: [<.panel.set_child_visible, "ware_image_${cell}", 0]
+                  - set: [cell, { +: [cell, 1] }]
+            - set: [cell, 0]
             - while:
-                condition: { lt: [row, 3] }
+                condition: { lt: [cell, 16] }
                 body:
-                  - decl: [line, string, { call: [<.sell_line, row] }]
-                  - call: [<.panel.set_text, "sell_${row}", line]
-                  - decl: [view_sell, i32, 0]
-                  - if: [{ gt: [line.len, 0] }, true]
+                  - call: [<.panel.set_border_color, "bag_${cell}", 0x5C6699FF]
+                  - if: [{ lt: [cell, <.inv.bag.len] }, true]
                     then:
-                      - set: [view_sell, 1]
-                  - call: [<.panel.set_child_visible, "sell_${row}", view_sell]
-                  - set: [row, { +: [row, 1] }]
+                      - decl: [own, Item, { at: [<.inv.bag, cell] }]
+                      - call: [<.panel.set_texture, "bag_image_${cell}", { call: [<.symbols.get, own.symbol] }]
+                      - call: [<.panel.set_child_visible, "bag_image_${cell}", 1]
+                      - if: [{ and: [{ eq: [<.selection_kind, 2] }, { eq: [<.selection_idx, cell] }] }, true]
+                        then:
+                          - call: [<.panel.set_border_color, "bag_${cell}", 0xFFD86BFF]
+                    else:
+                      - call: [<.panel.set_child_visible, "bag_image_${cell}", 0]
+                  - set: [cell, { +: [cell, 1] }]
             - if: [{ eq: [<.inv.bag.len, 0] }, true]
               then:
-                - call: [<.panel.set_text, "sell_title", "SELL (bag empty)"]
+                - call: [<.panel.set_text, "sell_title", "YOUR BAG (empty)"]
               else:
-                - call: [<.panel.set_text, "sell_title", "SELL"]
-            - call: [<.panel.set_text, "hint_text", "${<.hint}"]
+                - call: [<.panel.set_text, "sell_title", "YOUR BAG"]
+            - call: [<.info_show]
+
+      - def:
+          name: info_show
+          access: public
+          body:
+            - call: [<.panel.set_text, "info_gain_0", ""]
+            - call: [<.panel.set_text, "info_gain_1", ""]
+            - call: [<.panel.set_text, "info_gain_2", ""]
+            - call: [<.panel.set_text, "info_note", ""]
+            - call: [<.panel.set_text, "info_price", { call: [<.price_line, <.selection_kind, <.selection_idx] }]
+            - if: [{ eq: [<.selection_kind, 0] }, true]
+              then:
+                - call: [<.panel.set_child_visible, "button_action", 0]
+                - call: [<.panel.set_text, "info_name", ""]
+                - call: [<.panel.set_text, "info_text", "${<.hint}"]
+                - return:
+            - decl: [thing, Item, { call: [<.chosen] }]
+            - call: [<.panel.set_text, "info_name", thing.name]
+            - call: [<.panel.set_child_visible, "button_action", 1]
+            - if: [{ eq: [<.selection_kind, 1] }, true]
+              then:
+                - call: [<.panel.set_text, "button_action", "BUY"]
+              else:
+                - call: [<.panel.set_text, "button_action", "SELL"]
+            - decl: [text, string, "${thing.description}"]
+            - if: [{ gt: [<.hint.len, 0] }, true]
+              then:
+                - set: [text, "${<.hint}"]
+            - if: [{ gt: [thing.slot.len, 0] }, true]
+              then:
+                - decl: [note, string, { call: [<.gear.compare_note, <.inv, thing] }]
+                - call: [<.panel.set_text, "info_note", note]
+                - decl: [gain, list<i32>, { call: [<.gear.compare, <.inv, thing] }]
+                - decl: [texts, list<string>, { call: [<.gear.cell_texts, gain] }]
+                - decl: [numbers, list<i32>, { call: [<.gear.cell_values, gain] }]
+                - decl: [cell, i32, 0]
+                - while:
+                    condition: { lt: [cell, texts.len] }
+                    body:
+                      - call: [<.panel.set_text, "info_gain_${cell}", { at: [texts, cell] }]
+                      - call: [<.panel.set_color, "info_gain_${cell}", { call: [<.gear.color_for, { at: [numbers, cell] }] }]
+                      - set: [cell, { +: [cell, 1] }]
+            - call: [<.panel.set_text, "info_text", text]
 
       - def:
           name: show
@@ -173,7 +281,9 @@
             - set: [<.merchant, "${name}"]
             - set: [<.buy_side, 0]
             - set: [<.sell_side, 0]
-            - set: [<.hint, "Tap a line."]
+            - set: [<.selection_kind, 0]
+            - set: [<.selection_idx, -1]
+            - set: [<.hint, "Tap a ware to buy or a bag item to sell."]
             - call: [<.refresh]
             - call: [<.panel.set_pos, pos_x, pos_y]
             - call: [<.panel.set_visible, 1]
@@ -198,7 +308,7 @@
           args: [[idx, i32]]
           return: bool
           body:
-            - if: [{ ge: [idx, <.things.len] }, true]
+            - if: [{ or: [{ lt: [idx, 0] }, { ge: [idx, <.things.len] }] }, true]
               then:
                 - return: false
             - decl: [thing, Item, { at: [<.things, idx] }]
@@ -217,7 +327,7 @@
           args: [[slot, i32]]
           return: bool
           body:
-            - if: [{ ge: [slot, <.inv.bag.len] }, true]
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.inv.bag.len] }] }, true]
               then:
                 - return: false
             - decl: [thing, Item, { at: [<.inv.bag, slot] }]
@@ -228,13 +338,31 @@
             - set: [<.hint, "Sold: ${thing.name} (+${proceeds} gold)"]
             - return: true
 
+      # BUY bzw. SELL auf der Auswahl.  true = gehandelt.  Nach dem Verkauf
+      # ist nichts mehr gewaehlt, nach dem Kauf bleibt die Ware gewaehlt.
+      - def:
+          name: act
+          access: public
+          return: bool
+          body:
+            - if: [{ eq: [<.selection_kind, 1] }, true]
+              then:
+                - return: { call: [<.buy, <.selection_idx] }
+            - if: [{ eq: [<.selection_kind, 2] }, true]
+              then:
+                - decl: [done, bool, { call: [<.sell, <.selection_idx] }]
+                - set: [<.selection_kind, 0]
+                - set: [<.selection_idx, -1]
+                - return: done
+            - return: false
+
       - def:
           name: page
           access: public
           body:
             - if: [{ call: [<.panel.child_clicked, "buy_before"] }, true]
               then:
-                - if: [{ lt: [{ "*": [{ +: [<.buy_side, 1] }, 5] }, <.things.len] }, true]
+                - if: [{ lt: [{ "*": [{ +: [<.buy_side, 1] }, <.wares_per_side] }, <.things.len] }, true]
                   then:
                     - set: [<.buy_side, { +: [<.buy_side, 1] }]
             - if: [{ call: [<.panel.child_clicked, "buy_back"] }, true]
@@ -242,16 +370,6 @@
                 - if: [{ gt: [<.buy_side, 0] }, true]
                   then:
                     - set: [<.buy_side, { -: [<.buy_side, 1] }]
-            - if: [{ call: [<.panel.child_clicked, "sell_before"] }, true]
-              then:
-                - if: [{ lt: [{ "*": [{ +: [<.sell_side, 1] }, 3] }, <.inv.bag.len] }, true]
-                  then:
-                    - set: [<.sell_side, { +: [<.sell_side, 1] }]
-            - if: [{ call: [<.panel.child_clicked, "sell_back"] }, true]
-              then:
-                - if: [{ gt: [<.sell_side, 0] }, true]
-                  then:
-                    - set: [<.sell_side, { -: [<.sell_side, 1] }]
 
       # Rueckgabe 0 = nichts, 1 = schliessen, 2 = gehandelt (speichern).
       - def:
@@ -267,25 +385,35 @@
                 - return: 1
             - call: [<.page]
             - decl: [result, i32, 0]
-            - decl: [row, i32, 0]
+            - decl: [cell, i32, 0]
             - while:
-                condition: { lt: [row, 5] }
+                condition: { lt: [cell, 12] }
                 body:
-                  - if: [{ call: [<.panel.child_clicked, "buy_${row}"] }, true]
+                  - if: [{ call: [<.panel.child_clicked, "ware_${cell}"] }, true]
                     then:
-                      - if: [{ call: [<.buy, { +: [{ "*": [<.buy_side, 5] }, row] }] }, true]
+                      - decl: [ware, i32, { +: [{ "*": [<.buy_side, <.wares_per_side] }, cell] }]
+                      - if: [{ lt: [ware, <.things.len] }, true]
                         then:
-                          - set: [result, 2]
-                  - set: [row, { +: [row, 1] }]
-            - set: [row, 0]
+                          - set: [<.selection_kind, 1]
+                          - set: [<.selection_idx, ware]
+                          - set: [<.hint, ""]
+                  - set: [cell, { +: [cell, 1] }]
+            - set: [cell, 0]
             - while:
-                condition: { lt: [row, 3] }
+                condition: { lt: [cell, 16] }
                 body:
-                  - if: [{ call: [<.panel.child_clicked, "sell_${row}"] }, true]
+                  - if: [{ call: [<.panel.child_clicked, "bag_${cell}"] }, true]
                     then:
-                      - if: [{ call: [<.sell, { +: [{ "*": [<.sell_side, 3] }, row] }] }, true]
+                      - if: [{ lt: [cell, <.inv.bag.len] }, true]
                         then:
-                          - set: [result, 2]
-                  - set: [row, { +: [row, 1] }]
+                          - set: [<.selection_kind, 2]
+                          - set: [<.selection_idx, cell]
+                          - set: [<.hint, ""]
+                  - set: [cell, { +: [cell, 1] }]
+            - if: [{ call: [<.panel.child_clicked, "button_action"] }, true]
+              then:
+                - if: [{ call: [<.act] }, true]
+                  then:
+                    - set: [result, 2]
             - call: [<.refresh]
             - return: result

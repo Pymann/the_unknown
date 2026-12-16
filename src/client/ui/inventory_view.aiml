@@ -143,45 +143,22 @@
             - decl: [ward, i32, { at: [worn, 2] }]
             - return: "Str ${str_all}  Dex ${dex_all}\nWard ${ward}%  Gold ${gold}"
 
-      # Eine Zelle der Bonus-Zeile: Text und Farbe (gruen besser, rot schlechter).
-      - def:
-          name: gain_set
-          access: public
-          args: [[cell, i32], [label, string], [value, i32]]
-          body:
-            - decl: [name, string, "info_gain_${cell}"]
-            - call: [<.panel.set_text, name, { call: [<.gear.text_for, label, value] }]
-            - decl: [color, i32, 0x8A93C0FF]
-            - if: [{ gt: [value, 0] }, true]
-              then:
-                - set: [color, 0x7CDC6BFF]
-            - if: [{ lt: [value, 0] }, true]
-              then:
-                - set: [color, 0xE8604CFF]
-            - call: [<.panel.set_color, name, color]
-
       # Die Bonus-Zeile: [staerke, geschick, schutz], nur was sich aendert,
-      # von links aufgefuellt; alles 0 = "No change".
+      # von links aufgefuellt, gruen besser, rot schlechter (GearRules).
       - def:
           name: gains_show
           access: public
           args: [[values, list<i32>]]
           body:
-            - decl: [names, list<string>, ["Str", "Dex", "Ward"]]
+            - decl: [texts, list<string>, { call: [<.gear.cell_texts, values] }]
+            - decl: [numbers, list<i32>, { call: [<.gear.cell_values, values] }]
             - decl: [cell, i32, 0]
-            - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, 3] }
+                condition: { lt: [cell, texts.len] }
                 body:
-                  - if: [{ neq: [{ at: [values, idx] }, 0] }, true]
-                    then:
-                      - call: [<.gain_set, cell, { at: [names, idx] }, { at: [values, idx] }]
-                      - set: [cell, { +: [cell, 1] }]
-                  - set: [idx, { +: [idx, 1] }]
-            - if: [{ eq: [cell, 0] }, true]
-              then:
-                - call: [<.gain_set, 0, "", 0]
-                - call: [<.panel.set_text, "info_gain_0", "No change"]
+                  - call: [<.panel.set_text, "info_gain_${cell}", { at: [texts, cell] }]
+                  - call: [<.panel.set_color, "info_gain_${cell}", { call: [<.gear.color_for, { at: [numbers, cell] }] }]
+                  - set: [cell, { +: [cell, 1] }]
 
       - def:
           name: hide
@@ -298,12 +275,8 @@
             - if: [{ eq: [<.selection_kind, 2] }, true]
               then:
                 - return: "${thing.description}\nWorn, it gives:"
-            - decl: [place, i32, { call: [<.inventory.slot_index, thing.slot] }]
-            - if: [{ and: [{ ge: [place, 0] }, { eq: [{ call: [<.inventory.occupied, place] }, 1] }] }, true]
-              then:
-                - decl: [old, Item, { at: [<.inventory.equipment, place] }]
-                - return: "${thing.description}\nInstead of ${old.name}:"
-            - return: "${thing.description}\nPut on, it gives:"
+            - decl: [note, string, { call: [<.gear.compare_note, <.inventory, thing] }]
+            - return: "${thing.description}\n${note}"
 
       # Ein Takt.  Rueckgabe 1, wenn das Fenster geschlossen werden soll, 2 =
       # READ auf einem Lehr-Item in `read_slot`.

@@ -241,7 +241,7 @@
             - set: [<.trade, { new: TradeLogic }]
             - call: [<.trade.load_default]
             - set: [<.trade_window, { new: TradeWindow }]
-            - call: [<.trade_window.build, <.painter]
+            - call: [<.trade_window.build, <.painter, <.symbols]
             - set: [<.trade_window.trade, <.trade]
             - set: [<.trade_window.inv, <.inventory]
             - decl: [idx, i32, 0]
@@ -781,7 +781,7 @@
             - if: [{ eq: [button, 6] }, true]
               then:
                 - call: [<.social_apply]
-                - call: [<.trade_window.show, <.story.conversation.npc.name, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 300, 104] }]
+                - call: [<.trade_window.show, <.story.conversation.npc.name, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 316, 104] }]
             - if: [{ eq: [button, 7] }, true]
               then:
                 - call: [<.skill_sheet.show, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 330, 56] }]
