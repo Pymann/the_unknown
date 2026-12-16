@@ -289,6 +289,54 @@
             - call: [map.objects.push, { call: [<.object, "${ident}_chest", "chest", spot, 1, 1] }]
             - return: map
 
+      # Jede Hoehle ist begehbar (Nikolai, 16.12.2026: "nicht jede Hoehle ist
+      # begehbar"): ein Objekt "cave" ohne Tuer oder ohne Innenraum bekommt
+      # einen Hoehlenraum (aus seiner Lage gewuerfelt, also immer derselbe)
+      # und eine Tuer in der unteren Reihe.  Rueckgabe: wie viele geoeffnet.
+      - def:
+          name: caves_open
+          access: public
+          args: [[ask, ref<WorldFragment>]]
+          return: i32
+          body:
+            - decl: [opened, i32, 0]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, ask.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [ask.map.objects, o_idx] }]
+                  - if: [{ eq: [obj.kind, "cave"] }, true]
+                    then:
+                      - decl: [inside_ok, bool, false]
+                      - decl: [p_idx, i32, 0]
+                      - while:
+                          condition: { lt: [p_idx, ask.places.len] }
+                          body:
+                            - decl: [place, Place, { at: [ask.places, p_idx] }]
+                            - if: [{ and: [{ eq: [place.place_id, obj.door_target_place_id] }, { gt: [place.inside.width, 0] }] }, true]
+                              then:
+                                - set: [inside_ok, true]
+                            - set: [p_idx, { +: [p_idx, 1] }]
+                      - if: [{ or: [{ eq: [obj.has_door, false] }, { eq: [inside_ok, false] }] }, true]
+                        then:
+                          - call: [<.sow, { +: [{ "*": [obj.pos_x, 7919] }, { "*": [obj.pos_y, 104729] }, obj.object_id.len] }]
+                          - decl: [cave, Place]
+                          - set: [cave.place_id, "${obj.object_id}_inside"]
+                          - set: [cave.zone_id, "${ask.zone.zone_id}"]
+                          - set: [cave.place_type, "cave_entrance"]
+                          - set: [cave.name, "the cave"]
+                          - set: [cave.description, "Cold air and a faint gleam further back."]
+                          - set: [cave.inside, { call: [<.cave_map, cave.place_id] }]
+                          - call: [ask.places.push, cave]
+                          - set: [obj.has_door, true]
+                          - set: [obj.door_dx, 0]
+                          - set: [obj.door_dy, { -: [obj.height, 1] }]
+                          - set: [obj.door_target_place_id, "${cave.place_id}"]
+                          - idx: [ask.map.objects, o_idx, obj]
+                          - set: [opened, { +: [opened, 1] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - return: opened
+
       # Hoehleneingang 2 x 2 mit Tuer unten links; dahinter der Innenraum.
       - def:
           name: cave_spots

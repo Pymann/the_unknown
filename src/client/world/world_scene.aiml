@@ -14,6 +14,7 @@
 - import: "src/shared/world/world_fragment.aiml"
 - import: "src/client/world/hero_movement.aiml"
 - import: "src/client/world/map_view.aiml"
+- import: "src/shared/world/zone_furnisher.aiml"
 
 - class:
     name: WorldScene
@@ -434,6 +435,9 @@
           body:
             - set: [<.with_graphics, graphics]
             - set: [<.fragment, ask]
+            # Jede Hoehle fuehrt hinein (auch alte oder fremde Zonen).
+            - decl: [opener, ptr<ZoneFurnisher>, { new: ZoneFurnisher }]
+            - call: [opener.caves_open, <.fragment]
             - if: [{ eq: [<.collision, null] }, true]
               then:
                 - set: [<.collision, { new: MapCollision }]

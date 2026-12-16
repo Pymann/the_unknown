@@ -1,0 +1,74 @@
+# Unit-Test: jede Hoehle ist begehbar (Nikolai, 16.12.2026: "nicht jede
+# Hoehle ist begehbar").  Ein Hoehlen-Objekt ohne Tuer bekommt beim Laden
+# einen Innenraum; die ganze untere Reihe ist Eingang, auch die rechte
+# Kachel unter der Oeffnung.
+
+- import: "src/client/world/world_scene.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [ask, WorldFragment]
+      - set: [ask.zone.zone_id, "test_hills"]
+      - set: [ask.zone.name, "Test Hills"]
+      - set: [ask.map.width, 20]
+      - set: [ask.map.height, 15]
+      - decl: [row, i32, 0]
+      - while:
+          condition: { lt: [row, 15] }
+          body:
+            - call: [ask.map.ground.push, "...................."]
+            - set: [row, { +: [row, 1] }]
+      - decl: [rock_cave, MapObject]
+      - set: [rock_cave.object_id, "deco_cave"]
+      - set: [rock_cave.kind, "cave"]
+      - set: [rock_cave.pos_x, 8]
+      - set: [rock_cave.pos_y, 5]
+      - set: [rock_cave.width, 2]
+      - set: [rock_cave.height, 2]
+      - call: [ask.map.objects.push, rock_cave]
+
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, ask, 0]
+      - decl: [opened, MapObject, { at: [scene.fragment.map.objects, 0] }]
+      - if: [{ or: [{ eq: [opened.has_door, false] }, { neq: [scene.fragment.places.len, 1] }] }, true]
+        then:
+          - print: ["FAIL cave not opened: door ${opened.has_door}, ${scene.fragment.places.len} places"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [collision, ptr<MapCollision>, { new: MapCollision }]
+      - if: [{ or: [{ neq: [{ call: [collision.door_at, scene.map, 8, 6] }, 0] }, { neq: [{ call: [collision.door_at, scene.map, 9, 6] }, 0] }] }, true]
+        then:
+          - print: ["FAIL the bottom row of the cave is not the entrance"]
+          - set: [red, { +: [red, 1] }]
+
+      # Von unten rechts hineingehen
+      - call: [scene.spots, 9, 8, "north"]
+      - decl: [last, string, ""]
+      - decl: [step_idx, i32, 0]
+      - while:
+          condition: { and: [{ lt: [step_idx, 60] }, { lt: [scene.place_idx, 0] }] }
+          body:
+            - decl: [notice, string, { call: [scene.step, 0.0, -1.0, 0.05] }]
+            - if: [{ gt: [notice.len, 0] }, true]
+              then:
+                - set: [last, notice]
+            - set: [step_idx, { +: [step_idx, 1] }]
+      - if: [{ lt: [scene.place_idx, 0] }, true]
+        then:
+          - print: ["FAIL hero did not enter the cave (last notice '${last}')"]
+          - set: [red, { +: [red, 1] }]
+
+      # Zweites Laden: nichts doppelt
+      - decl: [again, ptr<ZoneFurnisher>, { new: ZoneFurnisher }]
+      - decl: [frag, WorldFragment, scene.fragment]
+      - if: [{ neq: [{ call: [again.caves_open, frag] }, 0] }, true]
+        then:
+          - print: ["FAIL an opened cave is opened again"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok cave open"]
+      - return: red
