@@ -39,7 +39,7 @@
       - decl: [said, string, ""]
       - decl: [count, i32, 0]
       - while:
-          condition: { and: [{ eq: [said.len, 0] }, { lt: [count, 200] }] }
+          condition: { and: [{ eq: [said.len, 0] }, { lt: [count, 1000] }] }
           body:
             - set: [said, { call: [play.deed, "hit", stats, "dwarf"] }]
             - set: [count, { +: [count, 1] }]
@@ -102,16 +102,17 @@
       - decl: [found, i32, 0]
       - set: [count, 0]
       - while:
-          condition: { lt: [count, 300] }
+          condition: { lt: [count, 2000] }
           body:
             - decl: [line, string, { call: [play.chest, 4, "cave_chest", inv, stats, "dwarf"] }]
             - if: [{ gt: [line.len, 0] }, true]
               then:
                 - set: [found, { +: [found, 1] }]
             - set: [count, { +: [count, 1] }]
-      - if: [{ or: [{ lt: [found, 3] }, { gt: [found, 80] }] }, true]
+      # rare: about 13 per mille at these sliders, ~26 in 2000
+      - if: [{ or: [{ lt: [found, 8] }, { gt: [found, 60] }] }, true]
         then:
-          - set: [red, { +: [red, { call: [missing, "lore in ${found} of 300 chests"] }] }]
+          - set: [red, { +: [red, { call: [missing, "lore in ${found} of 2000 chests"] }] }]
 
       # save round trip
       - decl: [save, SaveState]

@@ -2,6 +2,8 @@
 #
 #   EnemyImages   assets/map/enemy_<art> (PixelLab): Skelett, Wolf (64 px),
 #                 Knochenfuerst (Boss, 128 px).
+#   FormImages    assets/map/form_<form>_<richtung>: der Held in einer
+#                 Verwandlung (Skill `transform`), z. B. als Wolf (PixelLab).
 #   ObjectImages  assets/map/obj_<art>: aus Nikolais Tileset freigestellt
 #                 (doppelte Groesse, Fuesse unten mittig auf der Grundflaeche).
 #
@@ -87,3 +89,15 @@
                 - return: 32
             - decl: [all, list<i32>, { call: [<.sizes] }]
             - return: { at: [all, { +: [{ "*": [spot, 2] }, 1] }] }
+
+- class:
+    name: FormImages
+    methods:
+      - def:
+          name: has
+          access: public
+          args: [[form, string]]
+          return: bool
+          body:
+            - decl: [forms, list<string>, ["wolf"]]
+            - return: { call: [forms.contains, form] }
