@@ -146,10 +146,36 @@
           body:
             - decl: [resp, CharacterListResp]
             - decl: [state, SaveState, { call: [<.characters.state_read, req.character_id] }]
+            - if: [{ gt: [state.facts.len, 0] }, true]
+              then:
+                - call: [<.facts_move, req.character_id, state]
+                - set: [state, { call: [<.characters.state_read, req.character_id] }]
             - call: [resp.character_ids.push, "${req.character_id}"]
             - call: [resp.states.push, state]
             - set: [resp.found, { gt: [state.name.len, 0] }]
             - return: resp
+
+      # Umzug (Stufe 2c): Fakten aus einem alten SaveState nach
+      # character_facts, falls dort noch keine liegen; der Stand wird ohne
+      # Fakten zurueckgeschrieben.
+      - def:
+          name: facts_move
+          args: [[character_id, string], [state, SaveState]]
+          body:
+            - decl: [stored, list<WorldFact>, { call: [<.characters.facts_read, character_id] }]
+            - if: [{ eq: [stored.len, 0] }, true]
+              then:
+                - decl: [error, list<string>, { call: [<.fact_list_check, state.facts] }]
+                - if: [{ eq: [error.len, 0] }, true]
+                  then:
+                    - call: [<.characters.facts_write, character_id, state.facts]
+                    - call: [log.info, "[server] ${state.facts.len} facts of ${character_id} moved out of the save state"]
+                  else:
+                    - decl: [first, string, { at: [error, 0] }]
+                    - call: [log.warn, "[server] facts of ${character_id} not moved: ${first}"]
+            - decl: [no_facts, list<WorldFact>]
+            - set: [state.facts, no_facts]
+            - call: [<.characters.state_write, character_id, state]
 
       - def:
           name: id_check
@@ -175,7 +201,13 @@
             - if: [{ gt: [resp.error.len, 0] }, true]
               then:
                 - return: resp
-            - call: [<.characters.state_write, req.character_id, req.state]
+            - decl: [state, SaveState, req.state]
+            - if: [{ gt: [state.facts.len, 0] }, true]
+              then:
+                - call: [<.facts_move, req.character_id, state]
+            - decl: [no_facts, list<WorldFact>]
+            - set: [state.facts, no_facts]
+            - call: [<.characters.state_write, req.character_id, state]
             - if: [{ eq: [req.enlist, true] }, true]
               then:
                 - call: [<.characters.enlist, req.character_id]
@@ -520,6 +552,21 @@
             - if: [{ eq: [resp.error.len, 0] }, true]
               then:
                 - set: [resp.error, { call: [<.chronicle.note, req.character_id, req.entry] }]
+            - return: resp
+
+      - def:
+          name: facts_save
+          args: [[req, FactSaveReq]]
+          return: CheckResp
+          body:
+            - decl: [resp, CheckResp]
+            - set: [resp.error, { call: [<.id_check, req.character_id] }]
+            - if: [{ eq: [resp.error.len, 0] }, true]
+              then:
+                - set: [resp.error, { call: [<.fact_list_check, req.facts] }]
+            - if: [{ eq: [resp.error.len, 0] }, true]
+              then:
+                - call: [<.characters.facts_write, req.character_id, req.facts]
             - return: resp
 
       - def:

@@ -456,11 +456,11 @@
             - set: [progress.bag, <.inventory.bag]
             - set: [progress.equipment, <.inventory.equipment]
             - set: [progress.gold, <.inventory.gold]
-            - set: [progress.facts, <.story.facts.facts]
             - set: [progress.has_stats, true]
             - set: [progress.stats, <.stats]
             - set: [progress.skills, <.skill_play.state]
             - call: [<.store.progress_write, progress]
+            - call: [<.store.facts_write, <.story.facts.facts]
 
       # Beutel, Ausruestung und Fakten aus einem gelesenen Stand; ein alter
       # Stand ohne sie behaelt, was die Demo-Daten eingetragen haben.
@@ -480,11 +480,13 @@
             - set: [<.inventory.bag, progress.bag]
             - set: [<.inventory.equipment, progress.equipment]
             - set: [<.inventory.gold, progress.gold]
+            # Fakten vom Server (ein alter Stand ist dort schon umgezogen)
+            - decl: [known_facts, list<WorldFact>, { call: [<.store.facts_read] }]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, progress.facts.len] }
+                condition: { lt: [idx, known_facts.len] }
                 body:
-                  - decl: [fact, WorldFact, { at: [progress.facts, idx] }]
+                  - decl: [fact, WorldFact, { at: [known_facts, idx] }]
                   - call: [<.story.facts.set, fact.kind, fact.subject_id, fact.value, fact.zone_id, fact.source]
                   - set: [idx, { +: [idx, 1] }]
 

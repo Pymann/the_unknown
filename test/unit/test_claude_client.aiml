@@ -154,6 +154,21 @@
         then:
           - return: { call: [missing, "beta header for fallback missing"] }
 
+      # 1b. Sonnet 5.5 (Quests, Zonen): Fallback "default" mit Beta-Header.
+      - decl: [up_s, ClaudeJob]
+      - set: [up_s.model, "claude-sonnet-5-5"]
+      - set: [up_s.stable, "Tone"]
+      - set: [up_s.job, "Say hello."]
+      - set: [up_s.schema_json, "${schema}"]
+      - decl: [raw_s, string, { call: [cli.request, up_s] }]
+      - if: [{ lt: [{ call: [raw_s.index_of, "\"fallbacks\":\"default\""] }, 0] }, true]
+        then:
+          - return: { call: [missing, "Sonnet request without fallbacks: ${raw_s}"] }
+      - decl: [head_s, string, { call: [cli.header_lines, "claude-sonnet-5-5"] }]
+      - if: [{ lt: [{ call: [head_s.index_of, "anthropic-beta"] }, 0] }, true]
+        then:
+          - return: { call: [missing, "Sonnet headers without anthropic-beta"] }
+
       # 2. Haiku: kein Fallback, keine Eingabe.
       - decl: [up_h, ClaudeJob]
       - set: [up_h.model, "claude-haiku-5-5"]

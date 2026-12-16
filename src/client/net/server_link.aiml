@@ -290,6 +290,18 @@
             - return: { call: [sys.deserialize, wire_out, "ChronicleResp"] }
 
       - def:
+          name: facts_save
+          args: [[req, FactSaveReq]]
+          return: CheckResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, FactSaveReq, { call: [sys.deserialize, wire_in, "FactSaveReq"] }]
+            - decl: [server_resp, CheckResp, { call: [<.server.api.facts_save, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CheckResp"] }
+
+      - def:
           name: facts_load
           args: [[req, CharacterRef]]
           return: FactList

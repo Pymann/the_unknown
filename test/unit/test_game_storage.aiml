@@ -37,7 +37,7 @@
       - set: [progress.column, 9]
       - set: [progress.row, 13]
       - set: [progress.facing, "north"]
-      # Beutel und Fakten reisen mit (Neustart der App)
+      # Beutel und Fakten reisen mit (Neustart der App); Fakten ueber den Server
       - set: [progress.has_inventory, true]
       - decl: [potion, Item]
       - set: [potion.item_id, "healing_potion"]
@@ -66,9 +66,12 @@
         then:
           - print: ["FAIL Stand: ${back.name} ${back.zone_id} ${back.column},${back.row} ${back.facing}"]
           - set: [red, { +: [red, 1] }]
-      - if: [{ or: [{ eq: [back.has_inventory, false] }, { neq: [back.bag.len, 1] }, { neq: [back.facts.len, 1] }] }, true]
+      # Fakten liegen seit Stufe 2c auf dem Server (character_facts): ein
+      # Stand mit Fakten zieht dorthin um, im SaveState bleiben keine
+      - decl: [kept_facts, list<WorldFact>, { call: [store.facts_read] }]
+      - if: [{ or: [{ eq: [back.has_inventory, false] }, { neq: [back.bag.len, 1] }, { neq: [back.facts.len, 0] }, { neq: [kept_facts.len, 1] }] }, true]
         then:
-          - print: ["FAIL bag/facts not in the save: ${back.bag.len} ${back.facts.len}"]
+          - print: ["FAIL bag/facts: bag ${back.bag.len}, facts in save ${back.facts.len}, on the server ${kept_facts.len}"]
           - set: [red, { +: [red, 1] }]
       - if: [{ or: [{ eq: [back.has_stats, false] }, { neq: [back.stats.level, 3] }, { neq: [back.stats.experience, 42] }, { neq: [back.stats.hit, 2] }] }, true]
         then:

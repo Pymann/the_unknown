@@ -57,3 +57,4 @@
       - [chronicle_load,  [[req, CharacterRef]],     ChronicleResp]
       # Faktenstand des Charakters, wie ihn der Server haelt
       - [facts_load,      [[req, CharacterRef]],     FactList]
+      - [facts_save,      [[req, FactSaveReq]],      CheckResp]

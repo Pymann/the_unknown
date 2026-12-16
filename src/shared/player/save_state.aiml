@@ -26,6 +26,9 @@
       - [has_inventory, bool]
       - [bag,      list<Item>]
       - [equipment, list<Item>]
+      # veraltet: immer leer.  Fakten liegen auf dem Server (character_facts,
+      # GameApi facts_load / facts_save); ein alter Stand mit Fakten wird beim
+      # Laden oder Speichern dorthin umgezogen (doc/spec/ai_workflow.md, 2c)
       - [facts,      list<WorldFact>]
       - [has_stats,    bool]
       - [stats,       CharacterStats]

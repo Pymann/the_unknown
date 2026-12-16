@@ -302,6 +302,34 @@
         then:
           - set: [error, { +: [error, { call: [missing, "unknown fact kind accepted"] }] }]
 
+      # 6c. Umzug: ein alter Stand mit Fakten verliert sie beim Speichern,
+      #     sie liegen danach auf dem Server; facts_save prueft.
+      - decl: [old_save, CharacterSaveReq]
+      - set: [old_save.character_id, "tu_old_"]
+      - set: [old_save.state.name, "Orla"]
+      - decl: [old_fact, WorldFact]
+      - set: [old_fact.kind, "npc_role"]
+      - set: [old_fact.subject_id, "start_town_innkeeper"]
+      - set: [old_fact.value, "innkeeper"]
+      - set: [old_fact.zone_id, "start_town"]
+      - call: [old_save.state.facts.push, old_fact]
+      - decl: [save_resp, CheckResp, { call: [story.link.character_save, old_save] }]
+      - decl: [old_ref, CharacterRef]
+      - set: [old_ref.character_id, "tu_old_"]
+      - decl: [old_back, CharacterListResp, { call: [story.link.character_load, old_ref] }]
+      - decl: [old_state, SaveState, { at: [old_back.states, 0] }]
+      - decl: [moved, FactList, { call: [story.link.facts_load, old_ref] }]
+      - if: [{ or: [{ gt: [old_state.facts.len, 0] }, { neq: [moved.facts.len, 1] }, { neq: [old_state.name, "Orla"] }] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "migration: state keeps ${old_state.facts.len} facts, server has ${moved.facts.len}"] }] }]
+      - decl: [bad_save, FactSaveReq]
+      - set: [bad_save.character_id, "tu_old_"]
+      - set: [bad_save.facts, bad_facts]
+      - decl: [bad_resp, CheckResp, { call: [story.link.facts_save, bad_save] }]
+      - if: [{ eq: [bad_resp.error.len, 0] }, true]
+        then:
+          - set: [error, { +: [error, { call: [missing, "facts_save took an unknown kind"] }] }]
+
       # 7. Loeschen
       - decl: [gone, CheckResp, { call: [story.link.character_erase, ref] }]
       - set: [loaded, { call: [story.link.chronicle_load, ref] }]

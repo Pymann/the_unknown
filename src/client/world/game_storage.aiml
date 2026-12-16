@@ -5,6 +5,7 @@
 #
 #   SaveState     character_save / character_load   (klein, oft geschrieben)
 #   Zonen         zones_save / zones_load           (bei jedem Zonenwechsel)
+#   Fakten        facts_save / facts_load           (mit dem SaveState)
 #   Kachelsaetze  tileset_get                        (der Server legt sie nach PixelLab ab)
 #   Charaktere    character_list / character_new
 #
@@ -77,6 +78,30 @@
             - set: [req.enlist, true]
             - decl: [resp, CheckResp, { call: [<.link.character_save, req] }]
             - set: [<.error, resp.error]
+
+      # Faktenstand des Charakters: liegt auf dem Server, nicht im SaveState.
+      - def:
+          name: facts_read
+          access: public
+          return: list<WorldFact>
+          body:
+            - decl: [resp, FactList, { call: [<.link.facts_load, { call: [<.own] }] }]
+            - return: resp.facts
+
+      - def:
+          name: facts_write
+          access: public
+          args: [[facts, list<WorldFact>]]
+          body:
+            - decl: [req, FactSaveReq]
+            - set: [req.character_id, "${<.prefix}"]
+            - set: [req.facts, facts]
+            - decl: [resp, CheckResp, { call: [<.link.facts_save, req] }]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - set: [<.error, resp.error]
+                - decl: [first, string, { at: [resp.error, 0] }]
+                - call: [log.warn, "[storage] facts not saved: ${first}"]
 
       # Leerer Name = kein SaveState.
       - def:

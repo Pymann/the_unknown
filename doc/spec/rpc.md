@@ -53,7 +53,7 @@ Login (bewusst noch nicht) und welche Charaktere ein Client sehen darf.
 | `character_list` | `CharacterRef {}` | `CharacterListResp {character_ids, states}` | alle Charaktere, aeltester zuerst, mit Stand (Auswahl) |
 | `character_new` | `CharacterRef {}` | `CharacterListResp {character_ids: [neue id]}` | id ist frei, aber noch nicht in der Liste |
 | `character_load` | `CharacterRef {character_id}` | `CharacterListResp {states: [stand], found}` | leerer Name = kein Stand |
-| `character_save` | `CharacterSaveReq {character_id, state, enlist}` | `CheckResp {error}` | id 1 bis 40 Zeichen, Name hoechstens 24; `enlist` nimmt in die Liste auf |
+| `character_save` | `CharacterSaveReq {character_id, state, enlist}` | `CheckResp {error}` | id 1 bis 40 Zeichen, Name hoechstens 24; `enlist` nimmt in die Liste auf; `state.facts` wird nie gespeichert (alter Stand: Umzug nach `character_facts`) |
 | `character_erase` | `CharacterRef {character_id}` | `CheckResp` | Stand, Zonen, Quests, Chronik weg, aus der Liste |
 | `zones_load` | `CharacterRef` | `ProgressResp {fragments}` | Zonen, die der Charakter kennt |
 | `zones_save` | `ProgressSaveReq {character_id, fragments}` | `ProgressResp {success, error}` | jede Zone durch den Welt-Validator; eine ungueltige: nichts geschrieben |
@@ -69,6 +69,7 @@ Login (bewusst noch nicht) und welche Charaktere ein Client sehen darf.
 | `chronicle_note` | `ChronicleNoteReq {character_id, entry}` | `CheckResp {error}` | ein Erlebnis fuer die Chronik; Art aus `ChronicleRules`, Text 1 bis 160 Zeichen, hoechstens 8 Subjekte (doc/spec/ai_workflow.md §4) |
 | `chronicle_load` | `CharacterRef` | `ChronicleResp {book}` | die Chronik des Charakters (leer, wenn keine) |
 | `facts_load` | `CharacterRef` | `FactList {facts}` | Faktenstand des Charakters auf dem Server |
+| `facts_save` | `FactSaveReq {character_id, facts}` | `CheckResp {error}` | ersetzt den Faktenstand; Arten aus der Weltbibel, Laengen, kein (Art, Subjekt) doppelt |
 
 ## Schluessel der Spieler
 

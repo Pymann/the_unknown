@@ -91,7 +91,7 @@ story:
 # effort, max_tokens and the JSON schema of the answer.  Without a key, on
 # errors, refusal or after the time limit the game uses the template.
 ai:
-  time_limit_s: 45           # quest generation with Opus takes longer
+  time_limit_s: 45           # quest and profile generation take longer
   repetitions: 2          # after 429/529/5xx, with a wait
   rules: data/world/ai_rules.txt
   # [kind, model, effort, max_tokens, schema, memory_chars, scene_cache]
@@ -100,9 +100,9 @@ ai:
   # scene too (only for kinds with several turns in a row).
   kinds:
     - [npc_profile,    claude-opus-5-5,  low, 3000, data/schemas/npc_profile.json, 800,  no]
-    - [quest_generate, claude-opus-5-5,  low, 6000, data/schemas/quest.json,       1600, no]
+    - [quest_generate, claude-sonnet-5-5, low, 6000, data/schemas/quest.json,      1600, no]
     - [dialog_turn,    claude-haiku-5-5, low, 1500, data/schemas/dialog_turn.json, 1400, yes]
-    - [zone_plan,      claude-opus-5-5,  low, 3000, data/schemas/zone_plan.json,   600,  no]
+    - [zone_plan,      claude-sonnet-5-5, low, 3000, data/schemas/zone_plan.json,  600,  no]
     - [skill_generate, claude-opus-5-5,  low, 3000, data/schemas/skill.json,       600,  no]
 
 # Combat (doc/spec/character_system.md): enemy kinds with base stats, the
