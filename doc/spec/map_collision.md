@@ -106,8 +106,38 @@ Innenraum fuehren (noch) nirgends hin.
   vor die Tuer.  Meldungen gehen ins HUD.
 
 Die Grafik in `assets/map/` ist mit PixelLab erzeugt (11.12.2026):
-Tilesets weg, wasser, wald, fels (je Gras ↔ Boden) und innen (Dielen ↔
-Wand), Objekte haus, baum, brunnen, zaun, theke, tisch, fass, der Held.
+Tilesets water, forest, rock (je Gras ↔ Boden) und inside (Dielen ↔
+Wand), Objekte house, tree, well, fence, bar_counter, table, barrel, der Held
+(`hero_<facing>`).  Der Weg-Satz `tile_path_*` ist seit 16.12.2026 Nikolais
+Dark-Fantasy-Satz (Gras ↔ Erde, Quelle `doc/assets/dark_fantasy_path_sheet.png`,
+4 × 4 Kacheln à 32 px).  Zuordnung Blatt → Maske, Zeile fuer Zeile von links
+oben: 15 7 11 3 / 14 6 10 2 / 13 5 9 1 / 12 4 8 0.  Alle Kanten treffen die
+Kachelkante bei Pixel 16 und sind ueber jede erlaubte Nachbarschaft
+pixelgleich.  Die anderen Saetze haben noch das helle PixelLab-Gras; bis sie
+im selben Stil nachkommen, sieht man um Wasser, Wald und Fels hellere Flecken.
+
+Weitere Saetze von Nikolai (16.12.2026) als **Haut** einer Karte
+(`TileMap.skin`, Feld am Ende): Grund und Weg (draussen) bzw. Grund und Wand
+(drinnen) kommen dann aus `tile_<skin>_<mask>`, Grund = Maske 0.
+
+| Haut | Quelle | Grund ↔ Boden | Wo |
+| --- | --- | --- | --- |
+| (leer) | `dark_fantasy_path_sheet.png` | dunkles Gras ↔ Erdweg | Startort, Wald-Zonen |
+| `meadow` | `meadow_sheet.png` | olives Gras ↔ Erdweg | Huegel-Zonen |
+| `cursed` | `cursed_sheet.png` | verfluchter Boden ↔ Erdweg | Sumpf-Zonen |
+| `dungeon` | `dungeon_sheet.png` | Erdboden ↔ Steinwand | Hoehlen (innen) |
+
+Die Blaetter nutzen die Eckbits aus `doc/assets/autotiles.json` (NW 1, NE 2,
+SE 4, SW 8, Bit = zweiter Boden).  Umgerechnet: `roh = NW·8 + NE·4 + SW·2 +
+SE`; bei meadow und cursed ist der Weg der Sonderboden, also Maske
+`15 − roh`, bei dungeon die Wand, also `roh`.  Kanten pixelgleich geprueft.
+Der MapValidator laesst nur diese Haeute zu.  Die Platzhalter-Grafik
+ignoriert die Haut.
+
+Welche Grafik gezeichnet wird, waehlt der Knopf im Menue ("B/W" bzw.
+"Pixel art", gespeichert unter `tu_graphics`); `TU_GRAPHICS` geht vor
+(Tests, Rechner).  `test/unit/test_map_assets.aiml` prueft, dass jede Datei,
+nach der ImageGraphics fragt, vorhanden ist.
 
 ## Zonen am Rand
 

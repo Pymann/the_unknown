@@ -5,7 +5,9 @@
 # Grafik.  Ein Schluessel wird nie angezeigt; was eingetippt wird, holt
 # GameUi ab (`claude_input` / `pixellab_input`) und legt es nur im
 # Speicher des Geraets ab (CLAUDE.md: Schluessel gehoeren dem Spieler).
-# Leer + OK entfernt einen Schluessel.  Dazu Weiterspielen und Speichern.
+# Leer + OK entfernt einen Schluessel.  Dazu Weiterspielen, Speichern und der
+# Grafik-Knopf (zeigt die aktuelle Kartengrafik: "B/W" Platzhalter oder
+# "Pixel art" Bilddateien; Tippen wechselt, Nikolai 16.12.2026).
 
 - import: "src/client/ui/frame_painter.aiml"
 
@@ -17,8 +19,9 @@
       - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 300, height: 252 }
       - { name: menu_title, type: label, pos_x: 12, pos_y: 10, width: 240, height: 16, label: "Menu", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: button_close, type: button, pos_x: 266, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: button_onward, type: button, pos_x: 12, pos_y: 32, width: 134, height: 26, label: "Continue", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
-      - { name: button_save, type: button, pos_x: 154, pos_y: 32, width: 134, height: 26, label: "Save", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
+      - { name: button_onward, type: button, pos_x: 12, pos_y: 32, width: 86, height: 26, label: "Continue", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
+      - { name: button_save, type: button, pos_x: 104, pos_y: 32, width: 86, height: 26, label: "Save", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
+      - { name: button_graphics, type: button, pos_x: 196, pos_y: 32, width: 92, height: 26, label: "B/W", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
       - { name: sep_one, type: rect, pos_x: 12, pos_y: 66, width: 276, height: 1, bg_color: 0xE8D9A844 }
       - { name: title_claude, type: label, pos_x: 12, pos_y: 72, width: 276, height: 10, label: "CLAUDE API KEY (AI DIALOGS)", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
       - { name: claude_field, type: text_input, pos_x: 12, pos_y: 86, width: 196, height: 24, secret: true, bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
@@ -74,8 +77,13 @@
       - def:
           name: present
           access: public
-          args: [[has_claude, bool], [ai_on, bool], [has_pixellab, bool]]
+          args: [[has_claude, bool], [ai_on, bool], [has_pixellab, bool], [graphics_name, string]]
           body:
+            - if: [{ eq: [graphics_name, "images"] }, true]
+              then:
+                - call: [<.panel.set_text, "button_graphics", "Pixel art"]
+              else:
+                - call: [<.panel.set_text, "button_graphics", "B/W"]
             - if: [{ eq: [ai_on, true] }, true]
               then:
                 - call: [<.panel.set_text, "button_ai_on", "ON"]
@@ -97,7 +105,8 @@
                 - call: [<.panel.set_text, "pixellab_status", "No key: zones with placeholder graphics."]
 
       # Rueckgabe 0 = nichts, 1 = schliessen, 2 = Claude-Key (claude_input),
-      # 3 = KI on/off, 4 = PixelLab-Key (pixellab_input), 5 = speichern.
+      # 3 = KI on/off, 4 = PixelLab-Key (pixellab_input), 5 = speichern,
+      # 6 = Kartengrafik wechseln.
       - def:
           name: tick
           access: public
@@ -127,4 +136,7 @@
             - if: [{ call: [<.panel.child_clicked, "button_save"] }, true]
               then:
                 - return: 5
+            - if: [{ call: [<.panel.child_clicked, "button_graphics"] }, true]
+              then:
+                - return: 6
             - return: 0

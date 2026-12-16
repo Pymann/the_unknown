@@ -112,6 +112,19 @@
                 - call: [<.view.build, <.map]
             - call: [<.npcs_set_up]
 
+      # Kartengrafik wechseln ("images" oder "placeholder") und die Karte
+      # neu zeichnen (Menue, Knopf Grafik).
+      - def:
+          name: graphics_switch
+          access: public
+          args: [[name, string]]
+          body:
+            - call: [<.view.graphics_choose, name]
+            - if: [{ eq: [<.with_graphics, 1] }, true]
+              then:
+                - call: [<.view.build, <.map]
+                - call: [<.npcs_set_up]
+
       # Steht der NPC auf der gerade betretenen Karte?  Drinnen: die NPCs des
       # Raums.  Draussen: die NPCs von Orten ohne Innenraum (Platz, Brunnen ...).
       - def:

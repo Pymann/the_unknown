@@ -43,6 +43,10 @@
       # "<sentence_trunk>_<maske>" statt "kachel_<ebene>_<maske>".  Leer = Standard.
       - [sentence_layer, string]
       - [sentence_trunk, string]
+      # Haut der Karte (Nikolais Saetze, 16.12.2026): "" Standard, "meadow"
+      # (Huegel-Zonen), "cursed" (Sumpf-Zonen), "dungeon" (Hoehlen).  Draussen
+      # ersetzt sie Grund und Weg, drinnen Grund und Wand (MapView).
+      - [skin, string]
 
 # Kollision: aus der Karte ein Raster machen, das Client (Laufen) und Server
 # (Validator) gleich auslegen.  Werte: 0 frei, 1 blockiert, 2 Tuer (Ausloeser).
