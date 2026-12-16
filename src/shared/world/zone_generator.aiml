@@ -30,6 +30,8 @@
       # Plan fuer die naechste Zone (gilt fuer genau ein `generate`).
       - [plan,     ZonePlan, null, { access: public }]
       - [plan_ready,  bool, false, { access: public }]
+      # Zonen vom Start bis hierher (ZoneTravel setzt es vor `generate`).
+      - [depth,       i32, 1, { access: public }]
     methods:
       # Minimal-Standard-Generator (Park/Miller, Schrage-Zerlegung), ganz in
       # i32, damit derselbe Seed nativ und in WASM dieselbe Zone ergibt
@@ -463,6 +465,7 @@
                     else:
                       - set: [attempt, { +: [attempt, 1] }]
             - call: [<.enemy_set, ask]
+            - call: [<.boss_set, ask]
             - set: [<.plan_ready, false]
             - set: [<.furnisher.portal_force, 0]
             - return: ask
@@ -485,6 +488,37 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: false
 
+      # Selten ein Boss: erst ab cat.boss_depth Zonen vom Start, in
+      # cat.boss_chance % der Zonen, hoechstens einer, auf Gras in der Mitte.
+      - def:
+          name: boss_set
+          access: public
+          args: [[ask, ref<WorldFragment>]]
+          body:
+            - if: [{ eq: [<.enemy_catalog, null] }, true]
+              then:
+                - return: null
+            - decl: [cat, ptr<EnemyCatalog>, <.enemy_catalog]
+            - if: [{ or: [{ eq: [cat.boss_kinds.len, 0] }, { lt: [<.depth, cat.boss_depth] }] }, true]
+              then:
+                - return: null
+            - if: [{ ge: [{ call: [<.chance, 100] }, cat.boss_chance] }, true]
+              then:
+                - return: null
+            - decl: [kind, string, { at: [cat.boss_kinds, { call: [<.chance, cat.boss_kinds.len] }] }]
+            - decl: [attempts, i32, 0]
+            - while:
+                condition: { lt: [attempts, 60] }
+                body:
+                  - set: [attempts, { +: [attempts, 1] }]
+                  - decl: [column, i32, { +: [5, { call: [<.chance, { -: [<.width, 10] }] }] }]
+                  - decl: [row, i32, { +: [5, { call: [<.chance, { -: [<.height, 10] }] }] }]
+                  - decl: [line, string, { at: [ask.map.ground, row] }]
+                  - if: [{ and: [{ eq: [{ call: [line.substr, column, 1] }, "."] }, { eq: [{ call: [<.object_at, ask.map, column, row] }, false] }] }, true]
+                    then:
+                      - call: [ask.enemy.push, { call: [cat.generate, kind, "${ask.zone.zone_id}_${kind}_boss", column, row] }]
+                      - return: null
+
       # Ein bis drei Enemy auf Gras, abseits der Raender (dort kommt man an).
       # Deterministisch wie der Rest der Zone.
       - def:
@@ -497,6 +531,10 @@
                 - return: null
             - decl: [cat, ptr<EnemyCatalog>, <.enemy_catalog]
             - if: [{ eq: [cat.kinds.len, 0] }, true]
+              then:
+                - return: null
+            - decl: [common, list<string>, { call: [cat.common_kinds] }]
+            - if: [{ eq: [common.len, 0] }, true]
               then:
                 - return: null
             # Draussen ein bis drei; Hoehlenbewohner zaehlen nicht mit.
@@ -513,9 +551,13 @@
                   - decl: [char, string, { call: [line.substr, column, 1] }]
                   - if: [{ and: [{ eq: [char, "."] }, { eq: [{ call: [<.object_at, ask.map, column, row] }, false] }] }, true]
                     then:
-                      - decl: [kind, string, { at: [cat.kinds, { call: [<.chance, cat.kinds.len] }] }]
+                      - decl: [kind, string, { at: [common, { call: [<.chance, common.len] }] }]
                       - if: [{ and: [{ eq: [<.plan_ready, true] }, { gt: [<.plan.enemy_kinds.len, 0] }] }, true]
                         then:
-                          - set: [kind, { at: [<.plan.enemy_kinds, { call: [<.chance, <.plan.enemy_kinds.len] }] }]
+                          - decl: [planned, string, { at: [<.plan.enemy_kinds, { call: [<.chance, <.plan.enemy_kinds.len] }] }]
+                          # Auch die KI-Planung setzt keinen Boss als gewoehnlichen Gegner.
+                          - if: [{ eq: [{ call: [cat.is_boss, planned] }, false] }, true]
+                            then:
+                              - set: [kind, planned]
                       - decl: [new, Enemy, { call: [cat.generate, kind, "${ask.zone.zone_id}_${kind}_${ask.enemy.len}", column, row] }]
                       - call: [ask.enemy.push, new]

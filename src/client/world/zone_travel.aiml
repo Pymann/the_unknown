@@ -49,6 +49,8 @@
       - [plan_direction, string, "", { access: public }]
       - [plan_seed,  i32, 0, { access: public }]
       - [plan_source, string, "", { access: public }]
+      # Zonen vom Start (Bosse erst weit weg); unbekannt = 0.
+      - [zone_depth, map<string:i32>, null, { access: public }]
     methods:
       - def:
           name: setup
@@ -240,12 +242,15 @@
                       - set: [a_idx, idx]
                   - set: [idx, { +: [idx, 1] }]
             - decl: [exit, ZoneExit, { at: [here.zone.exits, a_idx] }]
+            - decl: [depth, i32, { +: [{ call: [<.zone_depth.get, here.zone.zone_id, 0] }, 1] }]
+            - set: [<.generator.depth, depth]
             - decl: [new, WorldFragment, { call: [<.generator.generate, seed, here.zone.zone_id, direction] }]
             - call: [<.layers.set, new.zone, { call: [<.layers.from, here.zone] }]
             - if: [{ gt: [exit.target_zone_id.len, 0] }, true]
               then:
                 - set: [new.zone.zone_id, "${exit.target_zone_id}"]
             - set: [exit.target_zone_id, "${new.zone.zone_id}"]
+            - call: [<.zone_depth.set, new.zone.zone_id, depth]
             - idx: [here.zone.exits, a_idx, exit]
             - set: [world.fragment, here]
             - call: [<.remember, here]
@@ -372,7 +377,9 @@
                   then:
                     - set: [layer, { +: [{ call: [<.highest_layer] }, 1] }]
                     - set: [<.generator.furnisher.portal_force, 2]
+                - set: [<.generator.depth, { +: [{ call: [<.zone_depth.get, here.zone.zone_id, 0] }, 1] }]
                 - set: [target, { call: [<.generator.generate, seed, "", "north"] }]
+                - call: [<.zone_depth.set, target.zone.zone_id, <.generator.depth]
                 - call: [<.layers.set, target.zone, layer]
                 - decl: [z_idx, i32, { call: [<.portal_index, target.map] }]
                 - if: [{ ge: [z_idx, 0] }, true]

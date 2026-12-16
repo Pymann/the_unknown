@@ -255,7 +255,7 @@
               then:
                 - set: [<.surroundings, { call: [sys.env] }]
                 # TU_GRAPHICS (Tests, Rechner) vor der Wahl im Menue (tu_graphics).
-                - decl: [stored, string, { call: [storage.get, "tu_graphics", "placeholder"] }]
+                - decl: [stored, string, { call: [storage.get, "tu_graphics", "images"] }]
                 - decl: [choice, string, { call: [<.surroundings.get, "TU_GRAPHICS", stored] }]
                 - call: [<.graphics_choose, "${choice}"]
 
