@@ -3,6 +3,7 @@
 # "dungeon".  Der MapValidator lehnt eine unbekannte Haut ab.
 
 - import: "src/shared/world/zone_generator.aiml"
+- import: "src/client/world/zone_travel.aiml"
 
 - def:
     name: main
@@ -66,6 +67,20 @@
       - if: [{ eq: [found, false] }, true]
         then:
           - print: ["FAIL validator accepts skin 'lava'"]
+          - set: [failures, { +: [failures, 1] }]
+
+      # Keine hellen PixelLab-Boeden (Nikolai, 16.12.2026): gemalte Saetze
+      # werden weder bestellt noch gezeigt, es gilt der dunkle Wald-Satz.
+      - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
+      - decl: [trunk, string, { call: [images.tile, "forest", "painted_forest", "forest", 5] }]
+      - if: [{ neq: [trunk, "tile_forest_5"] }, true]
+        then:
+          - print: ["FAIL forest tile '${trunk}', expected the dark set"]
+          - set: [failures, { +: [failures, 1] }]
+      - decl: [travel, ptr<ZoneTravel>, { new: ZoneTravel }]
+      - if: [{ neq: [travel.paint_ground, 0] }, true]
+        then:
+          - print: ["FAIL ground sets are ordered from PixelLab"]
           - set: [failures, { +: [failures, 1] }]
 
       - if: [{ gt: [failures, 0] }, true]

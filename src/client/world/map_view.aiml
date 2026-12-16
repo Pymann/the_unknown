@@ -3,7 +3,8 @@
 # Woher die Bilder kommen, entscheidet die austauschbare MapGraphics
 # (map_graphics.aiml): Standard ist PlaceholderGraphics (Schwarz-Weiss, zur
 # Laufzeit gemalt); TU_GRAPHICS=images oder der Knopf im Menue nimmt ImageGraphics mit diesen Dateien
-# (assets/map/, 32-px-Kacheln; der Weg-Satz ist von Nikolai, 16.12.2026, der
+# (assets/map/, 32-px-Kacheln; der Weg-Satz ist von Nikolai, 16.12.2026; der
+# Wald-Satz ist PixelLabs, auf Nikolais dunkles Gras umgefaerbt; der
 # Rest von PixelLab):
 #   tile_<satz>_<maske>    Wang-Kacheln je Boden-Satz (weg, wasser, wald,
 #                          fels, innen); maske = Ecken NW 8, NE 4, SW 2, SE 1,

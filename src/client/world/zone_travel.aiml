@@ -38,6 +38,10 @@
       - [wait_ask, WorldFragment, null, { access: public }]
       - [wait_direction, string, "", { access: public }]
       - [new_zone,  i32, 0, { access: public }]
+      # Boden-Saetze bei PixelLab bestellen?  0 (Nikolai, 16.12.2026: "fuer
+      # Landschaften nichts bei PixelLab anfragen"; ihre hellen Graeser passen
+      # nicht zu seinen dunklen Saetzen).
+      - [paint_ground, i32, 0, { access: public }]
       # Terrain, dessen Kachelsatz PixelLab gerade fertig gemalt hat (zum
       # Speichern durch GameUi), sonst "".
       - [new_sentence, string, "", { access: public }]
@@ -260,7 +264,7 @@
             - set: [new.map.sentence_trunk, { call: [<.trunk_for, new.zone.terrain] }]
             - set: [<.new_zone, 1]
             - decl: [already_there, i32, { call: [gl.has_texture, "${new.map.sentence_trunk}_15"] }]
-            - if: [{ or: [{ eq: [<.key.len, 0] }, { eq: [already_there, 1] }] }, true]
+            - if: [{ or: [{ eq: [<.key.len, 0] }, { eq: [already_there, 1] }, { eq: [<.paint_ground, 0] }] }, true]
               then:
                 - return: { call: [<.enter, world, new, direction] }
             - decl: [order, TilesetReq]
