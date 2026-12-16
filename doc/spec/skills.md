@@ -51,11 +51,25 @@ carries a `Lore {kind, school, use, tier, origin}` (appended at the end of
 | Kind | Symbol | Learned | Afterwards |
 |---|---|---|---|
 | essence | essence | on pickup | gone |
-| book (Tome) | book | read from the bag | kept, teaches each character once |
+| book (Tome) | book | read from the bag | gone |
 | scroll | scroll | read | gone |
 | rune | rune | used | gone |
-| tablet | rune | read | kept |
+| tablet | rune | read | gone |
 | crystal | essence | used | gone |
+
+Nikolai, 16.12.2026: read tomes and tablets piled up in the bag, so every
+kind is used up now.  Lore the character has read before (an old save)
+leaves the bag on READ ("holds nothing new").  Found lore is never deeper
+than the character can read: `SkillPlay.take` lowers its tier to the
+level's `tier_cap`.
+
+**No skill twice** (Nikolai: Wolf Shape learned twice).  `SkillRules.twin`
+finds a known skill of the same kind: same school, use, form, creature and
+channels (names and amounts may differ).  `SkillPlay.settle`: a higher tier
+makes the known skill grow in its slot ("Goat Step grows into Goat Step
+II"); otherwise the new one is dropped and `keep` tries the templates of
+the school, the asked use first, then the others.  If every kind is known,
+"Nothing new comes of it".
 
 Every lore kind is also a skill `source`; `source_ref` is the lore's origin
 (enemy kind, place).  `LoreRules` (`src/shared/skill/lore_rules.aiml`):
@@ -237,7 +251,7 @@ game; `GameUi` only hands it the moments and shows its lines on the HUD:
 | any deed (`GameUi.deed`) | practice by focus; an insight waits to be written ("An insight stirs: Martial ...") |
 | enemy defeated (`loot`) | special enemies (`skills.essence_drops`: mist spirit, giant spider, highwayman) may leave an essence, which teaches at once; otherwise lore may turn up as in a chest |
 | chest opened (`special_tick`) | lore along the focus sliders (`LoreRules.find`) goes into the bag |
-| READ in the bag | `InventoryView` shows READ for lore items; studying starts the skill, used-up lore leaves the bag, a tome stays |
+| READ in the bag | `InventoryView` shows READ for lore items; studying starts the skill, lore leaves the bag once read |
 | every frame (`tick`) | the next waiting skill is written: with the player's Claude key as AI job `skill_generate`, the answer checked again by the server (`skill_check` with the request), otherwise or on any error the template |
 | character sheet, SKILLS | `SkillSheet`: the six sliders with - and + (10 points, coupled), the known skills, how many are taking shape |
 

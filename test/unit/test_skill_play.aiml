@@ -60,7 +60,7 @@
         then:
           - set: [red, { +: [red, { call: [missing, "essence: '${study.error}' '${said}'"] }] }]
 
-      # a tome in the bag: READ keeps it, teaches once
+      # a tome in the bag: READ teaches and uses it up
       - decl: [tome_lore, Lore]
       - set: [tome_lore.kind, "book"]
       - set: [tome_lore.school, SkillSchool.transformation]
@@ -69,24 +69,55 @@
       - set: [tome_lore.origin, "ruin_library"]
       - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
       - set: [said, { call: [play.read, inv, 0, stats, "dwarf"] }]
-      - if: [{ or: [{ eq: [{ call: [said.contains, "You study"] }, false] }, { neq: [inv.bag.len, 1] }] }, true]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "crumbles"] }, false] }, { neq: [inv.bag.len, 0] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "read tome: '${said}', bag ${inv.bag.len}"] }] }]
       - set: [said, { call: [play.tick, 300] }]
       - if: [{ eq: [{ call: [said.contains, "Goat Step"] }, false] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "tome skill: '${said}'"] }] }]
+      # the same tome again (an old save): nothing new, it goes
+      - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
       - set: [said, { call: [play.read, inv, 0, stats, "dwarf"] }]
-      - if: [{ or: [{ eq: [{ call: [said.contains, "already learned"] }, false] }, { neq: [play.asks.len, 0] }] }, true]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "nothing new"] }, false] }, { neq: [play.asks.len, 0] }, { neq: [inv.bag.len, 0] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "tome read twice: '${said}'"] }] }]
+      # the same kind of skill again: a higher tier makes it grow, no second copy
+      - decl: [known_before, i32, play.state.skills.len]
+      - set: [tome_lore.tier, 2]
+      - set: [tome_lore.origin, "old_tower"]
+      - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
+      - call: [play.read, inv, 0, stats, "dwarf"]
+      - set: [said, { call: [play.tick, 320] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "Goat Step grows into Goat Step II"] }, false] }, { neq: [play.state.skills.len, known_before] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "same kind grows: '${said}', ${play.state.skills.len} skills"] }] }]
+      # ... and not stronger: a skill of another use in that school instead
+      - set: [tome_lore.tier, 1]
+      - set: [tome_lore.origin, "low_shelf"]
+      - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
+      - call: [play.read, inv, 0, stats, "dwarf"]
+      - set: [said, { call: [play.tick, 340] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "Goat Step"] }, true] }, { eq: [{ call: [said.contains, "New skill"] }, false] }, { neq: [play.state.skills.len, { +: [known_before, 1] }] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "no second Goat Step: '${said}'"] }] }]
+      # nothing too deep is found: a tier 4 rune at level 4 comes as tier 2
+      - decl: [deep, Lore, tome_lore]
+      - set: [deep.kind, "rune"]
+      - set: [deep.tier, 4]
+      - set: [said, { call: [play.take, { call: [play.kit.lore.item, deep] }, inv, stats, "dwarf"] }]
+      - decl: [taken, Item, { at: [inv.bag, 0] }]
+      - if: [{ neq: [taken.lore.tier, 2] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "found rune tier ${taken.lore.tier} at level 4: ${said}, bag ${inv.bag.len} ${taken.name}"] }] }]
+      - call: [inv.bag.remove, 0]
       # a scroll is used up when read
       - set: [tome_lore.kind, "scroll"]
       - set: [tome_lore.school, SkillSchool.faith]
       - set: [tome_lore.use, SkillUse.active]
       - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
-      - set: [said, { call: [play.read, inv, 1, stats, "dwarf"] }]
-      - if: [{ or: [{ eq: [{ call: [said.contains, "crumbles"] }, false] }, { neq: [inv.bag.len, 1] }] }, true]
+      - set: [said, { call: [play.read, inv, 0, stats, "dwarf"] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "crumbles"] }, false] }, { neq: [inv.bag.len, 0] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "scroll: '${said}', bag ${inv.bag.len}"] }] }]
       - set: [said, { call: [play.tick, 400] }]
@@ -94,8 +125,8 @@
       - set: [tome_lore.kind, "rune"]
       - set: [tome_lore.tier, 4]
       - call: [inv.pick_up, { call: [play.kit.lore.item, tome_lore] }]
-      - set: [said, { call: [play.read, inv, 1, stats, "dwarf"] }]
-      - if: [{ or: [{ eq: [{ call: [said.contains, "too deep"] }, false] }, { neq: [inv.bag.len, 2] }] }, true]
+      - set: [said, { call: [play.read, inv, 0, stats, "dwarf"] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "too deep"] }, false] }, { neq: [inv.bag.len, 1] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "deep rune: '${said}'"] }] }]
       # finds over many chests: some lore, all of it in the bag or learned
