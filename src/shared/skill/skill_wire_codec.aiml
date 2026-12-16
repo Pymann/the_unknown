@@ -1,0 +1,184 @@
+# SkillWireCodec: Skill <-> SkillWire, SkillContext -> ContextWire (names
+# for the AI, enums in the game).  An unknown name in an AI answer becomes
+# a message in `error`, like any other validator finding, so the AI can
+# repair it.
+
+- import: "src/shared/skill/skill_wire.aiml"
+
+- class:
+    name: SkillWireCodec
+    members:
+      - [names, ptr<SkillNames>, null, { access: public }]
+    methods:
+      - def:
+          name: ready
+          body:
+            - if: [{ eq: [<.names, null] }, true]
+              then:
+                - set: [<.names, { new: SkillNames }]
+
+      # value of `label` in `all`, or an error message and 0
+      - def:
+          name: pick
+          args: [[error, list<string>], [what, string], [label, string], [all, list<string>]]
+          return: i32
+          body:
+            - decl: [value, i32, { call: [all.index_of, label] }]
+            - if: [{ lt: [value, 0] }, true]
+              then:
+                - call: [error.push, "${what} '${label}' is not in the catalog"]
+                - return: 0
+            - return: value
+
+      # The AI's skill as the game keeps it; unknown names go to `error`.
+      - def:
+          name: skill_in
+          access: public
+          args: [[wire, SkillWire], [error, list<string>]]
+          return: Skill
+          body:
+            - call: [<.ready]
+            - decl: [nms, ref<SkillNames>, <.names]
+            - decl: [skill, Skill]
+            - set: [skill.skill_id, "${wire.skill_id}"]
+            - set: [skill.name, "${wire.name}"]
+            - set: [skill.description, "${wire.description}"]
+            - decl: [schools, list<string>, { call: [nms.schools] }]
+            - call: [schools.pop]
+            - set: [skill.school, { call: [<.pick, error, "School", wire.school, schools] }]
+            - decl: [uses, list<string>, { call: [nms.uses] }]
+            - call: [uses.pop]
+            - set: [skill.use, { call: [<.pick, error, "Use", wire.use, uses] }]
+            - set: [skill.role, { call: [<.pick, error, "Role", wire.role, { call: [nms.roles] }] }]
+            - set: [skill.element, { call: [<.pick, error, "Element", wire.element, { call: [nms.elements] }] }]
+            - set: [skill.tier, wire.tier]
+            - set: [skill.cooldown_s, wire.cooldown_s]
+            - set: [skill.scales_with, wire.scales_with]
+            - decl: [targets, list<string>, { call: [nms.targets] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, wire.effects.len] }
+                body:
+                  - decl: [line, EffectWire, { at: [wire.effects, idx] }]
+                  - decl: [effect, SkillEffect]
+                  - set: [effect.channel, "${line.channel}"]
+                  - set: [effect.amount, line.amount]
+                  - set: [effect.seconds, line.seconds]
+                  - set: [effect.target, { call: [<.pick, error, "Effect ${idx}: target", line.target, targets] }]
+                  - call: [skill.effects.push, effect]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [skill.creature, "${wire.creature}"]
+            - set: [skill.form, "${wire.form}"]
+            - set: [skill.source, { call: [<.pick, error, "Source", wire.source, { call: [nms.sources] }] }]
+            - set: [skill.source_ref, "${wire.source_ref}"]
+            - set: [skill.story, "${wire.story}"]
+            - set: [skill.origin, { call: [<.pick, error, "Origin", wire.origin, { call: [nms.origins] }] }]
+            - return: skill
+
+      # A skill by name (for the AI, logs and tests).
+      - def:
+          name: skill_out
+          access: public
+          args: [[skill, Skill]]
+          return: SkillWire
+          body:
+            - call: [<.ready]
+            - decl: [nms, ref<SkillNames>, <.names]
+            - decl: [wire, SkillWire]
+            - set: [wire.skill_id, "${skill.skill_id}"]
+            - set: [wire.name, "${skill.name}"]
+            - set: [wire.description, "${skill.description}"]
+            - set: [wire.school, { call: [nms.school, skill.school] }]
+            - set: [wire.use, { call: [nms.use, skill.use] }]
+            - set: [wire.role, { call: [nms.role, skill.role] }]
+            - set: [wire.element, { call: [nms.element, skill.element] }]
+            - set: [wire.tier, skill.tier]
+            - set: [wire.cooldown_s, skill.cooldown_s]
+            - set: [wire.scales_with, skill.scales_with]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, skill.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [skill.effects, idx] }]
+                  - decl: [line, EffectWire]
+                  - set: [line.channel, "${effect.channel}"]
+                  - set: [line.amount, effect.amount]
+                  - set: [line.seconds, effect.seconds]
+                  - set: [line.target, { call: [nms.target, effect.target] }]
+                  - call: [wire.effects.push, line]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [wire.creature, "${skill.creature}"]
+            - set: [wire.form, "${skill.form}"]
+            - set: [wire.source, { call: [nms.source, skill.source] }]
+            - set: [wire.source_ref, "${skill.source_ref}"]
+            - set: [wire.story, "${skill.story}"]
+            - set: [wire.origin, { call: [nms.origin, skill.origin] }]
+            - return: wire
+
+      # The request for the AI prompt; `any` becomes "".
+      - def:
+          name: context_out
+          access: public
+          args: [[ctx, SkillContext]]
+          return: ContextWire
+          body:
+            - call: [<.ready]
+            - decl: [nms, ref<SkillNames>, <.names]
+            - decl: [wire, ContextWire]
+            - set: [wire.race, "${ctx.race}"]
+            - set: [wire.level, ctx.level]
+            - set: [wire.attributes, ctx.attributes]
+            - set: [wire.focus, ctx.focus]
+            - set: [wire.known, ctx.known]
+            - if: [{ neq: [ctx.school, SkillSchool.any] }, true]
+              then:
+                - set: [wire.school, { call: [nms.school, ctx.school] }]
+            - if: [{ neq: [ctx.use, SkillUse.any] }, true]
+              then:
+                - set: [wire.use, { call: [nms.use, ctx.use] }]
+            - set: [wire.tier, ctx.tier]
+            - set: [wire.source, { call: [nms.source, ctx.source] }]
+            - set: [wire.source_ref, "${ctx.source_ref}"]
+            - return: wire
+
+      # The request back from the AI job's context ("" school/use = any).
+      - def:
+          name: context_in
+          access: public
+          args: [[wire, ContextWire], [error, list<string>]]
+          return: SkillContext
+          body:
+            - call: [<.ready]
+            - decl: [nms, ref<SkillNames>, <.names]
+            - decl: [ctx, SkillContext]
+            - set: [ctx.race, "${wire.race}"]
+            - set: [ctx.level, wire.level]
+            - set: [ctx.attributes, wire.attributes]
+            - set: [ctx.focus, wire.focus]
+            - set: [ctx.known, wire.known]
+            - set: [ctx.school, SkillSchool.any]
+            - if: [{ gt: [wire.school.len, 0] }, true]
+              then:
+                - decl: [schools, list<string>, { call: [nms.schools] }]
+                - call: [schools.pop]
+                - set: [ctx.school, { call: [<.pick, error, "Context: school", wire.school, schools] }]
+            - set: [ctx.use, SkillUse.any]
+            - if: [{ gt: [wire.use.len, 0] }, true]
+              then:
+                - decl: [uses, list<string>, { call: [nms.uses] }]
+                - call: [uses.pop]
+                - set: [ctx.use, { call: [<.pick, error, "Context: use", wire.use, uses] }]
+            - set: [ctx.tier, wire.tier]
+            - set: [ctx.source, { call: [<.pick, error, "Context: source", wire.source, { call: [nms.sources] }] }]
+            - set: [ctx.source_ref, "${wire.source_ref}"]
+            - return: ctx
+
+      # An AI answer (JSON with names) as a Skill; unknown names go to `error`.
+      - def:
+          name: skill_json
+          access: public
+          args: [[json, string], [error, list<string>]]
+          return: Skill
+          body:
+            - decl: [wire, SkillWire, { call: [sys.deserialize, json, "SkillWire"] }]
+            - return: { call: [<.skill_in, wire, error] }

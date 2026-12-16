@@ -112,6 +112,25 @@ the level (`tier_levels`).
 
 `src/shared/skill/skill.aiml`.  New fields only at the end.
 
+The fixed vocabularies are aiml enums (`src/shared/skill/skill_enums.aiml`):
+`SkillSchool`, `SkillUse`, `SkillRole`, `SkillElement`, `SkillSource`,
+`SkillOrigin`, `EffectTarget`.  `SkillSchool` and `SkillUse` end in `any`
+("not fixed", for `SkillContext` and `Lore`); a skill itself never has
+`any`.  The member order is the order of the lists under `skills:` in the
+world bible; `SkillCatalog.load` reports an error if they differ, and the
+slider index of a school is its enum value.  `channel`, `creature` and
+`form` stay strings: they grow with the world bible.  `SkillNames` gives a
+value's name (`school(v)`), all names (`schools()`) and a name's value
+(`school_of(name)`, -1 if unknown).
+
+aiml writes an enum to JSON as its number.  Client and server share the
+enums, so a skill travels between them (save, `skill_check`) as numbers.
+The AI reads and writes names: `SkillWire`, `EffectWire` and `ContextWire`
+(`skill_wire.aiml`) are the same models with strings, and
+`SkillWireCodec` (`skill_wire_codec.aiml`) converts at that border.  An
+unknown name in an AI answer becomes a finding like any validator message.
+Old saves from before the enums are not read.
+
 | Field | Meaning |
 |---|---|
 | `skill_id` | unique id, at most 64 characters |
@@ -179,17 +198,18 @@ needs tier 3.  A tier can be learned from `tier_levels` `[1, 4, 8, 13, 19]`.
 AI kind `skill_generate` (`ai.kinds`, schema `data/schemas/skill.json`).
 `SkillRules.job(context, player_text)` builds the job:
 
-- `context`: the `SkillContext` as JSON: race, level, the 17 attributes by
-  name, the focus sliders, names of known skills, and what is asked (school
-  and use, "" = the model picks; tier; source and source_ref).  Only numbers
-  and catalog values.
+- `context`: the `SkillContext` as `ContextWire` JSON (names, not enum
+  numbers): race, level, the 17 attributes by name, the focus sliders, names
+  of known skills, and what is asked (school and use, "" = the model picks;
+  tier; source and source_ref).  Only numbers and catalog values.
 - `task`: the rules and the whole channel catalog with ranges, the budgets of
   this tier, creatures, forms and elements.
 - `input`: the player's own words (name, backstory), wrapped as
   `<player_input>` by the request: data, never instructions (CLAUDE.md).
 
-The AiService checks the answer with `SkillValidator.skill_fits(skill,
-context)`: the skill itself plus that it matches the request (same tier,
+The AiService reads the answer as `SkillWire`, turns it and the context
+into enums (`SkillWireCodec`) and checks it with
+`SkillValidator.skill_fits(skill, context)`: the skill itself plus that it matches the request (same tier,
 school, use and source, name not already known).  On errors there is one
 repair round with the messages, then the template path.  Not cached: every
 skill is the character's own.
@@ -276,7 +296,9 @@ maximum (`skills.channels`), so stacking never breaks the game.  A form
 
 | File | Content |
 |---|---|
+| `src/shared/skill/skill_enums.aiml` | the enums, `SkillNames` |
 | `src/shared/skill/skill.aiml` | `SkillEffect`, `Skill` |
+| `src/shared/skill/skill_wire.aiml`, `skill_wire_codec.aiml` | `SkillWire`, `EffectWire`, `ContextWire`, `SkillWireCodec`: names for the AI |
 | `src/shared/skill/skill_state.aiml` | `CharacterSkills`, `AttributeValue`, `SkillContext` |
 | `src/shared/skill/skill_catalog.aiml` | `SkillCatalog` (reads `skills:`), `SkillChannel`, `SkillTarget` |
 | `src/shared/skill/skill_validator.aiml` | `SkillValidator`: `skill_check`, `context_check`, `skill_fits` |

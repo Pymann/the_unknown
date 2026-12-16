@@ -16,14 +16,14 @@
 
 - def:
     name: effect
-    args: [[channel, string], [amount, i32], [seconds, i32], [target, string]]
+    args: [[channel, string], [amount, i32], [seconds, i32], [target, EffectTarget]]
     return: SkillEffect
     body:
       - decl: [made, SkillEffect]
       - set: [made.channel, "${channel}"]
       - set: [made.amount, amount]
       - set: [made.seconds, seconds]
-      - set: [made.target, "${target}"]
+      - set: [made.target, target]
       - return: made
 
 # Summoning, active: two skeletons for a minute, a little help on the hit.
@@ -35,22 +35,22 @@
       - set: [skill.skill_id, "sk_bone_call"]
       - set: [skill.name, "Bone Call"]
       - set: [skill.description, "Two old soldiers climb out of the ground and fight beside you."]
-      - set: [skill.school, "summoning"]
-      - set: [skill.use, "active"]
-      - set: [skill.role, "summon"]
-      - set: [skill.element, "shadow"]
+      - set: [skill.school, SkillSchool.summoning]
+      - set: [skill.use, SkillUse.active]
+      - set: [skill.role, SkillRole.summon]
+      - set: [skill.element, SkillElement.shadow]
       - set: [skill.tier, 1]
       - set: [skill.cooldown_s, 90]
       - call: [skill.scales_with.push, "power"]
       - call: [skill.scales_with.push, "will"]
       # 2/3 of summon.count max = 66 %, plus 10/60 strike.chance = 16 %: 82 % of 100
-      - call: [skill.effects.push, { call: [effect, "summon.count", 2, 60, "self"] }]
-      - call: [skill.effects.push, { call: [effect, "strike.chance", 10, 0, "enemy"] }]
+      - call: [skill.effects.push, { call: [effect, "summon.count", 2, 60, EffectTarget.self] }]
+      - call: [skill.effects.push, { call: [effect, "strike.chance", 10, 0, EffectTarget.enemy] }]
       - set: [skill.creature, "skeleton"]
-      - set: [skill.source, "essence"]
+      - set: [skill.source, SkillSource.essence]
       - set: [skill.source_ref, "necromancer"]
       - set: [skill.story, "Taken from the dust of the necromancer at the old well."]
-      - set: [skill.origin, "ai"]
+      - set: [skill.origin, SkillOrigin.ai]
       - return: skill
 
 # Martial, passive: a bit more strength, always on.
@@ -62,20 +62,20 @@
       - set: [skill.skill_id, "sk_iron_grip"]
       - set: [skill.name, "Iron Grip"]
       - set: [skill.description, "Your hands remember every blade they held."]
-      - set: [skill.school, "martial"]
-      - set: [skill.use, "passive"]
-      - set: [skill.role, "none"]
-      - set: [skill.element, "none"]
+      - set: [skill.school, SkillSchool.martial]
+      - set: [skill.use, SkillUse.passive]
+      - set: [skill.role, SkillRole.none]
+      - set: [skill.element, SkillElement.none]
       - set: [skill.tier, 1]
       - set: [skill.cooldown_s, 0]
       - call: [skill.scales_with.push, "strength"]
       # 1/3 attr = 33 %, 5/20 hit.force = 25 %: 58 % of 60
-      - call: [skill.effects.push, { call: [effect, "attr.strength", 1, 0, "self"] }]
-      - call: [skill.effects.push, { call: [effect, "hit.force", 5, 0, "self"] }]
-      - set: [skill.source, "deed"]
+      - call: [skill.effects.push, { call: [effect, "attr.strength", 1, 0, EffectTarget.self] }]
+      - call: [skill.effects.push, { call: [effect, "hit.force", 5, 0, EffectTarget.self] }]
+      - set: [skill.source, SkillSource.deed]
       - set: [skill.source_ref, "hit"]
       - set: [skill.story, "A thousand blows on the training post."]
-      - set: [skill.origin, "template"]
+      - set: [skill.origin, SkillOrigin.template]
       - return: skill
 
 # Transformation, mechanic: the mountaineer.
@@ -87,18 +87,18 @@
       - set: [skill.skill_id, "sk_goat_step"]
       - set: [skill.name, "Goat Step"]
       - set: [skill.description, "Rock is a road to you now."]
-      - set: [skill.school, "transformation"]
-      - set: [skill.use, "mechanic"]
-      - set: [skill.role, "none"]
-      - set: [skill.element, "earth"]
+      - set: [skill.school, SkillSchool.transformation]
+      - set: [skill.use, SkillUse.mechanic]
+      - set: [skill.role, SkillRole.none]
+      - set: [skill.element, SkillElement.earth]
       - set: [skill.tier, 1]
       - set: [skill.cooldown_s, 0]
       # climb: a switch costs 100 %, mechanic tier 1 allows 100 %
-      - call: [skill.effects.push, { call: [effect, "climb", 1, 0, "self"] }]
-      - set: [skill.source, "deed"]
+      - call: [skill.effects.push, { call: [effect, "climb", 1, 0, EffectTarget.self] }]
+      - set: [skill.source, SkillSource.deed]
       - set: [skill.source_ref, "climb"]
       - set: [skill.story, "Learned on the cliffs above the mist."]
-      - set: [skill.origin, "ai"]
+      - set: [skill.origin, SkillOrigin.ai]
       - return: skill
 
 - def:
@@ -170,11 +170,11 @@
       - decl: [row, SkillChannel, { call: [cat.channel, "attr.will"] }]
       - decl: [no_row, SkillChannel, { call: [cat.channel, "attr.luck"] }]
       - decl: [buff_row, SkillChannel, { call: [cat.channel, "buff.attr.strength"] }]
-      - if: [{ or: [{ neq: [row.name, "attr.*"] }, { neq: [no_row.name, ""] }, { neq: [buff_row.use, "active"] }] }, true]
+      - if: [{ or: [{ neq: [row.name, "attr.*"] }, { neq: [no_row.name, ""] }, { neq: [buff_row.use, SkillUse.active] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "parameter channels: '${row.name}' '${no_row.name}' '${buff_row.use}'"] }] }]
       # tiers from level
-      - if: [{ or: [{ neq: [{ call: [cat.tier_cap, 1] }, 1] }, { neq: [{ call: [cat.tier_cap, 4] }, 2] }, { neq: [{ call: [cat.tier_cap, 30] }, 5] }, { neq: [{ call: [cat.budget, 2, "passive"] }, 96] }] }, true]
+      - if: [{ or: [{ neq: [{ call: [cat.tier_cap, 1] }, 1] }, { neq: [{ call: [cat.tier_cap, 4] }, 2] }, { neq: [{ call: [cat.tier_cap, 30] }, 5] }, { neq: [{ call: [cat.budget, 2, SkillUse.passive] }, 96] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "tier_cap or budget"] }] }]
 
@@ -196,43 +196,43 @@
 
       # catalog values and texts
       - decl: [bad, Skill, { call: [bone_call] }]
-      - set: [bad.school, "necromancy"]
+      - set: [bad.school, 99]
       - set: [bad.name, ""]
-      - set: [red, { +: [red, { call: [rejects, kit, bad, "School 'necromancy'", "unknown school"] }] }]
+      - set: [red, { +: [red, { call: [rejects, kit, bad, "School 99 is not in the catalog", "school out of range"] }] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "Name is empty", "empty name"] }] }]
       # channel: unknown, wrong use, out of range, used twice
       - set: [bad, { call: [bone_call] }]
-      - call: [bad.effects.push, { call: [effect, "fireball", 1, 0, "enemy"] }]
+      - call: [bad.effects.push, { call: [effect, "fireball", 1, 0, EffectTarget.enemy] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "channel is not in the catalog", "unknown channel"] }] }]
       - set: [bad, { call: [iron_grip] }]
-      - call: [bad.effects.push, { call: [effect, "strike.force", 5, 0, "self"] }]
+      - call: [bad.effects.push, { call: [effect, "strike.force", 5, 0, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "channel is for active skills", "active channel on passive"] }] }]
       - set: [bad, { call: [iron_grip] }]
-      - idx: [bad.effects, 0, { call: [effect, "attr.strength", 9, 0, "self"] }]
+      - idx: [bad.effects, 0, { call: [effect, "attr.strength", 9, 0, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "amount 9 is not between 1 and 3", "amount too high"] }] }]
       - set: [bad, { call: [iron_grip] }]
-      - idx: [bad.effects, 0, { call: [effect, "attr.luck", 1, 0, "self"] }]
+      - idx: [bad.effects, 0, { call: [effect, "attr.luck", 1, 0, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "channel is not in the catalog", "unknown attribute"] }] }]
       - set: [bad, { call: [iron_grip] }]
-      - idx: [bad.effects, 0, { call: [effect, "hit.force", 2, 0, "self"] }]
+      - idx: [bad.effects, 0, { call: [effect, "hit.force", 2, 0, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "used twice", "channel twice"] }] }]
       # seconds: a summon needs a lifetime, a passive effect has none
       - set: [bad, { call: [bone_call] }]
-      - idx: [bad.effects, 0, { call: [effect, "summon.count", 2, 0, "self"] }]
+      - idx: [bad.effects, 0, { call: [effect, "summon.count", 2, 0, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "seconds 0 is not between 1 and 120", "summon without lifetime"] }] }]
       - set: [bad, { call: [iron_grip] }]
-      - idx: [bad.effects, 1, { call: [effect, "hit.force", 5, 30, "self"] }]
+      - idx: [bad.effects, 1, { call: [effect, "hit.force", 5, 30, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "seconds must be 0", "passive with duration"] }] }]
       # targets: unknown, not for this use
       - set: [bad, { call: [goat_step] }]
-      - idx: [bad.effects, 0, { call: [effect, "climb", 1, 0, "group"] }]
+      - idx: [bad.effects, 0, { call: [effect, "climb", 1, 0, EffectTarget.group] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "cannot aim at 'group'", "mechanic on group"] }] }]
       # budget: group costs 150 %, so the same passive on the group is too dear
       - set: [bad, { call: [iron_grip] }]
-      - idx: [bad.effects, 1, { call: [effect, "hit.force", 5, 0, "group"] }]
+      - idx: [bad.effects, 1, { call: [effect, "hit.force", 5, 0, EffectTarget.group] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "tier 1 passive allows 60 %", "group budget"] }] }]
       - set: [bad, { call: [bone_call] }]
-      - idx: [bad.effects, 1, { call: [effect, "strike.force", 80, 0, "enemy"] }]
+      - idx: [bad.effects, 1, { call: [effect, "strike.force", 80, 0, EffectTarget.enemy] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "Effects cost 166 %", "over budget"] }] }]
       - set: [bad.tier, 3]
       - set: [red, { +: [red, { call: [accepts, kit, bad, "same skill at tier 3"] }] }]
@@ -251,16 +251,16 @@
       # a mechanic skill used on purpose: night sight for a while
       - set: [bad, { call: [goat_step] }]
       - set: [bad.cooldown_s, 120]
-      - idx: [bad.effects, 0, { call: [effect, "night_sight", 1, 60, "self"] }]
+      - idx: [bad.effects, 0, { call: [effect, "night_sight", 1, 60, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [accepts, kit, bad, "night sight on purpose"] }] }]
       # roles
       - set: [bad, { call: [bone_call] }]
-      - set: [bad.role, "heal"]
+      - set: [bad.role, SkillRole.heal]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "Role 'heal' needs at least one effect", "role without effect"] }] }]
-      - set: [bad.role, "none"]
+      - set: [bad.role, SkillRole.none]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "needs a role other than 'none'", "active without role"] }] }]
       - set: [bad, { call: [iron_grip] }]
-      - set: [bad.role, "buff"]
+      - set: [bad.role, SkillRole.buff]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "has role 'none', not 'buff'", "passive with role"] }] }]
       # creature and form
       - set: [bad, { call: [bone_call] }]
@@ -278,17 +278,17 @@
       - set: [red, { +: [red, { call: [rejects, kit, bad, "attribute 'luck'", "unknown attribute in scales_with"] }] }]
       # too many effects
       - set: [bad, { call: [iron_grip] }]
-      - call: [bad.effects.push, { call: [effect, "dodge.chance", 2, 0, "self"] }]
-      - call: [bad.effects.push, { call: [effect, "supply.max", 1, 0, "self"] }]
+      - call: [bad.effects.push, { call: [effect, "dodge.chance", 2, 0, EffectTarget.self] }]
+      - call: [bad.effects.push, { call: [effect, "supply.max", 1, 0, EffectTarget.self] }]
       - set: [red, { +: [red, { call: [rejects, kit, bad, "allowed are 1 to 3", "four effects"] }] }]
 
       # fit to the request
       - decl: [ctx, SkillContext]
       - set: [ctx.level, 3]
-      - set: [ctx.school, "summoning"]
-      - set: [ctx.use, "active"]
+      - set: [ctx.school, SkillSchool.summoning]
+      - set: [ctx.use, SkillUse.active]
       - set: [ctx.tier, 1]
-      - set: [ctx.source, "essence"]
+      - set: [ctx.source, SkillSource.essence]
       - set: [ctx.source_ref, "necromancer"]
       - call: [ctx.known.push, "Iron Grip"]
       - decl: [fit, list<string>, { call: [kit.skills.skill_fits, { call: [bone_call] }, ctx] }]
@@ -299,7 +299,7 @@
       - decl: [other, Skill, { call: [bone_call] }]
       - set: [other.name, "iron grip"]
       - set: [other.tier, 2]
-      - set: [other.school, "occult"]
+      - set: [other.school, SkillSchool.occult]
       - set: [other.source_ref, "lich"]
       - set: [fit, { call: [kit.skills.skill_fits, other, ctx] }]
       - decl: [joined, string, { call: [fit.join, " | "] }]
@@ -312,6 +312,32 @@
       - if: [{ eq: [ctx_error.len, 0] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "tier 3 at level 3 accepted"] }] }]
+
+      # names at the border to the AI (SkillWireCodec): the AI writes names,
+      # the game keeps enums; out and back in gives the same skill
+      - decl: [codec, ptr<SkillWireCodec>, { new: SkillWireCodec }]
+      - decl: [bone, Skill, { call: [bone_call] }]
+      - decl: [wire, SkillWire, { call: [codec.skill_out, bone] }]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - decl: [answer, string, { call: [sys.serialize, wire, style] }]
+      - if: [{ or: [{ eq: [{ call: [answer.contains, "\"school\":\"summoning\""] }, false] }, { eq: [{ call: [answer.contains, "\"target\":\"self\""] }, false] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "names on the wire: ${answer}"] }] }]
+      - decl: [wrong, list<string>]
+      - decl: [back, Skill, { call: [codec.skill_json, answer, wrong] }]
+      - decl: [first_effect, SkillEffect, { at: [back.effects, 0] }]
+      - if: [{ or: [{ gt: [wrong.len, 0] }, { neq: [back.school, SkillSchool.summoning] }, { neq: [back.role, SkillRole.summon] }, { neq: [back.origin, bone.origin] }, { neq: [first_effect.target, EffectTarget.self] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "skill back from names"] }] }]
+      - set: [red, { +: [red, { call: [accepts, kit, back, "skill back from names"] }] }]
+      - set: [wire.school, "necromancy"]
+      - set: [wire.element, "glitter"]
+      - decl: [odd, Skill, { call: [codec.skill_in, wire, wrong] }]
+      - decl: [wrong_text, string, { call: [wrong.join, " | "] }]
+      - if: [{ or: [{ neq: [wrong.len, 2] }, { eq: [{ call: [wrong_text.contains, "School 'necromancy' is not in the catalog"] }, false] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "unknown names from the AI: ${wrong_text}"] }] }]
 
       - if: [{ eq: [red, 0] }, true]
         then:

@@ -1,0 +1,283 @@
+# The fixed vocabularies of a skill as aiml enums (doc/spec/skills.md,
+# "The model").  Their order is the order of the lists under `skills:` in the
+# world bible; SkillCatalog.load checks that both agree, so the bible stays
+# the place where a player-facing word is read and the AI schema
+# (data/schemas/skill.json) offers the same names.
+#
+# aiml writes an enum to JSON as its number.  Between client and server that
+# is fine (both are built from this file).  The AI reads and writes names:
+# SkillWireCodec turns a Skill into SkillWire and back (skill_wire.aiml).
+#
+# `any` (school, use) stands for "not fixed": the AI or the rules pick.
+# Append new members only at the END.
+
+- enum:
+    name: SkillSchool
+    wire: true
+    values: [faith, summoning, martial, elemental, transformation, occult, any]
+
+- enum:
+    name: SkillUse
+    wire: true
+    values: [active, passive, mechanic, any]
+
+- enum:
+    name: SkillRole
+    wire: true
+    values: [damage, heal, buff, debuff, summon, transform, none]
+
+- enum:
+    name: SkillElement
+    wire: true
+    values: [none, fire, frost, storm, earth, light, shadow, blood, poison]
+
+- enum:
+    name: SkillSource
+    wire: true
+    values: [start, essence, book, scroll, rune, tablet, crystal, teacher, deed, quest]
+
+- enum:
+    name: SkillOrigin
+    wire: true
+    values: [template, ai]
+
+- enum:
+    name: EffectTarget
+    wire: true
+    values: [self, enemy, ally, group, area]
+
+# Names and values of the enums above: `school(v)` is the name of a value,
+# `schools()` all names in order, `school_of(name)` the value (-1: unknown).
+- class:
+    name: SkillNames
+    methods:
+      - def:
+          name: school
+          access: public
+          args: [[value, SkillSchool]]
+          return: string
+          body:
+            - return: { call: [enums.name, "SkillSchool", value] }
+
+      - def:
+          name: schools
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [value, i32, 0]
+            - decl: [label, string, { call: [enums.name, "SkillSchool", 0] }]
+            - while:
+                condition: { gt: [label.len, 0] }
+                body:
+                  - call: [out.push, label]
+                  - set: [value, { +: [value, 1] }]
+                  - set: [label, { call: [enums.name, "SkillSchool", value] }]
+            - return: out
+
+      - def:
+          name: school_of
+          access: public
+          args: [[label, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.schools] }]
+            - return: { call: [all.index_of, label] }
+
+      - def:
+          name: use
+          access: public
+          args: [[value, SkillUse]]
+          return: string
+          body:
+            - return: { call: [enums.name, "SkillUse", value] }
+
+      - def:
+          name: uses
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [value, i32, 0]
+            - decl: [label, string, { call: [enums.name, "SkillUse", 0] }]
+            - while:
+                condition: { gt: [label.len, 0] }
+                body:
+                  - call: [out.push, label]
+                  - set: [value, { +: [value, 1] }]
+                  - set: [label, { call: [enums.name, "SkillUse", value] }]
+            - return: out
+
+      - def:
+          name: use_of
+          access: public
+          args: [[label, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.uses] }]
+            - return: { call: [all.index_of, label] }
+
+      - def:
+          name: role
+          access: public
+          args: [[value, SkillRole]]
+          return: string
+          body:
+            - return: { call: [enums.name, "SkillRole", value] }
+
+      - def:
+          name: roles
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [value, i32, 0]
+            - decl: [label, string, { call: [enums.name, "SkillRole", 0] }]
+            - while:
+                condition: { gt: [label.len, 0] }
+                body:
+                  - call: [out.push, label]
+                  - set: [value, { +: [value, 1] }]
+                  - set: [label, { call: [enums.name, "SkillRole", value] }]
+            - return: out
+
+      - def:
+          name: role_of
+          access: public
+          args: [[label, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.roles] }]
+            - return: { call: [all.index_of, label] }
+
+      - def:
+          name: element
+          access: public
+          args: [[value, SkillElement]]
+          return: string
+          body:
+            - return: { call: [enums.name, "SkillElement", value] }
+
+      - def:
+          name: elements
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [value, i32, 0]
+            - decl: [label, string, { call: [enums.name, "SkillElement", 0] }]
+            - while:
+                condition: { gt: [label.len, 0] }
+                body:
+                  - call: [out.push, label]
+                  - set: [value, { +: [value, 1] }]
+                  - set: [label, { call: [enums.name, "SkillElement", value] }]
+            - return: out
+
+      - def:
+          name: element_of
+          access: public
+          args: [[label, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.elements] }]
+            - return: { call: [all.index_of, label] }
+
+      - def:
+          name: source
+          access: public
+          args: [[value, SkillSource]]
+          return: string
+          body:
+            - return: { call: [enums.name, "SkillSource", value] }
+
+      - def:
+          name: sources
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [value, i32, 0]
+            - decl: [label, string, { call: [enums.name, "SkillSource", 0] }]
+            - while:
+                condition: { gt: [label.len, 0] }
+                body:
+                  - call: [out.push, label]
+                  - set: [value, { +: [value, 1] }]
+                  - set: [label, { call: [enums.name, "SkillSource", value] }]
+            - return: out
+
+      - def:
+          name: source_of
+          access: public
+          args: [[label, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.sources] }]
+            - return: { call: [all.index_of, label] }
+
+      - def:
+          name: origin
+          access: public
+          args: [[value, SkillOrigin]]
+          return: string
+          body:
+            - return: { call: [enums.name, "SkillOrigin", value] }
+
+      - def:
+          name: origins
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [value, i32, 0]
+            - decl: [label, string, { call: [enums.name, "SkillOrigin", 0] }]
+            - while:
+                condition: { gt: [label.len, 0] }
+                body:
+                  - call: [out.push, label]
+                  - set: [value, { +: [value, 1] }]
+                  - set: [label, { call: [enums.name, "SkillOrigin", value] }]
+            - return: out
+
+      - def:
+          name: origin_of
+          access: public
+          args: [[label, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.origins] }]
+            - return: { call: [all.index_of, label] }
+
+      - def:
+          name: target
+          access: public
+          args: [[value, EffectTarget]]
+          return: string
+          body:
+            - return: { call: [enums.name, "EffectTarget", value] }
+
+      - def:
+          name: targets
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [value, i32, 0]
+            - decl: [label, string, { call: [enums.name, "EffectTarget", 0] }]
+            - while:
+                condition: { gt: [label.len, 0] }
+                body:
+                  - call: [out.push, label]
+                  - set: [value, { +: [value, 1] }]
+                  - set: [label, { call: [enums.name, "EffectTarget", value] }]
+            - return: out
+
+      - def:
+          name: target_of
+          access: public
+          args: [[label, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.targets] }]
+            - return: { call: [all.index_of, label] }

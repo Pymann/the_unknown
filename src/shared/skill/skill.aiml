@@ -7,7 +7,11 @@
 # bible with an amount inside the channel's range.  The AI writes skills
 # (AI kind `skill_generate`, schema data/schemas/skill.json); the
 # SkillValidator checks every one before it is kept.
+# School, use, role, element, source, origin and target are enums
+# (skill_enums.aiml); the AI exchanges them by name (SkillWire).
 # Append new fields only at the END.
+
+- import: "src/shared/skill/skill_enums.aiml"
 
 - model:
     name: SkillEffect
@@ -18,8 +22,7 @@
       - [amount,  i32]
       # how long it lasts; 0 = instant or always on
       - [seconds, i32]
-      # self, enemy, ally, group, area
-      - [target,  string]
+      - [target,  EffectTarget]
 
 - model:
     name: Skill
@@ -28,13 +31,11 @@
       - [name,        string]
       # what it does, in the tone of the world (player-facing)
       - [description, string]
-      # faith, summoning, martial, elemental, transformation, occult
-      - [school,      string]
-      # active, passive, mechanic
-      - [use,         string]
-      # damage, heal, buff, debuff, summon, transform; none for passive/mechanic
-      - [role,        string]
-      - [element,     string]
+      - [school,      SkillSchool]
+      - [use,         SkillUse]
+      # none for passive and mechanic skills
+      - [role,        SkillRole]
+      - [element,     SkillElement]
       # 1..5, sets the power budget
       - [tier,        i32]
       # seconds; 0 for passive (and always-on mechanic) skills
@@ -46,11 +47,10 @@
       - [creature,    string]
       # transform only: what the character turns into (skills.forms)
       - [form,        string]
-      # how it was learned: start, essence, book, teacher, deed, quest
-      - [source,      string]
+      # how it was learned
+      - [source,      SkillSource]
       # what it came from: enemy kind, item, NPC id, deed
       - [source_ref,  string]
       # one sentence how it fits this character's story
       - [story,       string]
-      # "template" or "ai"
-      - [origin,      string]
+      - [origin,      SkillOrigin]

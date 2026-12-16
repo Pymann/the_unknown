@@ -53,8 +53,7 @@
             - if: [{ call: [<.kit.effects.always_on, skill] }, true]
               then:
                 - return: false
-            - decl: [uses, list<string>, ["active", "mechanic"]]
-            - return: { call: [uses.contains, skill.use] }
+            - return: { or: [{ eq: [skill.use, SkillUse.active] }, { eq: [skill.use, SkillUse.mechanic] }] }
 
       # The bar from the known skills (new skills are appended, so a slot
       # keeps its skill and its cooldown).
@@ -80,13 +79,13 @@
       - def:
           name: symbol
           access: public
-          args: [[school, string]]
+          args: [[school, SkillSchool]]
           return: string
           body:
-            - decl: [schools, list<string>, ["faith", "summoning", "martial", "elemental", "transformation", "occult"]]
+            # in school order (SkillSchool)
             - decl: [symbols, list<string>, ["scroll", "essence", "sword", "rune", "boots", "mist_spirit"]]
-            - decl: [spot, i32, { call: [schools.index_of, school] }]
-            - if: [{ lt: [spot, 0] }, true]
+            - decl: [spot, i32, school]
+            - if: [{ or: [{ lt: [spot, 0] }, { ge: [spot, symbols.len] }] }, true]
               then:
                 - return: "rune"
             - return: { at: [symbols, spot] }

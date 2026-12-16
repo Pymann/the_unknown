@@ -1,0 +1,51 @@
+# SkillWire: a skill as the AI reads and writes it, every vocabulary by name
+# (data/schemas/skill.json).  The game keeps skills as `Skill` with enums
+# (skill_enums.aiml); SkillWireCodec converts at the border to the AI (the
+# AI's answer in, the request context out).  Field for field like Skill and
+# SkillContext.
+
+- import: "src/shared/skill/skill_state.aiml"
+
+- model:
+    name: EffectWire
+    fields:
+      - [channel, string]
+      - [amount,  i32]
+      - [seconds, i32]
+      - [target,  string]
+
+- model:
+    name: SkillWire
+    fields:
+      - [skill_id,    string]
+      - [name,        string]
+      - [description, string]
+      - [school,      string]
+      - [use,         string]
+      - [role,        string]
+      - [element,     string]
+      - [tier,        i32]
+      - [cooldown_s,  i32]
+      - [scales_with, list<string>]
+      - [effects,     list<EffectWire>]
+      - [creature,    string]
+      - [form,        string]
+      - [source,      string]
+      - [source_ref,  string]
+      - [story,       string]
+      - [origin,      string]
+
+# The request as the AI sees it: school and use "" = the model picks.
+- model:
+    name: ContextWire
+    fields:
+      - [race,       string]
+      - [level,      i32]
+      - [attributes, list<AttributeValue>]
+      - [focus,      list<i32>]
+      - [known,      list<string>]
+      - [school,     string]
+      - [use,        string]
+      - [tier,       i32]
+      - [source,     string]
+      - [source_ref, string]

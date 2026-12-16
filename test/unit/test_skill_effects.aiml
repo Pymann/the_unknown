@@ -17,7 +17,7 @@
 
 - def:
     name: template
-    args: [[play, ref<SkillPlay>], [school, string], [use, string]]
+    args: [[play, ref<SkillPlay>], [school, SkillSchool], [use, SkillUse]]
     return: Skill
     body:
       - decl: [ctx, SkillContext]
@@ -30,7 +30,7 @@
 # A skill of its own with one effect (mechanic or passive, always on).
 - def:
     name: simple
-    args: [[use, string], [channel, string], [amount, i32]]
+    args: [[use, SkillUse], [channel, string], [amount, i32]]
     return: Skill
     body:
       - decl: [skill, Skill]
@@ -52,8 +52,8 @@
       - decl: [eff, ref<SkillEffects>, play.kit.effects]
 
       # 1. sums: two passive dodge skills add up; buffs are capped and run out
-      - call: [play.state.skills.push, { call: [template, play, "faith", "passive"] }]
-      - call: [play.state.skills.push, { call: [template, play, "transformation", "passive"] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.faith, SkillUse.passive] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.transformation, SkillUse.passive] }]
       - decl: [dodge, i32, { call: [eff.sum, play.state, "dodge.chance"] }]
       - if: [{ neq: [dodge, 16] }, true]
         then:
@@ -78,14 +78,14 @@
       - call: [play.state.skills.clear]
 
       # 2. the bar: active skills in order, passive ones stay off it
-      - call: [play.state.skills.push, { call: [template, play, "martial", "passive"] }]
-      - call: [play.state.skills.push, { call: [template, play, "martial", "active"] }]
-      - call: [play.state.skills.push, { call: [template, play, "faith", "active"] }]
-      - call: [play.state.skills.push, { call: [template, play, "summoning", "active"] }]
-      - call: [play.state.skills.push, { call: [template, play, "transformation", "active"] }]
-      - call: [play.state.skills.push, { call: [template, play, "occult", "active"] }]
-      - call: [play.state.skills.push, { call: [template, play, "martial", "mechanic"] }]
-      - call: [play.state.skills.push, { call: [template, play, "transformation", "mechanic"] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.martial, SkillUse.passive] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.martial, SkillUse.active] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.faith, SkillUse.active] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.summoning, SkillUse.active] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.transformation, SkillUse.active] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.occult, SkillUse.active] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.martial, SkillUse.mechanic] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillSchool.transformation, SkillUse.mechanic] }]
       - decl: [bar, list<string>, { call: [play.bar_symbols] }]
       - decl: [bar_text, string, { call: [bar.join, ","] }]
       - if: [{ neq: [bar_text, "sword,scroll,essence,boots,mist_spirit,,"] }, true]
@@ -239,9 +239,9 @@
           - set: [field.enemy_slow_pct, 0]
 
       # 6. mechanic channels: extra practice, healing after a victory, trade
-      - call: [play.state.skills.push, { call: [simple, "mechanic", "practice.attr.strength", 50] }]
-      - call: [play.state.skills.push, { call: [simple, "passive", "heal.after_victory", 2] }]
-      - call: [play.state.skills.push, { call: [simple, "mechanic", "trade.price", 10] }]
+      - call: [play.state.skills.push, { call: [simple, SkillUse.mechanic, "practice.attr.strength", 50] }]
+      - call: [play.state.skills.push, { call: [simple, SkillUse.passive, "heal.after_victory", 2] }]
+      - call: [play.state.skills.push, { call: [simple, SkillUse.mechanic, "trade.price", 10] }]
       - if: [{ neq: [{ call: [play.effect, "trade.price"] }, 10] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "trade price"] }] }]

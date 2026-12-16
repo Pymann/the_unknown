@@ -46,9 +46,10 @@
       - [level_per_tier, i32, 3, { access: public }]
       # special enemies that may leave an essence (skills.essence_drops)
       - [drop_kinds,   list<string>, null, { access: public }]
-      - [drop_schools, list<string>, null, { access: public }]
+      - [drop_schools, list<SkillSchool>, null, { access: public }]
       - [drop_chances, list<i32>,    null, { access: public }]
       - [error, string, "", { access: public }]
+      - [names, ptr<SkillNames>, null, { access: public }]
     methods:
       - def:
           name: number_read
@@ -97,6 +98,7 @@
                   - call: [<.kinds.push, row]
                   - set: [idx, { +: [idx, 1] }]
 
+            - set: [<.names, { new: SkillNames }]
             - decl: [drops, ref<yaml_node>, { call: [yaml.get, sec, "essence_drops"] }]
             - decl: [d_idx, i32, 0]
             - while:
@@ -104,7 +106,13 @@
                 body:
                   - decl: [d_line, ref<yaml_node>, { call: [yaml.item, drops, d_idx] }]
                   - call: [<.drop_kinds.push, { call: [yaml.scalar, { call: [yaml.item, d_line, 0] }] }]
-                  - call: [<.drop_schools.push, { call: [yaml.scalar, { call: [yaml.item, d_line, 1] }] }]
+                  - decl: [drop_school, string, { call: [yaml.scalar, { call: [yaml.item, d_line, 1] }] }]
+                  - decl: [school_no, i32, { call: [<.names.school_of, drop_school] }]
+                  - if: [{ lt: [school_no, 0] }, true]
+                    then:
+                      - set: [<.error, "${path}: essence drop with unknown school '${drop_school}'"]
+                      - set: [school_no, 0]
+                  - call: [<.drop_schools.push, school_no]
                   - decl: [chance, string, { call: [yaml.scalar, { call: [yaml.item, d_line, 2] }] }]
                   - call: [<.drop_chances.push, { call: [chance.parse_i32] }]
                   - set: [d_idx, { +: [d_idx, 1] }]
@@ -180,12 +188,17 @@
             - if: [{ eq: [row.kind.len, 0] }, true]
               then:
                 - call: [error.push, "Lore kind '${lore.kind}' is not in the catalog"]
-            - if: [{ and: [{ gt: [lore.school.len, 0] }, { eq: [{ call: [cat.schools.contains, lore.school] }, false] }] }, true]
+            - decl: [school_no, i32, lore.school]
+            - if: [{ and: [{ neq: [lore.school, SkillSchool.any] }, { or: [{ lt: [school_no, 0] }, { ge: [school_no, cat.schools.len] }] }] }, true]
               then:
-                - call: [error.push, "Lore school '${lore.school}' is not in the catalog"]
-            - if: [{ and: [{ gt: [lore.use.len, 0] }, { eq: [{ call: [cat.uses.contains, lore.use] }, false] }] }, true]
+                - call: [error.push, "Lore school ${school_no} is not in the catalog"]
+            - decl: [use_no, i32, lore.use]
+            - if: [{ and: [{ neq: [lore.use, SkillUse.any] }, { or: [{ lt: [use_no, 0] }, { ge: [use_no, cat.uses.len] }] }] }, true]
               then:
-                - call: [error.push, "Lore use '${lore.use}' is not in the catalog"]
+                - call: [error.push, "Lore use ${use_no} is not in the catalog"]
+            - if: [{ lt: [{ call: [<.names.source_of, lore.kind] }, 0] }, true]
+              then:
+                - call: [error.push, "Lore kind '${lore.kind}' is not a skill source"]
             - if: [{ or: [{ lt: [lore.tier, 1] }, { gt: [lore.tier, cat.tier_budget.len] }] }, true]
               then:
                 - call: [error.push, "Lore tier ${lore.tier} is not between 1 and ${cat.tier_budget.len}"]
@@ -201,7 +214,7 @@
           name: school_pick
           access: public
           args: [[state, ref<CharacterSkills>], [roll, i32]]
-          return: string
+          return: SkillSchool
           body:
             - call: [<.rules.ready, state]
             - decl: [cat, ref<SkillCatalog>, <.skill_catalog]
@@ -220,21 +233,22 @@
                   - decl: [weight, i32, { +: [{ at: [state.focus, idx] }, cat.focus_floor] }]
                   - if: [{ lt: [point, weight] }, true]
                     then:
-                      - return: { at: [cat.schools, idx] }
+                      - decl: [picked, SkillSchool, idx]
+                      - return: picked
                   - set: [point, { -: [point, weight] }]
                   - set: [idx, { +: [idx, 1] }]
-            - return: { at: [cat.schools, 0] }
+            - return: SkillSchool.faith
 
       # Chance in % that a find of `school` holds lore at all.
       - def:
           name: find_chance
           access: public
-          args: [[state, ref<CharacterSkills>], [school, string]]
+          args: [[state, ref<CharacterSkills>], [school, SkillSchool]]
           return: i32
           body:
             - call: [<.rules.ready, state]
-            - decl: [slot, i32, { call: [<.skill_catalog.schools.index_of, school] }]
-            - if: [{ lt: [slot, 0] }, true]
+            - decl: [slot, i32, school]
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, state.focus.len] }] }, true]
               then:
                 - return: <.find_base
             - return: { +: [<.find_base, { "/": [{ "*": [{ at: [state.focus, slot] }, <.find_focus] }, 100] }] }
@@ -252,7 +266,7 @@
             - if: [{ or: [{ lt: [rolls.len, 3] }, { eq: [<.kinds.len, 0] }] }, true]
               then:
                 - return: found
-            - decl: [school, string, { call: [<.school_pick, state, { at: [rolls, 0] }] }]
+            - decl: [school, SkillSchool, { call: [<.school_pick, state, { at: [rolls, 0] }] }]
             - if: [{ ge: [{ at: [rolls, 1] }, { call: [<.find_chance, state, school] }] }, true]
               then:
                 - return: found
@@ -270,7 +284,8 @@
               then:
                 - return: found
             - set: [found.kind, { at: [plain, { "%": [{ at: [rolls, 2] }, plain.len] }] }]
-            - set: [found.school, "${school}"]
+            - set: [found.school, school]
+            - set: [found.use, SkillUse.any]
             - set: [found.tier, { call: [<.tier_at, level] }]
             - set: [found.origin, "${origin}"]
             - return: found
@@ -279,12 +294,13 @@
       - def:
           name: essence
           access: public
-          args: [[enemy_kind, string], [level, i32], [school, string]]
+          args: [[enemy_kind, string], [level, i32], [school, SkillSchool]]
           return: Lore
           body:
             - decl: [drop, Lore]
             - set: [drop.kind, "essence"]
-            - set: [drop.school, "${school}"]
+            - set: [drop.school, school]
+            - set: [drop.use, SkillUse.any]
             - set: [drop.tier, { call: [<.tier_at, level] }]
             - set: [drop.origin, "${enemy_kind}"]
             - return: drop
@@ -299,12 +315,13 @@
             - decl: [row, LoreKind, { call: [<.kind_row, lore.kind] }]
             - decl: [thing, Item]
             - decl: [school, string, "the Unknown"]
-            - if: [{ gt: [lore.school.len, 0] }, true]
+            - decl: [school_name, string, { call: [<.names.school, lore.school] }]
+            - if: [{ neq: [lore.school, SkillSchool.any] }, true]
               then:
-                - decl: [head, string, { call: [lore.school.substr, 0, 1] }]
-                - decl: [tail, string, { call: [lore.school.substr, 1] }]
+                - decl: [head, string, { call: [school_name.substr, 0, 1] }]
+                - decl: [tail, string, { call: [school_name.substr, 1] }]
                 - set: [school, "${{ call: [head.upper] }}${tail}"]
-            - set: [thing.item_id, "lore_${lore.kind}_${lore.school}_${lore.tier}_${lore.origin}"]
+            - set: [thing.item_id, "lore_${lore.kind}_${school_name}_${lore.tier}_${lore.origin}"]
             - set: [thing.name, "${row.title} of ${school}"]
             - set: [thing.slot, ""]
             - set: [thing.symbol, "${row.symbol}"]
@@ -335,7 +352,7 @@
       - def:
           name: top_school
           args: [[state, ref<CharacterSkills>]]
-          return: string
+          return: SkillSchool
           body:
             - decl: [best, i32, 0]
             - decl: [idx, i32, 1]
@@ -346,7 +363,8 @@
                     then:
                       - set: [best, idx]
                   - set: [idx, { +: [idx, 1] }]
-            - return: { at: [<.skill_catalog.schools, best] }
+            - decl: [top, SkillSchool, best]
+            - return: top
 
       # Picking up / reading `thing`: an error for the player (the item stays),
       # or the SkillContext for the AI job.  A school left open goes to the
@@ -380,13 +398,13 @@
                 - set: [out.error, "${thing.name} is still too deep for you (level ${need})."]
                 - return: out
             - decl: [ask, SkillContext]
-            - set: [ask.school, "${lore.school}"]
-            - if: [{ eq: [ask.school.len, 0] }, true]
+            - set: [ask.school, lore.school]
+            - if: [{ eq: [ask.school, SkillSchool.any] }, true]
               then:
                 - set: [ask.school, { call: [<.top_school, state] }]
-            - set: [ask.use, "${lore.use}"]
+            - set: [ask.use, lore.use]
             - set: [ask.tier, lore.tier]
-            - set: [ask.source, "${lore.kind}"]
+            - set: [ask.source, { call: [<.names.source_of, lore.kind] }]
             - set: [ask.source_ref, "${lore.origin}"]
             - set: [out.context, { call: [<.rules.context, state, stats, race, ask] }]
             - decl: [row, LoreKind, { call: [<.kind_row, lore.kind] }]
