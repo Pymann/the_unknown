@@ -221,6 +221,11 @@
       - call: [keeper.battle_begin, spot, "black_hoods"]
       - set: [game.events.poll, 0.0]
       - call: [drv.wait_frames, 3]
+      # die Ortsanzeige zeigt die neue Zone, nicht mehr den Startort
+      - if: [{ neq: [{ call: [game.zone_name] }, far.zone.name] }, true]
+        then:
+          - print: ["FAIL the zone label shows '${{ call: [game.zone_name] }}', expected '${far.zone.name}'"]
+          - return: 1
       - if: [{ eq: [{ call: [game.events.skirmish.running] }, false] }, true]
         then:
           - print: ["FAIL no guild battle in '${far.zone.zone_id}'"]
