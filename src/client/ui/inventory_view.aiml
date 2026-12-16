@@ -1,6 +1,9 @@
 # InventoryView: Beutel (4x4) und Ausruestung als Pixel-Fenster.
 #
-# Tippen auf ein Fach waehlt es aus und zeigt Name, Beschreibung und Marken.
+# Tippen auf ein Fach waehlt es aus und zeigt Name, Beschreibung und Marken;
+# bei anlegbaren Items statt der Marken, was es im Kampf bringt (GearRules):
+# im Beutel als Vergleich mit dem, was auf seinem Platz getragen wird
+# (gruen besser, rot schlechter), angelegt seinen eigenen Bonus.
 # Der Aktionsknopf legt an (aus dem Beutel) oder ab (von der Ausruestung).
 # Leere Ausruestungsplaetze zeigen ein blasses Symbol ihres Platzes.
 # 340x290 Design-Pixel: passt in Quer- (640x360) und Hochformat (360x640).
@@ -8,6 +11,7 @@
 - import: "src/shared/player/inventory.aiml"
 - import: "src/client/ui/frame_painter.aiml"
 - import: "src/client/ui/pixel_symbols.aiml"
+- import: "src/shared/player/gear_rules.aiml"
 
 - prefab:
     name: InventoryPanel
@@ -67,6 +71,9 @@
       - { name: info_name, type: label, pos_x: 12, pos_y: 204, width: 236, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: info_text, type: label, pos_x: 12, pos_y: 221, width: 236, height: 48, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
       - { name: info_tags, type: label, pos_x: 12, pos_y: 270, width: 236, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_0, type: label, pos_x: 12, pos_y: 270, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_1, type: label, pos_x: 90, pos_y: 270, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_2, type: label, pos_x: 168, pos_y: 270, width: 80, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
       - { name: button_action, type: button, pos_x: 252, pos_y: 246, width: 80, height: 32, label: "EQUIP", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
 
 - class:
@@ -80,6 +87,11 @@
       - [stat_line, string, "", { access: public }]
       # bag slot of a lore item to read (tick returns 2), -1 = none
       - [read_slot, i32, -1, { access: public }]
+      # what worn items bring (Weltbibel `gear`)
+      - [gear, ptr<GearRules>, null, { access: public }]
+      # the hero's own values for the stat lines (without gear)
+      - [own_strength,  i32, 0, { access: public }]
+      - [own_dexterity, i32, 0, { access: public }]
     methods:
       - def:
           name: build
@@ -87,6 +99,8 @@
           args: [[painter, ref<FramePainter>], [inv, ref<Inventory>]]
           body:
             - set: [<.inventory, inv]
+            - set: [<.gear, { new: GearRules }]
+            - call: [<.gear.load_default]
             - set: [<.panel, { call: [engine.instantiate, "InventoryPanel"] }]
             - call: [painter.setup, 0]
             - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 340, 290] }]
@@ -113,13 +127,61 @@
 
       # Zwei kurze Zeilen fuer die linke Spalte unter der Ausruestung.  Mehr
       # passt nicht ueber die Trennlinie (sonst ragt es in die Item-Info).
+      # Staerke und Geschick mit dem, was die Ausruestung bringt, dazu der
+      # Schutz.  Die eigenen Werte merkt sich das Fenster fuer refresh.
       - def:
           name: stat_text_for
           access: public
           args: [[strength, i32], [dexterity, i32], [gold, i32]]
           return: string
           body:
-            - return: "Str ${strength}  Dex ${dexterity}\nGold ${gold}"
+            - set: [<.own_strength, strength]
+            - set: [<.own_dexterity, dexterity]
+            - decl: [worn, list<i32>, { call: [<.gear.worn, <.inventory] }]
+            - decl: [str_all, i32, { +: [strength, { at: [worn, 0] }] }]
+            - decl: [dex_all, i32, { +: [dexterity, { at: [worn, 1] }] }]
+            - decl: [ward, i32, { at: [worn, 2] }]
+            - return: "Str ${str_all}  Dex ${dex_all}\nWard ${ward}%  Gold ${gold}"
+
+      # Eine Zelle der Bonus-Zeile: Text und Farbe (gruen besser, rot schlechter).
+      - def:
+          name: gain_set
+          access: public
+          args: [[cell, i32], [label, string], [value, i32]]
+          body:
+            - decl: [name, string, "info_gain_${cell}"]
+            - call: [<.panel.set_text, name, { call: [<.gear.text_for, label, value] }]
+            - decl: [color, i32, 0x8A93C0FF]
+            - if: [{ gt: [value, 0] }, true]
+              then:
+                - set: [color, 0x7CDC6BFF]
+            - if: [{ lt: [value, 0] }, true]
+              then:
+                - set: [color, 0xE8604CFF]
+            - call: [<.panel.set_color, name, color]
+
+      # Die Bonus-Zeile: [staerke, geschick, schutz], nur was sich aendert,
+      # von links aufgefuellt; alles 0 = "No change".
+      - def:
+          name: gains_show
+          access: public
+          args: [[values, list<i32>]]
+          body:
+            - decl: [names, list<string>, ["Str", "Dex", "Ward"]]
+            - decl: [cell, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - if: [{ neq: [{ at: [values, idx] }, 0] }, true]
+                    then:
+                      - call: [<.gain_set, cell, { at: [names, idx] }, { at: [values, idx] }]
+                      - set: [cell, { +: [cell, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [cell, 0] }, true]
+              then:
+                - call: [<.gain_set, 0, "", 0]
+                - call: [<.panel.set_text, "info_gain_0", "No change"]
 
       - def:
           name: hide
@@ -169,6 +231,9 @@
                     else:
                       - call: [<.panel.set_child_visible, image, 0]
                   - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [<.stat_line.len, 0] }, true]
+              then:
+                - set: [<.stat_line, { call: [<.stat_text_for, <.own_strength, <.own_dexterity, <.inventory.gold] }]
             - call: [<.panel.set_text, "stat_text", <.stat_line]
             - call: [<.info_show]
 
@@ -180,6 +245,9 @@
             - call: [<.panel.set_text, "info_name", ""]
             - call: [<.panel.set_text, "info_text", "Tap a slot."]
             - call: [<.panel.set_text, "info_tags", ""]
+            - call: [<.panel.set_text, "info_gain_0", ""]
+            - call: [<.panel.set_text, "info_gain_1", ""]
+            - call: [<.panel.set_text, "info_gain_2", ""]
             - decl: [thing, Item]
             - if: [{ eq: [<.selection_kind, 1] }, true]
               then:
@@ -205,10 +273,37 @@
                 - return:
             - call: [<.panel.set_text, "info_name", thing.name]
             - call: [<.panel.set_text, "info_text", thing.description]
+            # Anlegbar: was es bringt statt der Marken
+            - if: [{ gt: [thing.slot.len, 0] }, true]
+              then:
+                - call: [<.panel.set_text, "info_text", { call: [<.gear_note, thing] }]
+                - if: [{ eq: [<.selection_kind, 2] }, true]
+                  then:
+                    - call: [<.gains_show, { call: [<.gear.bonus, thing] }]
+                  else:
+                    - call: [<.gains_show, { call: [<.gear.compare, <.inventory, thing] }]
+                - return:
             - if: [{ gt: [thing.tags.len, 0] }, true]
               then:
                 - decl: [list_of, string, { call: [thing.tags.join, ", "] }]
                 - call: [<.panel.set_text, "info_tags", "Tags: ${list_of}"]
+
+      # Beschreibung und darunter, womit die Bonus-Zeile verglichen wird.
+      - def:
+          name: gear_note
+          access: public
+          args: [[thing, Item]]
+          return: string
+          body:
+            - if: [{ eq: [<.selection_kind, 2] }, true]
+              then:
+                - return: "${thing.description}\nWorn, it gives:"
+            - decl: [place, i32, { call: [<.inventory.slot_index, thing.slot] }]
+            - if: [{ and: [{ ge: [place, 0] }, { eq: [{ call: [<.inventory.occupied, place] }, 1] }] }, true]
+              then:
+                - decl: [old, Item, { at: [<.inventory.equipment, place] }]
+                - return: "${thing.description}\nInstead of ${old.name}:"
+            - return: "${thing.description}\nPut on, it gives:"
 
       # Ein Takt.  Rueckgabe 1, wenn das Fenster geschlossen werden soll, 2 =
       # READ auf einem Lehr-Item in `read_slot`.

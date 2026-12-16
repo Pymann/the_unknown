@@ -554,6 +554,26 @@
       "tags": [
         "clothing"
       ]
+    },
+    {
+      "item_id": "iron_sword",
+      "name": "Iron Sword",
+      "slot": "weapon",
+      "symbol": "sword",
+      "description": "Heavier than it looks, and it bites.",
+      "tags": [
+        "weapon"
+      ]
+    },
+    {
+      "item_id": "chain_shirt",
+      "name": "Chain Shirt",
+      "slot": "body",
+      "symbol": "armor",
+      "description": "Iron rings. Stops a blade, slows the arm.",
+      "tags": [
+        "armor"
+      ]
     }
   ]
 }

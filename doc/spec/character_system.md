@@ -178,6 +178,27 @@ spaeter auf den Server wandern, liegen schon in `src/shared/combat/`.
   fuellt alle Vorraete.
 - **SaveState:** Die Werte stehen im `SaveState` (`stat_da`, `stats`).
 
+### Ausruestung und Gegnerstufe (Dezember 2026)
+
+Nikolai (16.12.2026): Der Spieler soll sehen, was ihm Ausruestung bringt und
+wie stark ein Gegner ist, und in der offenen Welt sollen Gegner zu seiner Stufe
+passen.
+
+- **Ausruestung** (`GearRules`, Weltbibel `gear`): jedes angelegte Item bringt
+  `[staerke, geschick, schutz]`.  Staerke und Geschick kommen im Kampf auf die
+  Seite des Helden (`HeroCombat.side`), Schutz zieht Prozentpunkte von der
+  Trefferchance der Gegner ab (`CombatField.gear_ward`, Summe hoechstens
+  `ward_max`).  Werte je item_id, sonst je Platz.  Im Beutel zeigt die Info den
+  Vergleich mit dem Getragenen (gruen besser, rot schlechter), beim Haendler
+  steht er hinter dem Preis.
+- **Gegnerstufe**: das Schild ueber dem naechsten Gegner zeigt `LV n`, rot ab
+  drei Stufen ueber dem Helden, orange darueber, hell gleich, gruen darunter.
+- **Mitwachsen** (`EnemyScaling`, Weltbibel `combat.scaling`): beim Aufstellen
+  auf der Karte steht jeder Gegner auf Heldenstufe +-`spread` (fest je
+  enemy_id), Bosse `boss_above` darueber; Vorraete und Attribute wachsen bzw.
+  schrumpfen mit.  Gespeichert bleibt die Vorlage, der Validator prueft sie
+  unveraendert.
+
 ## Character ohne Login
 
 Der Character wird beim Spielstart angelegt (RPC `join`: Name, Rasse).

@@ -1,0 +1,138 @@
+# Unit-Test GearRules: was angelegte Items bringen (Weltbibel `gear`), der
+# Vergleich mit dem getragenen Item und die Summe am Helden im Kampf.
+
+- import: "src/shared/player/gear_rules.aiml"
+- import: "src/client/world/combat_field.aiml"
+- import: "src/client/ui/trade_window.aiml"
+- import: "src/client/ui/inventory_view.aiml"
+
+- def:
+    name: thing
+    args: [[ident, string], [slot, string]]
+    return: Item
+    body:
+      - decl: [new, Item]
+      - set: [new.item_id, "${ident}"]
+      - set: [new.name, "${ident}"]
+      - set: [new.slot, "${slot}"]
+      - return: new
+
+- def:
+    name: same
+    args: [[got, list<i32>], [one, i32], [two, i32], [three, i32]]
+    return: bool
+    body:
+      - return: { and: [{ eq: [{ at: [got, 0] }, one] }, { eq: [{ at: [got, 1] }, two] }, { eq: [{ at: [got, 2] }, three] }] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [rules, ptr<GearRules>, { new: GearRules }]
+      - call: [rules.load_default]
+      - if: [{ gt: [rules.error.len, 0] }, true]
+        then:
+          - print: ["FAIL ${rules.error}"]
+          - return: 1
+
+      # 1. Bonus nach item_id, alte Spielstaende ("Short Sword") eingeschlossen.
+      - if: [{ eq: [{ call: [same, { call: [rules.bonus, { call: [thing, "short_sword", "weapon"] }] }, 2, 0, 0] }, false] }, true]
+        then:
+          - print: ["FAIL short_sword"]
+          - return: 1
+      - if: [{ eq: [{ call: [same, { call: [rules.bonus, { call: [thing, "Short Sword", "weapon"] }] }, 2, 0, 0] }, false] }, true]
+        then:
+          - print: ["FAIL 'Short Sword' from an old save"]
+          - return: 1
+      # 2. Unbekanntes anlegbares Item: nach Platz; nicht anlegbar: nichts.
+      - if: [{ eq: [{ call: [same, { call: [rules.bonus, { call: [thing, "odd_helmet", "head"] }] }, 0, 0, 2] }, false] }, true]
+        then:
+          - print: ["FAIL slot default for head"]
+          - return: 1
+      - if: [{ eq: [{ call: [same, { call: [rules.bonus, { call: [thing, "bread", ""] }] }, 0, 0, 0] }, false] }, true]
+        then:
+          - print: ["FAIL bread brings something"]
+          - return: 1
+
+      # 3. Vergleich: leerer Platz = ganzer Bonus, sonst der Unterschied.
+      - decl: [inv, ptr<Inventory>, { new: Inventory }]
+      - call: [inv.setup]
+      - decl: [chain, Item, { call: [thing, "chain_shirt", "body"] }]
+      - if: [{ eq: [{ call: [same, { call: [rules.compare, inv, chain] }, 0, -1, 9] }, false] }, true]
+        then:
+          - print: ["FAIL compare on an empty slot"]
+          - return: 1
+      - call: [inv.pick_up, { call: [thing, "leather_jerkin", "body"] }]
+      - call: [inv.equip, 0]
+      - if: [{ eq: [{ call: [same, { call: [rules.compare, inv, chain] }, 0, -1, 4] }, false] }, true]
+        then:
+          - print: ["FAIL chain shirt instead of leather jerkin"]
+          - return: 1
+      - call: [inv.pick_up, { call: [thing, "short_sword", "weapon"] }]
+      - call: [inv.equip, 0]
+      - decl: [iron, Item, { call: [thing, "iron_sword", "weapon"] }]
+      - if: [{ eq: [{ call: [same, { call: [rules.compare, inv, iron] }, 1, 0, 0] }, false] }, true]
+        then:
+          - print: ["FAIL iron sword instead of short sword"]
+          - return: 1
+
+      # 4. Summe am Helden: Staerke und Geschick auf seine Seite, Schutz ans Feld.
+      - if: [{ eq: [{ call: [same, { call: [rules.worn, inv] }, 2, 0, 5] }, false] }, true]
+        then:
+          - print: ["FAIL worn sum"]
+          - return: 1
+      - decl: [heroes, ptr<HeroCombat>, { new: HeroCombat }]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - decl: [stats, CharacterStats]
+      - set: [stats.level, 3]
+      - set: [stats.strength, 6]
+      - set: [stats.dexterity, 5]
+      - call: [heroes.gear_set, rules, inv, field]
+      - if: [{ or: [{ eq: [{ call: [same, { call: [heroes.side, stats] }, 3, 8, 5] }, false] }, { neq: [field.gear_ward, 5] }] }, true]
+        then:
+          - print: ["FAIL hero side with gear, ward ${field.gear_ward}"]
+          - return: 1
+
+      # 5. Text der Bonus-Zeile.
+      - if: [{ or: [{ neq: [{ call: [rules.text_for, "Str", 3] }, "Str +3"] }, { neq: [{ call: [rules.text_for, "Dex", -2] }, "Dex -2"] }, { neq: [{ call: [rules.text_for, "Dex", 0] }, ""] }] }, true]
+        then:
+          - print: ["FAIL text_for"]
+          - return: 1
+
+      # 6. Beim Haendler hinter dem Preis; im Beutel der Vergleichssatz und
+      #    die Werte mit Ausruestung (ohne Fenster).
+      - decl: [shop, ptr<TradeWindow>, { new: TradeWindow }]
+      - set: [shop.gear, { new: GearRules }]
+      - call: [shop.gear.load_default]
+      - set: [shop.inv, inv]
+      - decl: [line, string, { call: [shop.gain_text, chain] }]
+      - if: [{ neq: [line, "  (Dex -1  Ward +4)"] }, true]
+        then:
+          - print: ["FAIL trade line '${line}'"]
+          - return: 1
+      - if: [{ neq: [{ call: [shop.gain_text, { call: [thing, "short_sword", "weapon"] }] }, "  (same)"] }, true]
+        then:
+          - print: ["FAIL trade line for the same sword"]
+          - return: 1
+      - if: [{ neq: [{ call: [shop.gain_text, { call: [thing, "bread", ""] }] }, ""] }, true]
+        then:
+          - print: ["FAIL trade line for bread"]
+          - return: 1
+      - decl: [bag, ptr<InventoryView>, { new: InventoryView }]
+      - set: [bag.gear, { new: GearRules }]
+      - call: [bag.gear.load_default]
+      - set: [bag.inventory, inv]
+      - set: [bag.selection_kind, 1]
+      - set: [chain.description, "Iron rings."]
+      - decl: [note, string, { call: [bag.gear_note, chain] }]
+      - if: [{ neq: [note, "Iron rings.\nInstead of leather_jerkin:"] }, true]
+        then:
+          - print: ["FAIL bag note '${note}'"]
+          - return: 1
+      - decl: [stat, string, { call: [bag.stat_text_for, 6, 5, 12] }]
+      - if: [{ neq: [stat, "Str 8  Dex 5\nWard 5%  Gold 12"] }, true]
+        then:
+          - print: ["FAIL stat lines '${stat}'"]
+          - return: 1
+      - print: ["ok gear rules"]
+      - return: 0

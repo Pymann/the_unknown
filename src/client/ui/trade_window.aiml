@@ -4,10 +4,13 @@
 # Beutel des Spielers (drei je Seite) mit dem Ankaufpreis.  Ein Tipp auf eine
 # Zeile kauft bzw. verkauft sofort; die Zeile darunter sagt, was geschah.
 # Die Rechnung macht TradeLogic; das Fenster zeigt nur und reicht weiter.
+# Anlegbare Waren zeigen hinter dem Preis, was sie gegenueber dem Getragenen
+# aendern (GearRules.compare, z. B. "Str +1  Dex -1").
 # 344x300 Design-Pixel: passt in Quer- und Hochformat.
 
 - import: "src/shared/player/trade.aiml"
 - import: "src/client/ui/frame_painter.aiml"
+- import: "src/shared/player/gear_rules.aiml"
 
 - prefab:
     name: TradePanel
@@ -46,6 +49,7 @@
       - [sell_side, i32, 0, { access: public }]
       - [hint,    string, "", { access: public }]
       - [merchant,   string, "", { access: public }]
+      - [gear,       ptr<GearRules>, null, { access: public }]
     methods:
       - def:
           name: build
@@ -53,6 +57,8 @@
           args: [[painter, ref<FramePainter>]]
           body:
             - set: [<.panel, { call: [engine.instantiate, "TradePanel"] }]
+            - set: [<.gear, { new: GearRules }]
+            - call: [<.gear.load_default]
             - call: [painter.setup, 0]
             - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 300] }]
             - call: [<.panel.set_z, 50]
@@ -72,7 +78,36 @@
                 - return: ""
             - decl: [thing, Item, { at: [<.things, idx] }]
             - decl: [cost, i32, { call: [<.trade.cost, idx] }]
-            - return: "${thing.name}  ${cost} G"
+            - decl: [gain, string, { call: [<.gain_text, thing] }]
+            - return: "${thing.name}  ${cost} G${gain}"
+
+      # "  Str +1  Ward +4" gegenueber dem Getragenen; "" fuer nicht anlegbare.
+      - def:
+          name: gain_text
+          access: public
+          args: [[thing, Item]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [thing.slot.len, 0] }, { eq: [<.gear, null] }] }, true]
+              then:
+                - return: ""
+            - decl: [gain, list<i32>, { call: [<.gear.compare, <.inv, thing] }]
+            - decl: [out, string, ""]
+            - decl: [names, list<string>, ["Str", "Dex", "Ward"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - decl: [part, string, { call: [<.gear.text_for, { at: [names, idx] }, { at: [gain, idx] }] }]
+                  - if: [{ gt: [part.len, 0] }, true]
+                    then:
+                      - set: [out, "${out}  ${part}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [out.len, 0] }, true]
+              then:
+                - return: "  (same)"
+            - decl: [inner, string, { call: [out.substr, 2] }]
+            - return: "  (${inner})"
 
       - def:
           name: sell_line
