@@ -40,7 +40,9 @@
   ],
   "npcs": [
     { "npc_id": "start_town_innkeeper", "zone_id": "start_town", "place_id": "start_town_inn",
-      "name": "Maren", "role": "host", "nature": "friendly, curious, knows every rumor" }
+      "name": "Maren", "role": "host", "nature": "friendly, curious, knows every rumor" },
+    { "npc_id": "start_town_guard", "zone_id": "start_town", "place_id": "start_town_well",
+      "name": "Brann", "role": "guard", "nature": "gruff, loyal, never far from his spear" }
   ],
   "map": {
     "width": 20,

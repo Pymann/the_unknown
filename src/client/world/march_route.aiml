@@ -1,0 +1,167 @@
+# MarchRoute: der Weg einer Figur um Mauern und Haeuser herum (doc/spec/guilds.md).
+#
+# Marschierende Angreifer (Dorfverteidigung, Gildenkampf) und Verbuendete liefen
+# frueher geradeaus aufs Ziel zu und blieben an der ersten Wand haengen.  Eine
+# Breitensuche vom Ziel aus legt fuer jede freie Kachel den Abstand in Schritten
+# fest; die Figur geht jeweils auf die Nachbarkachel mit kleinerem Abstand.
+# Gebaut wird nur neu, wenn das Ziel die Kachel wechselt.  Tueren (2) zaehlen als
+# Wand: Marschierer gehen nicht in Haeuser.
+
+- import: "src/shared/world/tile_map.aiml"
+
+- class:
+    name: MarchRoute
+    members:
+      # Abstand in Kacheln zum Ziel je Kachel (Reihe * Breite + Spalte), -1 = nicht erreichbar
+      - [steps,     list<i32>, null, { access: public }]
+      - [width,     i32, 0, { access: public }]
+      - [height,    i32, 0, { access: public }]
+      - [goal_col,  i32, -1, { access: public }]
+      - [goal_row,  i32, -1, { access: public }]
+    methods:
+      - def:
+          name: tile_of
+          access: public
+          args: [[pixel, f32]]
+          return: i32
+          body:
+            - return: { cast: [{ call: [math.floor, { "/": [pixel, 32.0] }] }, i32] }
+
+      # Ziel (Karten-Pixel) setzen; baut die Abstaende nur bei neuer Zielkachel.
+      - def:
+          name: aim
+          access: public
+          args: [[map, TileMap], [grid, list<i32>], [to_x, f32], [to_y, f32]]
+          body:
+            - decl: [col, i32, { call: [<.tile_of, to_x] }]
+            - decl: [row, i32, { call: [<.tile_of, { -: [to_y, 1.0] }] }]
+            - if: [{ and: [{ eq: [col, <.goal_col] }, { eq: [row, <.goal_row] }, { eq: [<.width, map.width] }, { eq: [<.height, map.height] }] }, true]
+              then:
+                - return: null
+            - set: [<.goal_col, col]
+            - set: [<.goal_row, row]
+            - set: [<.width, map.width]
+            - set: [<.height, map.height]
+            - call: [<.spread, grid]
+
+      # Breitensuche vom Ziel aus ueber freie Kacheln (Rasterwert 0).
+      - def:
+          name: spread
+          args: [[grid, list<i32>]]
+          body:
+            - decl: [total, i32, { "*": [<.width, <.height] }]
+            - decl: [fresh, list<i32>, []]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, total] }
+                body:
+                  - call: [fresh.push, -1]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ or: [{ lt: [<.goal_col, 0] }, { lt: [<.goal_row, 0] }, { ge: [<.goal_col, <.width] }, { ge: [<.goal_row, <.height] }, { lt: [grid.len, total] }] }, true]
+              then:
+                - set: [<.steps, fresh]
+                - return: null
+            - decl: [queue, list<i32>, []]
+            - decl: [start, i32, { +: [{ "*": [<.goal_row, <.width] }, <.goal_col] }]
+            - idx: [fresh, start, 0]
+            - call: [queue.push, start]
+            - decl: [head, i32, 0]
+            - while:
+                condition: { lt: [head, queue.len] }
+                body:
+                  - decl: [here, i32, { at: [queue, head] }]
+                  - set: [head, { +: [head, 1] }]
+                  - decl: [col, i32, { "%": [here, <.width] }]
+                  - decl: [row, i32, { "/": [here, <.width] }]
+                  - decl: [next, i32, { +: [{ at: [fresh, here] }, 1] }]
+                  - decl: [turn, i32, 0]
+                  - while:
+                      condition: { lt: [turn, 4] }
+                      body:
+                        - decl: [n_col, i32, col]
+                        - decl: [n_row, i32, row]
+                        - if: [{ eq: [turn, 0] }, true]
+                          then:
+                            - set: [n_col, { -: [col, 1] }]
+                        - if: [{ eq: [turn, 1] }, true]
+                          then:
+                            - set: [n_col, { +: [col, 1] }]
+                        - if: [{ eq: [turn, 2] }, true]
+                          then:
+                            - set: [n_row, { -: [row, 1] }]
+                        - if: [{ eq: [turn, 3] }, true]
+                          then:
+                            - set: [n_row, { +: [row, 1] }]
+                        - set: [turn, { +: [turn, 1] }]
+                        - if: [{ and: [{ ge: [n_col, 0] }, { ge: [n_row, 0] }, { lt: [n_col, <.width] }, { lt: [n_row, <.height] }] }, true]
+                          then:
+                            - decl: [there, i32, { +: [{ "*": [n_row, <.width] }, n_col] }]
+                            - if: [{ and: [{ eq: [{ at: [fresh, there] }, -1] }, { eq: [{ at: [grid, there] }, 0] }] }, true]
+                              then:
+                                - idx: [fresh, there, next]
+                                - call: [queue.push, there]
+            - set: [<.steps, fresh]
+
+      # Abstand der Kachel in Schritten, -1 = unbekannt.
+      - def:
+          name: steps_at
+          access: public
+          args: [[col, i32], [row, i32]]
+          return: i32
+          body:
+            - if: [{ or: [{ lt: [col, 0] }, { lt: [row, 0] }, { ge: [col, <.width] }, { ge: [row, <.height] }] }, true]
+              then:
+                - return: -1
+            - decl: [spot, i32, { +: [{ "*": [row, <.width] }, col] }]
+            - if: [{ ge: [spot, <.steps.len] }, true]
+              then:
+                - return: -1
+            - return: { at: [<.steps, spot] }
+
+      # Naechster Wegpunkt (Fusspunkt in Karten-Pixeln) von (from_x, from_y) zum
+      # Ziel (to_x, to_y), das vorher mit aim gesetzt wurde.  Nahe am Ziel oder
+      # ohne bekannten Weg: das Ziel selbst.
+      - def:
+          name: via
+          access: public
+          args: [[from_x, f32], [from_y, f32], [to_x, f32], [to_y, f32]]
+          return: list<f32>
+          body:
+            - decl: [col, i32, { call: [<.tile_of, from_x] }]
+            - decl: [row, i32, { call: [<.tile_of, { -: [from_y, 1.0] }] }]
+            - decl: [here, i32, { call: [<.steps_at, col, row] }]
+            - if: [{ le: [here, 1] }, true]
+              then:
+                - return: [to_x, to_y]
+            - decl: [best_col, i32, -1]
+            - decl: [best_row, i32, -1]
+            - decl: [best, i32, here]
+            - decl: [turn, i32, 0]
+            - while:
+                condition: { lt: [turn, 4] }
+                body:
+                  - decl: [n_col, i32, col]
+                  - decl: [n_row, i32, row]
+                  - if: [{ eq: [turn, 0] }, true]
+                    then:
+                      - set: [n_col, { -: [col, 1] }]
+                  - if: [{ eq: [turn, 1] }, true]
+                    then:
+                      - set: [n_col, { +: [col, 1] }]
+                  - if: [{ eq: [turn, 2] }, true]
+                    then:
+                      - set: [n_row, { -: [row, 1] }]
+                  - if: [{ eq: [turn, 3] }, true]
+                    then:
+                      - set: [n_row, { +: [row, 1] }]
+                  - set: [turn, { +: [turn, 1] }]
+                  - decl: [there, i32, { call: [<.steps_at, n_col, n_row] }]
+                  - if: [{ and: [{ ge: [there, 0] }, { lt: [there, best] }] }, true]
+                    then:
+                      - set: [best, there]
+                      - set: [best_col, n_col]
+                      - set: [best_row, n_row]
+            - if: [{ lt: [best_col, 0] }, true]
+              then:
+                - return: [to_x, to_y]
+            - return: [{ cast: [{ +: [{ "*": [best_col, 32] }, 16] }, f32] }, { cast: [{ +: [{ "*": [best_row, 32] }, 20] }, f32] }]

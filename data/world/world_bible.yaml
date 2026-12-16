@@ -37,7 +37,8 @@ limits:
 # (StoryCatalogs, src/shared/story/story_catalogs.aiml).
 story:
   # examine: target = kind of a thing (thing_kinds), gather: target = gather_kinds
-  step_kinds:   [go_to, talk_with, defeat, bring, find, examine, gather]
+  # defend: target = zone (VillageDefense reports it when a raid is beaten)
+  step_kinds:   [go_to, talk_with, defeat, bring, find, examine, gather, defend]
   quest_modes:      [personal, world, faction]
   dialog_follow:   [onward, quest_accept, reject, end]
   dialog_actions: [none, quest_offer, item_give, step_fulfilled]
@@ -50,7 +51,8 @@ story:
   # things a dialog may visibly place in the room (DialogThing.kind)
   thing_kinds:      [barrel, crate, chest, table, rock]
   # what a quest scatters outside for gathering (QuestWorld)
-  gather_kinds:    [mushroom, herb, berry]
+  # wolf_pelt, bone, spider_silk, stolen_coin: dropped by enemies (combat.drops)
+  gather_kinds:    [mushroom, herb, berry, wolf_pelt, bone, spider_silk, stolen_coin]
   # [kind, durability, new from dialog allowed]
   #   fixed     arises once, changes only through a rare event
   #   slow      changes only through events of the world tick
@@ -127,6 +129,14 @@ combat:
   # never a common enemy: at most one, from `boss_depth` zones away from the
   # start on, in `boss_chance` % of the new zones (ZoneGenerator.enemy_set)
   bosses: [bone_lord]
+  # What a defeated enemy leaves behind, if a quest wants it ("gather"):
+  # [enemy kind, gather kind] (LootDrops, QuestWorld).
+  drops:
+    - [wolf,         wolf_pelt]
+    - [skeleton,     bone]
+    - [bone_lord,    bone]
+    - [giant_spider, spider_silk]
+    - [highwayman,   stolen_coin]
   # Open world (EnemyScaling): on the map every enemy stands at the hero's
   # level, give or take `spread` (fixed per enemy), a boss `boss_above` levels
   # above it.  `level` in enemy_stats is the level the values above are written
@@ -401,3 +411,47 @@ skills:
     - [occult,         active,   Hex of Weakness,  debuff,    weaken.chance, 30, 15, enemy, 20, shadow, "",          "A word that makes the enemy's hand unsure."]
     - [occult,         passive,  Dark Insight,     none,      hit.chance,    8,   0, self,   0, shadow, "",          "You see the opening before it is there."]
     - [occult,         mechanic, Second Sight,     none,      see_hidden,    1,   0, self,   0, shadow, "",          "Hidden things show their edges to you."]
+
+# Guilds (GuildKeeper, src/server/guild/; doc/spec/guilds.md): computer-run
+# guilds fight over the zones of the world.  The server's world tick lets the
+# weakest guild take unclaimed land, otherwise one guild (weighted by power)
+# marches on a zone of another.  A battle a player stands in is fought on the
+# map (GuildSkirmish), any other one ends after battle_s by power and luck.
+# The start town (zone tag "safe") never belongs to a guild.
+guilds:
+  # [guild_id, name, look (red, blue, grey), fighter kind]
+  list:
+    - [ashen_spears, Ashen Spears, red,  guild_spear]
+    - [mist_wardens, Mist Wardens, blue, guild_spear]
+    - [black_hoods,  Black Hoods,  grey, guild_blade]
+  # fighters: [kind, name, enemy kind whose values they fight with]
+  fighters:
+    - [guild_spear, Spearman,     highwayman]
+    - [guild_blade, Hooded Blade, highwayman]
+  tick_s:      150    # a new move every 2.5 minutes of play
+  battle_s:    120    # an unwatched battle ends after 2 minutes
+  side_size:   3      # fighters per side on the map
+  power_start: 50
+  power_win:   8
+  power_loss:  5
+  power_min:   10
+  power_max:   100
+  reward_gold: 40     # for the player whose side holds the field
+
+# Village defense (VillageDefense, src/client/world/village_defense.aiml):
+# monster waves attack a village with a guard; the guard (the spearman from
+# the figure sheet) fights beside the player.  A raid starts first_after_s
+# after arriving in such a village, then at most every every_s.
+defense:
+  first_after_s: 35
+  every_s:       420
+  warning_s:     8
+  pause_s:       6
+  village_hp:    100
+  damage_per_s:  3     # per raider standing in the middle of the village
+  # one line per wave: enemy kinds from combat.enemy_stats
+  waves:
+    - [wolf, wolf, wolf]
+    - [skeleton, wolf, skeleton, wolf]
+    - [bone_lord, skeleton, skeleton]
+  reward_gold:   60

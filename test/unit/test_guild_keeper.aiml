@@ -1,0 +1,152 @@
+# Unit-Test fuer die Gilden auf dem Server (GuildKeeper, doc/spec/guilds.md):
+# Katalog aus der Weltbibel, Land nehmen, Kampf beginnen und ohne Zeugen
+# entscheiden, beitreten, Kampf melden (mit Pruefung), Uhr nach Neustart.
+
+- import: "src/server/server_core.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [server, ptr<ServerCore>, { new: ServerCore }]
+      - call: [server.api.open]
+      - decl: [keeper, ref<GuildKeeper>, server.guilds]
+
+      # 1. Drei Gilden aus der Weltbibel
+      - call: [keeper.ensure]
+      - if: [{ neq: [keeper.state.guilds.len, 3] }, true]
+        then:
+          - print: ["FAIL ${keeper.state.guilds.len} guilds, expected 3 (${keeper.error})"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [keeper.guild_name, "black_hoods"] }, "Black Hoods"] }, true]
+        then:
+          - print: ["FAIL guild name '${{ call: [keeper.guild_name, \"black_hoods\"] }}'"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Der Startort ist sicher: kein Gebiet
+      - call: [keeper.lands_sync]
+      - if: [{ ge: [{ call: [keeper.land_index, "start_town"] }, 0] }, true]
+        then:
+          - print: ["FAIL the start town became guild land"]
+          - set: [red, { +: [red, 1] }]
+
+      # 3. Zwei Gebiete: die ersten Schritte verteilen sie, dann kommt ein Kampf
+      - call: [keeper.land_add, "z_north", "Ash Hills"]
+      - call: [keeper.land_add, "z_east", "Grey Marsh"]
+      - call: [keeper.step]
+      - call: [keeper.step]
+      - decl: [first, Territory, { at: [keeper.state.lands, 0] }]
+      - decl: [second, Territory, { at: [keeper.state.lands, 1] }]
+      - if: [{ or: [{ eq: [first.guild_id.len, 0] }, { eq: [second.guild_id.len, 0] }, { eq: [first.guild_id, second.guild_id] }] }, true]
+        then:
+          - print: ["FAIL lands after two steps: '${first.guild_id}', '${second.guild_id}' (expected two different guilds)"]
+          - set: [red, { +: [red, 1] }]
+      - set: [keeper.now_ms, 1000]
+      - call: [keeper.step]
+      - decl: [contested, i32, -1]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, keeper.state.lands.len] }
+          body:
+            - decl: [land, Territory, { at: [keeper.state.lands, idx] }]
+            - if: [{ gt: [land.attacker_id.len, 0] }, true]
+              then:
+                - set: [contested, idx]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ lt: [contested, 0] }, true]
+        then:
+          - print: ["FAIL the third step started no battle"]
+          - set: [red, { +: [red, 1] }]
+          - return: red
+      - decl: [battle, Territory, { at: [keeper.state.lands, contested] }]
+      - if: [{ eq: [battle.attacker_id, battle.guild_id] }, true]
+        then:
+          - print: ["FAIL a guild attacks its own land"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [battle.battle_end_ms, { +: [1000, keeper.battle_ms] }] }, true]
+        then:
+          - print: ["FAIL battle ends at ${battle.battle_end_ms}"]
+          - set: [red, { +: [red, 1] }]
+
+      # 4. Beitreten ueber die GameApi; unbekannte Gilde wird abgelehnt
+      - decl: [req, GuildReq]
+      - set: [req.character_id, "tu_"]
+      - set: [req.guild_id, "nobodies"]
+      - decl: [resp, GuildResp, { call: [server.api.guild_join, req] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then:
+          - print: ["FAIL joining an unknown guild was accepted"]
+          - set: [red, { +: [red, 1] }]
+      - set: [req.guild_id, "${battle.attacker_id}"]
+      - set: [resp, { call: [server.api.guild_join, req] }]
+      - if: [{ or: [{ gt: [resp.error.len, 0] }, { neq: [resp.member_of, battle.attacker_id] }] }, true]
+        then:
+          - print: ["FAIL join: member_of '${resp.member_of}', errors ${resp.error.len}"]
+          - set: [red, { +: [red, 1] }]
+
+      # 5. Kampf melden: falsche Seite abgelehnt, richtige gewinnt die Zone
+      - set: [req.zone_id, "${battle.zone_id}"]
+      - set: [req.winner_id, "nobodies"]
+      - set: [resp, { call: [server.api.guild_battle, req] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then:
+          - print: ["FAIL a battle report for a guild that does not fight was accepted"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [power_before, i32, { call: [keeper.power_of, battle.attacker_id] }]
+      - set: [req.winner_id, "${battle.attacker_id}"]
+      - set: [req.guild_id, "${battle.attacker_id}"]
+      - set: [resp, { call: [server.api.guild_battle, req] }]
+      - decl: [after, Territory, { at: [keeper.state.lands, contested] }]
+      - if: [{ or: [{ gt: [resp.error.len, 0] }, { neq: [after.guild_id, battle.attacker_id] }, { gt: [after.attacker_id.len, 0] }] }, true]
+        then:
+          - print: ["FAIL after the report: owner '${after.guild_id}', attacker '${after.attacker_id}', errors ${resp.error.len}"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ le: [{ call: [keeper.power_of, battle.attacker_id] }, power_before] }, true]
+        then:
+          - print: ["FAIL the winner did not gain power"]
+          - set: [red, { +: [red, 1] }]
+      - set: [resp, { call: [server.api.guild_battle, req] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then:
+          - print: ["FAIL a second report for the same battle was accepted"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [last, string, { at: [resp.world.news, { -: [resp.world.news.len, 1] }] }]
+      - if: [{ eq: [{ call: [last.contains, "wanderer"] }, false] }, true]
+        then:
+          - print: ["FAIL last news without the helper: '${last}'"]
+          - set: [red, { +: [red, 1] }]
+
+      # 6. Ohne Zeugen: der Takt entscheidet nach battle_ms
+      - call: [keeper.battle_begin, 0, { call: [keeper.weakest] }]
+      - decl: [due, Territory, { at: [keeper.state.lands, 0] }]
+      - if: [{ eq: [due.attacker_id, due.guild_id] }, true]
+        then:
+          - call: [keeper.battle_begin, 0, "black_hoods"]
+      - call: [keeper.tick, { +: [keeper.now_ms, { +: [keeper.battle_ms, 10] }] }]
+      - set: [due, { at: [keeper.state.lands, 0] }]
+      - if: [{ gt: [due.attacker_id.len, 0] }, true]
+        then:
+          - print: ["FAIL the unwatched battle did not end"]
+          - set: [red, { +: [red, 1] }]
+
+      # 7. Neustart der Uhr: ferne Zeitpunkte werden gekuerzt
+      - set: [keeper.state.next_tick_ms, 99000000]
+      - call: [keeper.tick, 5]
+      - if: [{ gt: [keeper.state.next_tick_ms, { +: [5, keeper.tick_ms] }] }, true]
+        then:
+          - print: ["FAIL next tick still at ${keeper.state.next_tick_ms}"]
+          - set: [red, { +: [red, 1] }]
+
+      # 8. Stand ueberlebt: gespeichert und neu gelesen
+      - decl: [raw, string, { call: [server.data.read, "guilds", "world"] }]
+      - decl: [back, GuildWorld, { call: [sys.deserialize, raw, "GuildWorld"] }]
+      - if: [{ neq: [back.member_ids.len, 1] }, true]
+        then:
+          - print: ["FAIL stored members: ${back.member_ids.len} ${raw}"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok guild keeper"]
+      - return: red

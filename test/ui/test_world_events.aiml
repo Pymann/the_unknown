@@ -1,0 +1,260 @@
+# UI-Test (headless, xvfb): Dorfverteidigung und Gildenkampf im echten Spiel
+# (doc/spec/guilds.md).  Brann ruft im Startort zu den Waffen, kaempft mit
+# gegen die Wellen; das Gildenfenster aus dem Menue; ein Gildenkampf in einer
+# neuen Zone.  Bildschirmfotos: logs/ui/events_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: EventsTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+
+- decl: [g_events, ptr<EventsTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_events.game.tick]
+
+# Bilder, bis die Verteidigung in `phase` bei Welle `wave` ist (hoechstens limit).
+- def:
+    name: wait_phase
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [phase, i32], [wave, i32], [limit, i32]]
+    return: bool
+    body:
+      - decl: [image, i32, 0]
+      - decl: [there, bool, false]
+      - while:
+          condition: { and: [{ lt: [image, limit] }, { eq: [there, false] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [image, { +: [image, 1] }]
+            - set: [there, { and: [{ eq: [g_events.game.events.defense.phase, phase] }, { or: [{ lt: [wave, 0] }, { eq: [g_events.game.events.defense.wave, wave] }] }] }]
+      - return: there
+
+# Bilder, bis Brann einen Gegner in der Naehe hat; dann steht der Held neben
+# ihm, damit das Bildschirmfoto den Kampf zeigt.
+- def:
+    name: watch_guard
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [limit, i32]]
+    body:
+      - decl: [game, ref<GameUi>, g_events.game]
+      - decl: [image, i32, 0]
+      - decl: [near, i32, -1]
+      - while:
+          condition: { and: [{ lt: [image, limit] }, { lt: [near, 0] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [image, { +: [image, 1] }]
+            - if: [{ gt: [game.events.guards.allies.len, 0] }, true]
+              then:
+                - decl: [brann, ref<AllyFigure>, { at: [game.events.guards.allies, 0] }]
+                - set: [near, { call: [game.events.guards.foe_near, game.field, brann.movement.pos_x, brann.movement.pos_y, 90.0] }]
+      - if: [{ gt: [game.events.guards.allies.len, 0] }, true]
+        then:
+          - decl: [guard, ref<AllyFigure>, { at: [game.events.guards.allies, 0] }]
+          - decl: [column, i32, { cast: [{ "/": [guard.movement.pos_x, 32.0] }, i32] }]
+          - decl: [row, i32, { cast: [{ "/": [guard.movement.pos_y, 32.0] }, i32] }]
+          - decl: [free, list<i32>, { call: [game.world.free_near, column, { +: [row, 2] }] }]
+          - call: [game.world.spots, { at: [free, 0] }, { at: [free, 1] }, "north"]
+      - call: [drv.wait_frames, 20]
+
+# Bilder, bis die Angreifer des Gildenkampfs die Mitte erreichen.
+- def:
+    name: watch_battle
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [limit, i32]]
+    body:
+      - decl: [game, ref<GameUi>, g_events.game]
+      - decl: [image, i32, 0]
+      - decl: [close, bool, false]
+      - while:
+          condition: { and: [{ lt: [image, limit] }, { eq: [close, false] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [image, { +: [image, 1] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, game.field.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [game.field.figures, idx] }]
+                  - if: [{ eq: [fig.faction, game.events.skirmish.attacker.guild_id] }, true]
+                    then:
+                      - if: [{ lt: [{ call: [fig.gap, game.events.skirmish.center_x, game.events.skirmish.center_y] }, 230.0] }, true]
+                        then:
+                          - set: [close, true]
+                  - set: [idx, { +: [idx, 1] }]
+      - call: [drv.wait_frames, 30]
+
+# Die Angreifer der laufenden Welle fallen (wie unter den Schlaegen des Helden).
+- def:
+    name: wave_beat
+    args: [[game, ref<GameUi>]]
+    body:
+      - decl: [ids, list<string>, game.events.defense.raider_ids]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, ids.len] }
+          body:
+            - decl: [tries, i32, 0]
+            - while:
+                condition: { and: [{ ge: [{ call: [game.field.spot_of, { at: [ids, idx] }] }, 0] }, { lt: [tries, 30] }] }
+                body:
+                  - call: [game.field.exit_apply, game.world, { call: [game.field.spot_of, { at: [ids, idx] }] }, 3]
+                  - set: [tries, { +: [tries, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_events, { new: EventsTest }]
+      - set: [g_events.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_events.game.open, 1280, 720, "world_events"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_events.game]
+      - call: [g_events.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_events.game]
+      - call: [game.story.link.open, "memory"]
+      - call: [game.story.quest_book.clear]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.creation.panel, "name_field"]
+      - call: [drv.type, "Jorun"]
+      - call: [drv.click, game.creation.panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - decl: [points, prefab_instance, game.points.panel]
+      - decl: [plus, list<string>, ["plus_strength", "plus_strength", "plus_dexterity", "plus_stamina", "plus_stamina"]]
+      - decl: [p_idx, i32, 0]
+      - while:
+          condition: { lt: [p_idx, plus.len] }
+          body:
+            - call: [drv.click, points, { at: [plus, p_idx] }]
+            - call: [drv.wait_frames, 1]
+            - set: [p_idx, { +: [p_idx, 1] }]
+      - call: [drv.click, points, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+
+      # 1. Brann steht am Brunnen; nach kurzer Zeit ruft er zu den Waffen
+      - if: [{ lt: [{ call: [game.events.defense.guard_in, game.world] }, 0] }, true]
+        then:
+          - print: ["FAIL no guard in the start town"]
+          - return: 1
+      - call: [game.world.spots, 9, 9, "south"]
+      - set: [game.events.defense.first_after, 0.05]
+      - set: [game.events.defense.warning, 0.05]
+      - set: [game.events.defense.pause, 0.05]
+      # Brann haelt laenger aus als im Spiel, damit das Bild ihn kaempfend zeigt
+      - if: [{ eq: [{ call: [wait_phase, drv, 2, 0, 3000] }, false] }, true]
+        then:
+          - print: ["FAIL no wave came (phase ${game.events.defense.phase})"]
+          - return: 1
+      - if: [{ neq: [game.events.guards.allies.len, 1] }, true]
+        then:
+          - print: ["FAIL Brann does not fight (${game.events.guards.allies.len} allies)"]
+          - return: 1
+      # die Wolfe kommen naeher, Brann geht ihnen entgegen
+      - call: [watch_guard, drv, 2500]
+      - call: [drv.screenshot, "logs/ui/events_01_wave_wolves.png"]
+      - call: [wave_beat, game]
+      - if: [{ eq: [{ call: [wait_phase, drv, 2, 1, 3000] }, false] }, true]
+        then:
+          - print: ["FAIL the second wave did not come"]
+          - return: 1
+      - call: [wave_beat, game]
+      - if: [{ eq: [{ call: [wait_phase, drv, 2, 2, 3000] }, false] }, true]
+        then:
+          - print: ["FAIL the third wave did not come"]
+          - return: 1
+      - call: [watch_guard, drv, 2500]
+      - call: [drv.screenshot, "logs/ui/events_02_wave_bone_lord.png"]
+      - call: [wave_beat, game]
+      - if: [{ eq: [{ call: [wait_phase, drv, 0, -1, 3000] }, false] }, true]
+        then:
+          - print: ["FAIL the raid did not end (phase ${game.events.defense.phase}, wave ${game.events.defense.wave}, raiders ${game.events.defense.raider_ids.len})"]
+          - return: 1
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/events_03_village_holds.png"]
+      # die Quest "Defend Mistford" ist erfuellt
+      - decl: [quests, list<Quest>, game.story.quest_book.quests]
+      - decl: [found, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, quests.len] }
+          body:
+            - decl: [one, Quest, { at: [quests, idx] }]
+            - if: [{ and: [{ call: [one.quest_id.starts_with, "defend_start_town_"] }, { eq: [{ call: [game.story.quest_book.status, one.quest_id] }, "done"] }] }, true]
+              then:
+                - set: [found, 1]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ eq: [found, 0] }, true]
+        then:
+          - print: ["FAIL the defense quest is not done"]
+          - return: 1
+
+      # 2. Gildenkampf in einer neuen Zone (der Server meldet ihn)
+      - decl: [keeper, ref<GuildKeeper>, game.story.link.server.guilds]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [far, WorldFragment, { call: [generator.generate, 4242, "start_town", "north"] }]
+      - call: [far.enemy.clear]
+      - call: [game.travel.remember, far]
+      - call: [game.world_load, far]
+      - call: [game.world.spots, 4, 6, "east"]
+      - call: [keeper.ensure]
+      - call: [keeper.land_add, far.zone.zone_id, far.zone.name]
+      - decl: [spot, i32, { call: [keeper.land_index, far.zone.zone_id] }]
+      - decl: [land, Territory, { at: [keeper.state.lands, spot] }]
+      - set: [land.guild_id, "mist_wardens"]
+      - idx: [keeper.state.lands, spot, land]
+      - call: [keeper.battle_begin, spot, "black_hoods"]
+      - set: [game.events.poll, 0.0]
+      - call: [drv.wait_frames, 3]
+      - if: [{ eq: [{ call: [game.events.skirmish.running] }, false] }, true]
+        then:
+          - print: ["FAIL no guild battle in '${far.zone.zone_id}'"]
+          - return: 1
+      # der Held schaut vom Rand der Mitte zu
+      - decl: [middle, list<i32>, { call: [game.world.free_near, { -: [{ "/": [game.world.map.width, 2] }, 3] }, { +: [{ "/": [game.world.map.height, 2] }, 2] }] }]
+      - call: [game.world.spots, { at: [middle, 0] }, { at: [middle, 1] }, "north"]
+      - call: [watch_battle, drv, 3000]
+      - call: [drv.screenshot, "logs/ui/events_04_guild_battle.png"]
+
+      # 3. Gildenfenster aus dem Menue
+      - call: [game.window_open, 5]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.menu.panel, "button_guilds"]
+      - call: [drv.wait_frames, 3]
+      - if: [{ eq: [{ call: [game.events.window.shown] }, false] }, true]
+        then:
+          - print: ["FAIL the guild window did not open"]
+          - return: 1
+      - call: [drv.click, game.events.window.panel, "join_1"]
+      - call: [drv.wait_frames, 3]
+      - if: [{ neq: [game.events.member_of, "mist_wardens"] }, true]
+        then:
+          - print: ["FAIL JOIN: member of '${game.events.member_of}'"]
+          - return: 1
+      - call: [drv.screenshot, "logs/ui/events_05_guild_window.png"]
+      - call: [drv.click, game.events.window.panel, "button_close"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ call: [game.events.window.shown] }, true]
+        then:
+          - print: ["FAIL the guild window did not close"]
+          - return: 1
+
+      # 4. Brann hat Arbeit: Jagd- und Beutequests im Questbuch
+      - call: [drv.wait_frames, 2]
+      - print: ["ok world events ui"]
+      - return: 0

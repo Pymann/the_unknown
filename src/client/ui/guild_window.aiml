@@ -1,0 +1,212 @@
+# GuildWindow: die Gilden im Ueberblick (Menue "Guilds", doc/spec/guilds.md).
+#
+# Je Gilde Name, Macht, Zahl der Zonen und ein Knopf JOIN (Mitglied: LEAVE).
+# Darunter die Zonen mit ihrem Herrn und laufenden Kaempfen, dann die
+# Neuigkeiten des Welt-Takts.  Die Texte baut `lines` ohne GL (Unit-Test);
+# `tick` meldet "@close", "@join:<guild_id>" oder "@leave".
+
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/shared/guild/guild.aiml"
+
+- prefab:
+    name: GuildPanel
+    width: 340
+    height: 300
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 340, height: 300 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 200, height: 10, label: "GUILDS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 306, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: guild_0, type: label, pos_x: 12, pos_y: 34, width: 240, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: info_0, type: label, pos_x: 12, pos_y: 52, width: 240, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: join_0, type: button, pos_x: 256, pos_y: 36, width: 72, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: guild_1, type: label, pos_x: 12, pos_y: 76, width: 240, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: info_1, type: label, pos_x: 12, pos_y: 94, width: 240, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: join_1, type: button, pos_x: 256, pos_y: 78, width: 72, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: guild_2, type: label, pos_x: 12, pos_y: 118, width: 240, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: info_2, type: label, pos_x: 12, pos_y: 136, width: 240, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: join_2, type: button, pos_x: 256, pos_y: 120, width: 72, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sep_one, type: rect, pos_x: 12, pos_y: 160, width: 316, height: 1, bg_color: 0xE8D9A844 }
+      - { name: news_box, type: textbox, pos_x: 12, pos_y: 166, width: 316, height: 124, color: 0xE8E0C8FF, font: "pixelify", font_size: 16, tail: true }
+
+- class:
+    name: GuildWindow
+    members:
+      - [panel,     prefab_instance, null, { access: public }]
+      - [guild_ids, list<string>, null, { access: public }]
+      - [member_of, string, "", { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>]]
+          body:
+            - set: [<.panel, { call: [engine.instantiate, "GuildPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 340, 300] }]
+            - call: [<.panel.set_z, 50]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.hide]
+
+      - def:
+          name: holdings
+          access: public
+          args: [[world, GuildWorld], [guild_id, string]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, world.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [world.lands, idx] }]
+                  - if: [{ eq: [land.guild_id, guild_id] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      - def:
+          name: name_of
+          access: public
+          args: [[world, GuildWorld], [guild_id, string]]
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, world.guilds.len] }
+                body:
+                  - decl: [guild, Guild, { at: [world.guilds, idx] }]
+                  - if: [{ eq: [guild.guild_id, guild_id] }, true]
+                    then:
+                      - return: "${guild.name}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "nobody"
+
+      # Zeile einer Gilde: "Ashen Spears" / "Power 58 - 2 lands (your guild)".
+      - def:
+          name: info_line
+          access: public
+          args: [[world, GuildWorld], [guild, Guild], [member_of, string]]
+          return: string
+          body:
+            - decl: [count, i32, { call: [<.holdings, world, guild.guild_id] }]
+            - decl: [unit, string, "lands"]
+            - if: [{ eq: [count, 1] }, true]
+              then:
+                - set: [unit, "land"]
+            - decl: [line, string, "Power ${guild.power} - ${count} ${unit}"]
+            - if: [{ eq: [guild.guild_id, member_of] }, true]
+              then:
+                - set: [line, "${line} - yours"]
+            - return: line
+
+      # Text unter den Gilden: die Zonen, dann die Neuigkeiten (neueste unten).
+      - def:
+          name: lines
+          access: public
+          args: [[world, GuildWorld]]
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - if: [{ eq: [world.lands.len, 0] }, true]
+              then:
+                - call: [out.push, "No land is claimed yet. Explore, and the guilds will follow."]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, world.lands.len] }
+                body:
+                  - decl: [land, Territory, { at: [world.lands, idx] }]
+                  - decl: [line, string, "${land.zone_name}: ${{ call: [<.name_of, world, land.guild_id] }}"]
+                  - if: [{ gt: [land.attacker_id.len, 0] }, true]
+                    then:
+                      - set: [line, "${line} - under attack by the ${{ call: [<.name_of, world, land.attacker_id] }}!"]
+                  - call: [out.push, line]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [world.news.len, 0] }, true]
+              then:
+                - call: [out.push, "-- News --"]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, world.news.len] }
+                body:
+                  - call: [out.push, { at: [world.news, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out
+
+      - def:
+          name: fill
+          access: public
+          args: [[world, GuildWorld], [member_of, string]]
+          body:
+            - set: [<.member_of, "${member_of}"]
+            - call: [<.guild_ids.clear]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - if: [{ lt: [idx, world.guilds.len] }, true]
+                    then:
+                      - decl: [guild, Guild, { at: [world.guilds, idx] }]
+                      - call: [<.guild_ids.push, "${guild.guild_id}"]
+                      - call: [<.panel.set_text, "guild_${idx}", "${guild.name}"]
+                      - call: [<.panel.set_text, "info_${idx}", { call: [<.info_line, world, guild, member_of] }]
+                      - decl: [label, string, "JOIN"]
+                      - if: [{ eq: [guild.guild_id, member_of] }, true]
+                        then:
+                          - set: [label, "LEAVE"]
+                      - call: [<.panel.set_text, "join_${idx}", label]
+                      - call: [<.panel.set_child_visible, "join_${idx}", 1]
+                    else:
+                      - call: [<.panel.set_text, "guild_${idx}", ""]
+                      - call: [<.panel.set_text, "info_${idx}", ""]
+                      - call: [<.panel.set_child_visible, "join_${idx}", 0]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [text, list<string>, { call: [<.lines, world] }]
+            - call: [<.panel.set_text, "news_box", { call: [text.join, "\n"] }]
+
+      - def:
+          name: show
+          access: public
+          args: [[world, GuildWorld], [member_of, string], [pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.fill, world, member_of]
+            - call: [<.panel.set_pos, pos_x, pos_y]
+            - call: [<.panel.set_visible, 1]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      - def:
+          name: shown
+          access: public
+          return: bool
+          body:
+            - return: { eq: [{ call: [<.panel.get_visible] }, 1] }
+
+      - def:
+          name: tick
+          access: public
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: ""
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+              then:
+                - return: "@close"
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.guild_ids.len] }
+                body:
+                  - if: [{ call: [<.panel.child_clicked, "join_${idx}"] }, true]
+                    then:
+                      - decl: [chosen, string, { at: [<.guild_ids, idx] }]
+                      - if: [{ eq: [chosen, <.member_of] }, true]
+                        then:
+                          - return: "@leave"
+                      - return: "@join:${chosen}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""

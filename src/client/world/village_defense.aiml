@@ -1,0 +1,417 @@
+# VillageDefense: Monsterwellen greifen ein Dorf an, der Held hilft bei der
+# Verteidigung (Nikolai, 16.12.2026: "ein Dorf wird von Monsterwellen
+# angegriffen und man muss bei der Verteidigung helfen.  Wir haben ja schon
+# einen Kollegen mit Speer, der auch kaempfen koennte").
+#
+# Ein Dorf ist eine Zone mit einer Wache (NPC-Rolle guard) draussen.  Steht
+# der Held first_after_s dort, ruft die Wache zu den Waffen: nach warning_s
+# kommen die Wellen aus `defense.waves` (Weltbibel) vom Kartenrand und
+# marschieren auf die Dorfmitte (Brunnen, sonst Kartenmitte).  Die Wache tritt
+# als Verbuendeter (AllyFighters) aus ihrem Platz und kaempft mit.  Jeder
+# Gegner, der in der Mitte steht, kostet das Dorf damage_per_s; faellt es auf
+# 0, ziehen die Raeuber mit Beute ab.  Ist die letzte Welle geschlagen, gilt
+# das Dorf als verteidigt (`won`; WorldEvents meldet den Quest-Schritt
+# "defend").  Danach Ruhe fuer every_s.
+#
+# Die Angreifer stehen nicht im Fragment: verlaesst der Held die Karte, ist
+# der Angriff vorbei (ohne Sieg).
+
+- import: "src/client/world/ally_fighters.aiml"
+
+- class:
+    name: VillageDefense
+    members:
+      # 0 ruhig, 1 Warnung, 2 Welle laeuft, 3 Pause zwischen den Wellen
+      - [phase,       i32, 0, { access: public }]
+      - [timer,       f32, 0.0, { access: public }]
+      - [wave,        i32, 0, { access: public }]
+      # je Welle die Gegnerarten mit Komma
+      - [waves,       list<string>, null, { access: public }]
+      - [first_after, f32, 35.0, { access: public }]
+      - [every,       f32, 420.0, { access: public }]
+      - [warning,     f32, 8.0, { access: public }]
+      - [pause,       f32, 6.0, { access: public }]
+      - [hp_max,      f32, 100.0, { access: public }]
+      - [damage,      f32, 3.0, { access: public }]
+      - [reward_gold, i32, 60, { access: public }]
+      - [village_hp,  f32, 100.0, { access: public }]
+      # Zone, in der der Held wartet bzw. die angegriffen wird
+      - [zone_id,     string, "", { access: public }]
+      - [zone_name,   string, "", { access: public }]
+      - [ident,       string, "", { access: public }]
+      - [waited,      f32, 0.0, { access: public }]
+      - [cooldown,    f32, 0.0, { access: public }]
+      - [center_x,    f32, 0.0, { access: public }]
+      - [center_y,    f32, 0.0, { access: public }]
+      - [raider_ids,  list<string>, null, { access: public }]
+      - [spawned,     i32, 0, { access: public }]
+      # die Wache: Platz in scene.npc_ids, Name, ihr Figurbild in der Ansicht
+      - [guard_spot,  i32, -1, { access: public }]
+      - [guard_name,  string, "", { access: public }]
+      - [guard_figure, i32, -1, { access: public }]
+      # 1 = in diesem Takt verteidigt (WorldEvents holt es ab und setzt 0)
+      - [won,         i32, 0, { access: public }]
+      - [started,     i32, 0, { access: public }]
+      - [notices,     list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: number
+          args: [[section, ref<yaml_node>], [name, string], [preset, f32]]
+          return: f32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, section, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { cast: [{ call: [text.parse_i32] }, f32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "defense"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - return: null
+            - set: [<.first_after, { call: [<.number, section, "first_after_s", <.first_after] }]
+            - set: [<.every, { call: [<.number, section, "every_s", <.every] }]
+            - set: [<.warning, { call: [<.number, section, "warning_s", <.warning] }]
+            - set: [<.pause, { call: [<.number, section, "pause_s", <.pause] }]
+            - set: [<.hp_max, { call: [<.number, section, "village_hp", <.hp_max] }]
+            - set: [<.damage, { call: [<.number, section, "damage_per_s", <.damage] }]
+            - set: [<.reward_gold, { cast: [{ call: [<.number, section, "reward_gold", 60.0] }, i32] }]
+            - call: [<.waves.clear]
+            - decl: [lines, ref<yaml_node>, { call: [yaml.get, section, "waves"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, lines] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
+                  - decl: [kinds, list<string>]
+                  - decl: [k_idx, i32, 0]
+                  - while:
+                      condition: { lt: [k_idx, { call: [yaml.len, line] }] }
+                      body:
+                        - call: [kinds.push, { call: [yaml.scalar, { call: [yaml.item, line, k_idx] }] }]
+                        - set: [k_idx, { +: [k_idx, 1] }]
+                  - call: [<.waves.push, { call: [kinds.join, ","] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: running
+          access: public
+          return: bool
+          body:
+            - return: { gt: [<.phase, 0] }
+
+      # Platz der Wache in scene.npc_ids, -1 = kein Dorf (oder drinnen).
+      - def:
+          name: guard_in
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: i32
+          body:
+            - if: [{ or: [{ ge: [scene.place_idx, 0] }, { eq: [{ call: [scene.has_map] }, false] }] }, true]
+              then:
+                - return: -1
+            - return: { call: [scene.npc_roles.index_of, "guard"] }
+
+      - def:
+          name: npc_name
+          access: public
+          args: [[scene, ref<WorldScene>], [npc_id, string]]
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [scene.fragment.npcs, idx] }]
+                  - if: [{ eq: [npc.npc_id, npc_id] }, true]
+                    then:
+                      - return: "${npc.name}"
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "The guard"
+
+      # Mitte des Dorfs: der Brunnen, sonst die Kartenmitte (Kartenpixel).
+      - def:
+          name: center_find
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          body:
+            - decl: [column, i32, { "/": [scene.map.width, 2] }]
+            - decl: [row, i32, { "/": [scene.map.height, 2] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - if: [{ eq: [obj.kind, "well"] }, true]
+                    then:
+                      - set: [column, obj.pos_x]
+                      - set: [row, { +: [obj.pos_y, obj.height] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [slot, list<i32>, { call: [scene.free_near, column, row] }]
+            - set: [<.center_x, { cast: [{ +: [{ "*": [{ at: [slot, 0] }, 32] }, 16] }, f32] }]
+            - set: [<.center_y, { cast: [{ +: [{ "*": [{ at: [slot, 1] }, 32] }, 28] }, f32] }]
+
+      # Ein Takt.  Neue Meldungen in `notices`, ein Sieg in `won`.
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [allies, ref<AllyFighters>], [catalog, ref<EnemyCatalog>], [delta, f32]]
+          body:
+            - if: [{ gt: [<.cooldown, 0.0] }, true]
+              then:
+                - set: [<.cooldown, { -: [<.cooldown, delta] }]
+            - if: [{ gt: [<.phase, 0] }, true]
+              then:
+                - if: [{ neq: [{ call: [field.ident_from, scene] }, <.ident] }, true]
+                  then:
+                    - call: [<.notices.push, "You left ${<.zone_name}. The raiders plunder what they find and leave."]
+                    # die Karte ist neu gebaut: das alte Bild der Wache gibt es nicht mehr
+                    - set: [<.guard_figure, -1]
+                    - call: [<.stop, scene, field, allies]
+                    - set: [<.cooldown, { "/": [<.every, 2.0] }]
+                    - return: null
+                - call: [<.run, scene, field, allies, catalog, delta]
+                - return: null
+            - decl: [spot, i32, { call: [<.guard_in, scene] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - set: [<.waited, 0.0]
+                - return: null
+            - if: [{ neq: [scene.fragment.zone.zone_id, <.zone_id] }, true]
+              then:
+                - set: [<.zone_id, "${scene.fragment.zone.zone_id}"]
+                - set: [<.waited, 0.0]
+            - set: [<.waited, { +: [<.waited, delta] }]
+            - if: [{ and: [{ ge: [<.waited, <.first_after] }, { le: [<.cooldown, 0.0] }] }, true]
+              then:
+                - call: [<.begin, scene, field, allies, catalog, spot]
+
+      # Die Wache ruft zu den Waffen und tritt als Verbuendeter vor.
+      - def:
+          name: begin
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [allies, ref<AllyFighters>], [catalog, ref<EnemyCatalog>], [spot, i32]]
+          body:
+            - if: [{ eq: [<.waves.len, 0] }, true]
+              then:
+                - call: [<.load_default]
+            - set: [<.zone_id, "${scene.fragment.zone.zone_id}"]
+            - set: [<.zone_name, "${scene.fragment.zone.name}"]
+            - set: [<.ident, { call: [field.ident_from, scene] }]
+            - set: [<.guard_spot, spot]
+            - set: [<.guard_name, { call: [<.npc_name, scene, { at: [scene.npc_ids, spot] }] }]
+            - call: [<.center_find, scene]
+            - decl: [guard, Enemy, { call: [<.guard_values, catalog, field.hero_level] }]
+            - set: [guard.name, "${<.guard_name}"]
+            - set: [guard.column, { at: [scene.npc_columns, spot] }]
+            - set: [guard.row, { at: [scene.npc_rows, spot] }]
+            - call: [allies.add, scene, guard, "guard", "village", 0xFFFFFFFF]
+            # die Wache verlaesst ihren Platz: ihr stehendes Bild verschwindet
+            - set: [<.guard_figure, { at: [scene.npc_figures, spot] }]
+            - call: [<.figure_show, scene, 0]
+            - set: [<.village_hp, <.hp_max]
+            - set: [<.wave, 0]
+            - set: [<.phase, 1]
+            - set: [<.timer, <.warning]
+            - set: [<.started, 1]
+            - call: [<.notices.push, "${<.guard_name}: To arms! Monsters are coming for ${<.zone_name}!"]
+
+      # Werte der Wache: wie ein Wegelagerer, aber zaeher; Stufe des Helden.
+      - def:
+          name: guard_values
+          access: public
+          args: [[catalog, ref<EnemyCatalog>], [level, i32]]
+          return: Enemy
+          body:
+            - decl: [values, Enemy, { call: [catalog.generate, "highwayman", "village_guard", 0, 0] }]
+            - set: [values.level, { call: [math.max, level, 1] }]
+            - set: [values.strength, { +: [values.strength, { "/": [level, 2] }] }]
+            - set: [values.dexterity, { +: [values.dexterity, { "/": [level, 3] }] }]
+            - set: [values.streaks, { +: [values.streaks, 2] }]
+            - set: [values.hit, { +: [values.hit, 2] }]
+            - set: [values.critical, { +: [values.critical, 1] }]
+            - set: [values.tempo, 70]
+            - return: values
+
+      - def:
+          name: figure_show
+          access: public
+          args: [[scene, ref<WorldScene>], [shown, i32]]
+          body:
+            - if: [{ or: [{ lt: [<.guard_figure, 0] }, { eq: [scene.with_graphics, 0] }] }, true]
+              then:
+                - return: null
+            - if: [{ ge: [<.guard_figure, scene.view.objects.len] }, true]
+              then:
+                - return: null
+            - decl: [inst, prefab_instance, { at: [scene.view.objects, <.guard_figure] }]
+            - if: [{ eq: [shown, 1] }, true]
+              then:
+                - call: [inst.set_visible, scene.visible]
+              else:
+                - call: [inst.set_visible, 0]
+
+      # Warnung, Welle, Pause.
+      - def:
+          name: run
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [allies, ref<AllyFighters>], [catalog, ref<EnemyCatalog>], [delta, f32]]
+          body:
+            - if: [{ neq: [<.phase, 2] }, true]
+              then:
+                - set: [<.timer, { -: [<.timer, delta] }]
+                - if: [{ le: [<.timer, 0.0] }, true]
+                  then:
+                    - call: [<.wave_spawn, scene, field, catalog]
+                - return: null
+            # Welle laeuft: wer noch steht, marschiert auf die Mitte
+            - decl: [alive, i32, 0]
+            - decl: [at_center, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.raider_ids.len] }
+                body:
+                  - decl: [spot, i32, { call: [field.spot_of, { at: [<.raider_ids, idx] }] }]
+                  - if: [{ ge: [spot, 0] }, true]
+                    then:
+                      - set: [alive, { +: [alive, 1] }]
+                      - decl: [fig, ref<EnemyFigure>, { at: [field.figures, spot] }]
+                      - set: [fig.march_x, <.center_x]
+                      - set: [fig.march_y, <.center_y]
+                      - if: [{ lt: [{ call: [fig.gap, <.center_x, <.center_y] }, 56.0] }, true]
+                        then:
+                          - set: [at_center, { +: [at_center, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [at_center, 0] }, true]
+              then:
+                - set: [<.village_hp, { -: [<.village_hp, { "*": [{ "*": [<.damage, { cast: [at_center, f32] }] }, delta] }] }]
+            - if: [{ le: [<.village_hp, 0.0] }, true]
+              then:
+                - call: [<.notices.push, "${<.zone_name} is overrun. The raiders plunder the village and withdraw."]
+                - call: [<.stop, scene, field, allies]
+                - set: [<.cooldown, { "/": [<.every, 2.0] }]
+                - return: null
+            - if: [{ gt: [alive, 0] }, true]
+              then:
+                - return: null
+            - set: [<.wave, { +: [<.wave, 1] }]
+            - if: [{ ge: [<.wave, <.waves.len] }, true]
+              then:
+                - call: [<.notices.push, "${<.zone_name} holds! ${<.guard_name}: We owe you one, friend."]
+                - set: [<.won, 1]
+                - call: [<.stop, scene, field, allies]
+                - set: [<.cooldown, <.every]
+                - return: null
+            - call: [allies.heal_all]
+            - set: [<.phase, 3]
+            - set: [<.timer, <.pause]
+            - call: [<.notices.push, "Wave ${<.wave} beaten. ${<.guard_name}: More are coming, hold the line!"]
+
+      # Die naechste Welle vom Kartenrand.
+      - def:
+          name: wave_spawn
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [catalog, ref<EnemyCatalog>]]
+          body:
+            - call: [<.raider_ids.clear]
+            - decl: [line, string, { at: [<.waves, <.wave] }]
+            - decl: [kinds, list<string>, { call: [line.split, ","] }]
+            # alle aus einer Richtung, damit sie gemeinsam anruecken
+            - decl: [side, i32, { call: [math.random_int, 0, 3] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, kinds.len] }
+                body:
+                  - decl: [column, i32, { call: [math.random_int, 1, { -: [scene.map.width, 2] }] }]
+                  - decl: [row, i32, 1]
+                  - if: [{ eq: [side, 1] }, true]
+                    then:
+                      - set: [row, { -: [scene.map.height, 2] }]
+                  - if: [{ eq: [side, 2] }, true]
+                    then:
+                      - set: [column, 1]
+                      - set: [row, { call: [math.random_int, 1, { -: [scene.map.height, 2] }] }]
+                  - if: [{ eq: [side, 3] }, true]
+                    then:
+                      - set: [column, { -: [scene.map.width, 2] }]
+                      - set: [row, { call: [math.random_int, 1, { -: [scene.map.height, 2] }] }]
+                  - set: [<.spawned, { +: [<.spawned, 1] }]
+                  - decl: [ident, string, "raid_${<.spawned}"]
+                  - decl: [foe, Enemy, { call: [catalog.generate, { at: [kinds, idx] }, ident, column, row] }]
+                  - if: [{ gt: [foe.enemy_id.len, 0] }, true]
+                    then:
+                      - decl: [fig, ref<EnemyFigure>, { at: [field.figures, { call: [field.spawn, scene, foe] }] }]
+                      - set: [fig.march_on, 1]
+                      - set: [fig.march_x, <.center_x]
+                      - set: [fig.march_y, <.center_y]
+                      - set: [fig.home_x, <.center_x]
+                      - set: [fig.home_y, <.center_y]
+                      - set: [fig.faction, "raid"]
+                      - call: [<.raider_ids.push, "${ident}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.phase, 2]
+            - decl: [number, i32, { +: [<.wave, 1] }]
+            - decl: [directions, list<string>, ["north", "south", "west", "east"]]
+            - call: [<.notices.push, "Wave ${number} of ${<.waves.len} comes from the ${{ at: [directions, side] }}!"]
+
+      # Angriff vorbei: Angreifer weg, die Wache zurueck an ihren Platz.
+      - def:
+          name: stop
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [allies, ref<AllyFighters>]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.raider_ids.len] }
+                body:
+                  - decl: [spot, i32, { call: [field.spot_of, { at: [<.raider_ids, idx] }] }]
+                  - if: [{ ge: [spot, 0] }, true]
+                    then:
+                      - decl: [fig, ref<EnemyFigure>, { at: [field.figures, spot] }]
+                      - if: [{ neq: [fig.image, null] }, true]
+                        then:
+                          - call: [engine.destroy, fig.image]
+                      - call: [field.figures.remove, spot]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.raider_ids.clear]
+            - call: [allies.clear]
+            - call: [<.figure_show, scene, 1]
+            - set: [<.guard_figure, -1]
+            - set: [<.phase, 0]
+            - set: [<.waited, 0.0]
+
+      # Lebensbalken des Dorfs als Text fuer das HUD ("" = kein Angriff).
+      - def:
+          name: status_text
+          access: public
+          return: string
+          body:
+            - if: [{ eq: [<.phase, 0] }, true]
+              then:
+                - return: ""
+            - decl: [left, i32, { cast: [{ call: [math.max, <.village_hp, 0.0] }, i32] }]
+            - decl: [number, i32, { call: [math.min, { +: [<.wave, 1] }, <.waves.len] }]
+            - return: "${<.zone_name} ${left}% - wave ${number}/${<.waves.len}"
+
+      - def:
+          name: notice_collect
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>, <.notices]
+            - decl: [empty, list<string>]
+            - set: [<.notices, empty]
+            - return: out

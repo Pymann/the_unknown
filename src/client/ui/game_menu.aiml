@@ -7,7 +7,8 @@
 # Speicher des Geraets ab (CLAUDE.md: Schluessel gehoeren dem Spieler).
 # Leer + OK entfernt einen Schluessel.  Dazu Weiterspielen, Speichern und der
 # Grafik-Knopf (zeigt die aktuelle Kartengrafik: "B/W" Platzhalter oder
-# "Pixel art" Bilddateien; Tippen wechselt, Nikolai 16.12.2026).  Unten steht
+# "Pixel art" Bilddateien; Tippen wechselt, Nikolai 16.12.2026) und "Guilds"
+# (Gildenfenster, doc/spec/guilds.md).  Unten steht
 # die Version des Baus (BuildVersion, data/build/version.txt), damit man auf
 # dem Telefon sieht, welche APK laeuft.
 
@@ -39,7 +40,8 @@
       - { name: sep_three, type: rect, pos_x: 12, pos_y: 206, width: 276, height: 1, bg_color: 0xE8D9A844 }
       - { name: hint_one, type: label, pos_x: 12, pos_y: 212, width: 276, height: 16, label: "Keys stay on this device only.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
       - { name: hint_two, type: label, pos_x: 12, pos_y: 228, width: 276, height: 16, label: "Empty field + OK removes the key.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: version_label, type: label, pos_x: 12, pos_y: 250, width: 276, height: 10, label: "dev", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: version_label, type: label, pos_x: 12, pos_y: 250, width: 180, height: 10, label: "dev", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: button_guilds, type: button, pos_x: 196, pos_y: 240, width: 92, height: 22, label: "Guilds", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
 
 - class:
     name: GameMenu
@@ -113,7 +115,7 @@
 
       # Rueckgabe 0 = nichts, 1 = schliessen, 2 = Claude-Key (claude_input),
       # 3 = KI on/off, 4 = PixelLab-Key (pixellab_input), 5 = speichern,
-      # 6 = Kartengrafik wechseln.
+      # 6 = Kartengrafik wechseln, 7 = Gildenfenster.
       - def:
           name: tick
           access: public
@@ -146,4 +148,7 @@
             - if: [{ call: [<.panel.child_clicked, "button_graphics"] }, true]
               then:
                 - return: 6
+            - if: [{ call: [<.panel.child_clicked, "button_guilds"] }, true]
+              then:
+                - return: 7
             - return: 0

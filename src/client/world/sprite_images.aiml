@@ -3,7 +3,8 @@
 #   EnemyImages   assets/map/enemy_<art> (PixelLab): Skelett, Wolf (64 px),
 #                 Knochenfuerst (Boss, 128 px); aus Nikolais Figurenblatt
 #                 Riesenspinne und Wegelagerer mit vier Blickrichtungen
-#                 (enemy_<art>_<south|east|north|west>).
+#                 (enemy_<art>_<south|east|north|west>).  Gildenkaempfer
+#                 (guild_spear, guild_blade) nutzen Wache und Wegelagerer.
 #   FormImages    assets/map/form_<form>_<richtung>: der Held in einer
 #                 Verwandlung (Skill `transform`), z. B. als Wolf (PixelLab).
 #   ObjectImages  assets/map/obj_<art>: aus Nikolais Tileset freigestellt
@@ -22,7 +23,7 @@
           args: [[kind, string]]
           return: bool
           body:
-            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord", "giant_spider", "highwayman"]]
+            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord", "giant_spider", "highwayman", "guild_spear", "guild_blade"]]
             - return: { call: [kinds.contains, kind] }
 
       # Gegner mit Bildern fuer alle vier Blickrichtungen.
@@ -32,16 +33,25 @@
           args: [[kind, string]]
           return: bool
           body:
-            - decl: [kinds, list<string>, ["giant_spider", "highwayman"]]
+            - decl: [kinds, list<string>, ["giant_spider", "highwayman", "guild_spear", "guild_blade"]]
             - return: { call: [kinds.contains, kind] }
 
       # Texturname in Blickrichtung (south, east, north, west).
       - def:
           name: image
           access: public
+          static_off: ["str_cmp"]
           args: [[kind, string], [facing, string]]
           return: string
           body:
+            # Gildenkaempfer: der Speertraeger (Wache) und der Wegelagerer
+            # aus Nikolais Figurenblatt, gefaerbt nach Gilde (GuildLook)
+            - if: [{ eq: [kind, "guild_spear"] }, true]
+              then:
+                - return: "npc_guard_${facing}"
+            - if: [{ eq: [kind, "guild_blade"] }, true]
+              then:
+                - return: "enemy_highwayman_${facing}"
             - if: [{ call: [<.turns, kind] }, true]
               then:
                 - return: "enemy_${kind}_${facing}"
@@ -56,6 +66,9 @@
             - if: [{ eq: [kind, "bone_lord"] }, true]
               then:
                 - return: 128
+            - if: [{ call: [kind.starts_with, "guild_"] }, true]
+              then:
+                - return: 68
             - if: [{ call: [<.has, kind] }, true]
               then:
                 - return: 64

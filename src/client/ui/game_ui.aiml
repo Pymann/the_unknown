@@ -34,6 +34,7 @@
 - import: "src/client/ui/skill_sheet.aiml"
 - import: "src/client/world/way_marks.aiml"
 - import: "src/client/ui/waystone_window.aiml"
+- import: "src/client/world/world_events.aiml"
 
 - class:
     name: GameUi
@@ -97,6 +98,8 @@
       # quest arrow at the hero, portal labels (WayMarks)
       - [way,        ptr<WayMarks>, null, { access: public }]
       - [waystone,   ptr<WaystoneWindow>, null, { access: public }]
+      # village raids, guild battles, the guild window (WorldEvents)
+      - [events,     ptr<WorldEvents>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -166,6 +169,9 @@
             - call: [<.way.build]
             - set: [<.waystone, { new: WaystoneWindow }]
             - call: [<.waystone.build, <.painter]
+            - set: [<.events, { new: WorldEvents }]
+            - call: [<.events.setup, <.story.link, <.story.quest_book, <.story.validator]
+            - call: [<.events.build, <.painter, <.hud, <.inventory]
             - set: [<.skill_play, { new: SkillPlay }]
             - call: [<.skill_play.setup]
             - set: [<.skill_play.ai_client, <.story.ai_client]
@@ -205,7 +211,11 @@
               then:
                 - return: null
             - decl: [risen, list<string>, { call: [<.skill_play.practice, <.attributes, <.stats, action] }]
-            - call: [<.risen_report, risen, "Practice pays off"]
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [said, string, { call: [table.risen_text, <.stats, risen, "Practice pays off"] }]
+            - if: [{ gt: [said.len, 0] }, true]
+              then:
+                - call: [<.hud.report, said]
             - call: [<.skill_say, { call: [<.skill_play.deed, action, <.stats, <.hero.race] }]
 
       # A line from the skills (insight, lore found, new skill) for the HUD;
@@ -220,28 +230,6 @@
                 - call: [<.hud.report, text]
                 - call: [<.stat_show]
                 - call: [<.progress_remember]
-
-      - def:
-          name: risen_report
-          access: public
-          args: [[risen, list<string>], [cause, string]]
-          body:
-            - if: [{ eq: [risen.len, 0] }, true]
-              then:
-                - return: null
-            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
-            - decl: [parts, list<string>]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, risen.len] }
-                body:
-                  - decl: [field, string, { at: [risen, idx] }]
-                  - decl: [title, string, { call: [table.title, field] }]
-                  - decl: [amount, i32, { call: [table.value, <.stats, field] }]
-                  - call: [parts.push, "${title} ${amount}"]
-                  - set: [idx, { +: [idx, 1] }]
-            - decl: [joined, string, { call: [parts.join, ", "] }]
-            - call: [<.hud.report, "${cause}: ${joined}."]
 
       - def:
           name: trade_build
@@ -627,6 +615,10 @@
                     - set: [next, "placeholder"]
                 - call: [storage.set, "tu_graphics", next]
                 - call: [<.world.graphics_switch, next]
+            - if: [{ eq: [action, 7] }, true]
+              then:
+                - call: [<.window_open, 8]
+                - return: null
             - call: [<.menu_present]
 
       - def:
@@ -762,6 +754,7 @@
             - call: [<.skill_sheet.hide]
             - call: [<.dialog.hide]
             - call: [<.trade_window.hide]
+            - call: [<.events.window.hide]
             - set: [<.world.locked, 0]
             - set: [<.trade_answer, -1]
             - set: [<.story.conversation.runs, false]
@@ -771,7 +764,7 @@
                 - call: [<.progress_remember]
             - set: [<.open, -1]
 
-      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel, 7 Skills.  Nochmal derselbe: schliessen.
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel, 7 Skills, 8 Gilden.  Nochmal derselbe: schliessen.
       - def:
           name: window_open
           access: public
@@ -814,26 +807,9 @@
             - if: [{ eq: [button, 7] }, true]
               then:
                 - call: [<.skill_sheet.show, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 330, 56] }]
-
-      - def:
-          name: dialog_x
-          access: public
-          return: f32
-          body:
-            - if: [{ eq: [<.start.layout.portrait, 1] }, true]
+            - if: [{ eq: [button, 8] }, true]
               then:
-                - return: { call: [<.start.layout.middle_x, 320] }
-            - return: { cast: [<.start.layout.rim, f32] }
-
-      - def:
-          name: dialog_y
-          access: public
-          return: f32
-          body:
-            - if: [{ eq: [<.start.layout.portrait, 1] }, true]
-              then:
-                - return: { -: [{ call: [<.start.layout.bottom_y, 48] }, 400.0] }
-            - return: { call: [<.start.layout.middle_y, 348] }
+                - call: [<.events.window_show, { call: [lay.window_x, 340, 58] }, { call: [lay.window_y, 300, 104] }]
 
       # Bildschirmpunkt (Design-Koordinaten) eines Kartenpunkts.
       - def:
@@ -1051,29 +1027,11 @@
                 - set: [<.open, -1]
                 - return: null
             - set: [<.story.conversation.now_ms, <.ai_clock_ms]
-            - set: [<.story.conversation.room, { call: [<.room_text] }]
+            - set: [<.story.conversation.room, "${{ call: [<.world.room_text] }}. ${{ call: [<.events.rumor] }}"]
             - call: [<.social_apply]
             - call: [<.deed, "talk"]
             - call: [<.grant_reward, { call: [<.story.conversation.address, npc] }]
             - call: [<.conversation_show]
-
-      # Was auf der aktuellen Karte steht, fuer den Kontext ("theke, fass").
-      - def:
-          name: room_text
-          access: public
-          return: string
-          body:
-            - decl: [kinds, list<string>]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, <.world.map.objects.len] }
-                body:
-                  - decl: [obj, MapObject, { at: [<.world.map.objects, idx] }]
-                  - if: [{ eq: [{ call: [kinds.contains, obj.kind] }, false] }, true]
-                    then:
-                      - call: [kinds.push, "${obj.kind}"]
-                  - set: [idx, { +: [idx, 1] }]
-            - return: { call: [kinds.join, ", "] }
 
       # Dinge aus dem Conversation sichtbar auf die Karte stellen und melden.
       - def:
@@ -1180,7 +1138,7 @@
                     - call: [answers.remove, 2]
                 - set: [<.trade_answer, answers.len]
                 - call: [answers.push, "Let us trade."]
-            - call: [<.dialog.show, <.story.conversation.npc.name, { call: [<.story.conversation.text] }, answers, { call: [<.dialog_x] }, { call: [<.dialog_y] }]
+            - call: [<.dialog.show, <.story.conversation.npc.name, { call: [<.story.conversation.text] }, answers, { call: [<.start.layout.dialog_x] }, { call: [<.start.layout.dialog_y] }]
 
       - def:
           name: dialog_onward
@@ -1265,6 +1223,22 @@
                 - set: [greeting, "Gold for goods!"]
             - call: [<.hud.report, "${npc.name}: ${greeting} (Talk)"]
 
+      # Village raids and guild battles (WorldEvents); a defended village
+      # counts for the quest book ("defend").
+      - def:
+          name: events_tick
+          access: public
+          body:
+            - if: [{ eq: [{ call: [<.events.tick, <.world, <.field, { call: [engine.dt] }, <.story.quest_book.character_id] }, "@close"] }, true]
+              then:
+                - call: [<.window_close]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.events.event_kinds.len] }
+                body:
+                  - call: [<.quest_event, { at: [<.events.event_kinds, idx] }, { at: [<.events.event_targets, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+
       # Ereignis fuer das QuestBook (go_to, besiege ...); Reward und
       # Meldungen gleich ausgeben.
       - def:
@@ -1275,6 +1249,14 @@
             # examine and gather are deeds too (other kinds train nothing)
             - call: [<.deed, kind]
             - call: [<.grant_reward, { call: [<.story.quest_book.event, kind, target_id] }]
+            # a defeated enemy may leave what a quest gathers (wolf pelt ...)
+            - if: [{ eq: [kind, "defeat"] }, true]
+              then:
+                - decl: [drop, string, { call: [<.quest_world.drop_for, target_id, <.story.quest_book] }]
+                - if: [{ gt: [drop.len, 0] }, true]
+                  then:
+                    - call: [<.quest_world_report]
+                    - call: [<.quest_event, "gather", drop]
             - call: [<.quest_notices]
             - call: [<.story.quest_book.write]
 
@@ -1401,6 +1383,7 @@
             - call: [<.combat_tick]
             - call: [<.quest_world_tick]
             - call: [<.combat.tick]
+            - call: [<.events_tick]
             - call: [<.way.tick, <.world, <.field, <.story.quest_book, <.travel.fragments]
             - decl: [button, i32, { call: [<.hud.tick] }]
             - if: [{ ge: [button, 0] }, true]

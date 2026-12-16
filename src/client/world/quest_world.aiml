@@ -4,7 +4,9 @@
 # Quests), stellt `spots` ihre Teile in die Zone:
 #   besiege     die Enemy (CombatField.quest_enemy, durch den EnemyValidator)
 #   untersuche  ein Ding dieser Art draussen, wenn es in der Zone keines gibt
-#   sammle      so viele Sammeldinge (Pilz, Kraut, Beere) draussen, wie fehlen
+#   sammle      so viele Sammeldinge (Pilz, Kraut, Beere) draussen, wie fehlen;
+#               laesst ein Gegner die Sammelart fallen (Wolfsfell, Knochen ...,
+#               LootDrops), kommen stattdessen solche Gegner in die Zone
 # Alles ist idempotent: was schon da ist, wird nicht doppelt gestellt.
 #
 # `tick` prueft, ob der Held neben einem Ding steht, das ein aktueller
@@ -14,6 +16,7 @@
 
 - import: "src/client/world/combat_field.aiml"
 - import: "src/client/story/quest_book.aiml"
+- import: "src/shared/combat/loot_drops.aiml"
 
 - class:
     name: QuestWorld
@@ -25,6 +28,7 @@
       - [event_kinds, list<string>, null, { access: public }]
       - [event_targets, list<string>, null, { access: public }]
       - [notices,   list<string>, null, { access: public }]
+      - [drops,     ptr<LootDrops>, null, { access: public }]
     methods:
       - def:
           name: setup
@@ -41,6 +45,12 @@
             - call: [<.names.set, "mushroom", "a mushroom"]
             - call: [<.names.set, "herb", "a herb"]
             - call: [<.names.set, "berry", "Berries"]
+            - call: [<.names.set, "wolf_pelt", "a wolf pelt"]
+            - call: [<.names.set, "bone", "an old bone"]
+            - call: [<.names.set, "spider_silk", "spider silk"]
+            - call: [<.names.set, "stolen_coin", "a stolen coin"]
+            - set: [<.drops, { new: LootDrops }]
+            - call: [<.drops.load_default]
             - call: [<.plural.set, "mushroom", "Mushrooms"]
             - call: [<.plural.set, "herb", "Herbs"]
             - call: [<.plural.set, "berry", "Berries"]
@@ -148,7 +158,27 @@
                           - if: [{ call: [<.outside_spots, scene, field, "q_${quest.quest_id}_${kind}", kind] }, true]
                             then:
                               - set: [changed, true]
+                  - decl: [source, string, ""]
                   - if: [{ eq: [step.kind, "gather"] }, true]
+                    then:
+                      - set: [source, { call: [<.drops.source_of, kind] }]
+                  # Beute: Gegner, die sie fallen lassen, statt Dinge im Gras
+                  - if: [{ gt: [source.len, 0] }, true]
+                    then:
+                      - decl: [hunt, Quest]
+                      - set: [hunt.quest_id, "${quest.quest_id}"]
+                      - decl: [chase, QuestStep]
+                      - set: [chase.kind, "defeat"]
+                      - set: [chase.target_id, "${source}"]
+                      - set: [chase.count, step.count]
+                      - call: [hunt.steps.push, chase]
+                      - decl: [hunted, list<string>, { call: [field.quest_enemy, scene, checker, hunt] }]
+                      - if: [{ gt: [hunted.len, 0] }, true]
+                        then:
+                          - decl: [first, string, { at: [hunted, 0] }]
+                          - call: [<.notices.push, "${first} roams outside. It carries what you need."]
+                          - set: [changed, true]
+                  - if: [{ and: [{ eq: [step.kind, "gather"] }, { eq: [source.len, 0] }] }, true]
                     then:
                       - decl: [prefix, string, "q_${quest.quest_id}_${kind}_"]
                       - decl: [wanted, i32, { call: [math.min, step.count, 8] }]
@@ -225,3 +255,19 @@
             - decl: [empty, list<string>]
             - set: [<.notices, empty]
             - return: out
+
+      # Ein Gegner faellt: laesst er etwas fallen, das eine aktive Quest
+      # sammeln will?  Rueckgabe: die Sammelart oder "".
+      - def:
+          name: drop_for
+          access: public
+          args: [[enemy_kind, string], [book, ref<QuestBook>]]
+          return: string
+          body:
+            - call: [<.setup]
+            - decl: [kind, string, { call: [<.drops.wanted, enemy_kind, { call: [book.current_targets, "gather"] }] }]
+            - if: [{ gt: [kind.len, 0] }, true]
+              then:
+                - decl: [name, string, { call: [<.names.get, kind, kind] }]
+                - call: [<.notices.push, "You take ${name}."]
+            - return: kind

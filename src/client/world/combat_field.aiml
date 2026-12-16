@@ -20,6 +20,7 @@
 - import: "src/shared/combat/enemy_scaling.aiml"
 - import: "src/shared/player/gear_rules.aiml"
 - import: "src/shared/story/quest.aiml"
+- import: "src/client/world/march_route.aiml"
 
 - class:
     name: EnemyFigure
@@ -46,6 +47,17 @@
       - [image_foot, f32, 56.0, { access: public }]
       # Blickrichtung des gezeigten Bilds ("" = noch keins gesetzt)
       - [shown_facing, string, "", { access: public }]
+      # Ereignisse (WorldEvents): marschiert auf (march_x, march_y), statt
+      # umherzustreifen; peaceful 1 = laesst den Helden in Ruhe, bis er
+      # jemanden dieser Seite (faction) schlaegt; tint faerbt das Bild.
+      - [march_on,  i32, 0, { access: public }]
+      - [march_x,   f32, 0.0, { access: public }]
+      - [march_y,   f32, 0.0, { access: public }]
+      - [peaceful,  i32, 0, { access: public }]
+      - [faction,   string, "", { access: public }]
+      - [tint,      i32, 0xFFFFFFFF, { access: public }]
+      # Weg um Waende herum (MarchRoute), angelegt beim ersten Marschschritt
+      - [route,     ptr<MarchRoute>, null, { access: public }]
     methods:
       - def:
           name: side
@@ -103,6 +115,8 @@
       - [hero_level, i32, 0, { access: public }]
       # worn gear: percentage points off the enemies' chance (GearRules)
       - [gear_ward,  i32, 0, { access: public }]
+      # the side (faction) the hero last provoked by striking a peaceful one
+      - [provoked,   string, "", { access: public }]
     methods:
       - def:
           name: clear
@@ -169,31 +183,91 @@
                   - decl: [stored, Enemy, { at: [scene.fragment.enemy, idx] }]
                   - if: [{ eq: [stored.place_id, here] }, true]
                     then:
-                      - decl: [foe, Enemy, { call: [<.scaling.scaled, { call: [<.copy, stored] }, <.hero_level] }]
-                      - decl: [fig, ptr<EnemyFigure>, { new: EnemyFigure }]
-                      - set: [fig.data, foe]
-                      - set: [fig.movement, { new: HeroMovement }]
-                      - decl: [slot, list<i32>, { call: [scene.free_near, foe.column, foe.row] }]
-                      - call: [fig.movement.up_tile, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
-                      - set: [fig.movement.tempo, { cast: [foe.tempo, f32] }]
-                      - set: [fig.home_x, fig.movement.pos_x]
-                      - set: [fig.home_y, fig.movement.pos_y]
-                      - set: [fig.supplies, { new: CombatSupplies }]
-                      - call: [fig.supplies.fill, foe.streaks, foe.hit, foe.critical]
-                      - if: [{ eq: [scene.with_graphics, 1] }, true]
-                        then:
-                          - decl: [extent, i32, { call: [scene.view.graphics.enemy_extent, foe.kind] }]
-                          - decl: [prefab, string, "MapHero"]
-                          - if: [{ neq: [extent, 68] }, true]
-                            then:
-                              - set: [prefab, "MapEnemy${extent}"]
-                              - set: [fig.image_half, { cast: [{ "/": [extent, 2] }, f32] }]
-                              - set: [fig.image_foot, { cast: [{ -: [extent, { "/": [extent, 32] }] }, f32] }]
-                          - set: [fig.image, { call: [engine.instantiate, prefab] }]
-                          - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, { call: [scene.view.graphics.enemy, foe.kind] }] }]
-                          - call: [fig.image.set_z, 3]
-                          - call: [fig.image.set_visible, scene.visible]
-                      - call: [<.figures.push, fig]
+                      - call: [<.spawn, scene, { call: [<.copy, stored] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Einen Gegner aufstellen (auf seine Stufe gebracht, Bild dazu).  Aus
+      # set_up fuer die des Fragments; Ereignisse (WorldEvents) stellen so
+      # Gegner auf, die nicht im Fragment stehen und darum mit der Karte
+      # wieder verschwinden.  Rueckgabe: ihr Platz in `figures`.
+      - def:
+          name: spawn
+          access: public
+          args: [[scene, ref<WorldScene>], [given, Enemy]]
+          return: i32
+          body:
+            - if: [{ eq: [<.scaling, null] }, true]
+              then:
+                - set: [<.scaling, { new: EnemyScaling }]
+                - call: [<.scaling.load_default]
+            - if: [{ eq: [<.roll, null] }, true]
+              then:
+                - set: [<.roll, { new: HitRoll }]
+            - decl: [foe, Enemy, { call: [<.scaling.scaled, given, <.hero_level] }]
+            - decl: [fig, ptr<EnemyFigure>, { new: EnemyFigure }]
+            - set: [fig.data, foe]
+            - set: [fig.movement, { new: HeroMovement }]
+            - decl: [slot, list<i32>, { call: [scene.free_near, foe.column, foe.row] }]
+            - call: [fig.movement.up_tile, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+            - set: [fig.movement.tempo, { cast: [foe.tempo, f32] }]
+            - set: [fig.home_x, fig.movement.pos_x]
+            - set: [fig.home_y, fig.movement.pos_y]
+            - set: [fig.supplies, { new: CombatSupplies }]
+            - call: [fig.supplies.fill, foe.streaks, foe.hit, foe.critical]
+            - if: [{ eq: [scene.with_graphics, 1] }, true]
+              then:
+                - decl: [extent, i32, { call: [scene.view.graphics.enemy_extent, foe.kind] }]
+                - decl: [prefab, string, "MapHero"]
+                - if: [{ neq: [extent, 68] }, true]
+                  then:
+                    - set: [prefab, "MapEnemy${extent}"]
+                    - set: [fig.image_half, { cast: [{ "/": [extent, 2] }, f32] }]
+                    - set: [fig.image_foot, { cast: [{ -: [extent, { "/": [extent, 32] }] }, f32] }]
+                - set: [fig.image, { call: [engine.instantiate, prefab] }]
+                - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, { call: [scene.view.graphics.enemy, foe.kind] }] }]
+                - call: [fig.image.set_z, 3]
+                - call: [fig.image.set_visible, scene.visible]
+            - call: [<.figures.push, fig]
+            - return: { -: [<.figures.len, 1] }
+
+      # Platz der Figur mit dieser enemy_id, -1 = nicht (mehr) da.
+      - def:
+          name: spot_of
+          access: public
+          args: [[enemy_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - if: [{ eq: [fig.data.enemy_id, enemy_id] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      # Der Held schlaegt einen Friedlichen: dessen ganze Seite wehrt sich.
+      - def:
+          name: provoke
+          access: public
+          args: [[spot, i32]]
+          body:
+            - decl: [struck, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - if: [{ eq: [struck.peaceful, 0] }, true]
+              then:
+                - return: null
+            - decl: [side, string, "${struck.faction}"]
+            - set: [<.provoked, "${side}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.figures.len] }
+                body:
+                  - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
+                  - if: [{ eq: [fig.faction, side] }, true]
+                    then:
+                      - set: [fig.peaceful, 0]
                   - set: [idx, { +: [idx, 1] }]
 
       # Einen Enemy aus dem Fragment nehmen (besiegt oder geflohen).
@@ -233,6 +307,19 @@
           body:
             - call: [fig.movement.step, scene.map, scene.grid, rich_x, rich_y, delta]
 
+      # Ein Schritt auf (march_x, march_y), um Waende herum (MarchRoute).
+      - def:
+          name: march_walk
+          access: public
+          args: [[scene, ref<WorldScene>], [fig, ref<EnemyFigure>], [delta, f32]]
+          body:
+            - if: [{ eq: [fig.route, null] }, true]
+              then:
+                - set: [fig.route, { new: MarchRoute }]
+            - call: [fig.route.aim, scene.map, scene.grid, fig.march_x, fig.march_y]
+            - decl: [way, list<f32>, { call: [fig.route.via, fig.movement.pos_x, fig.movement.pos_y, fig.march_x, fig.march_y] }]
+            - call: [<.walk, scene, fig, { -: [{ at: [way, 0] }, fig.movement.pos_x] }, { -: [{ at: [way, 1] }, fig.movement.pos_y] }, delta]
+
       # Verhalten eines Gegners fuer einen Takt.  Rueckgabe: Ausgang eines
       # Schlags auf den Helden oder -1.
       - def:
@@ -258,13 +345,13 @@
                 - call: [<.walk, scene, fig, { -: [fig.movement.pos_x, hero_x] }, { -: [fig.movement.pos_y, hero_y] }, { "*": [delta, 1.3] }]
                 - return: -1
             - decl: [from_home, f32, { call: [fig.gap, fig.home_x, fig.home_y] }]
-            - decl: [guard, bool, { eq: [fig.data.behavior, "guarded"] }]
+            - decl: [guard, bool, { and: [{ eq: [fig.data.behavior, "guarded"] }, { eq: [fig.march_on, 0] }] }]
             - decl: [leash, f32, 400.0]
             - if: [{ eq: [guard, true] }, true]
               then:
                 - set: [leash, 128.0]
             - set: [fig.hunts, 0]
-            - if: [{ and: [{ lt: [far, <.view] }, { le: [<.grace, 0.0] }, { lt: [from_home, leash] }] }, true]
+            - if: [{ and: [{ lt: [far, <.view] }, { le: [<.grace, 0.0] }, { lt: [from_home, leash] }, { eq: [fig.peaceful, 0] }] }, true]
               then:
                 - set: [fig.hunts, 1]
             - if: [{ eq: [fig.hunts, 1] }, true]
@@ -280,6 +367,13 @@
                     - return: -1
                 - set: [fig.decay, <.blow_tick]
                 - return: { call: [<.roll.roll_mod, { call: [fig.side] }, hero_side, 100, { -: [<.enemy_p_pct, <.gear_ward] }, 0] }
+            # Auf dem Marsch: zum Ziel, dort stehen bleiben
+            - if: [{ eq: [fig.march_on, 1] }, true]
+              then:
+                - if: [{ gt: [{ call: [fig.gap, fig.march_x, fig.march_y] }, 20.0] }, true]
+                  then:
+                    - call: [<.march_walk, scene, fig, { "*": [delta, 0.8] }]
+                - return: -1
             # Ohne Ziel: zurueck nach Hause oder ein wenig umherstreifen
             - if: [{ gt: [from_home, 48.0] }, true]
               then:
@@ -368,7 +462,7 @@
                         then:
                           - call: [fig.image.set_color, "tile_image", 0xFF5040FF]
                         else:
-                          - call: [fig.image.set_color, "tile_image", 0xFFFFFFFF]
+                          - call: [fig.image.set_color, "tile_image", fig.tint]
                       - if: [{ eq: [fig.flight, 1] }, true]
                         then:
                           - call: [fig.image.set_alpha, 0.5]
@@ -452,6 +546,7 @@
               then:
                 - return: false
             - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - call: [<.provoke, spot]
             - set: [<.exit, { call: [<.roll.roll_mod, { call: [<.side_with, hero_side] }, { call: [fig.side] }, charge, <.hero_p_pct, <.hero_w_pct] }]
             - call: [<.exit_apply, scene, spot, <.exit]
             - return: true
@@ -495,6 +590,7 @@
             - if: [{ eq: [<.roll, null] }, true]
               then:
                 - set: [<.roll, { new: HitRoll }]
+            - call: [<.provoke, spot]
             - set: [<.exit, { call: [<.roll.roll_mod, { call: [<.side_with, hero_side] }, { call: [fig.side] }, 100, { +: [<.hero_p_pct, p_pct] }, { +: [<.hero_w_pct, w_pct] }] }]
             - call: [<.exit_apply, scene, spot, <.exit]
             - return: true

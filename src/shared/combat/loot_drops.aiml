@@ -1,0 +1,87 @@
+# LootDrops: was ein besiegter Gegner fallen laesst, wenn eine Quest es will
+# (Nikolai, 16.12.2026: "Monster fuer Quests erlegen, Sachen sammeln").
+#
+# `combat.drops` in der Weltbibel: [Gegnerart, Sammelart], z. B. Wolf ->
+# Wolfsfell.  Eine Quest mit dem Schritt `gather wolf_pelt` laesst so Woelfe
+# in die Zone (QuestWorld), und jeder besiegte Wolf zaehlt als ein Fell.
+
+- class:
+    name: LootDrops
+    members:
+      - [enemy_kinds,  list<string>, null, { access: public }]
+      - [gather_kinds, list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - call: [<.enemy_kinds.clear]
+            - call: [<.gather_kinds.clear]
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [lines, ref<yaml_node>, { call: [yaml.get, { call: [yaml.get, root, "combat"] }, "drops"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, lines] }] }
+                body:
+                  - decl: [line, ref<yaml_node>, { call: [yaml.item, lines, idx] }]
+                  - call: [<.enemy_kinds.push, { call: [yaml.scalar, { call: [yaml.item, line, 0] }] }]
+                  - call: [<.gather_kinds.push, { call: [yaml.scalar, { call: [yaml.item, line, 1] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: ready
+          body:
+            - if: [{ eq: [<.enemy_kinds.len, 0] }, true]
+              then:
+                - call: [<.load_default]
+
+      # Sammelart, die ein Gegner dieser Art fallen laesst ("" = nichts).
+      - def:
+          name: drop_of
+          access: public
+          args: [[enemy_kind, string]]
+          return: string
+          body:
+            - call: [<.ready]
+            - decl: [spot, i32, { call: [<.enemy_kinds.index_of, enemy_kind] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.gather_kinds, spot] }
+
+      # Gegnerart, die diese Sammelart fallen laesst ("" = keine; dann waechst
+      # sie draussen, wie Pilze).  Bei mehreren die erste.
+      - def:
+          name: source_of
+          access: public
+          args: [[gather_kind, string]]
+          return: string
+          body:
+            - call: [<.ready]
+            - decl: [spot, i32, { call: [<.gather_kinds.index_of, gather_kind] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.enemy_kinds, spot] }
+
+      # Wenn ein Gegner dieser Art faellt: die Sammelart, falls eine aktive
+      # Quest sie gerade will (targets = QuestBook.current_targets("gather")).
+      - def:
+          name: wanted
+          access: public
+          args: [[enemy_kind, string], [targets, list<string>]]
+          return: string
+          body:
+            - decl: [kind, string, { call: [<.drop_of, enemy_kind] }]
+            - if: [{ and: [{ gt: [kind.len, 0] }, { call: [targets.contains, kind] }] }, true]
+              then:
+                - return: kind
+            - return: ""

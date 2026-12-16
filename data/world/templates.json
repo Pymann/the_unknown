@@ -282,6 +282,196 @@
       ]
     },
     {
+      "role": "guard",
+      "profile": {
+        "npc_id": "{npc}",
+        "speech_style": "gruff and short, leans on his spear",
+        "knowledge": [
+          "Monsters come out of the mist and try the village at night.",
+          "The guilds beyond the ford fight over every hill and marsh."
+        ],
+        "secret": "",
+        "target": "Keep the village standing",
+        "quest_ids": [
+          "wolves_{npc}",
+          "pelts_{npc}",
+          "bones_{npc}"
+        ],
+        "claims": [],
+        "lies_about": []
+      },
+      "node": [
+        {
+          "node_id": "start",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Keep your blade close. Out there the mist spits out wolves and worse, and the guilds bleed each other for every hill.",
+            "answers": [
+              {
+                "text": "What threatens the village?",
+                "follow_up": "onward"
+              },
+              {
+                "text": "Do you have work for me?",
+                "follow_up": "onward"
+              }
+            ],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [
+            "threat",
+            "work"
+          ],
+          "otherwise": ""
+        },
+        {
+          "node_id": "threat",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Waves of beasts. When I sound the alarm, stand with me at the well. And mind the guilds: whoever helps them in battle gets paid.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "work",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Wolves prowl around the ford and snap at everyone who crosses. Put down three of them.",
+            "answers": [
+              {
+                "text": "I will hunt them.",
+                "follow_up": "quest_accept"
+              },
+              {
+                "text": "Not now.",
+                "follow_up": "reject"
+              }
+            ],
+            "action": {
+              "kind": "quest_offer",
+              "ref_id": "wolves_{npc}"
+            },
+            "claims": []
+          },
+          "targets": [
+            "accepted",
+            ""
+          ],
+          "otherwise": "work2"
+        },
+        {
+          "node_id": "work2",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Winter comes early in the mist. Bring me three wolf pelts, the beasts outside carry fine ones.",
+            "answers": [
+              {
+                "text": "I will bring pelts.",
+                "follow_up": "quest_accept"
+              },
+              {
+                "text": "Not now.",
+                "follow_up": "reject"
+              }
+            ],
+            "action": {
+              "kind": "quest_offer",
+              "ref_id": "pelts_{npc}"
+            },
+            "claims": []
+          },
+          "targets": [
+            "accepted",
+            ""
+          ],
+          "otherwise": "work3"
+        },
+        {
+          "node_id": "work3",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Something rattles in the dark at night. Bring me three bones from the skeletons, so I know what we face.",
+            "answers": [
+              {
+                "text": "I will bring bones.",
+                "follow_up": "quest_accept"
+              },
+              {
+                "text": "Not now.",
+                "follow_up": "reject"
+              }
+            ],
+            "action": {
+              "kind": "quest_offer",
+              "ref_id": "bones_{npc}"
+            },
+            "claims": []
+          },
+          "targets": [
+            "accepted",
+            ""
+          ],
+          "otherwise": "none_work"
+        },
+        {
+          "node_id": "none_work",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Nothing more for now. Keep your ears open for my horn.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "accepted",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Good. Report back when it is done.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        },
+        {
+          "node_id": "thanks",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "Well done. Take this, you earned it.",
+            "answers": [],
+            "action": {
+              "kind": "none",
+              "ref_id": ""
+            },
+            "claims": []
+          },
+          "targets": [],
+          "otherwise": ""
+        }
+      ]
+    },
+    {
       "role": "*",
       "profile": {
         "npc_id": "{npc}",
@@ -456,6 +646,114 @@
         "reputation_value": 0,
         "attribute_ids": [
           "instinct"
+        ]
+      },
+      "deadline_min": 0,
+      "origin": "template",
+      "needs": [],
+      "claims": []
+    },
+    {
+      "quest_id": "wolves_{npc}",
+      "title": "Wolves at the Ford",
+      "quest_giver_npc": "{npc}",
+      "occasion": "Wolves snap at everyone crossing near {name}'s village.",
+      "mode": "personal",
+      "steps": [
+        {
+          "kind": "defeat",
+          "target_id": "wolf",
+          "count": 3,
+          "hint": "Put down three wolves."
+        },
+        {
+          "kind": "talk_with",
+          "target_id": "{npc}",
+          "count": 1,
+          "hint": "Tell {name} the wolves are dealt with."
+        }
+      ],
+      "reward": {
+        "gold": 30,
+        "item_ids": [
+          "healing_potion"
+        ],
+        "reputation_faction": "",
+        "reputation_value": 0,
+        "attribute_ids": [
+          "strength"
+        ]
+      },
+      "deadline_min": 0,
+      "origin": "template",
+      "needs": [],
+      "claims": []
+    },
+    {
+      "quest_id": "pelts_{npc}",
+      "title": "Pelts for the Winter",
+      "quest_giver_npc": "{npc}",
+      "occasion": "{name} needs warm pelts before the cold comes.",
+      "mode": "personal",
+      "steps": [
+        {
+          "kind": "gather",
+          "target_id": "wolf_pelt",
+          "count": 3,
+          "hint": "Take three wolf pelts from the wolves outside."
+        },
+        {
+          "kind": "talk_with",
+          "target_id": "{npc}",
+          "count": 1,
+          "hint": "Bring the pelts to {name}."
+        }
+      ],
+      "reward": {
+        "gold": 35,
+        "item_ids": [
+          "leather_jerkin"
+        ],
+        "reputation_faction": "",
+        "reputation_value": 0,
+        "attribute_ids": [
+          "dexterity"
+        ]
+      },
+      "deadline_min": 0,
+      "origin": "template",
+      "needs": [],
+      "claims": []
+    },
+    {
+      "quest_id": "bones_{npc}",
+      "title": "Rattling Bones",
+      "quest_giver_npc": "{npc}",
+      "occasion": "Skeletons stalk the land around {name}'s post at night.",
+      "mode": "personal",
+      "steps": [
+        {
+          "kind": "gather",
+          "target_id": "bone",
+          "count": 3,
+          "hint": "Take three bones from the skeletons outside."
+        },
+        {
+          "kind": "talk_with",
+          "target_id": "{npc}",
+          "count": 1,
+          "hint": "Show the bones to {name}."
+        }
+      ],
+      "reward": {
+        "gold": 45,
+        "item_ids": [
+          "healing_potion"
+        ],
+        "reputation_faction": "",
+        "reputation_value": 0,
+        "attribute_ids": [
+          "will"
         ]
       },
       "deadline_min": 0,

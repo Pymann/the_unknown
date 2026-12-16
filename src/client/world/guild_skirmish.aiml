@@ -1,0 +1,307 @@
+# GuildSkirmish: ein Gildenkampf, den der Held miterlebt (doc/spec/guilds.md).
+#
+# Meldet der Server (GuildKeeper) einen Kampf in der Zone, in der der Held
+# draussen steht, stellt das Scharmuetzel beide Seiten auf die Karte: die
+# Verteidiger um die Mitte, die Angreifer am Rand, sie marschieren auf die
+# Mitte.  Die Seite des Helden kaempft als Verbuendete (AllyFighters), die
+# andere steht im CombatField:
+#
+#   - Mitglied einer der beiden Gilden: deren Seite ist seine.
+#   - Sonst haelt er zu den Verteidigern, die andere Seite laesst ihn aber in
+#     Ruhe (peaceful), bis er einen von ihnen schlaegt: dann greift er ein.
+#
+# Steht keiner der Gegenseite mehr, haelt die eigene Seite das Feld; liegen
+# alle Verbuendeten, die andere.  Den Sieger meldet WorldEvents dem Server.
+# GuildLook: Farbe einer Gilde (Weltbibel `guilds.list`, look).
+
+- import: "src/client/world/ally_fighters.aiml"
+- import: "src/shared/guild/guild.aiml"
+
+- class:
+    name: GuildLook
+    methods:
+      # Farbe zum Einfaerben der Kaempfer (0xRRGGBBAA, mit dem Bild multipliziert).
+      - def:
+          name: tint
+          access: public
+          static_off: ["str_cmp"]
+          args: [[look, string]]
+          return: i32
+          body:
+            - if: [{ eq: [look, "red"] }, true]
+              then:
+                - return: 0xFF8C78FF
+            - if: [{ eq: [look, "blue"] }, true]
+              then:
+                - return: 0x80A8FFFF
+            - if: [{ eq: [look, "grey"] }, true]
+              then:
+                - return: 0xC8C0B0FF
+            - return: 0xFFFFFFFF
+
+      # Bild eines Kaempfers als Verbuendeter (AllyFigure.look).
+      - def:
+          name: ally_look
+          access: public
+          args: [[fighter, string]]
+          return: string
+          body:
+            - if: [{ eq: [fighter, "guild_spear"] }, true]
+              then:
+                - return: "guard"
+            - return: "${fighter}"
+
+- class:
+    name: GuildSkirmish
+    members:
+      # 0 kein Kampf, 1 Kampf laeuft
+      - [phase,       i32, 0, { access: public }]
+      - [zone_id,     string, "", { access: public }]
+      - [ident,       string, "", { access: public }]
+      - [attacker,    Guild, null, { access: public }]
+      - [defender,    Guild, null, { access: public }]
+      # die Seite des Helden (guild_id) und ob er Mitglied ist
+      - [friend_id,   string, "", { access: public }]
+      - [member,      i32, 0, { access: public }]
+      - [hostile_ids, list<string>, null, { access: public }]
+      - [spawned,     i32, 0, { access: public }]
+      - [center_x,    f32, 0.0, { access: public }]
+      - [center_y,    f32, 0.0, { access: public }]
+      # nach dem Kampf: wer das Feld haelt ("" = noch offen) und ob der Held
+      # geholfen hat (Mitglied oder eingegriffen)
+      - [winner_id,   string, "", { access: public }]
+      - [helped,      i32, 0, { access: public }]
+      - [notices,     list<string>, null, { access: public }]
+      # verdrahtet WorldEvents (wire): Feld, Verbuendete, Gegnerkatalog
+      - [field,       ref<CombatField>, null, { access: public }]
+      - [allies,      ref<AllyFighters>, null, { access: public }]
+      - [catalog,     ref<EnemyCatalog>, null, { access: public }]
+      - [look,        ptr<GuildLook>, null, { access: public }]
+    methods:
+      - def:
+          name: wire
+          access: public
+          args: [[field, ref<CombatField>], [allies, ref<AllyFighters>], [catalog, ref<EnemyCatalog>]]
+          body:
+            - set: [<.field, field]
+            - set: [<.allies, allies]
+            - set: [<.catalog, catalog]
+            - if: [{ eq: [<.look, null] }, true]
+              then:
+                - set: [<.look, { new: GuildLook }]
+
+      - def:
+          name: running
+          access: public
+          return: bool
+          body:
+            - return: { eq: [<.phase, 1] }
+
+      - def:
+          name: guild_of
+          access: public
+          args: [[guilds, list<Guild>], [guild_id, string]]
+          return: Guild
+          body:
+            - decl: [none, Guild]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, guilds.len] }
+                body:
+                  - decl: [guild, Guild, { at: [guilds, idx] }]
+                  - if: [{ eq: [guild.guild_id, guild_id] }, true]
+                    then:
+                      - return: guild
+                  - set: [idx, { +: [idx, 1] }]
+            - return: none
+
+      # Werte eines Kaempfers: Wegelagerer aus dem Katalog, Art und Name der Gilde.
+      - def:
+          name: fighter_values
+          access: public
+          args: [[guild, Guild], [ident, string], [column, i32], [row, i32]]
+          return: Enemy
+          body:
+            - decl: [values, Enemy, { call: [<.catalog.generate, "highwayman", ident, column, row] }]
+            - set: [values.kind, "${guild.fighter}"]
+            - set: [values.name, "${guild.name}"]
+            - set: [values.behavior, "wanders"]
+            - set: [values.tempo, 64]
+            - return: values
+
+      # Kampf um `land` aufstellen.  side_size Kaempfer je Seite.
+      - def:
+          name: start
+          access: public
+          args: [[scene, ref<WorldScene>], [guilds, list<Guild>], [land, Territory], [member_of, string], [side_size, i32]]
+          body:
+            - set: [<.attacker, { call: [<.guild_of, guilds, land.attacker_id] }]
+            - set: [<.defender, { call: [<.guild_of, guilds, land.guild_id] }]
+            - if: [{ or: [{ eq: [<.attacker.guild_id.len, 0] }, { eq: [<.defender.guild_id.len, 0] }] }, true]
+              then:
+                - return: null
+            - set: [<.zone_id, "${land.zone_id}"]
+            - set: [<.ident, { call: [<.field.ident_from, scene] }]
+            - set: [<.winner_id, ""]
+            - set: [<.helped, 0]
+            - set: [<.member, 0]
+            - set: [<.friend_id, "${<.defender.guild_id}"]
+            - if: [{ or: [{ eq: [member_of, <.attacker.guild_id] }, { eq: [member_of, <.defender.guild_id] }] }, true]
+              then:
+                - set: [<.friend_id, "${member_of}"]
+                - set: [<.member, 1]
+                - set: [<.helped, 1]
+            - call: [<.hostile_ids.clear]
+            - call: [<.allies.clear]
+            - set: [<.field.provoked, ""]
+            # Mitte der Karte; die Angreifer kommen von einer Seite
+            - decl: [middle, list<i32>, { call: [scene.free_near, { "/": [scene.map.width, 2] }, { "/": [scene.map.height, 2] }] }]
+            - set: [<.center_x, { cast: [{ +: [{ "*": [{ at: [middle, 0] }, 32] }, 16] }, f32] }]
+            - set: [<.center_y, { cast: [{ +: [{ "*": [{ at: [middle, 1] }, 32] }, 28] }, f32] }]
+            - decl: [side, i32, { call: [math.random_int, 0, 1] }]
+            - decl: [edge, i32, 1]
+            - if: [{ eq: [side, 1] }, true]
+              then:
+                - set: [edge, { -: [scene.map.width, 2] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, side_size] }
+                body:
+                  # Verteidiger in einer Reihe um die Mitte
+                  - decl: [d_col, i32, { +: [{ -: [{ at: [middle, 0] }, 1] }, idx] }]
+                  - decl: [d_row, i32, { +: [{ at: [middle, 1] }, { -: [{ "%": [idx, 2] }, 0] }] }]
+                  - call: [<.fighter_add, scene, <.defender, [d_col, d_row], false, { eq: [<.defender.guild_id, <.friend_id] }]
+                  # Angreifer am Rand
+                  - decl: [a_row, i32, { +: [{ -: [{ at: [middle, 1] }, 1] }, idx] }]
+                  - call: [<.fighter_add, scene, <.attacker, [edge, a_row], true, { eq: [<.attacker.guild_id, <.friend_id] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.phase, 1]
+            - call: [<.notices.push, "Battle! The ${<.attacker.name} attack the ${<.defender.name} here."]
+            - if: [{ eq: [<.member, 1] }, true]
+              then:
+                - call: [<.notices.push, "Your guild fights. Stand with them!"]
+              else:
+                - call: [<.notices.push, "You are no member of either side. Strike one of them to take a side."]
+
+      # Einen Kaempfer aufstellen: als Verbuendeter (friendly) oder im Feld.
+      - def:
+          name: fighter_add
+          access: public
+          args: [[scene, ref<WorldScene>], [guild, Guild], [slot, list<i32>], [marches, bool], [friendly, bool]]
+          body:
+            - set: [<.spawned, { +: [<.spawned, 1] }]
+            - decl: [ident, string, "guild_${<.spawned}"]
+            - decl: [values, Enemy, { call: [<.fighter_values, guild, ident, { at: [slot, 0] }, { at: [slot, 1] }] }]
+            - decl: [tint, i32, { call: [<.look.tint, guild.look] }]
+            - if: [{ eq: [friendly, true] }, true]
+              then:
+                - decl: [fit, Enemy, values]
+                - if: [{ neq: [<.field.scaling, null] }, true]
+                  then:
+                    - set: [fit, { call: [<.field.scaling.scaled, values, <.field.hero_level] }]
+                - decl: [spot, i32, { call: [<.allies.add, scene, fit, { call: [<.look.ally_look, guild.fighter] }, guild.guild_id, tint] }]
+                - if: [{ eq: [marches, true] }, true]
+                  then:
+                    - call: [<.allies.post_set, { at: [<.allies.allies, spot] }, <.center_x, <.center_y]
+                - return: null
+            - decl: [fig, ref<EnemyFigure>, { at: [<.field.figures, { call: [<.field.spawn, scene, values] }] }]
+            - set: [fig.faction, "${guild.guild_id}"]
+            - set: [fig.tint, tint]
+            - set: [fig.march_on, 1]
+            - set: [fig.march_x, fig.movement.pos_x]
+            - set: [fig.march_y, fig.movement.pos_y]
+            - if: [{ eq: [marches, true] }, true]
+              then:
+                - set: [fig.march_x, <.center_x]
+                - set: [fig.march_y, <.center_y]
+            - set: [fig.home_x, <.center_x]
+            - set: [fig.home_y, <.center_y]
+            - if: [{ eq: [<.member, 0] }, true]
+              then:
+                - set: [fig.peaceful, 1]
+            - call: [<.hostile_ids.push, "${ident}"]
+
+      # Ein Takt.  Ist der Kampf entschieden, steht der Sieger in winner_id.
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          body:
+            - if: [{ eq: [<.phase, 0] }, true]
+              then:
+                - return: null
+            - if: [{ neq: [{ call: [<.field.ident_from, scene] }, <.ident] }, true]
+              then:
+                # der Held ist gegangen: der Server entscheidet ohne ihn
+                - set: [<.phase, 0]
+                - call: [<.allies.clear]
+                - call: [<.hostile_ids.clear]
+                - return: null
+            # ein Neutraler hat eingegriffen: er hat die Gegenseite gereizt
+            - if: [{ and: [{ gt: [<.field.provoked.len, 0] }, { neq: [<.field.provoked, <.friend_id] }] }, true]
+              then:
+                - set: [<.helped, 1]
+            - decl: [alive, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.hostile_ids.len] }
+                body:
+                  - decl: [spot, i32, { call: [<.field.spot_of, { at: [<.hostile_ids, idx] }] }]
+                  - if: [{ ge: [spot, 0] }, true]
+                    then:
+                      - set: [alive, { +: [alive, 1] }]
+                      - decl: [fig, ref<EnemyFigure>, { at: [<.field.figures, spot] }]
+                      - if: [{ eq: [fig.peaceful, 0] }, true]
+                        then:
+                          - set: [<.helped, 1]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [alive, 0] }, true]
+              then:
+                - call: [<.finish, <.friend_id]
+                - return: null
+            - if: [{ eq: [{ call: [<.allies.standing] }, 0] }, true]
+              then:
+                - decl: [other, string, "${<.attacker.guild_id}"]
+                - if: [{ eq: [<.friend_id, <.attacker.guild_id] }, true]
+                  then:
+                    - set: [other, "${<.defender.guild_id}"]
+                - call: [<.finish, other]
+
+      - def:
+          name: finish
+          access: public
+          args: [[winner, string]]
+          body:
+            - set: [<.winner_id, "${winner}"]
+            - decl: [name, string, "${<.defender.name}"]
+            - if: [{ eq: [winner, <.attacker.guild_id] }, true]
+              then:
+                - set: [name, "${<.attacker.name}"]
+            - call: [<.notices.push, "The ${name} hold the field."]
+            # die Uebrigen ziehen ab
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.hostile_ids.len] }
+                body:
+                  - decl: [spot, i32, { call: [<.field.spot_of, { at: [<.hostile_ids, idx] }] }]
+                  - if: [{ ge: [spot, 0] }, true]
+                    then:
+                      - decl: [fig, ref<EnemyFigure>, { at: [<.field.figures, spot] }]
+                      - if: [{ neq: [fig.image, null] }, true]
+                        then:
+                          - call: [engine.destroy, fig.image]
+                      - call: [<.field.figures.remove, spot]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.hostile_ids.clear]
+            - call: [<.allies.clear]
+            - set: [<.phase, 0]
+
+      - def:
+          name: notice_collect
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>, <.notices]
+            - decl: [empty, list<string>]
+            - set: [<.notices, empty]
+            - return: out

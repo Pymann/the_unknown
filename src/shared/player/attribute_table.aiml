@@ -61,6 +61,30 @@
             - decl: [names, list<string>, { call: [<.fields] }]
             - return: { call: [names.contains, field] }
 
+      # "Practice pays off: Strength 3, Will 2." for the attributes that rose
+      # ("" when none did).  Moved here from GameUi.
+      - def:
+          name: risen_text
+          access: public
+          args: [[stats, ref<CharacterStats>], [risen, list<string>], [cause, string]]
+          return: string
+          body:
+            - if: [{ eq: [risen.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [parts, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, risen.len] }
+                body:
+                  - decl: [field, string, { at: [risen, idx] }]
+                  - decl: [title, string, { call: [<.title, field] }]
+                  - decl: [amount, i32, { call: [<.value, stats, field] }]
+                  - call: [parts.push, "${title} ${amount}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [joined, string, { call: [parts.join, ", "] }]
+            - return: "${cause}: ${joined}."
+
       # Value of attribute `field`; 0 for an unknown name.
       - def:
           name: value

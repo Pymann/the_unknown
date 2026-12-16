@@ -404,7 +404,7 @@
       # Antworten erst auf der letzten Seite.
       - decl: [long, string, "Behind the counter stands a barrel that has smelled strange since the last mist. Nobody dares go near it, not even the dog. Take a look and tell me what is inside. But be careful: what the mist brings, it sometimes takes away again, and then everyone misses it. Last winter the whole cellar vanished like that, with all the wine and all the supplies, and only in spring was it back again, as if nothing had happened. Since then we count everything every evening."]
       - decl: [choice, list<string>, ["I will look, right now and without fear of the mist.", "Later."]]
-      - call: [game.dialog.show, "Maren", long, choice, { call: [game.dialog_x] }, { call: [game.dialog_y] }]
+      - call: [game.dialog.show, "Maren", long, choice, { call: [game.start.layout.dialog_x] }, { call: [game.start.layout.dialog_y] }]
       - call: [drv.wait_frames, 2]
       - if: [{ le: [game.dialog.lines.len, game.dialog.pro_side] }, true]
         then:
