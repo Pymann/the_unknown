@@ -17,6 +17,8 @@
 - import: "src/shared/player/stats.aiml"
 - import: "src/client/world/world_scene.aiml"
 - import: "src/shared/combat/enemy_catalog.aiml"
+- import: "src/shared/combat/enemy_scaling.aiml"
+- import: "src/shared/player/gear_rules.aiml"
 - import: "src/shared/story/quest.aiml"
 
 - class:
@@ -95,6 +97,12 @@
       - [enemy_p_pct,    i32, 0, { access: public }]
       - [enemy_slow_pct, i32, 0, { access: public }]
       - [hero_bonus, list<i32>, null, { access: public }]
+      # Open world: enemies follow the hero's level (EnemyScaling, set_up);
+      # hero_level comes with each tick (hero_side[0]).
+      - [scaling,    ptr<EnemyScaling>, null, { access: public }]
+      - [hero_level, i32, 0, { access: public }]
+      # worn gear: percentage points off the enemies' chance (GearRules)
+      - [gear_ward,  i32, 0, { access: public }]
     methods:
       - def:
           name: clear
@@ -146,6 +154,10 @@
               then:
                 - set: [<.roll, { new: HitRoll }]
             - set: [<.ident, { call: [<.ident_from, scene] }]
+            - if: [{ eq: [<.scaling, null] }, true]
+              then:
+                - set: [<.scaling, { new: EnemyScaling }]
+                - call: [<.scaling.load_default]
             - if: [{ eq: [{ call: [scene.has_map] }, false] }, true]
               then:
                 - return: null
@@ -154,11 +166,12 @@
             - while:
                 condition: { lt: [idx, scene.fragment.enemy.len] }
                 body:
-                  - decl: [foe, Enemy, { at: [scene.fragment.enemy, idx] }]
-                  - if: [{ eq: [foe.place_id, here] }, true]
+                  - decl: [stored, Enemy, { at: [scene.fragment.enemy, idx] }]
+                  - if: [{ eq: [stored.place_id, here] }, true]
                     then:
+                      - decl: [foe, Enemy, { call: [<.scaling.scaled, { call: [<.copy, stored] }, <.hero_level] }]
                       - decl: [fig, ptr<EnemyFigure>, { new: EnemyFigure }]
-                      - set: [fig.data, { call: [<.copy, foe] }]
+                      - set: [fig.data, foe]
                       - set: [fig.movement, { new: HeroMovement }]
                       - decl: [slot, list<i32>, { call: [scene.free_near, foe.column, foe.row] }]
                       - call: [fig.movement.up_tile, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
@@ -266,7 +279,7 @@
                   then:
                     - return: -1
                 - set: [fig.decay, <.blow_tick]
-                - return: { call: [<.roll.roll_mod, { call: [fig.side] }, hero_side, 100, <.enemy_p_pct, 0] }
+                - return: { call: [<.roll.roll_mod, { call: [fig.side] }, hero_side, 100, { -: [<.enemy_p_pct, <.gear_ward] }, 0] }
             # Ohne Ziel: zurueck nach Hause oder ein wenig umherstreifen
             - if: [{ gt: [from_home, 48.0] }, true]
               then:
@@ -291,6 +304,9 @@
           access: public
           args: [[scene, ref<WorldScene>], [hero_side, list<i32>], [delta, f32]]
           body:
+            - if: [{ gt: [hero_side.len, 0] }, true]
+              then:
+                - set: [<.hero_level, { at: [hero_side, 0] }]
             - if: [{ neq: [<.ident, { call: [<.ident_from, scene] }] }, true]
               then:
                 - call: [<.set_up, scene]
@@ -654,6 +670,8 @@
       - [recovery, f32, 0.0, { access: public }]
       - [rest_needed, f32, 4.0, { access: public }]
       - [rest_tick, f32, 1.5, { access: public }]
+      # worn gear [strength, dexterity, ward] (GearRules.worn, gear_set)
+      - [gear, list<i32>, null, { access: public }]
     methods:
       - def:
           name: side
@@ -661,7 +679,20 @@
           args: [[stats, ref<CharacterStats>]]
           return: list<i32>
           body:
-            - return: [stats.level, stats.strength, stats.dexterity]
+            - if: [{ lt: [<.gear.len, 3] }, true]
+              then:
+                - return: [stats.level, stats.strength, stats.dexterity]
+            - return: [stats.level, { +: [stats.strength, { at: [<.gear, 0] }] }, { +: [stats.dexterity, { at: [<.gear, 1] }] }]
+
+      # What the worn items bring: strength and dexterity on the hero's side,
+      # ward off the enemies' chance (CombatField.gear_ward).
+      - def:
+          name: gear_set
+          access: public
+          args: [[rules, ref<GearRules>], [inv, ref<Inventory>], [field, ref<CombatField>]]
+          body:
+            - set: [<.gear, { call: [rules.worn, inv] }]
+            - set: [field.gear_ward, { at: [<.gear, 2] }]
 
       # Treffer eines Gegners.  Rueckgabe 1: Treffer- oder Kritisch-Vorrat
       # leer, der Held wird ohnmaechtig.  Ein leerer Streifer-Vorrat laesst

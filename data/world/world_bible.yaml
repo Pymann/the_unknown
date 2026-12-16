@@ -46,7 +46,7 @@ story:
   # bosses (combat.bosses) are not offered to quests
   enemy_kinds:    [wolf, highwayman, mist_spirit, giant_spider, skeleton]
   # names beyond these (pool, no game rules): data/world/item_vocabulary.yaml
-  items:    [bread, healing_potion, torch, rope, old_key, grain_sack, letter, amulet, short_sword, wooden_shield, leather_jerkin, walking_boots]
+  items:    [bread, healing_potion, torch, rope, old_key, grain_sack, letter, amulet, short_sword, wooden_shield, leather_jerkin, walking_boots, iron_sword, chain_shirt]
   # things a dialog may visibly place in the room (DialogThing.kind)
   thing_kinds:      [barrel, crate, chest, table, rock]
   # what a quest scatters outside for gathering (QuestWorld)
@@ -127,6 +127,20 @@ combat:
   # never a common enemy: at most one, from `boss_depth` zones away from the
   # start on, in `boss_chance` % of the new zones (ZoneGenerator.enemy_set)
   bosses: [bone_lord]
+  # Open world (EnemyScaling): on the map every enemy stands at the hero's
+  # level, give or take `spread` (fixed per enemy), a boss `boss_above` levels
+  # above it.  `level` in enemy_stats is the level the values above are written
+  # for; per level of difference +-1 supply every `supply_every` levels and
+  # +-1 strength/dexterity/stamina every `attribute_every` levels (at least 1,
+  # at most the caps).  follow_hero: 0 keeps the stored levels.
+  scaling:
+    follow_hero:      1
+    spread:           1
+    boss_above:       2
+    supply_every:     1
+    attribute_every:  3
+    supply_cap:       30
+    attribute_cap:    30
   limits:
     level_max:        10
     attribute_max:     30
@@ -138,6 +152,33 @@ combat:
     boss_chance:      15
     name_max:         40
     description_max: 160
+
+# Gear (GearRules, src/shared/player/gear_rules.aiml): what a worn item
+# brings in combat, shown in the bag as a comparison with what is worn.
+# [item_id, strength, dexterity, ward]: strength and dexterity are added to
+# the hero's in the combat formula (HitRoll), ward takes percentage points
+# off the enemies' hit chance.  Negative values are allowed (heavy armour).
+gear:
+  items:
+    - [short_sword,     2, 0, 0]
+    - [iron_sword,      3, 0, 0]
+    - [wooden_shield,   0, 0, 6]
+    - [leather_jerkin,  0, 0, 5]
+    - [chain_shirt,     0, -1, 9]
+    - [leather_cap,     0, 0, 2]
+    - [walking_boots,   0, 1, 2]
+    - [amulet,          1, 1, 0]
+    - [copper_ring,     0, 1, 0]
+  # any other item that can be worn (name pool, AI): by its slot
+  slots:
+    - [head,    0, 0, 2]
+    - [body,    0, 0, 4]
+    - [weapon,  1, 0, 0]
+    - [shield,  0, 0, 4]
+    - [feet,    0, 1, 1]
+    - [jewelry, 0, 1, 0]
+  # the ward of all worn items together, at most
+  ward_max: 40
 
 # Trade (TradeLogic, src/shared/player/trade.aiml): what a merchant
 # offers and at what price in gold.  Selling brings sale_percent of the
@@ -180,8 +221,10 @@ trade:
     - [torch,         5]
     - [rope,           6]
     - [short_sword,   40]
+    - [iron_sword,    85]
     - [wooden_shield,    30]
     - [leather_jerkin,     35]
+    - [chain_shirt,       90]
     - [walking_boots, 25]
     - [amulet,       60]
   # gold a defeated enemy drops: level * (min..max)

@@ -1,0 +1,147 @@
+# EnemyScaling: Gegner auf die Stufe des Helden bringen (Open World,
+# Nikolai 16.12.2026).  Werte aus der Weltbibel, Abschnitt `combat.scaling`.
+#
+# Ein Gegner kommt mit seiner gespeicherten Stufe (Vorlage aus `enemy_stats`
+# oder von der KI).  Beim Aufstellen auf der Karte (CombatField.set_up) wird
+# er auf  Heldenstufe + Versatz  gehoben oder gesenkt:
+#   Versatz   -spread .. +spread, fest je enemy_id (gleicher Gegner, gleiche
+#             Stufe), Bosse immer boss_above Stufen ueber dem Helden.
+#   Vorraete  je supply_every Stufen Unterschied einer mehr (weniger), wie
+#             beim Helden (+1 je Stufe), mindestens 1, hoechstens supply_cap.
+#   Attribute Staerke, Geschick, Ausdauer je attribute_every Stufen einer
+#             mehr (weniger), mindestens 1, hoechstens attribute_cap.
+# Gespeichert wird nichts davon: das Fragment behaelt die Vorlage, der
+# Validator prueft weiter die gespeicherten Werte.
+
+- import: "src/shared/combat/enemy.aiml"
+
+- class:
+    name: EnemyScaling
+    members:
+      # 0 = aus: Gegner behalten ihre gespeicherte Stufe
+      - [follow_hero,     i32, 1, { access: public }]
+      - [spread,          i32, 1, { access: public }]
+      - [boss_above,      i32, 2, { access: public }]
+      - [supply_every,    i32, 1, { access: public }]
+      - [attribute_every, i32, 3, { access: public }]
+      - [supply_cap,      i32, 30, { access: public }]
+      - [attribute_cap,   i32, 30, { access: public }]
+      - [boss_kinds, list<string>, null, { access: public }]
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: number
+          args: [[node, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, node, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [section, ref<yaml_node>, { call: [yaml.get, root, "combat"] }]
+            - if: [{ neq: [{ call: [yaml.kind, section] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'combat' is missing"]
+                - return: null
+            - decl: [bosses, ref<yaml_node>, { call: [yaml.get, section, "bosses"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, bosses] }] }
+                body:
+                  - call: [<.boss_kinds.push, { call: [yaml.scalar, { call: [yaml.item, bosses, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [part, ref<yaml_node>, { call: [yaml.get, section, "scaling"] }]
+            - if: [{ neq: [{ call: [yaml.kind, part] }, yaml.mapping] }, true]
+              then:
+                - return: null
+            - set: [<.follow_hero, { call: [<.number, part, "follow_hero", <.follow_hero] }]
+            - set: [<.spread, { call: [math.max, 0, { call: [<.number, part, "spread", <.spread] }] }]
+            - set: [<.boss_above, { call: [<.number, part, "boss_above", <.boss_above] }]
+            - set: [<.supply_every, { call: [math.max, 1, { call: [<.number, part, "supply_every", <.supply_every] }] }]
+            - set: [<.attribute_every, { call: [math.max, 1, { call: [<.number, part, "attribute_every", <.attribute_every] }] }]
+            - set: [<.supply_cap, { call: [<.number, part, "supply_cap", <.supply_cap] }]
+            - set: [<.attribute_cap, { call: [<.number, part, "attribute_cap", <.attribute_cap] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      # Fester Versatz -spread .. +spread aus der enemy_id (ohne Zufall:
+      # derselbe Gegner hat bei jedem Betreten dieselbe Stufe).
+      - def:
+          name: offset
+          access: public
+          args: [[enemy_id, string]]
+          return: i32
+          body:
+            - if: [{ le: [<.spread, 0] }, true]
+              then:
+                - return: 0
+            - decl: [letters, string, "abcdefghijklmnopqrstuvwxyz0123456789_-"]
+            - decl: [sum, i32, 7]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, enemy_id.len] }
+                body:
+                  - decl: [spot, i32, { call: [letters.index_of, { call: [enemy_id.substr, idx, 1] }] }]
+                  - set: [sum, { "%": [{ +: [{ "*": [sum, 31] }, { +: [spot, 2] }] }, 1000003] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [width, i32, { +: [{ "*": [<.spread, 2] }, 1] }]
+            - return: { -: [{ "%": [sum, width] }, <.spread] }
+
+      # Stufe, die ein Gegner neben einem Helden der Stufe `hero_level` hat.
+      - def:
+          name: level_for
+          access: public
+          args: [[foe, Enemy], [hero_level, i32]]
+          return: i32
+          body:
+            - if: [{ or: [{ eq: [<.follow_hero, 0] }, { le: [hero_level, 0] }] }, true]
+              then:
+                - return: foe.level
+            - decl: [target, i32, { +: [hero_level, { call: [<.offset, foe.enemy_id] }] }]
+            - if: [{ call: [<.boss_kinds.contains, foe.kind] }, true]
+              then:
+                - set: [target, { +: [hero_level, <.boss_above] }]
+            - return: { cast: [{ call: [math.max, 1, target] }, i32] }
+
+      - def:
+          name: shift
+          args: [[value, i32], [gap, i32], [every, i32], [cap, i32]]
+          return: i32
+          body:
+            - decl: [new, i32, { +: [value, { "/": [gap, every] }] }]
+            - return: { cast: [{ call: [math.max, 1, { call: [math.min, new, { call: [math.max, cap, value] }] }] }, i32] }
+
+      # Der Gegner, gehoben oder gesenkt auf level_for.
+      - def:
+          name: scaled
+          access: public
+          args: [[foe, Enemy], [hero_level, i32]]
+          return: Enemy
+          body:
+            - decl: [new, Enemy, foe]
+            - decl: [target, i32, { call: [<.level_for, foe, hero_level] }]
+            - decl: [gap, i32, { -: [target, foe.level] }]
+            - if: [{ eq: [gap, 0] }, true]
+              then:
+                - return: new
+            - set: [new.level, target]
+            - set: [new.streaks, { call: [<.shift, foe.streaks, gap, <.supply_every, <.supply_cap] }]
+            - set: [new.hit, { call: [<.shift, foe.hit, gap, <.supply_every, <.supply_cap] }]
+            - set: [new.critical, { call: [<.shift, foe.critical, gap, <.supply_every, <.supply_cap] }]
+            - set: [new.strength, { call: [<.shift, foe.strength, gap, <.attribute_every, <.attribute_cap] }]
+            - set: [new.dexterity, { call: [<.shift, foe.dexterity, gap, <.attribute_every, <.attribute_cap] }]
+            - set: [new.stamina, { call: [<.shift, foe.stamina, gap, <.attribute_every, <.attribute_cap] }]
+            - return: new

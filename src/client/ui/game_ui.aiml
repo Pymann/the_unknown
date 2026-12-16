@@ -919,6 +919,7 @@
           access: public
           body:
             - decl: [delta, f32, { call: [engine.dt] }]
+            - call: [<.hero_combat.gear_set, <.inventory_window.gear, <.inventory, <.field]
             - call: [<.field.tick, <.world, { call: [<.hero_combat.side, <.stats] }, delta]
             - decl: [head_x, f32, { call: [<.up_screen_x, <.world.hero.pos_x] }]
             - decl: [head_y, f32, { call: [<.up_screen_y, { -: [<.world.hero.pos_y, 52.0] }] }]
@@ -962,6 +963,7 @@
                 - decl: [fig, ref<EnemyFigure>, { at: [<.field.figures, next] }]
                 - call: [<.combat.plaque_show, fig.data.name, { call: [<.up_screen_x, fig.movement.pos_x] }, { call: [<.up_screen_y, { -: [fig.movement.pos_y, 72.0] }] }]
                 - call: [<.combat.plaque_refresh, fig.supplies, fig.data.name]
+                - call: [<.combat.plaque_level, fig.data.level, <.stats.level]
               else:
                 - call: [<.combat.plaque_hide]
 

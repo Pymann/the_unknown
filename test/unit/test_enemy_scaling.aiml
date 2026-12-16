@@ -1,0 +1,115 @@
+# Unit-Test EnemyScaling: Gegner stehen auf der Karte auf Heldenstufe (+-
+# spread, fest je Gegner), Bosse darueber; Vorraete und Attribute wachsen
+# oder schrumpfen mit.  Das Fragment behaelt die gespeicherten Werte.
+
+- import: "src/shared/combat/enemy_scaling.aiml"
+- import: "src/client/world/combat_field.aiml"
+- import: "src/client/ui/combat_display.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [scaling, ptr<EnemyScaling>, { new: EnemyScaling }]
+      - call: [scaling.load_default]
+      - decl: [cat, ptr<EnemyCatalog>, { new: EnemyCatalog }]
+      - call: [cat.load_default]
+      - if: [{ or: [{ neq: [scaling.follow_hero, 1] }, { neq: [scaling.spread, 1] }, { eq: [{ call: [scaling.boss_kinds.contains, "bone_lord"] }, false] }] }, true]
+        then:
+          - print: ["FAIL world bible combat.scaling not read"]
+          - return: 1
+
+      # 1. Stufe nahe der Heldenstufe, fest je enemy_id.
+      - decl: [seen_low, i32, 0]
+      - decl: [seen_high, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 40] }
+          body:
+            - decl: [wolf, Enemy, { call: [cat.generate, "wolf", "zone_${idx}_wolf_0", 4, 4] }]
+            - decl: [level, i32, { call: [scaling.level_for, wolf, 8] }]
+            - if: [{ or: [{ lt: [level, 7] }, { gt: [level, 9] }] }, true]
+              then:
+                - print: ["FAIL wolf at level ${level} next to a level 8 hero"]
+                - return: 1
+            - if: [{ neq: [level, { call: [scaling.level_for, wolf, 8] }] }, true]
+              then:
+                - print: ["FAIL level of ${wolf.enemy_id} changes"]
+                - return: 1
+            - if: [{ eq: [level, 7] }, true]
+              then:
+                - set: [seen_low, { +: [seen_low, 1] }]
+            - if: [{ eq: [level, 9] }, true]
+              then:
+                - set: [seen_high, { +: [seen_high, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ or: [{ eq: [seen_low, 0] }, { eq: [seen_high, 0] }] }, true]
+        then:
+          - print: ["FAIL no spread: ${seen_low} below, ${seen_high} above"]
+          - return: 1
+
+      # 2. Aufgewertet: Wolf (Stufe 1) neben Held 10.
+      - decl: [wolf_a, Enemy, { call: [cat.generate, "wolf", "wolf_a", 4, 4] }]
+      - decl: [strong, Enemy, { call: [scaling.scaled, wolf_a, 10] }]
+      - decl: [gap, i32, { -: [strong.level, wolf_a.level] }]
+      - if: [{ or: [{ lt: [strong.level, 9] }, { neq: [strong.hit, { +: [wolf_a.hit, gap] }] }, { neq: [strong.strength, { +: [wolf_a.strength, { "/": [gap, 3] }] }] }] }, true]
+        then:
+          - print: ["FAIL scaled wolf: level ${strong.level}, hit ${strong.hit}, strength ${strong.strength}"]
+          - return: 1
+      - if: [{ neq: [wolf_a.level, 1] }, true]
+        then:
+          - print: ["FAIL the stored wolf changed"]
+          - return: 1
+
+      # 3. Abgewertet: Riesenspinne (Stufe 3) neben Held 1, nie unter 1.
+      - decl: [spider, Enemy, { call: [cat.generate, "giant_spider", "spider_a", 4, 4] }]
+      - decl: [weak, Enemy, { call: [scaling.scaled, spider, 1] }]
+      - if: [{ or: [{ gt: [weak.level, 2] }, { ge: [weak.hit, spider.hit] }, { lt: [weak.hit, 1] }, { lt: [weak.critical, 1] }] }, true]
+        then:
+          - print: ["FAIL weakened spider: level ${weak.level}, hit ${weak.hit}"]
+          - return: 1
+
+      # 4. Boss: immer boss_above ueber dem Helden.
+      - decl: [lord, Enemy, { call: [cat.generate, "bone_lord", "x_bone_lord_boss", 4, 4] }]
+      - if: [{ neq: [{ call: [scaling.level_for, lord, 5] }, 7] }, true]
+        then:
+          - print: ["FAIL bone lord not at hero + 2"]
+          - return: 1
+
+      # 5. Aus: gespeicherte Stufe.
+      - set: [scaling.follow_hero, 0]
+      - if: [{ neq: [{ call: [scaling.level_for, lord, 5] }, lord.level] }, true]
+        then:
+          - print: ["FAIL follow_hero 0 still scales"]
+          - return: 1
+
+      # 6. Auf der Karte: das Feld stellt die Gegner auf Heldenstufe auf.
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - call: [ask.enemy.clear]
+      - call: [ask.enemy.push, wolf_a]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, ask, 0]
+      - call: [scene.spots, 2, 12, "west"]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - call: [field.tick, scene, [6, 6, 5], 0.0]
+      - if: [{ neq: [field.figures.len, 1] }, true]
+        then:
+          - print: ["FAIL ${field.figures.len} figures"]
+          - return: 1
+      - decl: [fig, ref<EnemyFigure>, { at: [field.figures, 0] }]
+      - decl: [stored, Enemy, { at: [scene.fragment.enemy, 0] }]
+      - if: [{ or: [{ lt: [fig.data.level, 5] }, { gt: [fig.data.level, 7] }, { neq: [stored.level, 1] }, { neq: [fig.supplies.hit_max, fig.data.hit] }] }, true]
+        then:
+          - print: ["FAIL field: level ${fig.data.level}, stored ${stored.level}"]
+          - return: 1
+
+      # 7. Farbe der Stufe am Gegnerschild: weit drueber rot, drueber orange,
+      #    gleich hell, darunter gruen.
+      - decl: [show, ptr<CombatDisplay>, { new: CombatDisplay }]
+      - if: [{ or: [{ neq: [{ call: [show.level_color, 8, 5] }, 0xE8604CFF] }, { neq: [{ call: [show.level_color, 6, 5] }, 0xF0A040FF] }, { neq: [{ call: [show.level_color, 5, 5] }, 0xF4F0E0FF] }, { neq: [{ call: [show.level_color, 4, 5] }, 0x7CDC6BFF] }] }, true]
+        then:
+          - print: ["FAIL level colors"]
+          - return: 1
+      - print: ["ok enemy scaling"]
+      - return: 0
