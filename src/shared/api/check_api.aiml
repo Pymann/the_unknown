@@ -13,6 +13,13 @@
       # character_id = der Stand des Servers (doc/spec/ai_workflow.md §7)
       - [character_id, string]
 
+# facts_save: der Faktenstand eines Charakters (ersetzt den gespeicherten).
+- model:
+    name: FactSaveReq
+    fields:
+      - [character_id, string]
+      - [facts,        list<WorldFact>]
+
 # Antwort mit Fehlerliste: leer = angenommen / gespeichert.
 - model:
     name: CheckResp

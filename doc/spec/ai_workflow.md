@@ -253,7 +253,7 @@ Grossteil solcher Faelle billiger ab.  Sie findet "Muehle" nicht ueber
 | 1 | Kanon ueber 512 Tokens, Szenen-Cache fuer Dialoge, Verlauf nach hinten, Chronik + Zaehler, `MemoryRecall` mit Budget, Cache-Schluessel mit Pruefsumme, Token-Buch, Client meldet Quest-Abschluss, Gespraechsende, neue Zonen | **diese Umsetzung** |
 | 2 | Stichwort-Ueberlappung von Eingabe und Verlauf mit Chronik und Fakten (`KeywordSieve`); Fakten des Charakters auf dem Server (`character_facts`, geprueft mit `fact_list_check`), der Client schickt sie nur noch bei Aenderung | **umgesetzt** |
 | 2b | Fakten auf dem Server fortschreiben: `quest_check` mit `character_id` nutzt den Server-Stand und uebernimmt bei Erfolg die neuen Claims der Quest; abgeholte Dialogzuege und NPC-Profile (`ai_poll` take) bringen ihre neuen Claims in `character_facts`; `facts_load` liefert den Stand. Der Client uebernimmt Claims weiter selbst (Vorlagen, offline) und gleicht sich ueber die Pruefsumme an | **umgesetzt** |
-| 2c | Client liest Fakten nur noch vom Server (`facts_load` beim Laden des Slots), `SaveState.facts` faellt weg | offen, braucht einen Umzug alter Spielstaende |
+| 2c | Fakten liegen nur noch auf dem Server: der Client liest sie mit `facts_load` beim Laden und schreibt sie mit `facts_save` (geprueft mit `fact_list_check`) zusammen mit dem SaveState; `SaveState.facts` bleibt als Feld, ist aber immer leer. Ein alter Stand mit Fakten zieht bei `character_load` oder `character_save` nach `character_facts` um | **umgesetzt** (Nikolai, 16.12.2026) |
 | 3 | Nachschlage-Werkzeug `recall_more(subject_id)` fuer Opus-Arten: Claude darf einmal je Auftrag mehr Gedaechtnis anfordern (tool_choice auto, hoechstens 1 Runde) | wenn das Token-Buch zeigt, dass Budgets zu knapp sind |
 | 4 | Weltchronik und Legenden (Ideen-Dokument W07/W08) als Batch-Auftrag mit halbem Preis, sobald der Server einen eigenen Schluessel hat | spaeter |
 
@@ -262,8 +262,10 @@ Weitere Stellschrauben, die erst gemessen werden sollten:
 - Haiku 5.5 erlaubt `thinking: disabled` (bei effort bis high).  Denken
   zaehlt als Ausgabe; fuer `dialog_turn` koennte das Ausgabetokens sparen.
   Erst mit dem Token-Buch vergleichen, ob die Zuege gleich gut bleiben.
-- Opus 5.5 fuer Quest/Profil/Zone/Skill ist bewusst gewaehlt.  Ein Wechsel
-  auf Sonnet 5.5 (halber Preis) ist eine Qualitaetsfrage und Nikolais
-  Entscheidung; das Token-Buch liefert die Zahlen dafuer.
-- Der Kanon ist je Modell ein eigener Cache-Eintrag.  Weniger verschiedene
-  Modelle = mehr Treffer.
+- Modelle (Nikolai, 16.12.2026): `quest_generate` und `zone_plan` laufen
+  auf Sonnet 5.5 (halber Preis von Opus, Fallback "default"),
+  `npc_profile` und `skill_generate` bleiben auf Opus 5.5, `dialog_turn` auf
+  Haiku 5.5.  Ob die Quests gut bleiben, zeigt das Spiel; die Kosten zeigt
+  `ai_usage`.
+- Der Kanon ist je Modell ein eigener Cache-Eintrag (jetzt drei: Opus,
+  Sonnet, Haiku).  Weniger verschiedene Modelle = mehr Treffer.

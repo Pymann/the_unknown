@@ -64,9 +64,8 @@ Praefix (`tu_`, `tu_s2_` ...).
 
 ## Offen
 
-- Fakten des Charakters: liegen jetzt auch in `character_facts` (bei
-  `ai_submit` geprueft und gespeichert, Claims fortgeschrieben).  Der Client
-  haelt seine Kopie im `SaveState` noch (doc/spec/ai_workflow.md, Stufe 2c).
+- (erledigt) Fakten des Charakters liegen nur noch in `character_facts`;
+  `SaveState.facts` ist immer leer, alte Staende ziehen beim Laden um.
 - Konten und Login: bewusst noch nicht.  Dann bekommt `characters` einen
   Besitzer, und `character_index` gilt je Konto.
 - Geteilte Welt im Client: die Zonen eines Charakters (`character_zones`)

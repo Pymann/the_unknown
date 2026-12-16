@@ -30,13 +30,17 @@
       - [wait_start, i32, 5, { access: public }]
       - [placeholder, string, "@@SCHEMA@@", { access: public }]
     methods:
-      # Server-seitige Fallbacks gibt es fuer Opus 5.5, nicht fuer Haiku.
+      # Server-seitige Fallbacks gibt es fuer Opus 5.5 und Sonnet 5.5
+      # ("default"), nicht fuer Haiku.
       - def:
           name: with_fallback
           access: public
           args: [[model, string]]
           return: bool
           body:
+            - if: [{ eq: [{ call: [model.starts_with, "claude-sonnet-5-5"] }, 1] }, true]
+              then:
+                - return: true
             - return: { eq: [{ call: [model.starts_with, "claude-opus-"] }, 1] }
 
       - def:
