@@ -565,7 +565,8 @@
             - set: [<.story.ai_client.enabled, { neq: [off, "1"] }]
 
       # Aktion aus dem Menue (GameMenu.takt): 2 = Claude-Key uebernehmen
-      # ("" = entfernen), 3 = KI on/off, 4 = PixelLab-Key, 5 = speichern.
+      # ("" = entfernen), 3 = KI on/off, 4 = PixelLab-Key, 5 = speichern,
+      # 6 = Kartengrafik wechseln (gespeichert unter tu_graphics).
       - def:
           name: menu_action
           access: public
@@ -605,6 +606,14 @@
               then:
                 - call: [<.save]
                 - call: [<.hud.report, "Game saved."]
+            - if: [{ eq: [action, 6] }, true]
+              then:
+                - decl: [next, string, "images"]
+                - if: [{ eq: [<.world.view.graphics_name, "images"] }, true]
+                  then:
+                    - set: [next, "placeholder"]
+                - call: [storage.set, "tu_graphics", next]
+                - call: [<.world.graphics_switch, next]
             - call: [<.menu_present]
 
       - def:
@@ -612,7 +621,7 @@
           access: public
           body:
             - decl: [has_pixellab, bool, { gt: [<.travel.key.len, 0] }]
-            - call: [<.menu.present, { call: [<.story.ai_client.has_key] }, <.story.ai_client.enabled, has_pixellab]
+            - call: [<.menu.present, { call: [<.story.ai_client.has_key] }, <.story.ai_client.enabled, has_pixellab, <.world.view.graphics_name]
 
       # Meldung der Welt auswerten: "@ausgang:<richtung>" startet den
       # Zonenwechsel, alles andere geht ans HUD.

@@ -1,0 +1,72 @@
+# Unit-Test: Jede Bilddatei, nach der ImageGraphics fragt, liegt in
+# assets/map/.  Nach der Umbenennung ins Englische (PR 37) fehlten alle
+# Dateien (assets/karte/kachel_weg_* statt assets/map/tile_path_*): die Karte
+# war mit TU_GRAPHICS=images schwarz und der Held unsichtbar.  Kein GL.
+
+- import: "src/client/world/map_graphics.aiml"
+
+- def:
+    name: missing
+    args: [[trunk, string]]
+    return: i32
+    body:
+      - if: [{ call: [io.is_file, "assets/map/${trunk}.png"] }, true]
+        then:
+          - return: 0
+      - print: ["FAIL fehlt: assets/map/${trunk}.png"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [graphics, ptr<ImageGraphics>, { new: ImageGraphics }]
+      - decl: [error, i32, 0]
+      - decl: [layers, list<string>, ["path", "water", "forest", "rock", "inside"]]
+      - decl: [l_idx, i32, 0]
+      - while:
+          condition: { lt: [l_idx, layers.len] }
+          body:
+            - decl: [mask, i32, 0]
+            - while:
+                condition: { lt: [mask, 16] }
+                body:
+                  - set: [error, { +: [error, { call: [missing, { call: [graphics.tile, "", "", { at: [layers, l_idx] }, mask] }] }] }]
+                  - set: [mask, { +: [mask, 1] }]
+            - set: [l_idx, { +: [l_idx, 1] }]
+      # Haeute (Nikolais Saetze): tile_<haut>_<maske>
+      - decl: [skins, list<string>, ["meadow", "cursed", "dungeon"]]
+      - decl: [s_idx, i32, 0]
+      - while:
+          condition: { lt: [s_idx, skins.len] }
+          body:
+            - decl: [s_mask, i32, 0]
+            - while:
+                condition: { lt: [s_mask, 16] }
+                body:
+                  - set: [error, { +: [error, { call: [missing, "tile_${{ at: [skins, s_idx] }}_${s_mask}"] }] }]
+                  - set: [s_mask, { +: [s_mask, 1] }]
+            - set: [s_idx, { +: [s_idx, 1] }]
+      - set: [error, { +: [error, { call: [missing, { call: [graphics.base, 0] }] }] }]
+      - set: [error, { +: [error, { call: [missing, { call: [graphics.base, 1] }] }] }]
+      - decl: [facings, list<string>, ["north", "east", "south", "west"]]
+      - decl: [f_idx, i32, 0]
+      - while:
+          condition: { lt: [f_idx, facings.len] }
+          body:
+            - set: [error, { +: [error, { call: [missing, { call: [graphics.hero, { at: [facings, f_idx] }] }] }] }]
+            - set: [f_idx, { +: [f_idx, 1] }]
+      # Objektarten mit eigener Bilddatei (die anderen malt der Platzhalter).
+      - decl: [kinds, list<string>, ["house", "tree", "fence", "bar_counter", "well", "table", "barrel"]]
+      - decl: [k_idx, i32, 0]
+      - while:
+          condition: { lt: [k_idx, kinds.len] }
+          body:
+            - set: [error, { +: [error, { call: [missing, { call: [graphics.object, { at: [kinds, k_idx] }] }] }] }]
+            - set: [k_idx, { +: [k_idx, 1] }]
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - print: ["test_map_assets: ${error} Dateien fehlen"]
+          - return: 1
+      - print: ["test_map_assets: PASS"]
+      - return: 0

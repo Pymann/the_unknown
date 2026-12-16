@@ -2,12 +2,13 @@
 #
 # Woher die Bilder kommen, entscheidet die austauschbare MapGraphics
 # (map_graphics.aiml): Standard ist PlaceholderGraphics (Schwarz-Weiss, zur
-# Laufzeit gemalt); TU_GRAPHICS=bilder nimmt ImageGraphics mit diesen Dateien
-# (assets/map/, erzeugt mit PixelLab, 32-px-Kacheln):
-#   kachel_<satz>_<maske>  Wang-Kacheln je Boden-Satz (weg, wasser, wald,
+# Laufzeit gemalt); TU_GRAPHICS=images oder der Knopf im Menue nimmt ImageGraphics mit diesen Dateien
+# (assets/map/, 32-px-Kacheln; der Weg-Satz ist von Nikolai, 16.12.2026, der
+# Rest von PixelLab):
+#   tile_<satz>_<maske>    Wang-Kacheln je Boden-Satz (weg, wasser, wald,
 #                          fels, innen); maske = Ecken NW 8, NE 4, SW 2, SE 1,
 #                          gesetztes Bit = besonderer Boden, sonst Grass/Dielen.
-#   objekt_<art>           ein Bild je Objektart, unten mittig auf der
+#   object_<art>           ein Bild je Objektart, unten mittig auf der
 #                          Grundflaeche.
 #   hero_<blick>           der Held in vier Richtungen (68 x 68).
 #   hero_walk_<blick>_<n>  Laufbilder, aura_* Runenkreis (HeroAnimation).
@@ -60,6 +61,30 @@
     input_transparent: true
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 32 }
+
+- prefab:
+    name: MapImage64x48
+    width: 64
+    height: 48
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 48 }
+
+- prefab:
+    name: MapImage64x64
+    width: 64
+    height: 64
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 64 }
+
+- prefab:
+    name: MapImage32x48
+    width: 32
+    height: 48
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 48 }
 
 - prefab:
     name: MapImage128x96
@@ -132,6 +157,8 @@
       - [hero_facing, string, "", { access: public }]
       - [graphics,     ptr<MapGraphics>, null, { access: public }]
       - [graphics_name, string, "", { access: public }]
+      # Ebene, die die Haut der Karte ersetzt ("" = keine), gesetzt in `build`.
+      - [skin_layer,   string, "", { access: public }]
       # Umgebung als Member statt als lokale Map: im Browser (WASM) stuerzt das
       # Freigeben einer sys.env-Map ab (aiml_map_free, "memory access out of
       # bounds", aiml v2.0.0.16/17) und der Bildschirm bleibt schwarz.
@@ -146,7 +173,7 @@
       # Skill-Effekte (SkillFxView); ohne Helden-Bild nur gerechnet.
       - [effects,      ptr<SkillFxView>, null, { access: public }]
     methods:
-      # "bilder" = ImageGraphics (Dateien), sonst PlaceholderGraphics.  Wirkt beim
+      # "images" = ImageGraphics (Dateien), sonst PlaceholderGraphics.  Wirkt beim
       # naechsten `build`.
       - def:
           name: graphics_choose
@@ -178,7 +205,9 @@
             - if: [{ eq: [<.graphics_name.len, 0] }, true]
               then:
                 - set: [<.surroundings, { call: [sys.env] }]
-                - decl: [choice, string, { call: [<.surroundings.get, "TU_GRAPHICS", "placeholder"] }]
+                # TU_GRAPHICS (Tests, Rechner) vor der Wahl im Menue (tu_graphics).
+                - decl: [stored, string, { call: [storage.get, "tu_graphics", "placeholder"] }]
+                - decl: [choice, string, { call: [<.surroundings.get, "TU_GRAPHICS", stored] }]
                 - call: [<.graphics_choose, "${choice}"]
 
       - def:
@@ -218,6 +247,9 @@
           args: [[map, TileMap], [layer, string], [mask, i32]]
           return: string
           body:
+            - if: [{ and: [{ gt: [<.skin_layer.len, 0] }, { eq: [layer, <.skin_layer] }] }, true]
+              then:
+                - return: "tile_${map.skin}_${mask}"
             - return: { call: [<.graphics.tile, map.sentence_layer, map.sentence_trunk, layer, mask] }
 
       - def:
@@ -285,6 +317,16 @@
                   - set: [r_idx, { +: [r_idx, 1] }]
             - decl: [base, string, { call: [<.graphics.base, inside] }]
             - decl: [underlay, i32, { call: [<.graphics.base_underlay] }]
+            # Haut (nur mit Bilddateien): Grund und Weg bzw. drinnen Grund und Wand.
+            - set: [<.skin_layer, ""]
+            - decl: [skins, list<string>, ["meadow", "cursed", "dungeon"]]
+            - if: [{ and: [{ eq: [<.graphics_name, "images"] }, { call: [skins.contains, map.skin] }] }, true]
+              then:
+                - set: [base, "tile_${map.skin}_0"]
+                - set: [<.skin_layer, "path"]
+                - if: [{ eq: [inside, 1] }, true]
+                  then:
+                    - set: [<.skin_layer, "inside"]
             - decl: [row, i32, 0]
             - while:
                 condition: { le: [row, map.height] }

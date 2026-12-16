@@ -401,6 +401,9 @@
             - set: [ask.map.width, <.width]
             - set: [ask.map.height, <.height]
             - set: [ask.map.ground, lines]
+            # Haut je Bodenart: Wald Standard, Huegel Wiese, Sumpf verfluchter Boden.
+            - decl: [skins, list<string>, ["", "meadow", "cursed"]]
+            - set: [ask.map.skin, { at: [skins, choice] }]
             - return: ask
 
       # Zone fuer den Ausgang, durch den man aus `back_zone` kommt: man

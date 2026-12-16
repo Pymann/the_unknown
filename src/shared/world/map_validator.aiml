@@ -345,6 +345,10 @@
               then:
                 - call: [error.push, "Map is ${map.width} x ${map.height} tiles, allowed are 8 to 128 per side"]
                 - return: null
+            - decl: [skins, list<string>, ["", "meadow", "cursed", "dungeon"]]
+            - if: [{ eq: [{ call: [skins.contains, map.skin] }, false] }, true]
+              then:
+                - call: [error.push, "Skin '${map.skin}' is not allowed (empty, meadow, cursed, dungeon)"]
             - decl: [prior, i32, error.len]
             - call: [<.line_check, error, map]
             - if: [{ eq: [error.len, prior] }, true]

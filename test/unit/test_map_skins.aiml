@@ -1,0 +1,76 @@
+# Unit-Test fuer die Haut der Karten (Nikolais Saetze, 16.12.2026): Huegel-
+# Zonen tragen "meadow", Sumpf-Zonen "cursed", Wald keine; Hoehlen innen
+# "dungeon".  Der MapValidator lehnt eine unbekannte Haut ab.
+
+- import: "src/shared/world/zone_generator.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [failures, i32, 0]
+      - decl: [terrains, list<string>, ["forest", "hills", "swamp"]]
+      - decl: [skins, list<string>, ["", "meadow", "cursed"]]
+      - decl: [seen, list<string>]
+      - decl: [seed, i32, 1]
+      - while:
+          condition: { le: [seed, 40] }
+          body:
+            - decl: [ask, WorldFragment, { call: [generator.generate, { "*": [seed, 7919] }, "start_town", "north"] }]
+            - decl: [t_idx, i32, { call: [terrains.index_of, ask.zone.terrain] }]
+            - if: [{ lt: [t_idx, 0] }, true]
+              then:
+                - print: ["FAIL seed ${seed}: terrain '${ask.zone.terrain}'"]
+                - set: [failures, { +: [failures, 1] }]
+              else:
+                - decl: [wanted, string, { at: [skins, t_idx] }]
+                - if: [{ neq: [ask.map.skin, wanted] }, true]
+                  then:
+                    - print: ["FAIL seed ${seed}: ${ask.zone.terrain} has skin '${ask.map.skin}', expected '${wanted}'"]
+                    - set: [failures, { +: [failures, 1] }]
+                - if: [{ eq: [{ call: [seen.contains, ask.zone.terrain] }, false] }, true]
+                  then:
+                    - call: [seen.push, "${ask.zone.terrain}"]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ lt: [seen.len, 3] }, true]
+        then:
+          - print: ["FAIL only ${seen.len} terrains in 40 seeds"]
+          - set: [failures, { +: [failures, 1] }]
+
+      # Hoehle: Innenraum mit Dungeon-Haut
+      - decl: [furnisher, ptr<ZoneFurnisher>, { new: ZoneFurnisher }]
+      - decl: [cave, TileMap, { call: [furnisher.cave_map, "test_cave"] }]
+      - if: [{ neq: [cave.skin, "dungeon"] }, true]
+        then:
+          - print: ["FAIL cave skin '${cave.skin}'"]
+          - set: [failures, { +: [failures, 1] }]
+
+      # Validator: unbekannte Haut
+      - decl: [val, ptr<MapValidator>, { new: MapValidator }]
+      - decl: [good, WorldFragment, { call: [generator.generate, 7919, "start_town", "north"] }]
+      - decl: [errors, list<string>]
+      - set: [good.map.skin, "lava"]
+      - decl: [no_places, list<string>]
+      - call: [val.check, errors, good.map, good.zone.exits, no_places]
+      - decl: [found, bool, false]
+      - decl: [e_idx, i32, 0]
+      - while:
+          condition: { lt: [e_idx, errors.len] }
+          body:
+            - decl: [line, string, { at: [errors, e_idx] }]
+            - if: [{ eq: [{ call: [line.contains, "Skin 'lava'"] }, 1] }, true]
+              then:
+                - set: [found, true]
+            - set: [e_idx, { +: [e_idx, 1] }]
+      - if: [{ eq: [found, false] }, true]
+        then:
+          - print: ["FAIL validator accepts skin 'lava'"]
+          - set: [failures, { +: [failures, 1] }]
+
+      - if: [{ gt: [failures, 0] }, true]
+        then:
+          - print: ["test_map_skins: ${failures} failures"]
+          - return: 1
+      - print: ["test_map_skins: PASS"]
+      - return: 0

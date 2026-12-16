@@ -234,6 +234,7 @@
             - decl: [map, TileMap]
             - set: [map.width, 14]
             - set: [map.height, 10]
+            - set: [map.skin, "dungeon"]
             - call: [map.ground.push, "||||||||||||||"]
             - decl: [row, i32, 1]
             - while:

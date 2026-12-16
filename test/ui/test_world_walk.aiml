@@ -98,6 +98,32 @@
           - print: ["FAIL no map tiles created"]
           - return: 1
 
+      # Grafik-Knopf im Menue: wechselt die Kartengrafik und zeichnet neu.
+      - decl: [graphics_before, string, "${game.world.view.graphics_name}"]
+      - call: [game.menu_present]
+      - call: [game.menu.show, 10.0, 10.0]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.menu.panel, "button_graphics"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ or: [{ eq: [game.world.view.graphics_name, graphics_before] }, { eq: [game.world.view.tiles.len, 0] }] }, true]
+        then:
+          - print: ["FAIL graphics button: still '${game.world.view.graphics_name}', ${game.world.view.tiles.len} tiles"]
+          - return: 1
+      - call: [game.menu.hide]
+      - call: [game.world.spots, 9, 8, "south"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/world_00_graphics_switched.png"]
+      - call: [game.menu.show, 10.0, 10.0]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.menu.panel, "button_graphics"]
+      - call: [drv.wait_frames, 2]
+      - call: [game.menu.hide]
+      - call: [storage.set, "tu_graphics", ""]
+      - if: [{ neq: [game.world.view.graphics_name, graphics_before] }, true]
+        then:
+          - print: ["FAIL graphics button: not back to '${graphics_before}'"]
+          - return: 1
+
       # Vor die Herberge stellen und nach oben laufen.
       - call: [game.world.spots, 4, 7, "north"]
       - call: [drv.wait_frames, 2]
