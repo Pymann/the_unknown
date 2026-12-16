@@ -94,6 +94,55 @@
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 96 }
 
+# Kartenobjekte mit eigenem Bild (ObjectImages).
+- prefab:
+    name: MapImage132x120
+    width: 132
+    height: 120
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 132, height: 120 }
+
+- prefab:
+    name: MapImage92x96
+    width: 92
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 92, height: 96 }
+
+- prefab:
+    name: MapImage64x80
+    width: 64
+    height: 80
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 80 }
+
+- prefab:
+    name: MapImage42x34
+    width: 42
+    height: 34
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 42, height: 34 }
+
+- prefab:
+    name: MapImage76x66
+    width: 76
+    height: 66
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 76, height: 66 }
+
+- prefab:
+    name: MapImage100x92
+    width: 100
+    height: 92
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 100, height: 92 }
+
 - prefab:
     name: MapHero
     width: 68

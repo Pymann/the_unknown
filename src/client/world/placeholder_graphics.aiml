@@ -61,10 +61,14 @@
           args: [[kind, string]]
           return: i32
           body:
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - if: [{ and: [{ eq: [<.hero_image, 1] }, { call: [own.has, kind] }] }, true]
+              then:
+                - return: { call: [own.width, kind] }
             - if: [{ eq: [<.sized_images, null] }, true]
               then:
                 - set: [<.sized_images, { new: ImageGraphics }]
-            - return: { call: [<.sized_images.object_width, kind] }
+            - return: { call: [<.sized_images.base_width, kind] }
 
       - def:
           name: object_height
@@ -72,10 +76,14 @@
           args: [[kind, string]]
           return: i32
           body:
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - if: [{ and: [{ eq: [<.hero_image, 1] }, { call: [own.has, kind] }] }, true]
+              then:
+                - return: { call: [own.height, kind] }
             - if: [{ eq: [<.sized_images, null] }, true]
               then:
                 - set: [<.sized_images, { new: ImageGraphics }]
-            - return: { call: [<.sized_images.object_height, kind] }
+            - return: { call: [<.sized_images.base_height, kind] }
 
       - def:
           name: object
@@ -83,6 +91,10 @@
           args: [[kind, string]]
           return: string
           body:
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - if: [{ and: [{ eq: [<.hero_image, 1] }, { call: [own.has, kind] }] }, true]
+              then:
+                - return: "obj_${kind}"
             - decl: [width, i32, { call: [<.object_width, kind] }]
             - decl: [height, i32, { call: [<.object_height, kind] }]
             - return: { call: [<.ready, "pl_object_${kind}", "object", kind, 0, [width, height]] }
