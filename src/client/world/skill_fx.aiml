@@ -1,0 +1,358 @@
+# Skill-Effekte auf der Karte (Platzhalter, Bilder von PixelLab).
+#
+#   SkillVisual  welcher Effekt zu einem Skill gehoert (reine Logik):
+#                  heal      Heilung (heal.supply oder Rolle heal)
+#                  entangle  Ranken halten den Gegner (stun, slow.tempo)
+#                  acid      Saeurebad am Boden (Ziel area/group)
+#                  fireball  Feuerball zum Gegner (Schaden mit Element)
+#                  ""        kein Effekt (z. B. Heavy Blow ohne Element)
+#   SkillFx      ein laufender Effekt: welches Bild wann wo (reine Logik).
+#   SkillFxView  spielt Effekte ab; Bilder nur mit GL (with_gl 1).
+#
+# Bilder (assets/map/, 12 Bilder je Sekunde):
+#   fx_fireball_bolt_<r|l>_<0..7>  57 x 20, Kopf bei (51, 11) bzw. (5, 11)
+#   fx_fireball_blast_<0..3>       31 x 32, Mitte (15, 16)
+#   fx_heal_<0..9>                 50 x 59, Fusspunkt (30, 48)
+#   fx_entangle_<0..11>            69 x 52, Fusspunkt (33, 41); 8..11 halten
+#   fx_acid_<0..11>                100 x 69, Mitte am Boden (50, 44); Schleife
+
+- import: "src/shared/skill/skill.aiml"
+
+- enum:
+    name: FxKind
+    values: [none, fireball, heal, entangle, acid]
+
+- prefab:
+    name: MapFx57x20
+    width: 57
+    height: 20
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 57, height: 20 }
+
+- prefab:
+    name: MapFx31x32
+    width: 31
+    height: 32
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 31, height: 32 }
+
+- prefab:
+    name: MapFx50x59
+    width: 50
+    height: 59
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 50, height: 59 }
+
+- prefab:
+    name: MapFx69x52
+    width: 69
+    height: 52
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 69, height: 52 }
+
+- prefab:
+    name: MapFx100x69
+    width: 100
+    height: 69
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 100, height: 69 }
+
+- class:
+    name: SkillVisual
+    methods:
+      - def:
+          name: has_channel
+          access: public
+          args: [[skill, Skill], [channels, list<string>]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, skill.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [skill.effects, idx] }]
+                  - if: [{ call: [channels.contains, effect.channel] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      - def:
+          name: has_area
+          access: public
+          args: [[skill, Skill]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, skill.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [skill.effects, idx] }]
+                  - if: [{ or: [{ eq: [effect.target, EffectTarget.area] }, { eq: [effect.target, EffectTarget.group] }] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      - def:
+          name: kind_of
+          access: public
+          args: [[skill, Skill]]
+          return: FxKind
+          body:
+            - if: [{ or: [{ eq: [skill.role, SkillRole.heal] }, { call: [<.has_channel, skill, ["heal.supply"]] }] }, true]
+              then:
+                - return: FxKind.heal
+            - if: [{ call: [<.has_channel, skill, ["stun", "slow.tempo"]] }, true]
+              then:
+                - return: FxKind.entangle
+            - if: [{ call: [<.has_area, skill] }, true]
+              then:
+                - return: FxKind.acid
+            - if: [{ and: [{ eq: [skill.role, SkillRole.damage] }, { neq: [skill.element, SkillElement.none] }] }, true]
+              then:
+                - return: FxKind.fireball
+            - return: FxKind.none
+
+- class:
+    name: SkillFx
+    members:
+      - [kind,    FxKind, FxKind.none, { access: public }]
+      - [from_x,  f32, 0.0, { access: public }]
+      - [from_y,  f32, 0.0, { access: public }]
+      - [to_x,    f32, 0.0, { access: public }]
+      - [to_y,    f32, 0.0, { access: public }]
+      - [time,    f32, 0.0, { access: public }]
+      - [life,    f32, 1.0, { access: public }]
+      # Feuerball: Flugzeit, danach die Explosion (4 Bilder)
+      - [flight,  f32, 0.0, { access: public }]
+      - [fps,     f32, 12.0, { access: public }]
+      - [image,   prefab_instance, null, { access: public }]
+      - [prefab,  string, "", { access: public }]
+      - [shown,   string, "", { access: public }]
+    methods:
+      # Laufzeit festlegen.  hold: wie lange Ranken/Saeure bleiben (Sekunden).
+      - def:
+          name: setup
+          access: public
+          args: [[hold, f32]]
+          body:
+            - if: [{ eq: [<.kind, FxKind.fireball] }, true]
+              then:
+                - decl: [d_x, f32, { -: [<.to_x, <.from_x] }]
+                - decl: [d_y, f32, { -: [<.to_y, <.from_y] }]
+                - set: [<.flight, { call: [math.max, 0.15, { "/": [{ call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }, 260.0] }] }]
+                - set: [<.life, { +: [<.flight, { "/": [4.0, <.fps] }] }]
+            - if: [{ eq: [<.kind, FxKind.heal] }, true]
+              then:
+                - set: [<.life, { "/": [10.0, <.fps] }]
+            - if: [{ or: [{ eq: [<.kind, FxKind.entangle] }, { eq: [<.kind, FxKind.acid] }] }, true]
+              then:
+                - set: [<.life, { call: [math.min, 6.0, { call: [math.max, 1.0, hold] }] }]
+
+      - def:
+          name: done
+          access: public
+          return: bool
+          body:
+            - return: { ge: [<.time, <.life] }
+
+      - def:
+          name: frame_at
+          access: public
+          args: [[since, f32]]
+          return: i32
+          body:
+            - return: { cast: [{ call: [math.floor, { "*": [since, <.fps] }] }, i32] }
+
+      - def:
+          name: flying
+          access: public
+          return: bool
+          body:
+            - return: { and: [{ eq: [<.kind, FxKind.fireball] }, { lt: [<.time, <.flight] }] }
+
+      # Bildname zur aktuellen Zeit.
+      - def:
+          name: stem
+          access: public
+          return: string
+          body:
+            - decl: [frame, i32, { call: [<.frame_at, <.time] }]
+            - if: [{ eq: [<.kind, FxKind.fireball] }, true]
+              then:
+                - if: [{ call: [<.flying] }, true]
+                  then:
+                    - decl: [side, string, "r"]
+                    - if: [{ lt: [<.to_x, <.from_x] }, true]
+                      then:
+                        - set: [side, "l"]
+                    - decl: [bolt, i32, { "%": [frame, 8] }]
+                    - return: "fx_fireball_bolt_${side}_${bolt}"
+                - decl: [blast, i32, { call: [math.min, 3, { call: [<.frame_at, { -: [<.time, <.flight] }] }] }]
+                - return: "fx_fireball_blast_${blast}"
+            - if: [{ eq: [<.kind, FxKind.heal] }, true]
+              then:
+                - decl: [glow, i32, { call: [math.min, 9, frame] }]
+                - return: "fx_heal_${glow}"
+            - if: [{ eq: [<.kind, FxKind.entangle] }, true]
+              then:
+                - if: [{ ge: [frame, 12] }, true]
+                  then:
+                    - set: [frame, { +: [8, { "%": [{ -: [frame, 12] }, 4] }] }]
+                - return: "fx_entangle_${frame}"
+            - decl: [pool, i32, { "%": [frame, 12] }]
+            - return: "fx_acid_${pool}"
+
+      # Prefab (Bildgroesse) zur aktuellen Zeit.
+      - def:
+          name: prefab_now
+          access: public
+          return: string
+          body:
+            - if: [{ eq: [<.kind, FxKind.fireball] }, true]
+              then:
+                - if: [{ call: [<.flying] }, true]
+                  then:
+                    - return: "MapFx57x20"
+                - return: "MapFx31x32"
+            - if: [{ eq: [<.kind, FxKind.heal] }, true]
+              then:
+                - return: "MapFx50x59"
+            - if: [{ eq: [<.kind, FxKind.entangle] }, true]
+              then:
+                - return: "MapFx69x52"
+            - return: "MapFx100x69"
+
+      # Linke obere Ecke des Bilds in Karten-Pixeln: [x, y].
+      - def:
+          name: corner
+          access: public
+          return: list<f32>
+          body:
+            - if: [{ eq: [<.kind, FxKind.fireball] }, true]
+              then:
+                - if: [{ call: [<.flying] }, true]
+                  then:
+                    - decl: [part, f32, { "/": [<.time, <.flight] }]
+                    - decl: [head_x, f32, { +: [<.from_x, { "*": [{ -: [<.to_x, <.from_x] }, part] }] }]
+                    - decl: [head_y, f32, { +: [<.from_y, { "*": [{ -: [<.to_y, <.from_y] }, part] }] }]
+                    - if: [{ lt: [<.to_x, <.from_x] }, true]
+                      then:
+                        - return: [{ -: [head_x, 5.0] }, { -: [head_y, 11.0] }]
+                    - return: [{ -: [head_x, 51.0] }, { -: [head_y, 11.0] }]
+                - return: [{ -: [<.to_x, 15.0] }, { -: [<.to_y, 16.0] }]
+            - if: [{ eq: [<.kind, FxKind.heal] }, true]
+              then:
+                - return: [{ -: [<.from_x, 30.0] }, { -: [<.from_y, 48.0] }]
+            - if: [{ eq: [<.kind, FxKind.entangle] }, true]
+              then:
+                - return: [{ -: [<.to_x, 33.0] }, { -: [<.to_y, 41.0] }]
+            - return: [{ -: [<.to_x, 50.0] }, { -: [<.to_y, 44.0] }]
+
+- class:
+    name: SkillFxView
+    members:
+      - [running, list<ptr<SkillFx>>, null, { access: public }]
+      # 0: nur rechnen, keine Bilder (Unit-Tests ohne GL)
+      - [with_gl, i32, 1, { access: public }]
+    methods:
+      # Effekt `kind` vom Fusspunkt `from` [x, y] des Helden zum Ziel `to`.
+      - def:
+          name: play
+          access: public
+          args: [[kind, FxKind], [from, list<f32>], [target, list<f32>], [hold, f32]]
+          body:
+            - if: [{ eq: [kind, FxKind.none] }, true]
+              then:
+                - return: null
+            - decl: [effect, ptr<SkillFx>, { new: SkillFx }]
+            - set: [effect.kind, kind]
+            - set: [effect.from_x, { at: [from, 0] }]
+            - set: [effect.from_y, { at: [from, 1] }]
+            - set: [effect.to_x, { at: [target, 0] }]
+            - set: [effect.to_y, { at: [target, 1] }]
+            # Der Feuerball fliegt auf Brusthoehe.
+            - if: [{ eq: [kind, FxKind.fireball] }, true]
+              then:
+                - set: [effect.from_y, { -: [effect.from_y, 24.0] }]
+                - set: [effect.to_y, { -: [effect.to_y, 24.0] }]
+            - call: [effect.setup, hold]
+            - call: [<.running.push, effect]
+
+      - def:
+          name: drop
+          access: public
+          args: [[spot, i32]]
+          body:
+            - decl: [effect, ref<SkillFx>, { at: [<.running, spot] }]
+            - if: [{ neq: [effect.image, null] }, true]
+              then:
+                - call: [engine.destroy, effect.image]
+            - call: [<.running.remove, spot]
+
+      - def:
+          name: clear
+          access: public
+          body:
+            - while:
+                condition: { gt: [<.running.len, 0] }
+                body:
+                  - call: [<.drop, 0]
+
+      # Zeit weiter, Bilder setzen.
+      - def:
+          name: tick
+          access: public
+          args: [[delta, f32], [camera_x, f32], [camera_y, f32], [visible, i32]]
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.running.len] }
+                body:
+                  - decl: [effect, ref<SkillFx>, { at: [<.running, idx] }]
+                  - set: [effect.time, { +: [effect.time, delta] }]
+                  - if: [{ call: [effect.done] }, true]
+                    then:
+                      - call: [<.drop, idx]
+                    else:
+                      - if: [{ eq: [<.with_gl, 1] }, true]
+                        then:
+                          - call: [<.draw, effect, camera_x, camera_y, visible]
+                      - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: draw
+          access: public
+          args: [[effect, ref<SkillFx>], [camera_x, f32], [camera_y, f32], [visible, i32]]
+          body:
+            - decl: [prefab, string, { call: [effect.prefab_now] }]
+            - if: [{ neq: [prefab, effect.prefab] }, true]
+              then:
+                - if: [{ neq: [effect.image, null] }, true]
+                  then:
+                    - call: [engine.destroy, effect.image]
+                - set: [effect.image, { call: [engine.instantiate, prefab] }]
+                - set: [effect.prefab, "${prefab}"]
+                - set: [effect.shown, ""]
+                # Saeure liegt am Boden, alles andere ueber den Figuren.
+                - if: [{ eq: [effect.kind, FxKind.acid] }, true]
+                  then:
+                    - call: [effect.image.set_z, 3]
+                  else:
+                    - call: [effect.image.set_z, 6]
+            - decl: [stem, string, { call: [effect.stem] }]
+            - if: [{ neq: [stem, effect.shown] }, true]
+              then:
+                - decl: [tex, gl_texture, { call: [gl.tex, stem] }]
+                - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+                - call: [effect.image.set_texture, "tile_image", tex]
+                - set: [effect.shown, "${stem}"]
+            - decl: [spot, list<f32>, { call: [effect.corner] }]
+            - call: [effect.image.set_pos, { call: [math.floor, { -: [{ at: [spot, 0] }, camera_x] }] }, { call: [math.floor, { -: [{ at: [spot, 1] }, camera_y] }] }]
+            - call: [effect.image.set_visible, visible]

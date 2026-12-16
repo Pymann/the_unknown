@@ -98,6 +98,30 @@
                 - return: "hero_${facing}"
             - return: { call: [<.ready, "pl_hero_${facing}", "hero", facing, 0, [68, 68]] }
 
+      - def:
+          name: enemy_extent
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - if: [{ eq: [<.hero_image, 1] }, true]
+              then:
+                - return: { call: [own.extent, kind] }
+            - return: 68
+
+      # Laufbilder nur mit dem Sprite; das Strichmaennchen steht still.
+      - def:
+          name: hero_walk
+          access: public
+          args: [[facing, string], [frame, i32]]
+          return: string
+          body:
+            - if: [{ eq: [<.hero_image, 1] }, true]
+              then:
+                - return: "hero_walk_${facing}_${frame}"
+            - return: ""
+
       # NPCs: Smiley (eine Grafik fuer alle Rollen).
       - def:
           name: npc
@@ -107,11 +131,15 @@
           body:
             - return: { call: [<.ready, "pl_npc", "npc", "smiley", 0, [68, 68]] }
 
-      # Enemy: dunkler Leib mit Hoernern (eine Grafik fuer alle Arten).
+      # Enemy: eigenes Bild (EnemyImages), sonst dunkler Leib mit Hoernern.
       - def:
           name: enemy
           access: public
           args: [[kind, string]]
           return: string
           body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - if: [{ and: [{ eq: [<.hero_image, 1] }, { call: [own.has, kind] }] }, true]
+              then:
+                - return: "enemy_${kind}"
             - return: { call: [<.ready, "pl_enemy", "enemy", "enemy", 0, [68, 68]] }

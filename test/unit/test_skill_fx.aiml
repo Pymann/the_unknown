@@ -1,0 +1,169 @@
+# Unit-Test fuer die Skill-Effekte auf der Karte (SkillVisual, SkillFx,
+# SkillFxView ohne GL) und die Gegnerbilder (EnemyImages).  Kein Fenster.
+
+- import: "src/client/world/skill_fx.aiml"
+- import: "src/client/world/map_graphics.aiml"
+
+- def:
+    name: check
+    args: [[what, string], [actual, i32], [wanted, i32]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: ${actual} instead of ${wanted}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: check_text
+    args: [[what, string], [actual, string], [wanted, string]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: '${actual}' instead of '${wanted}'"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: skill_with
+    args: [[role, SkillRole], [element, SkillElement], [channel, string], [target, EffectTarget]]
+    return: Skill
+    body:
+      - decl: [skill, Skill]
+      - set: [skill.role, role]
+      - set: [skill.element, element]
+      - decl: [effect, SkillEffect]
+      - set: [effect.channel, "${channel}"]
+      - set: [effect.amount, 1]
+      - set: [effect.target, target]
+      - call: [skill.effects.push, effect]
+      - return: skill
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [error, i32, 0]
+      - decl: [visual, ptr<SkillVisual>, { new: SkillVisual }]
+
+      # Welcher Effekt zu welchem Skill.
+      - set: [error, { +: [error, { call: [check, "mending prayer", { cast: [{ call: [visual.kind_of, { call: [skill_with, SkillRole.heal, SkillElement.light, "heal.supply", EffectTarget.self] }] }, i32] }, { cast: [FxKind.heal, i32] }] }] }]
+      - set: [error, { +: [error, { call: [check, "stun", { cast: [{ call: [visual.kind_of, { call: [skill_with, SkillRole.debuff, SkillElement.earth, "stun", EffectTarget.enemy] }] }, i32] }, { cast: [FxKind.entangle, i32] }] }] }]
+      - set: [error, { +: [error, { call: [check, "slow", { cast: [{ call: [visual.kind_of, { call: [skill_with, SkillRole.debuff, SkillElement.none, "slow.tempo", EffectTarget.enemy] }] }, i32] }, { cast: [FxKind.entangle, i32] }] }] }]
+      - set: [error, { +: [error, { call: [check, "area", { cast: [{ call: [visual.kind_of, { call: [skill_with, SkillRole.damage, SkillElement.poison, "strike.force", EffectTarget.area] }] }, i32] }, { cast: [FxKind.acid, i32] }] }] }]
+      - set: [error, { +: [error, { call: [check, "ember lash", { cast: [{ call: [visual.kind_of, { call: [skill_with, SkillRole.damage, SkillElement.fire, "strike.chance", EffectTarget.enemy] }] }, i32] }, { cast: [FxKind.fireball, i32] }] }] }]
+      - set: [error, { +: [error, { call: [check, "heavy blow", { cast: [{ call: [visual.kind_of, { call: [skill_with, SkillRole.damage, SkillElement.none, "strike.force", EffectTarget.enemy] }] }, i32] }, { cast: [FxKind.none, i32] }] }] }]
+      - set: [error, { +: [error, { call: [check, "passive", { cast: [{ call: [visual.kind_of, { call: [skill_with, SkillRole.none, SkillElement.storm, "hit.force", EffectTarget.self] }] }, i32] }, { cast: [FxKind.none, i32] }] }] }]
+
+      # Feuerball nach rechts: 130 px bei 260 px/s = 0.5 s Flug, dann 4 Bilder Explosion.
+      - decl: [ball, ptr<SkillFx>, { new: SkillFx }]
+      - set: [ball.kind, FxKind.fireball]
+      - set: [ball.to_x, 130.0]
+      - call: [ball.setup, 0.0]
+      - set: [error, { +: [error, { call: [check_text, "bolt start", { call: [ball.stem] }, "fx_fireball_bolt_r_0"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "bolt prefab", { call: [ball.prefab_now] }, "MapFx57x20"] }] }]
+      - set: [ball.time, 0.25]
+      - set: [error, { +: [error, { call: [check_text, "bolt frame 3", { call: [ball.stem] }, "fx_fireball_bolt_r_3"] }] }]
+      - decl: [mid, list<f32>, { call: [ball.corner] }]
+      - set: [error, { +: [error, { call: [check, "bolt halfway x", { cast: [{ at: [mid, 0] }, i32] }, 14] }] }]
+      - set: [ball.time, 0.6]
+      - set: [error, { +: [error, { call: [check_text, "blast", { call: [ball.stem] }, "fx_fireball_blast_1"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "blast prefab", { call: [ball.prefab_now] }, "MapFx31x32"] }] }]
+      - set: [ball.time, 0.9]
+      - set: [error, { +: [error, { call: [check, "fireball done", { cast: [{ call: [ball.done] }, i32] }, 1] }] }]
+      # nach links: gespiegelt
+      - decl: [left, ptr<SkillFx>, { new: SkillFx }]
+      - set: [left.kind, FxKind.fireball]
+      - set: [left.from_x, 200.0]
+      - set: [left.to_x, 50.0]
+      - call: [left.setup, 0.0]
+      - set: [error, { +: [error, { call: [check_text, "bolt left", { call: [left.stem] }, "fx_fireball_bolt_l_0"] }] }]
+
+      # Ranken: 12 Bilder, dann 8..11 im Kreis, so lange wie der Stun.
+      - decl: [vine, ptr<SkillFx>, { new: SkillFx }]
+      - set: [vine.kind, FxKind.entangle]
+      - call: [vine.setup, 3.0]
+      - set: [error, { +: [error, { call: [check, "entangle life", { cast: [vine.life, i32] }, 3] }] }]
+      - set: [vine.time, 1.5]
+      - set: [error, { +: [error, { call: [check_text, "entangle hold", { call: [vine.stem] }, "fx_entangle_10"] }] }]
+      # Heilung: 10 Bilder, letztes bleibt.
+      - decl: [heal, ptr<SkillFx>, { new: SkillFx }]
+      - set: [heal.kind, FxKind.heal]
+      - call: [heal.setup, 0.0]
+      - set: [heal.time, 0.82]
+      - set: [error, { +: [error, { call: [check_text, "heal last", { call: [heal.stem] }, "fx_heal_9"] }] }]
+      # Saeure: Schleife ueber 12 Bilder.
+      - decl: [acid, ptr<SkillFx>, { new: SkillFx }]
+      - set: [acid.kind, FxKind.acid]
+      - call: [acid.setup, 2.5]
+      - set: [acid.time, 1.1]
+      - set: [error, { +: [error, { call: [check_text, "acid loop", { call: [acid.stem] }, "fx_acid_1"] }] }]
+
+      # Abspielen ohne GL: laeuft, endet, wird entfernt.
+      - decl: [view, ptr<SkillFxView>, { new: SkillFxView }]
+      - set: [view.with_gl, 0]
+      - call: [view.play, FxKind.heal, [10.0, 10.0], [10.0, 10.0], 0.0]
+      - call: [view.play, FxKind.none, [0.0, 0.0], [0.0, 0.0], 0.0]
+      - call: [view.play, FxKind.acid, [10.0, 10.0], [60.0, 10.0], 2.0]
+      - set: [error, { +: [error, { call: [check, "two running", view.running.len, 2] }] }]
+      - call: [view.tick, 1.0, 0.0, 0.0, 1]
+      - set: [error, { +: [error, { call: [check, "heal over", view.running.len, 1] }] }]
+      - call: [view.tick, 1.5, 0.0, 0.0, 1]
+      - set: [error, { +: [error, { call: [check, "acid over", view.running.len, 0] }] }]
+
+      # Gegnerbilder.
+      - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+      - set: [error, { +: [error, { call: [check, "boss extent", { call: [own.extent, "bone_lord"] }, 128] }] }]
+      - set: [error, { +: [error, { call: [check, "skeleton extent", { call: [own.extent, "skeleton"] }, 64] }] }]
+      - set: [error, { +: [error, { call: [check, "spider extent", { call: [own.extent, "giant_spider"] }, 68] }] }]
+      - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
+      - set: [error, { +: [error, { call: [check_text, "skeleton image", { call: [images.enemy, "skeleton"] }, "enemy_skeleton"] }] }]
+      - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord"]]
+      - decl: [k_idx, i32, 0]
+      - while:
+          condition: { lt: [k_idx, kinds.len] }
+          body:
+            - decl: [kind, string, { at: [kinds, k_idx] }]
+            - decl: [file, string, "assets/map/enemy_${kind}.png"]
+            - if: [{ eq: [{ call: [io.exists, file] }, false] }, true]
+              then:
+                - print: ["FAIL missing ${file}"]
+                - set: [error, { +: [error, 1] }]
+            - set: [k_idx, { +: [k_idx, 1] }]
+      # Jedes Effektbild liegt als Datei vor.
+      - decl: [stems, list<string>]
+      - decl: [n_idx, i32, 0]
+      - while:
+          condition: { lt: [n_idx, 12] }
+          body:
+            - if: [{ lt: [n_idx, 8] }, true]
+              then:
+                - call: [stems.push, "fx_fireball_bolt_r_${n_idx}"]
+                - call: [stems.push, "fx_fireball_bolt_l_${n_idx}"]
+            - if: [{ lt: [n_idx, 4] }, true]
+              then:
+                - call: [stems.push, "fx_fireball_blast_${n_idx}"]
+            - if: [{ lt: [n_idx, 10] }, true]
+              then:
+                - call: [stems.push, "fx_heal_${n_idx}"]
+            - call: [stems.push, "fx_entangle_${n_idx}"]
+            - call: [stems.push, "fx_acid_${n_idx}"]
+            - set: [n_idx, { +: [n_idx, 1] }]
+      - decl: [s_idx, i32, 0]
+      - while:
+          condition: { lt: [s_idx, stems.len] }
+          body:
+            - decl: [stem, string, { at: [stems, s_idx] }]
+            - decl: [path, string, "assets/map/${stem}.png"]
+            - if: [{ eq: [{ call: [io.exists, path] }, false] }, true]
+              then:
+                - print: ["FAIL missing ${path}"]
+                - set: [error, { +: [error, 1] }]
+            - set: [s_idx, { +: [s_idx, 1] }]
+
+      - if: [{ eq: [error, 0] }, true]
+        then:
+          - print: ["skill fx ok"]
+      - return: error

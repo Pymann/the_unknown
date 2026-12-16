@@ -159,6 +159,16 @@
             - call: [drv.wait_frames, 1]
             - set: [pad_image, { +: [pad_image, 1] }]
       - call: [drv.screenshot, "logs/ui/world_03b_control_pad.png"]
+      # Laufbild nach Osten, Aura unter dem Helden (HeroAnimation).
+      - decl: [walk_image, string, game.world.view.hero_image]
+      - if: [{ eq: [{ call: [walk_image.starts_with, "hero_walk_east_"] }, 0] }, true]
+        then:
+          - print: ["FAIL walk animation: hero image '${walk_image}' while walking east"]
+          - return: 1
+      - if: [{ or: [{ eq: [game.world.view.aura_back, null] }, { neq: [game.world.view.aura_image, game.world.view.animation.aura_frame] }] }, true]
+        then:
+          - print: ["FAIL aura not shown under the hero"]
+          - return: 1
       - decl: [pad_column, i32, { call: [game.world.hero.column] }]
       - if: [{ or: [{ lt: [pad_column, 6] }, { neq: [game.world.hero.facing, "east"] }, { neq: [game.world.target_active, 0] }] }, true]
         then:
@@ -171,6 +181,27 @@
       - if: [{ or: [{ neq: [game.pad.active, 0] }, { neq: [game.world.hero.pos_x, stands_x] }] }, true]
         then:
           - print: ["FAIL control pad: hero keeps walking after release"]
+          - return: 1
+      - if: [{ neq: [game.world.view.hero_image, "hero_east"] }, true]
+        then:
+          - print: ["FAIL standing hero shows '${game.world.view.hero_image}' instead of hero_east"]
+          - return: 1
+      # Skill-Effekte (Platzhalter): Feuerball nach rechts, Heilung, Saeure, Ranken.
+      - decl: [hero_x, f32, game.world.hero.pos_x]
+      - decl: [hero_y, f32, game.world.hero.pos_y]
+      - decl: [here, list<f32>, [hero_x, hero_y]]
+      - decl: [right, list<f32>, [{ +: [hero_x, 160.0] }, hero_y]]
+      - decl: [below, list<f32>, [hero_x, { +: [hero_y, 90.0] }]]
+      - decl: [left, list<f32>, [{ -: [hero_x, 90.0] }, hero_y]]
+      - call: [game.world.view.effect_play, FxKind.fireball, here, right, 0.0]
+      - call: [game.world.view.effect_play, FxKind.heal, here, here, 0.0]
+      - call: [game.world.view.effect_play, FxKind.acid, here, below, 3.0]
+      - call: [game.world.view.effect_play, FxKind.entangle, here, left, 3.0]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/world_03c_skill_effects.png"]
+      - if: [{ or: [{ eq: [game.world.view.effects.with_gl, 0] }, { lt: [game.world.view.effects.running.len, 1] }] }, true]
+        then:
+          - print: ["FAIL skill effects not drawn"]
           - return: 1
 
       # Auf dem Nordpfad aus der Karte: eine neue Zone entsteht (ohne

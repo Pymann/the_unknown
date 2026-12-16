@@ -11,6 +11,7 @@
 #   object_<art>           ein Bild je Objektart, unten mittig auf der
 #                          Grundflaeche.
 #   hero_<blick>           der Held in vier Richtungen (68 x 68).
+#   hero_walk_<blick>_<n>  Laufbilder, aura_* Runenkreis (HeroAnimation).
 #
 # Gezeichnet wird im Doppelraster: eine Bildkachel sitzt auf der Ecke von vier
 # Kartenkacheln und waehlt ihre Wang-Kachel nach deren Boden.  Die Grafik ist
@@ -18,6 +19,8 @@
 
 - import: "src/shared/world/tile_map.aiml"
 - import: "src/client/world/placeholder_graphics.aiml"
+- import: "src/client/world/hero_animation.aiml"
+- import: "src/client/world/skill_fx.aiml"
 
 - prefab:
     name: MapTile
@@ -99,6 +102,40 @@
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 68, height: 68 }
 
+# Gegnerbilder (PixelLab), Fusspunkt unten mittig (32, 62) bzw. (64, 124).
+- prefab:
+    name: MapEnemy64
+    width: 64
+    height: 64
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 64 }
+
+- prefab:
+    name: MapEnemy128
+    width: 128
+    height: 128
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 128 }
+
+# Runenkreis-Aura (Platzhalter): Boden hinter, Funken vor dem Helden.
+- prefab:
+    name: MapAuraBehind
+    width: 80
+    height: 29
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 80, height: 29 }
+
+- prefab:
+    name: MapAuraFront
+    width: 32
+    height: 24
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 24 }
+
 - class:
     name: MapView
     members:
@@ -126,6 +163,15 @@
       # Freigeben einer sys.env-Map ab (aiml_map_free, "memory access out of
       # bounds", aiml v2.0.0.16/17) und der Bildschirm bleibt schwarz.
       - [surroundings,   map<string:string>, null]
+      # Laufbild und Aura (HeroAnimation); aura_on 0 blendet die Aura aus.
+      - [animation,    ptr<HeroAnimation>, null, { access: public }]
+      - [hero_image,   string, "", { access: public }]
+      - [aura_back,    prefab_instance, null, { access: public }]
+      - [aura_fore,    prefab_instance, null, { access: public }]
+      - [aura_on,      i32, 1, { access: public }]
+      - [aura_image,   i32, -1, { access: public }]
+      # Skill-Effekte (SkillFxView); ohne Helden-Bild nur gerechnet.
+      - [effects,      ptr<SkillFxView>, null, { access: public }]
     methods:
       # "images" = ImageGraphics (Dateien), sonst PlaceholderGraphics.  Wirkt beim
       # naechsten `build`.
@@ -142,6 +188,7 @@
                 - set: [<.graphics, { new: PlaceholderGraphics }]
                 - set: [<.graphics_name, "placeholder"]
             - set: [<.hero_facing, ""]
+            - set: [<.hero_image, ""]
 
       - def:
           name: setup
@@ -238,6 +285,9 @@
             - call: [<.tile_x.clear]
             - call: [<.tile_y.clear]
             - call: [<.objects.clear]
+            - if: [{ neq: [<.effects, null] }, true]
+              then:
+                - call: [<.effects.clear]
             - call: [<.object_x.clear]
             - call: [<.object_y.clear]
             - call: [<.object_foot.clear]
@@ -346,8 +396,21 @@
               then:
                 - set: [<.hero, { call: [engine.instantiate, "MapHero"] }]
                 - set: [<.hero_facing, ""]
+                - set: [<.hero_image, ""]
             - call: [<.hero.set_z, 4]
             - call: [<.hero.set_visible, <.visible]
+            - if: [{ eq: [<.animation, null] }, true]
+              then:
+                - set: [<.animation, { new: HeroAnimation }]
+            - call: [<.animation.reset]
+            - if: [{ eq: [<.aura_back, null] }, true]
+              then:
+                - set: [<.aura_back, { call: [engine.instantiate, "MapAuraBehind"] }]
+                - set: [<.aura_fore, { call: [engine.instantiate, "MapAuraFront"] }]
+                - set: [<.aura_image, -1]
+            - call: [<.aura_back.set_z, 3]
+            - call: [<.aura_fore.set_z, 5]
+            - call: [<.aura_show]
 
       # Figur (NPC) auf Kachel (spalte, reihe), Fuesse unten mittig wie beim
       # Helden.  Liegt bei den Objekten: Tiefe nach Fusslinie, `clear` raeumt sie.
@@ -390,6 +453,51 @@
             - if: [{ neq: [<.hero, null] }, true]
               then:
                 - call: [<.hero.set_visible, view]
+            - call: [<.aura_show]
+
+      # Aura sichtbar, wenn die Karte sichtbar ist und aura_on 1.
+      - def:
+          name: aura_show
+          access: public
+          body:
+            - if: [{ eq: [<.aura_back, null] }, true]
+              then:
+                - return: null
+            - decl: [shown, i32, 0]
+            - if: [{ and: [{ eq: [<.visible, 1] }, { eq: [<.aura_on, 1] }] }, true]
+              then:
+                - set: [shown, 1]
+            - call: [<.aura_back.set_visible, shown]
+            - call: [<.aura_fore.set_visible, shown]
+
+      # Skill-Effekt abspielen (SkillFxView.play).
+      - def:
+          name: effect_play
+          access: public
+          args: [[kind, FxKind], [from, list<f32>], [target, list<f32>], [hold, f32]]
+          body:
+            - if: [{ eq: [<.effects, null] }, true]
+              then:
+                - set: [<.effects, { new: SkillFxView }]
+                - if: [{ eq: [<.hero, null] }, true]
+                  then:
+                    - set: [<.effects.with_gl, 0]
+            - call: [<.effects.play, kind, from, target, hold]
+
+      # Bildname des Helden: Laufbild, wenn er laeuft und die Grafik eins hat.
+      - def:
+          name: hero_trunk
+          access: public
+          args: [[facing, string]]
+          return: string
+          body:
+            - if: [{ and: [{ neq: [<.animation, null] }, { eq: [<.animation.walking, 1] }] }, true]
+              then:
+                - decl: [walk, string, { call: [<.graphics.hero_walk, facing, <.animation.frame] }]
+                - if: [{ gt: [walk.len, 0] }, true]
+                  then:
+                    - return: walk
+            - return: { call: [<.graphics.hero, facing] }
 
       # Kamera auf den Helden (Fusspunkt hero_x, hero_y) und alles setzen.
       # Ist die Karte kleiner als die Sicht, steht sie mittig.
@@ -430,8 +538,25 @@
                   - set: [idx, { +: [idx, 1] }]
             - if: [{ neq: [<.hero, null] }, true]
               then:
-                - if: [{ neq: [facing, <.hero_facing] }, true]
+                - if: [{ neq: [<.animation, null] }, true]
                   then:
-                    - call: [<.hero.set_texture, "tile_image", { call: [<.texture, { call: [<.graphics.hero, facing] }] }]
+                    - call: [<.animation.advance, hero_x, hero_y, { call: [engine.dt] }]
+                - decl: [trunk, string, { call: [<.hero_trunk, facing] }]
+                - if: [{ or: [{ neq: [facing, <.hero_facing] }, { neq: [trunk, <.hero_image] }] }, true]
+                  then:
+                    - call: [<.hero.set_texture, "tile_image", { call: [<.texture, trunk] }]
                     - set: [<.hero_facing, "${facing}"]
+                    - set: [<.hero_image, "${trunk}"]
                 - call: [<.hero.set_pos, { call: [math.floor, { -: [{ -: [hero_x, 34.0] }, <.camera_x] }] }, { call: [math.floor, { -: [{ -: [hero_y, 56.0] }, <.camera_y] }] }]
+            - if: [{ and: [{ neq: [<.aura_back, null] }, { neq: [<.animation, null] }] }, true]
+              then:
+                - if: [{ neq: [<.animation.aura_frame, <.aura_image] }, true]
+                  then:
+                    - call: [<.aura_back.set_texture, "tile_image", { call: [<.texture, { call: [<.animation.aura_behind] }] }]
+                    - call: [<.aura_fore.set_texture, "tile_image", { call: [<.texture, { call: [<.animation.aura_front] }] }]
+                    - set: [<.aura_image, <.animation.aura_frame]
+                - call: [<.aura_back.set_pos, { call: [math.floor, { -: [{ -: [hero_x, 40.0] }, <.camera_x] }] }, { call: [math.floor, { -: [{ -: [hero_y, 14.0] }, <.camera_y] }] }]
+                - call: [<.aura_fore.set_pos, { call: [math.floor, { -: [{ -: [hero_x, 22.0] }, <.camera_x] }] }, { call: [math.floor, { -: [{ -: [hero_y, 18.0] }, <.camera_y] }] }]
+            - if: [{ neq: [<.effects, null] }, true]
+              then:
+                - call: [<.effects.tick, { call: [engine.dt] }, <.camera_x, <.camera_y, <.visible]

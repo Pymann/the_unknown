@@ -1,0 +1,111 @@
+# Unit-Test fuer HeroAnimation (Laufbild und Aura) und die Laufbild-Namen der
+# Kartengrafiken.  Kein Fenster, kein GL.
+
+- import: "src/client/world/hero_animation.aiml"
+- import: "src/client/world/placeholder_graphics.aiml"
+
+- def:
+    name: check
+    args: [[what, string], [actual, i32], [wanted, i32]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: ${actual} instead of ${wanted}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: check_text
+    args: [[what, string], [actual, string], [wanted, string]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: '${actual}' instead of '${wanted}'"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [anim, ptr<HeroAnimation>, { new: HeroAnimation }]
+      - decl: [error, i32, 0]
+
+      # Erstes Bild: kein Vergleichspunkt, also kein Schritt.
+      - set: [error, { +: [error, { call: [check, "first call stands", { call: [anim.advance, 100.0, 100.0, 0.05] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "standing frame", anim.frame, 0] }] }]
+      # Bewegt: laeuft sofort mit Bild 1.
+      - set: [error, { +: [error, { call: [check, "moved walks", { call: [anim.advance, 101.5, 100.0, 0.016] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "first step frame", anim.frame, 1] }] }]
+      # 0.25 s weiter: zwei Bilder (frame_s 0.1).
+      - call: [anim.advance, 103.0, 100.0, 0.25]
+      - set: [error, { +: [error, { call: [check, "frame after 0.25 s", anim.frame, 3] }] }]
+      # Ueber das Ende: zurueck auf 0..7.
+      - call: [anim.advance, 104.0, 100.0, 0.6]
+      - set: [error, { +: [error, { call: [check, "frame wraps", anim.frame, 1] }] }]
+      # Stillstand: Standbild.
+      - set: [error, { +: [error, { call: [check, "still stands", { call: [anim.advance, 104.0, 100.0, 0.016] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "still frame 0", anim.frame, 0] }] }]
+      # Sprung ueber eine Kachel (Tuer): kein Schritt.
+      - set: [error, { +: [error, { call: [check, "jump is no step", { call: [anim.advance, 400.0, 30.0, 0.016] }, 0] }] }]
+      # Nach reset zaehlt der naechste Punkt nicht als Schritt.
+      - call: [anim.reset]
+      - set: [error, { +: [error, { call: [check, "after reset", { call: [anim.advance, 410.0, 30.0, 0.016] }, 0] }] }]
+
+      # Aura: 12 Bilder, dreht auch im Stand weiter.
+      - decl: [aura, ptr<HeroAnimation>, { new: HeroAnimation }]
+      - set: [error, { +: [error, { call: [check_text, "aura start", { call: [aura.aura_behind] }, "aura_behind_0"] }] }]
+      - call: [aura.advance, 0.0, 0.0, 0.1]
+      - set: [error, { +: [error, { call: [check, "aura frame 1", aura.aura_frame, 1] }] }]
+      - call: [aura.advance, 0.0, 0.0, 0.9]
+      - set: [error, { +: [error, { call: [check, "aura wraps", aura.aura_frame, 0] }] }]
+      - set: [error, { +: [error, { call: [check_text, "aura front", { call: [aura.aura_front] }, "aura_front_0"] }] }]
+
+      # Bildnamen der Grafiken.
+      - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
+      - set: [error, { +: [error, { call: [check_text, "images walk", { call: [images.hero_walk, "east", 3] }, "hero_walk_east_3"] }] }]
+      - decl: [placeholder, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
+      - set: [placeholder.with_gl, 0]
+      - set: [error, { +: [error, { call: [check_text, "placeholder walk", { call: [placeholder.hero_walk, "north", 7] }, "hero_walk_north_7"] }] }]
+      - set: [placeholder.hero_image, 0]
+      - set: [error, { +: [error, { call: [check_text, "stick figure stands", { call: [placeholder.hero_walk, "north", 7] }, ""] }] }]
+
+      # Jedes Bild liegt als Datei vor (assets/map/).
+      - decl: [facings, list<string>, ["south", "west", "east", "north"]]
+      - decl: [f_idx, i32, 0]
+      - while:
+          condition: { lt: [f_idx, facings.len] }
+          body:
+            - decl: [facing, string, { at: [facings, f_idx] }]
+            - decl: [still, string, "assets/map/hero_${facing}.png"]
+            - if: [{ eq: [{ call: [io.exists, still] }, false] }, true]
+              then:
+                - print: ["FAIL missing ${still}"]
+                - set: [error, { +: [error, 1] }]
+            - decl: [frame_idx, i32, 0]
+            - while:
+                condition: { lt: [frame_idx, 8] }
+                body:
+                  - decl: [file, string, "assets/map/hero_walk_${facing}_${frame_idx}.png"]
+                  - if: [{ eq: [{ call: [io.exists, file] }, false] }, true]
+                    then:
+                      - print: ["FAIL missing ${file}"]
+                      - set: [error, { +: [error, 1] }]
+                  - set: [frame_idx, { +: [frame_idx, 1] }]
+            - set: [f_idx, { +: [f_idx, 1] }]
+      - decl: [a_idx, i32, 0]
+      - while:
+          condition: { lt: [a_idx, 12] }
+          body:
+            - if: [{ or: [{ eq: [{ call: [io.exists, "assets/map/aura_behind_${a_idx}.png"] }, false] }, { eq: [{ call: [io.exists, "assets/map/aura_front_${a_idx}.png"] }, false] }] }, true]
+              then:
+                - print: ["FAIL missing aura image ${a_idx}"]
+                - set: [error, { +: [error, 1] }]
+            - set: [a_idx, { +: [a_idx, 1] }]
+
+      - if: [{ eq: [error, 0] }, true]
+        then:
+          - print: ["hero animation ok"]
+      - return: error

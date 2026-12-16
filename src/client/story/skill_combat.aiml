@@ -214,6 +214,8 @@
                 - decl: [left, i32, { cast: [{ call: [math.ceil, wait] }, i32] }]
                 - return: "${skill.name} is not ready yet (${left} s)."
             - idx: [<.cools, slot, { cast: [skill.cooldown_s, f32] }]
+            # Bild zuerst: ein besiegter Gegner verschwindet beim Schlag.
+            - call: [<.visual_play, skill, world, field]
             - decl: [said, list<string>]
             - decl: [strikes, list<string>, ["strike.chance", "strike.force", "strike.extra"]]
             - decl: [blow, list<i32>, [0, 0, 0]]
@@ -236,6 +238,58 @@
                 - call: [said.push, { call: [<.strike, world, field, stats, blow] }]
             - decl: [text, string, { call: [said.join, ", "] }]
             - return: "${skill.name}: ${text}."
+
+      # Placeholder picture of a skill (SkillVisual, SkillFxView): from the
+      # hero to the nearest enemy in sight, else 96 px ahead.
+      - def:
+          name: visual_play
+          access: public
+          args: [[skill, Skill], [world, ref<WorldScene>], [field, ref<CombatField>]]
+          body:
+            - if: [{ eq: [world.view, null] }, true]
+              then:
+                - return: null
+            - decl: [visual, ptr<SkillVisual>, { new: SkillVisual }]
+            - decl: [kind, FxKind, { call: [visual.kind_of, skill] }]
+            - if: [{ eq: [kind, FxKind.none] }, true]
+              then:
+                - return: null
+            - decl: [hero_x, f32, world.hero.pos_x]
+            - decl: [hero_y, f32, world.hero.pos_y]
+            - decl: [to_x, f32, hero_x]
+            - decl: [to_y, f32, hero_y]
+            - decl: [spot, i32, { call: [field.next, hero_x, hero_y] }]
+            - if: [{ ge: [spot, 0] }, true]
+              then:
+                - decl: [fig, ref<EnemyFigure>, { at: [field.figures, spot] }]
+                - set: [to_x, fig.movement.pos_x]
+                - set: [to_y, fig.movement.pos_y]
+              else:
+                - decl: [facings, list<string>, ["east", "west", "south", "north"]]
+                - decl: [ahead_x, list<f32>, [96.0, -96.0, 0.0, 0.0]]
+                - decl: [ahead_y, list<f32>, [0.0, 0.0, 96.0, -96.0]]
+                - decl: [side, i32, { call: [facings.index_of, world.hero.facing] }]
+                - if: [{ ge: [side, 0] }, true]
+                  then:
+                    - set: [to_x, { +: [hero_x, { at: [ahead_x, side] }] }]
+                    - set: [to_y, { +: [hero_y, { at: [ahead_y, side] }] }]
+                # Ranken ohne Gegner: nichts zu halten.
+                - if: [{ eq: [kind, FxKind.entangle] }, true]
+                  then:
+                    - return: null
+            - decl: [hold, f32, 2.5]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, skill.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [skill.effects, idx] }]
+                  - if: [{ eq: [effect.channel, "stun"] }, true]
+                    then:
+                      - set: [hold, { call: [<.seconds_of, effect] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [from, list<f32>, [hero_x, hero_y]]
+            - decl: [target, list<f32>, [to_x, to_y]]
+            - call: [world.view.effect_play, kind, from, target, hold]
 
       # The blows of a skill: [chance, force, extra blows].
       - def:
