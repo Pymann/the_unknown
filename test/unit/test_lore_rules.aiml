@@ -58,9 +58,9 @@
             - set: [idx, { +: [idx, 1] }]
       - decl: [essence_row, LoreKind, { call: [kit.lore.kind_row, "essence"] }]
       - decl: [book_row, LoreKind, { call: [kit.lore.kind_row, "book"] }]
-      - if: [{ or: [{ neq: [essence_row.learned_on, "pickup"] }, { eq: [essence_row.consumed, false] }, { neq: [book_row.learned_on, "use"] }, { eq: [book_row.consumed, true] }] }, true]
+      - if: [{ or: [{ neq: [essence_row.learned_on, "pickup"] }, { eq: [essence_row.consumed, false] }, { neq: [book_row.learned_on, "use"] }, { eq: [book_row.consumed, false] }] }, true]
         then:
-          - set: [red, { +: [red, { call: [missing, "essence on pickup and gone, book read and kept"] }] }]
+          - set: [red, { +: [red, { call: [missing, "essence on pickup, book on use, both used up"] }] }]
 
       # finds follow the focus: summoning at 60 % (weight 70 of 160) turns up most
       - decl: [state, CharacterSkills]
@@ -124,7 +124,7 @@
         then:
           - decl: [why, string, { call: [ctx_error.join, " | "] }]
           - set: [red, { +: [red, { call: [missing, "lore context rejected: ${why}"] }] }]
-      # a book with an open school goes to what the reader looks at most; kept, teaches once
+      # a book with an open school goes to what the reader looks at most; used up, teaches once
       - decl: [open_book, Lore]
       - set: [open_book.kind, "book"]
       - set: [open_book.school, SkillSchool.any]
@@ -133,7 +133,7 @@
       - set: [open_book.origin, "ruin_library"]
       - decl: [book, Item, { call: [kit.lore.item, open_book] }]
       - set: [study, { call: [kit.lore.study, state, stats, "elf", book] }]
-      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, true] }, { neq: [study.context.school, SkillSchool.summoning] }, { neq: [book.name, "Tome of the Unknown"] }] }, true]
+      - if: [{ or: [{ gt: [study.error.len, 0] }, { eq: [study.consumed, false] }, { neq: [study.context.school, SkillSchool.summoning] }, { neq: [book.name, "Tome of the Unknown"] }] }, true]
         then:
           - set: [red, { +: [red, { call: [missing, "open book: '${study.error}' ${study.context.school} '${book.name}'"] }] }]
       - call: [kit.lore.learned, state, book]

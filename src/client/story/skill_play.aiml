@@ -109,9 +109,18 @@
       # A found lore item: an essence teaches at once, the rest goes into the bag.
       - def:
           name: take
-          args: [[thing, Item], [inv, ref<Inventory>], [stats, ref<CharacterStats>], [race, string]]
+          access: public
+          args: [[found, Item], [inv, ref<Inventory>], [stats, ref<CharacterStats>], [race, string]]
           return: string
           body:
+            # nothing deeper than the character can read now: no dead weight
+            - decl: [cap, i32, { cast: [{ call: [math.max, 1, { call: [<.kit.skill_catalog.tier_cap, stats.level] }] }, i32] }]
+            - decl: [thing, Item, found]
+            - if: [{ gt: [found.lore.tier, cap] }, true]
+              then:
+                - decl: [lore, Lore, found.lore]
+                - set: [lore.tier, cap]
+                - set: [thing, { call: [<.kit.lore.item, lore] }]
             - if: [{ call: [<.kit.lore.teaches_on_pickup, thing] }, true]
               then:
                 - decl: [out, LoreStudy, { call: [<.study, thing, stats, race] }]
@@ -246,6 +255,11 @@
               then:
                 - return: ""
             - decl: [thing, Item, { at: [inv.bag, slot] }]
+            # read before (an old save): it holds nothing new, it goes
+            - if: [{ and: [{ gt: [thing.lore.kind.len, 0] }, { call: [<.state.taught.contains, thing.item_id] }] }, true]
+              then:
+                - call: [inv.bag.remove, slot]
+                - return: "${thing.name} holds nothing new for you; you leave it behind."
             - decl: [out, LoreStudy, { call: [<.study, thing, stats, race] }]
             - if: [{ gt: [out.error.len, 0] }, true]
               then:
@@ -264,13 +278,31 @@
           body:
             - return: { call: [<.kit.rules.focus_set, <.state, school, value] }
 
-      # Keeps `skill` (an id of its own); on any error the template instead.
+      # One written skill into the state.  A skill of a kind the character
+      # knows already is never learned twice: a higher tier makes the known
+      # one grow (same slot), otherwise nothing happens ("").  Returns the
+      # line for the HUD, "" if nothing was kept.
       - def:
-          name: keep
+          name: settle
           args: [[skill, Skill]]
           return: string
           body:
             - decl: [mine, Skill, skill]
+            - decl: [twin, i32, { call: [<.kit.rules.twin, <.state, mine] }]
+            - if: [{ ge: [twin, 0] }, true]
+              then:
+                - decl: [old, Skill, { at: [<.state.skills, twin] }]
+                - if: [{ le: [mine.tier, old.tier] }, true]
+                  then:
+                    - return: ""
+                - set: [mine.skill_id, "${old.skill_id}"]
+                - decl: [wrong, list<string>, { call: [<.kit.skills.skill_check, mine] }]
+                - if: [{ gt: [wrong.len, 0] }, true]
+                  then:
+                    - return: ""
+                - idx: [<.state.skills, twin, mine]
+                - set: [<.last, mine]
+                - return: "${old.name} grows into ${mine.name}. ${mine.description}"
             - decl: [number, i32, { +: [<.state.skills.len, 1] }]
             - decl: [label, string, { call: [<.kit.skill_catalog.names.school, mine.school] }]
             - set: [mine.skill_id, "sk_${number}_${label}_${mine.tier}"]
@@ -279,15 +311,37 @@
               then:
                 - decl: [why, string, { call: [error.join, "; "] }]
                 - call: [log.warn, "[skills] ${mine.name} not kept: ${why}"]
-                - set: [mine, { call: [<.kit.templates.make, <.current] }]
-                - set: [label, { call: [<.kit.skill_catalog.names.school, mine.school] }]
-                - set: [mine.skill_id, "sk_${number}_${label}_${mine.tier}"]
-                - decl: [again, list<string>, { call: [<.kit.rules.learn, <.state, mine] }]
-                - if: [{ gt: [again.len, 0] }, true]
-                  then:
-                    - return: ""
+                - return: ""
             - set: [<.last, mine]
             - return: "New skill: ${mine.name}. ${mine.description}"
+
+      # Keeps `skill`; if it brings nothing new or fails the check, a template
+      # of the asked school, first of the asked use, then of the others.
+      - def:
+          name: keep
+          args: [[skill, Skill]]
+          return: string
+          body:
+            - decl: [said, string, { call: [<.settle, skill] }]
+            - if: [{ gt: [said.len, 0] }, true]
+              then:
+                - return: said
+            - decl: [uses, list<SkillUse>, [SkillUse.active, SkillUse.passive, SkillUse.mechanic]]
+            - if: [{ neq: [<.current.use, SkillUse.any] }, true]
+              then:
+                - call: [uses.insert, 0, <.current.use]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, uses.len] }
+                body:
+                  - decl: [ask, SkillContext, <.current]
+                  - set: [ask.use, { at: [uses, idx] }]
+                  - set: [said, { call: [<.settle, { call: [<.kit.templates.make, ask] }] }]
+                  - if: [{ gt: [said.len, 0] }, true]
+                    then:
+                      - return: said
+                  - set: [idx, { +: [idx, 1] }]
+            - return: "Nothing new comes of it: you know all of this already."
 
       # The AI's answer: checked again by the server against the request.
       - def:

@@ -291,6 +291,57 @@
             - set: [task.input, "${player_text}"]
             - return: task
 
+      # Are two skills the same kind (Nikolai: Wolf Shape learned twice)?
+      # Same school, use, form and creature and the same channels, in any
+      # order; names and amounts may differ (Wolf Shape, Wolf Shape II).
+      - def:
+          name: same_kind
+          access: public
+          args: [[one, Skill], [other, Skill]]
+          return: bool
+          body:
+            - if: [{ or: [{ neq: [one.school, other.school] }, { neq: [one.use, other.use] }, { neq: [one.effects.len, other.effects.len] }] }, true]
+              then:
+                - return: false
+            - if: [{ or: [{ neq: [one.form, other.form] }, { neq: [one.creature, other.creature] }] }, true]
+              then:
+                - return: false
+            - decl: [theirs, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, other.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [other.effects, idx] }]
+                  - call: [theirs.push, "${effect.channel}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, one.effects.len] }
+                body:
+                  - decl: [mine, SkillEffect, { at: [one.effects, idx] }]
+                  - if: [{ eq: [{ call: [theirs.contains, mine.channel] }, false] }, true]
+                    then:
+                      - return: false
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      # The known skill of the same kind as `skill`, -1 if none.
+      - def:
+          name: twin
+          access: public
+          args: [[state, ref<CharacterSkills>], [skill, Skill]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, state.skills.len] }
+                body:
+                  - if: [{ call: [<.same_kind, { at: [state.skills, idx] }, skill] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
       # Keeps a written skill: checked by the validator, not twice (id or name).
       # Returns the messages, empty = learned.
       - def:

@@ -357,12 +357,13 @@ skills:
   # src/shared/skill/lore_rules.aiml): [kind, symbol, learned_on, consumed, title]
   #   learned_on  pickup: the moment it is picked up | use: read or used from the bag
   #   consumed    yes: gone once it has taught | no: stays (teaches each character once)
+  #               All are "yes" since read lore piled up in the bag (Nikolai, 16.12.2026).
   lore_kinds:
     - [essence, essence, pickup, yes, Essence]
-    - [book,    book,    use,    no,  Tome]
+    - [book,    book,    use,    yes, Tome]
     - [scroll,  scroll,  use,    yes, Scroll]
     - [rune,    rune,    use,    yes, Rune]
-    - [tablet,  rune,    use,    no,  Tablet]
+    - [tablet,  rune,    use,    yes, Tablet]
     - [crystal, essence, use,    yes, Crystal]
   # Finding lore (a chest, a defeated enemy): the school is picked by the
   # focus sliders (focus + focus_floor), and the chance grows with that
