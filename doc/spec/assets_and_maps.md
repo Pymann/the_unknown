@@ -174,3 +174,18 @@ Spieler, der durch bekannte Gegenden laeuft.  Deshalb:
   (siehe Architektur).
 - Wer bezahlt die Spieler-Figur beim Anlegen, wenn noch kein Schluessel da ist
   (Ersatz-Sprite, spaeter nachmalen)?
+
+## Wald-Satz und PixelLab-Böden (16.12.2026)
+
+Nikolai: "helle Grasstellen und kantige Sachen".  Ursache: `tile_forest_*` war
+noch der helle PixelLab-Satz (Limettengras), neben Nikolais dunklem Gras
+(`tile_path_0`) entstanden helle Ränder und eckige Kanten.  Jetzt:
+
+- `tile_forest_*` umgefärbt: das helle Gras jeder Kachel ist pixelgenau durch
+  `tile_path_0` ersetzt, der Wald abgedunkelt.  Übergänge sind nahtlos, der
+  Wald bleibt aber eine flache Fläche.
+- Keine von PixelLab gemalten Boden-Sätze mehr (`ZoneTravel.paint_ground` 0,
+  `ImageGraphics.painted_ground` 0).
+- Gewünscht von Nikolai: ein dunkler Wald-Satz wie Wasser/Fels (16
+  Wang-Kacheln, 32 px, Grund = `tile_path_0`, Wald = dichtes Unterholz oder
+  Baumkronen), dann ersetzt er die umgefärbten Kacheln 1:1.

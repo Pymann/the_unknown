@@ -50,6 +50,7 @@ Teil der Welt wird.
 | Character | `src/shared/player/character.aiml` | Name, Rasse, Klasse (leer) |
 | Validator | `src/server/world_validator.aiml` | getestet |
 | Skills | `src/shared/skill/` | Skill-Model, Katalog (`skills:` in der Weltbibel), SkillValidator, SkillRules (sechs gekoppelte Fokus-Regler, Taten, Einsichten), LoreRules (Essenzen, Buecher, Runen ...), KI-Art `skill_generate` ([doc/spec/skills.md](doc/spec/skills.md)) |
+| Raetsel | `src/shared/puzzle/`, `src/client/world/puzzle_world.aiml` | Acht, Kreis, Reihenfolge, Feuerschalen, verborgener Schritt; KI-Art `puzzle_plan`, Pruefung auf Loesbarkeit und faire Hinweise, versiegelte Portale, Quest-Schritt `solve` ([doc/spec/puzzles.md](doc/spec/puzzles.md)) |
 | Weltdienst | `src/server/world_service.aiml` | laedt Weltbibel und Startort, bindet neue Zonen an (erstes gueltiges gewinnt) |
 | Vertrag Client/Server | `src/shared/api/` | `interface GameApi` und ihre Anfrage-/Antwort-Models ([doc/spec/rpc.md](doc/spec/rpc.md)) |
 | Server-Kern | `src/server/server_core.aiml` | Classgroup `ServerCore`: GameApiServer, Welt, Validatoren, Claude, PixelLab, Spielstaende |

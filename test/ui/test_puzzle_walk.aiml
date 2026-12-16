@@ -1,0 +1,219 @@
+# UI-Test (headless, xvfb): Raetsel im echten Spiel (doc/spec/puzzles.md).
+#   eine Zone mit Portal wird beim Betreten versiegelt, Raetselteile stehen
+#   auf der Karte, am Portal steht die Inschrift im HUD
+#   der Held laeuft eine Acht um die beiden Anker; das Spiel meldet die Loesung
+#   und schreibt den Quest-Schritt "solve" fort
+#   zweite Zone: Feuerschalen, kalt und brennend auf der Karte
+# Bildschirmfotos: logs/ui/puzzle_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: PuzzleTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+      - [drv, ref<ui_test.UiTest>, null, { access: public }]
+      - [best, i32, 0, { access: public }]
+    methods:
+      # Held hinstellen, ein Bild laufen lassen (GameUi.tick prueft das Raetsel).
+      - def:
+          name: put
+          access: public
+          args: [[p_x, f32], [p_y, f32]]
+          body:
+            - set: [<.game.world.hero.pos_x, p_x]
+            - set: [<.game.world.hero.pos_y, p_y]
+            - call: [<.drv.wait_frames, 1]
+            - if: [{ call: [<.game.hud.text.contains, "The way is open"] }, true]
+              then:
+                - set: [<.best, 4]
+
+      - def:
+          name: tile
+          access: public
+          args: [[column, i32], [row, i32]]
+          body:
+            - call: [<.put, { cast: [{ +: [{ "*": [column, 32] }, 16] }, f32] }, { cast: [{ +: [{ "*": [row, 32] }, 24] }, f32] }]
+
+      # Acht (Lemniskate) um zwei Anker auf einer Reihe; `shot` nach einem Viertel.
+      - def:
+          name: eight
+          access: public
+          args: [[first, PuzzlePiece], [second, PuzzlePiece], [count, i32], [shot, string]]
+          body:
+            - decl: [m_x, f32, { cast: [{ +: [{ "*": [{ +: [first.pos_x, second.pos_x] }, 16] }, 16] }, f32] }]
+            - decl: [m_y, f32, { cast: [{ +: [{ "*": [first.pos_y, 32] }, 16] }, f32] }]
+            - call: [<.put, { +: [m_x, 120.0] }, { +: [m_y, 300.0] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { le: [idx, 30] }
+                body:
+                  - call: [<.put, { +: [m_x, 120.0] }, { -: [{ +: [m_y, 300.0] }, { "*": [{ cast: [idx, f32] }, 10.0] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { le: [idx, { +: [{ "*": [count, 80] }, 6] }] }
+                body:
+                  - decl: [turn, f32, { "*": [{ cast: [idx, f32] }, 0.0785398] }]
+                  - call: [<.put, { +: [m_x, { "*": [120.0, { call: [math.cos, turn] }] }] }, { +: [m_y, { "*": [120.0, { "*": [{ call: [math.sin, turn] }, { call: [math.cos, turn] }] }] }] }]
+                  - if: [{ eq: [idx, 30] }, true]
+                    then:
+                      - call: [<.drv.screenshot, shot]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Neue Zone mit Portal betreten wie im Spiel (ZoneTravel); Raetselart vorgeben.
+      - def:
+          name: enter
+          access: public
+          args: [[seed, i32], [kind, string]]
+          return: i32
+          body:
+            - call: [<.game.travel.setup]
+            - if: [{ eq: [<.game.travel.generator.furnisher, null] }, true]
+              then:
+                - call: [<.game.travel.generator.generate, 1, "start_town", "east"]
+            - set: [<.game.travel.generator.furnisher.portal_force, 1]
+            - set: [<.game.special.puzzles.kind_force, "${kind}"]
+            - set: [<.game.special.puzzles.by_portal, false]
+            # ein Ausgang, hinter dem noch nichts liegt
+            - decl: [way, string, "east"]
+            - decl: [e_idx, i32, 0]
+            - while:
+                condition: { lt: [e_idx, <.game.world.fragment.zone.exits.len] }
+                body:
+                  - decl: [exit, ZoneExit, { at: [<.game.world.fragment.zone.exits, e_idx] }]
+                  - if: [{ eq: [exit.target_zone_id.len, 0] }, true]
+                    then:
+                      - set: [way, "${exit.direction}"]
+                  - set: [e_idx, { +: [e_idx, 1] }]
+            - call: [<.game.travel.new_build, <.game.world, way, seed]
+            - call: [<.game.zone_follow]
+            - call: [<.drv.wait_frames, 2]
+            - return: <.game.world.fragment.puzzles.len
+
+      # Neben das Siegel (Portal) stellen.
+      - def:
+          name: to_seal
+          access: public
+          args: [[puzzle, Puzzle]]
+          body:
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, <.game.world.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [<.game.world.map.objects, o_idx] }]
+                  - if: [{ eq: [obj.object_id, puzzle.seal_id] }, true]
+                    then:
+                      - call: [<.tile, obj.pos_x, { +: [obj.pos_y, obj.height] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - call: [<.drv.wait_frames, 2]
+
+- decl: [g_puzzle, ptr<PuzzleTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_puzzle.game.tick]
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - set: [g_puzzle, { new: PuzzleTest }]
+      - set: [g_puzzle.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_puzzle.game.open, 1280, 720, "puzzle_walk"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_puzzle.game]
+      - call: [g_puzzle.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_puzzle.game]
+      - call: [game.story.link.open, "memory"]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - set: [g_puzzle.drv, drv]
+      - call: [drv.wait_frames, 2]
+      - decl: [panel, prefab_instance, game.creation.panel]
+      - call: [drv.click, panel, "name_field"]
+      - call: [drv.type, "Ilva"]
+      - call: [drv.click, panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_dexterity"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - if: [{ eq: [game.special.puzzles, null] }, true]
+        then:
+          - print: ["FAIL game without PuzzleWorld"]
+          - return: 1
+      - set: [game.special.puzzles.seed, 21]
+
+      # 1. Acht um zwei Anker
+      - if: [{ neq: [{ call: [g_puzzle.enter, 3101, "figure_eight"] }, 1] }, true]
+        then:
+          - print: ["FAIL zone with portal not sealed"]
+          - return: 1
+      - decl: [eight, Puzzle, { at: [game.world.fragment.puzzles, 0] }]
+      - call: [g_puzzle.to_seal, eight]
+      - call: [drv.screenshot, "logs/ui/puzzle_01_sealed_portal.png"]
+      - if: [{ eq: [{ call: [game.hud.text.contains, eight.riddle] }, 0] }, true]
+        then:
+          - print: ["FAIL no inscription in the HUD: '${game.hud.text}'"]
+          - return: 1
+      - call: [g_puzzle.eight, { at: [eight.pieces, 0] }, { at: [eight.pieces, 1] }, eight.count, "logs/ui/puzzle_02_walking_eight.png"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/puzzle_03_solved.png"]
+      - decl: [after, Puzzle, { at: [game.world.fragment.puzzles, 0] }]
+      - if: [{ or: [{ neq: [g_puzzle.best, 4] }, { eq: [after.solved, false] }] }, true]
+        then:
+          - print: ["FAIL figure eight not solved: '${game.hud.text}'"]
+          - return: 1
+
+      # 2. Feuerschalen: vorher kalt, nach der Loesung alle an
+      - if: [{ neq: [{ call: [g_puzzle.enter, 3104, "braziers"] }, 1] }, true]
+        then:
+          - print: ["FAIL braziers zone not sealed: ${game.world.fragment.zone.zone_id} puzzles ${game.world.fragment.puzzles.len} new ${game.travel.new_zone} waits ${game.travel.waits} hud ${game.hud.text}"]
+          - return: 1
+      - decl: [fires, Puzzle, { at: [game.world.fragment.puzzles, 0] }]
+      - decl: [first, PuzzlePiece, { at: [fires.pieces, 0] }]
+      - call: [g_puzzle.tile, first.pos_x, { +: [first.pos_y, 2] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/puzzle_04_braziers.png"]
+      - decl: [rules, ptr<PuzzleRules>, { new: PuzzleRules }]
+      - call: [rules.setup]
+      - decl: [found, list<i32>, { call: [rules.brazier_solution, fires.pieces] }]
+      - set: [g_puzzle.best, 0]
+      - decl: [f_idx, i32, 1]
+      - while:
+          condition: { lt: [f_idx, found.len] }
+          body:
+            - decl: [hit, PuzzlePiece, { at: [fires.pieces, { at: [found, f_idx] }] }]
+            - call: [g_puzzle.tile, hit.pos_x, { +: [hit.pos_y, 4] }]
+            - call: [g_puzzle.tile, hit.pos_x, { -: [hit.pos_y, 1] }]
+            - set: [f_idx, { +: [f_idx, 1] }]
+      - call: [g_puzzle.tile, first.pos_x, { +: [first.pos_y, 2] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/puzzle_05_braziers_lit.png"]
+      - decl: [lit, Puzzle, { at: [game.world.fragment.puzzles, 0] }]
+      - if: [{ eq: [lit.solved, false] }, true]
+        then:
+          - print: ["FAIL braziers not solved: '${game.hud.text}'"]
+          - return: 1
+      - call: [game.store.delete]
+      - print: ["PASS test_puzzle_walk"]
+      - return: 0

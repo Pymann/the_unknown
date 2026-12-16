@@ -124,6 +124,8 @@
       - [action_pressed, i32, -1, { access: public }]
       - [slot_attack, i32, 8, { access: public }]
       - [slot_potion,   i32, 7, { access: public }]
+      # Zuletzt gemeldeter Text (Tests).
+      - [text, string, "", { access: public }]
     methods:
       # Knopfreihenfolge: 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue.
       - def:
@@ -243,6 +245,7 @@
           access: public
           args: [[text, string]]
           body:
+            - set: [<.text, "${text}"]
             - call: [<.notice.set_text, "notice_text", text]
             - call: [<.notice.set_visible, 1]
             - call: [<.notice.set_alpha, 1.0]

@@ -12,6 +12,9 @@
 #                 Portal und Tor: Nikolais Runenportal (16.12.2026), Magenta
 #                 freigestellt, auf 120 x 120 verkleinert (doc/assets/portal_source.png).
 #
+#                 Raetselteile (Menhir, toter Baum, Kristall, Feuerschale, Stele):
+#                 Tileset set1, doppelte Groesse, unten mittig aufgefuellt.
+#
 # Gibt es kein eigenes Bild, malt die Grafik wie bisher den Platzhalter.
 
 - class:
@@ -83,14 +86,14 @@
           access: public
           return: list<string>
           body:
-            - return: ["house", "tree", "well", "rock", "stall", "cave", "portal", "gate"]
+            - return: ["house", "tree", "well", "rock", "stall", "cave", "portal", "gate", "standing_stone", "dead_tree", "crystal", "brazier", "brazier_cold", "stele"]
 
       - def:
           name: sizes
           access: public
           return: list<i32>
           body:
-            - return: [132, 120, 92, 96, 64, 80, 42, 34, 76, 66, 100, 92, 120, 120, 120, 120]
+            - return: [132, 120, 92, 96, 64, 80, 42, 34, 76, 66, 100, 92, 120, 120, 120, 120, 48, 64, 92, 96, 48, 64, 48, 64, 48, 64, 32, 48]
 
       - def:
           name: has

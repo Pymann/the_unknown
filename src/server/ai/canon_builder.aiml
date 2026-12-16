@@ -89,6 +89,8 @@
             - set: [text, "${text}${row10}"]
             - decl: [row11, string, { call: [<.line, "gather kinds (gather targets)", cat.gather_kinds] }]
             - set: [text, "${text}${row11}"]
+            - decl: [row11b, string, { call: [<.line, "puzzle kinds (solve targets: the game places such a puzzle near the player)", cat.puzzle_kinds] }]
+            - set: [text, "${text}${row11b}"]
             - decl: [row12, string, { call: [<.line, "attributes a quest may train", cat.attributes] }]
             - set: [text, "${text}${row12}"]
             - decl: [facts, string, { call: [<.fact_lines, cat] }]

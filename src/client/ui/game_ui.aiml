@@ -248,6 +248,8 @@
                   - call: [<.trade_window.things.push, { call: [<.story.templates.item, { at: [<.trade.goods, idx] }] }]
                   - set: [idx, { +: [idx, 1] }]
             - set: [<.special, { new: SpecialPlaces }]
+            - call: [<.special.puzzle_setup, <.story.ai_client]
+            - set: [<.quest_world.puzzles, <.special.puzzles]
             - set: [<.travel.ai_client, <.story.ai_client]
             - set: [<.travel.link, <.story.link]
             - set: [<.travel.ai_enabled, true]
@@ -985,42 +987,12 @@
             - call: [<.hud.report, "Everything goes black. When you wake up, the enemies leave you alone for a moment."]
             - call: [<.progress_remember]
 
-      # NPC am Place des Helden (drinnen: der des Raums, draussen: irgendeiner
-      # der Zone).  npc_id "" = niemand da.
-      - def:
-          name: npc_here
-          access: public
-          return: Npc
-          body:
-            - decl: [place, string, { call: [<.world.place_id] }]
-            - decl: [hit, Npc]
-            - decl: [near, string, { call: [<.world.next_npc, 3] }]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { and: [{ gt: [near.len, 0] }, { lt: [idx, <.world.fragment.npcs.len] }] }
-                body:
-                  - decl: [candidate, Npc, { at: [<.world.fragment.npcs, idx] }]
-                  - if: [{ eq: [candidate.npc_id, near] }, true]
-                    then:
-                      - return: candidate
-                  - set: [idx, { +: [idx, 1] }]
-            - set: [idx, 0]
-            - while:
-                condition: { lt: [idx, <.world.fragment.npcs.len] }
-                body:
-                  - decl: [npc, Npc, { at: [<.world.fragment.npcs, idx] }]
-                  - if: [{ or: [{ eq: [place.len, 0] }, { eq: [npc.place_id, place] }] }, true]
-                    then:
-                      - return: npc
-                  - set: [idx, { +: [idx, 1] }]
-            - return: hit
-
       - def:
           name: talk
           access: public
           body:
             - set: [<.dialog_step, 0]
-            - decl: [npc, Npc, { call: [<.npc_here] }]
+            - decl: [npc, Npc, { call: [<.world.npc_here] }]
             - if: [{ eq: [npc.npc_id.len, 0] }, true]
               then:
                 - call: [<.hud.report, "There is nobody here to talk to."]
@@ -1168,8 +1140,15 @@
           name: special_tick
           access: public
           body:
-            - decl: [kind, i32, { call: [<.special.tick, <.world] }]
-            - if: [{ gt: [kind, 0] }, true]
+            - decl: [kind, i32, { call: [<.special.tick_at, <.world, <.ai_clock_ms] }]
+            - if: [{ ge: [kind, 3] }, true]
+              then:
+                - call: [<.hud.report, "${<.special.notice}"]
+            - if: [{ eq: [kind, 4] }, true]
+              then:
+                - call: [<.quest_event, "solve", "${<.special.solved_kind}"]
+                - call: [<.save]
+            - if: [{ and: [{ gt: [kind, 0] }, { neq: [kind, 3] }] }, true]
               then:
                 - call: [<.deed, "discover"]
             - if: [{ eq: [kind, 1] }, true]
@@ -1216,8 +1195,8 @@
             - if: [{ eq: [near.len, 0] }, true]
               then:
                 - return: null
-            - decl: [npc, Npc, { call: [<.npc_here] }]
-            - decl: [greeting, string, "Hm? A new face."]
+            - decl: [npc, Npc, { call: [<.world.npc_here] }]
+            - decl: [greeting, string, { call: [<.special.puzzles.greeting, <.world, near, "Hm? A new face."] }]
             - if: [{ eq: [npc.role, "merchant"] }, true]
               then:
                 - set: [greeting, "Gold for goods!"]

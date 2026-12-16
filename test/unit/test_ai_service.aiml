@@ -143,9 +143,9 @@
       - if: [{ gt: [story.link.server.claude.error.len, 0] }, true]
         then:
           - return: { call: [missing, story.link.server.claude.error] }
-      - if: [{ neq: [story.link.server.claude.kinds.len, 5] }, true]
+      - if: [{ neq: [story.link.server.claude.kinds.len, 6] }, true]
         then:
-          - return: { call: [missing, "ai.kinds: ${story.link.server.claude.kinds.len} instead of 5"] }
+          - return: { call: [missing, "ai.kinds: ${story.link.server.claude.kinds.len} instead of 6"] }
       - if: [{ eq: [{ call: [story.link.server.claude.stable.contains, "player_input"] }, 0] }, true]
         then:
           - return: { call: [missing, "rules not loaded"] }

@@ -14,7 +14,8 @@
         "quest_ids": [
           "barrel_{npc}",
           "spirit_{npc}",
-          "mushrooms_{npc}"
+          "mushrooms_{npc}",
+          "stones_{npc}"
         ],
         "claims": [],
         "lies_about": []
@@ -150,6 +151,33 @@
             "action": {
               "kind": "quest_offer",
               "ref_id": "mushrooms_{npc}"
+            },
+            "claims": []
+          },
+          "targets": [
+            "accepted",
+            ""
+          ],
+          "otherwise": "work4"
+        },
+        {
+          "node_id": "work4",
+          "turn": {
+            "npc_id": "{npc}",
+            "text": "My grandmother said the old stones outside sing when you touch them in the right order. Nobody remembers the song. Will you find it?",
+            "answers": [
+              {
+                "text": "I will try.",
+                "follow_up": "quest_accept"
+              },
+              {
+                "text": "Not now.",
+                "follow_up": "reject"
+              }
+            ],
+            "action": {
+              "kind": "quest_offer",
+              "ref_id": "stones_{npc}"
             },
             "claims": []
           },
@@ -646,6 +674,42 @@
         "reputation_value": 0,
         "attribute_ids": [
           "instinct"
+        ]
+      },
+      "deadline_min": 0,
+      "origin": "template",
+      "needs": [],
+      "claims": []
+    },
+    {
+      "quest_id": "stones_{npc}",
+      "title": "The Song of the Stones",
+      "quest_giver_npc": "{npc}",
+      "occasion": "{name} wants to hear the old stones sing again.",
+      "mode": "personal",
+      "steps": [
+        {
+          "kind": "solve",
+          "target_id": "sequence",
+          "count": 1,
+          "hint": "Read the stele, then touch the stones in the right order."
+        },
+        {
+          "kind": "talk_with",
+          "target_id": "{npc}",
+          "count": 1,
+          "hint": "Tell {name} that the stones sing again."
+        }
+      ],
+      "reward": {
+        "gold": 15,
+        "item_ids": [
+          "healing_potion"
+        ],
+        "reputation_faction": "",
+        "reputation_value": 0,
+        "attribute_ids": [
+          "logic"
         ]
       },
       "deadline_min": 0,

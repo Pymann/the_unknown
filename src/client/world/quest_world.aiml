@@ -7,6 +7,7 @@
 #   sammle      so viele Sammeldinge (Pilz, Kraut, Beere) draussen, wie fehlen;
 #               laesst ein Gegner die Sammelart fallen (Wolfsfell, Knochen ...,
 #               LootDrops), kommen stattdessen solche Gegner in die Zone
+#   solve       ein Raetsel dieser Art mit Stele (PuzzleWorld.quest_spot)
 # Alles ist idempotent: was schon da ist, wird nicht doppelt gestellt.
 #
 # `tick` prueft, ob der Held neben einem Ding steht, das ein aktueller
@@ -17,6 +18,7 @@
 - import: "src/client/world/combat_field.aiml"
 - import: "src/client/story/quest_book.aiml"
 - import: "src/shared/combat/loot_drops.aiml"
+- import: "src/client/world/puzzle_world.aiml"
 
 - class:
     name: QuestWorld
@@ -29,6 +31,8 @@
       - [event_targets, list<string>, null, { access: public }]
       - [notices,   list<string>, null, { access: public }]
       - [drops,     ptr<LootDrops>, null, { access: public }]
+      # Raetsel (verdrahtet das Spiel; null = keine Raetsel-Schritte)
+      - [puzzles,   ref<PuzzleWorld>, null, { access: public }]
     methods:
       - def:
           name: setup
@@ -158,6 +162,13 @@
                           - if: [{ call: [<.outside_spots, scene, field, "q_${quest.quest_id}_${kind}", kind] }, true]
                             then:
                               - set: [changed, true]
+                  - if: [{ and: [{ eq: [step.kind, "solve"] }, { neq: [<.puzzles, null] }] }, true]
+                    then:
+                      - if: [{ call: [<.puzzles.quest_spot, scene, quest.quest_id, kind] }, true]
+                        then:
+                          - call: [<.notices.push, "${<.puzzles.notice}"]
+                          - set: [<.puzzles.notice, ""]
+                          - set: [changed, true]
                   - decl: [source, string, ""]
                   - if: [{ eq: [step.kind, "gather"] }, true]
                     then:
