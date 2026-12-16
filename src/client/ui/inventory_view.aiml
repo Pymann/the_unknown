@@ -30,7 +30,7 @@
       - { name: equip_image_4, type: sprite, pos_x: 64, pos_y: 128, width: 24, height: 24 }
       - { name: equip_5, type: button, pos_x: 14, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: equip_image_5, type: sprite, pos_x: 20, pos_y: 40, width: 24, height: 24 }
-      - { name: stat_text, type: label, pos_x: 12, pos_y: 168, width: 136, height: 28, valign: top, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: stat_text, type: label, pos_x: 12, pos_y: 162, width: 136, height: 34, valign: top, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
       - { name: slot_0, type: button, pos_x: 164, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: slot_image_0, type: sprite, pos_x: 170, pos_y: 40, width: 24, height: 24 }
       - { name: slot_1, type: button, pos_x: 206, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
@@ -63,11 +63,11 @@
       - { name: slot_image_14, type: sprite, pos_x: 254, pos_y: 166, width: 24, height: 24 }
       - { name: slot_15, type: button, pos_x: 290, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: slot_image_15, type: sprite, pos_x: 296, pos_y: 166, width: 24, height: 24 }
-      - { name: sep_bottom, type: rect, pos_x: 12, pos_y: 202, width: 316, height: 1, bg_color: 0xE8D9A844 }
-      - { name: info_name, type: label, pos_x: 12, pos_y: 208, width: 236, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
-      - { name: info_text, type: label, pos_x: 12, pos_y: 226, width: 236, height: 36, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
-      - { name: info_tags, type: label, pos_x: 12, pos_y: 266, width: 236, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: button_action, type: button, pos_x: 252, pos_y: 240, width: 80, height: 32, label: "EQUIP", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
+      - { name: sep_bottom, type: rect, pos_x: 12, pos_y: 200, width: 316, height: 1, bg_color: 0xE8D9A844 }
+      - { name: info_name, type: label, pos_x: 12, pos_y: 204, width: 236, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_text, type: label, pos_x: 12, pos_y: 221, width: 236, height: 48, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_tags, type: label, pos_x: 12, pos_y: 270, width: 236, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: button_action, type: button, pos_x: 252, pos_y: 246, width: 80, height: 32, label: "EQUIP", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
 
 - class:
     name: InventoryView
@@ -110,6 +110,16 @@
             - set: [<.selection_kind, 0]
             - set: [<.selection_idx, -1]
             - call: [<.refresh, sym]
+
+      # Zwei kurze Zeilen fuer die linke Spalte unter der Ausruestung.  Mehr
+      # passt nicht ueber die Trennlinie (sonst ragt es in die Item-Info).
+      - def:
+          name: stat_text_for
+          access: public
+          args: [[strength, i32], [dexterity, i32], [gold, i32]]
+          return: string
+          body:
+            - return: "Str ${strength}  Dex ${dexterity}\nGold ${gold}"
 
       - def:
           name: hide
