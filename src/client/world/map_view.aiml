@@ -16,6 +16,11 @@
 # Gezeichnet wird im Doppelraster: eine Bildkachel sitzt auf der Ecke von vier
 # Kartenkacheln und waehlt ihre Wang-Kachel nach deren Boden.  Die Grafik ist
 # nur Haut; was begehbar ist, steht in den Daten (MapCollision).
+#
+# Grosse Zonen (bis 64 x 48 Kacheln, Nikolai 16.12.2026): `build` merkt sich
+# jede Bildkachel nur als Daten (Name, Ort, Tiefe, nach Zellen geordnet).
+# `camera` zeichnet mit einem Vorrat an Instanzen (`tiles`) nur die Zellen in
+# der Sicht und belegt ihn neu, wenn die Sicht eine Zellgrenze ueberschreitet.
 
 - import: "src/shared/world/tile_map.aiml"
 - import: "src/client/world/placeholder_graphics.aiml"
@@ -198,9 +203,12 @@
     members:
       - [layers,     map<string:string>, null, { access: public }]
       - [order, list<string>, null, { access: public }]
+      # Vorrat an Bildinstanzen fuer die sichtbaren Zellen
       - [tiles,    list<prefab_instance>, null, { access: public }]
       - [tile_x,   list<f32>, null, { access: public }]
       - [tile_y,   list<f32>, null, { access: public }]
+      - [tile_names, list<string>, null, { access: public }]
+      - [tiles_used, i32, 0, { access: public }]
       - [objects,    list<prefab_instance>, null, { access: public }]
       - [object_x,   list<f32>, null, { access: public }]
       - [object_y,   list<f32>, null, { access: public }]
@@ -231,6 +239,18 @@
       - [aura_image,   i32, -1, { access: public }]
       # Skill-Effekte (SkillFxView); ohne Helden-Bild nur gerechnet.
       - [effects,      ptr<SkillFxView>, null, { access: public }]
+      # Bildkacheln als Daten (build); je Zelle (reihe * (breite+1) + spalte)
+      # der erste Eintrag und die Anzahl.
+      - [cell_names, list<string>, null, { access: public }]
+      - [cell_x,     list<f32>, null, { access: public }]
+      - [cell_y,     list<f32>, null, { access: public }]
+      - [cell_depth, list<i32>, null, { access: public }]
+      - [cell_first, list<i32>, null, { access: public }]
+      - [cell_count, list<i32>, null, { access: public }]
+      - [cells_wide, i32, 0, { access: public }]
+      - [cells_high, i32, 0, { access: public }]
+      # zuletzt gezeichnetes Zellfenster ("" = neu zeichnen)
+      - [window_key, string, "", { access: public }]
     methods:
       # "images" = ImageGraphics (Dateien), sonst PlaceholderGraphics.  Wirkt beim
       # naechsten `build`.
@@ -321,23 +341,100 @@
           access: public
           args: [[trunk, string], [map_x, f32], [map_y, f32], [depth, i32]]
           body:
-            - decl: [inst, prefab_instance, { call: [engine.instantiate, "MapTile"] }]
-            - call: [inst.set_texture, "tile_image", { call: [<.texture, trunk] }]
-            - call: [inst.set_z, depth]
-            - call: [inst.set_visible, <.visible]
-            - call: [<.tiles.push, inst]
-            - call: [<.tile_x.push, map_x]
-            - call: [<.tile_y.push, map_y]
+            - call: [<.cell_names.push, "${trunk}"]
+            - call: [<.cell_x.push, map_x]
+            - call: [<.cell_y.push, map_y]
+            - call: [<.cell_depth.push, depth]
+
+      # Sichtbare Zellen in den Instanz-Vorrat legen (nur wenn sich das
+      # Zellfenster geaendert hat) und alle mit der Kamera schieben.
+      - def:
+          name: tiles_place
+          access: public
+          args: [[view_b, f32], [view_h, f32]]
+          body:
+            - decl: [first_c, i32, { cast: [{ call: [math.floor, { "/": [{ -: [<.camera_x, 16.0] }, 32.0] }] }, i32] }]
+            - decl: [last_c, i32, { cast: [{ call: [math.floor, { "/": [{ +: [{ +: [<.camera_x, view_b] }, 16.0] }, 32.0] }] }, i32] }]
+            - decl: [first_r, i32, { cast: [{ call: [math.floor, { "/": [{ -: [<.camera_y, 16.0] }, 32.0] }] }, i32] }]
+            - decl: [last_r, i32, { cast: [{ call: [math.floor, { "/": [{ +: [{ +: [<.camera_y, view_h] }, 16.0] }, 32.0] }] }, i32] }]
+            - if: [{ lt: [first_c, 0] }, true]
+              then:
+                - set: [first_c, 0]
+            - if: [{ lt: [first_r, 0] }, true]
+              then:
+                - set: [first_r, 0]
+            - if: [{ ge: [last_c, <.cells_wide] }, true]
+              then:
+                - set: [last_c, { -: [<.cells_wide, 1] }]
+            - if: [{ ge: [last_r, <.cells_high] }, true]
+              then:
+                - set: [last_r, { -: [<.cells_high, 1] }]
+            - decl: [key, string, "${first_c}/${last_c}/${first_r}/${last_r}"]
+            - if: [{ neq: [key, <.window_key] }, true]
+              then:
+                - set: [<.window_key, key]
+                - call: [<.tile_x.clear]
+                - call: [<.tile_y.clear]
+                - decl: [used, i32, 0]
+                - decl: [row, i32, first_r]
+                - while:
+                    condition: { le: [row, last_r] }
+                    body:
+                      - decl: [column, i32, first_c]
+                      - while:
+                          condition: { le: [column, last_c] }
+                          body:
+                            - decl: [cell, i32, { +: [{ "*": [row, <.cells_wide] }, column] }]
+                            - decl: [entry, i32, { at: [<.cell_first, cell] }]
+                            - decl: [stop, i32, { +: [entry, { at: [<.cell_count, cell] }] }]
+                            - while:
+                                condition: { lt: [entry, stop] }
+                                body:
+                                  - if: [{ ge: [used, <.tiles.len] }, true]
+                                    then:
+                                      - call: [<.tiles.push, { call: [engine.instantiate, "MapTile"] }]
+                                      - call: [<.tile_names.push, ""]
+                                  - decl: [inst, prefab_instance, { at: [<.tiles, used] }]
+                                  - decl: [name, string, { at: [<.cell_names, entry] }]
+                                  - if: [{ neq: [name, { at: [<.tile_names, used] }] }, true]
+                                    then:
+                                      - call: [inst.set_texture, "tile_image", { call: [<.texture, name] }]
+                                      - idx: [<.tile_names, used, "${name}"]
+                                  - call: [inst.set_z, { at: [<.cell_depth, entry] }]
+                                  - call: [inst.set_visible, <.visible]
+                                  - call: [<.tile_x.push, { at: [<.cell_x, entry] }]
+                                  - call: [<.tile_y.push, { at: [<.cell_y, entry] }]
+                                  - set: [used, { +: [used, 1] }]
+                                  - set: [entry, { +: [entry, 1] }]
+                            - set: [column, { +: [column, 1] }]
+                      - set: [row, { +: [row, 1] }]
+                - set: [<.tiles_used, used]
+                - decl: [spare, i32, used]
+                - while:
+                    condition: { lt: [spare, <.tiles.len] }
+                    body:
+                      - decl: [unused, prefab_instance, { at: [<.tiles, spare] }]
+                      - call: [unused.set_visible, 0]
+                      - set: [spare, { +: [spare, 1] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.tiles_used] }
+                body:
+                  - decl: [inst, prefab_instance, { at: [<.tiles, idx] }]
+                  - call: [inst.set_pos, { -: [{ at: [<.tile_x, idx] }, <.camera_x] }, { -: [{ at: [<.tile_y, idx] }, <.camera_y] }]
+                  - set: [idx, { +: [idx, 1] }]
 
       - def:
           name: clear
           access: public
           body:
+            # Der Instanz-Vorrat bleibt (ausgeblendet) fuer die naechste Karte.
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, <.tiles.len] }
                 body:
-                  - call: [engine.destroy, { at: [<.tiles, idx] }]
+                  - decl: [pooled, prefab_instance, { at: [<.tiles, idx] }]
+                  - call: [pooled.set_visible, 0]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
             - while:
@@ -345,9 +442,16 @@
                 body:
                   - call: [engine.destroy, { at: [<.objects, idx] }]
                   - set: [idx, { +: [idx, 1] }]
-            - call: [<.tiles.clear]
+            - set: [<.tiles_used, 0]
+            - set: [<.window_key, ""]
             - call: [<.tile_x.clear]
             - call: [<.tile_y.clear]
+            - call: [<.cell_names.clear]
+            - call: [<.cell_x.clear]
+            - call: [<.cell_y.clear]
+            - call: [<.cell_depth.clear]
+            - call: [<.cell_first.clear]
+            - call: [<.cell_count.clear]
             - call: [<.objects.clear]
             - if: [{ neq: [<.effects, null] }, true]
               then:
@@ -391,6 +495,8 @@
                 - if: [{ eq: [inside, 1] }, true]
                   then:
                     - set: [<.skin_layer, "inside"]
+            - set: [<.cells_wide, { +: [map.width, 1] }]
+            - set: [<.cells_high, { +: [map.height, 1] }]
             - decl: [row, i32, 0]
             - while:
                 condition: { le: [row, map.height] }
@@ -399,6 +505,7 @@
                   - while:
                       condition: { le: [column, map.width] }
                       body:
+                        - decl: [cell_start, i32, <.cell_names.len]
                         - decl: [corner_nw, string, { call: [<.layer_from, { call: [<.ground_at, map, { -: [column, 1] }, { -: [row, 1] }] }] }]
                         - decl: [corner_no, string, { call: [<.layer_from, { call: [<.ground_at, map, column, { -: [row, 1] }] }] }]
                         - decl: [corner_sw, string, { call: [<.layer_from, { call: [<.ground_at, map, { -: [column, 1] }, row] }] }]
@@ -436,6 +543,8 @@
                         - if: [{ eq: [painted, false] }, true]
                           then:
                             - call: [<.tile_set, base, image_x, image_y, 1]
+                        - call: [<.cell_first.push, cell_start]
+                        - call: [<.cell_count.push, { -: [<.cell_names.len, cell_start] }]
                         - set: [column, { +: [column, 1] }]
                   - set: [row, { +: [row, 1] }]
             # Objekte: Bild unten mittig auf der Grundflaeche.
@@ -515,7 +624,7 @@
             - set: [<.visible, view]
             - decl: [idx, i32, 0]
             - while:
-                condition: { lt: [idx, <.tiles.len] }
+                condition: { lt: [idx, <.tiles_used] }
                 body:
                   - decl: [inst, prefab_instance, { at: [<.tiles, idx] }]
                   - call: [inst.set_visible, view]
@@ -599,13 +708,8 @@
                 - set: [cam_y, { call: [math.max, 0.0, { call: [math.min, { -: [hero_y, { "/": [view_h, 2.0] }] }, { -: [<.map_h, view_h] }] }] }]
             - set: [<.camera_x, { call: [math.floor, cam_x] }]
             - set: [<.camera_y, { call: [math.floor, cam_y] }]
+            - call: [<.tiles_place, view_b, view_h]
             - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, <.tiles.len] }
-                body:
-                  - decl: [inst, prefab_instance, { at: [<.tiles, idx] }]
-                  - call: [inst.set_pos, { -: [{ at: [<.tile_x, idx] }, <.camera_x] }, { -: [{ at: [<.tile_y, idx] }, <.camera_y] }]
-                  - set: [idx, { +: [idx, 1] }]
             # Objekte vor oder hinter dem Helden, je nach Fusslinie.
             - set: [idx, 0]
             - while:

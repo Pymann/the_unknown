@@ -162,6 +162,9 @@
     name: EnemyValidator
     members:
       - [catalog, ref<EnemyCatalog>, null, { access: public }]
+      # Flaeche der Zone in Einheiten von 20x15 (ZoneGenerator.area): grosse
+      # Zonen duerfen entsprechend mehr Gegner haben.
+      - [zone_area, i32, 1, { access: public }]
     methods:
       - def:
           name: area
@@ -210,9 +213,13 @@
           access: public
           args: [[error, list<string>], [enemy, list<Enemy>]]
           body:
-            - if: [{ gt: [enemy.len, <.catalog.per_zone] }, true]
+            - decl: [most, i32, <.catalog.per_zone]
+            - if: [{ gt: [<.zone_area, 1] }, true]
               then:
-                - call: [error.push, "too many enemies: ${enemy.len} (at most ${<.catalog.per_zone})"]
+                - set: [most, { "*": [most, <.zone_area] }]
+            - if: [{ gt: [enemy.len, most] }, true]
+              then:
+                - call: [error.push, "too many enemies: ${enemy.len} (at most ${most})"]
             - decl: [ids, list<string>]
             - decl: [idx, i32, 0]
             - while:

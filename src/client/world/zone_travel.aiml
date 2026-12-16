@@ -409,6 +409,30 @@
                 - return: "The gate leads you into layer ${number}: ${target.zone.name}."
             - return: "The portal carries you to ${target.zone.name}."
 
+      # Wegstein: in eine bekannte Zone springen, nahe (column, row).
+      # "" = Zone unbekannt (dann bleibt alles, wie es ist).
+      - def:
+          name: jump
+          access: public
+          args: [[world, ref<WorldScene>], [zone_id, string], [column, i32], [row, i32]]
+          return: string
+          body:
+            - decl: [known, i32, { call: [<.find, zone_id] }]
+            - if: [{ lt: [known, 0] }, true]
+              then:
+                - return: ""
+            - call: [<.remember, world.fragment]
+            - set: [known, { call: [<.find, zone_id] }]
+            - decl: [target, WorldFragment, { at: [<.fragments, known] }]
+            - if: [{ or: [{ neq: [world.fragment.zone.zone_id, zone_id] }, { ge: [world.place_idx, 0] }] }, true]
+              then:
+                - set: [<.new_zone, 1]
+                - call: [world.load, target, world.with_graphics]
+            - decl: [slot, list<i32>, { call: [world.free_near, column, row] }]
+            - call: [world.spots, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+            - call: [world.show, world.visible]
+            - return: "The waystone hums. You stand in ${target.zone.name}."
+
       # Hoechste Ebene aller bekannten Zonen.
       - def:
           name: highest_layer

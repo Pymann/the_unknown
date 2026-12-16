@@ -232,13 +232,40 @@
           return: TileMap
           body:
             - decl: [map, TileMap]
-            - set: [map.width, 14]
-            - set: [map.height, 10]
+            # Groesse zufaellig (Nikolai, 16.12.2026): 14x10, 22x14 oder 30x18
+            - decl: [roll, i32, { call: [<.chance, 100] }]
+            - decl: [step, i32, 0]
+            - if: [{ ge: [roll, 50] }, true]
+              then:
+                - set: [step, 1]
+            - if: [{ ge: [roll, 80] }, true]
+              then:
+                - set: [step, 2]
+            - decl: [widths, list<i32>, [14, 22, 30]]
+            - decl: [heights, list<i32>, [10, 14, 18]]
+            - decl: [width, i32, { at: [widths, step] }]
+            - decl: [height, i32, { at: [heights, step] }]
+            - set: [map.width, width]
+            - set: [map.height, height]
             - set: [map.skin, "dungeon"]
-            - call: [map.ground.push, "||||||||||||||"]
+            - decl: [wall, string, ""]
+            - decl: [floor, string, ""]
+            - decl: [column, i32, 0]
+            - while:
+                condition: { lt: [column, width] }
+                body:
+                  - set: [wall, "${wall}|"]
+                  - if: [{ ge: [column, 4] }, true]
+                    then:
+                      - set: [floor, "${floor}_"]
+                  - set: [column, { +: [column, 1] }]
+            - call: [map.ground.push, "${wall}"]
+            # Saeulen nur in der Mitte, damit der Weg zum Ausgang frei bleibt
+            - decl: [middle_top, i32, { -: [{ "/": [height, 2] }, 1] }]
+            - decl: [middle_bottom, i32, { +: [{ "/": [height, 2] }, 1] }]
             - decl: [row, i32, 1]
             - while:
-                condition: { lt: [row, 9] }
+                condition: { lt: [row, { -: [height, 1] }] }
                 body:
                   - decl: [left, string, "_"]
                   - decl: [right, string, "_"]
@@ -248,15 +275,17 @@
                   - if: [{ lt: [{ call: [<.chance, 100] }, 35] }, true]
                     then:
                       - set: [right, "|"]
-                  - decl: [middle, string, "__________"]
-                  - if: [{ and: [{ ge: [row, 4] }, { le: [row, 6] }, { lt: [{ call: [<.chance, 100] }, 50] }] }, true]
+                  - decl: [middle, string, "${floor}"]
+                  - if: [{ and: [{ ge: [row, middle_top] }, { le: [row, middle_bottom] }, { lt: [{ call: [<.chance, 100] }, 50] }] }, true]
                     then:
-                      - decl: [pillar, i32, { +: [2, { call: [<.chance, 6] }] }]
+                      - decl: [pillar, i32, { +: [2, { call: [<.chance, { -: [width, 8] }] }] }]
                       - set: [middle, "${{ call: [middle.substr, 0, pillar] }}|${{ call: [middle.substr, { +: [pillar, 1] }] }}"]
                   - call: [map.ground.push, "|${left}${middle}${right}|"]
                   - set: [row, { +: [row, 1] }]
-            - call: [map.ground.push, "||||||__||||||"]
-            - decl: [spot, list<i32>, [{ +: [2, { call: [<.chance, 10] }] }, 1]]
+            # Ausgang: zwei Bodenkacheln unten in der Mitte
+            - decl: [door_x, i32, { -: [{ "/": [width, 2] }, 1] }]
+            - call: [map.ground.push, "${{ call: [wall.substr, 0, door_x] }}__${{ call: [wall.substr, { +: [door_x, 2] }] }}"]
+            - decl: [spot, list<i32>, [{ +: [2, { call: [<.chance, { -: [width, 4] }] }] }, 1]]
             - call: [map.objects.push, { call: [<.object, "${ident}_chest", "chest", spot, 1, 1] }]
             - return: map
 

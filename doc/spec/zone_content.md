@@ -80,6 +80,25 @@ oder ohne Schlüssel: die Zone entsteht wie bisher per Zufall.
   MITTE führt zurück zu dir.  Solange die Karte
   offen ist, bekommt die Spielwelt keine Eingaben (`WorldScene.locked`).
 
+## Zonengröße und Wegstein (16.12.2026)
+
+Nikolai: "Machen wir es doch variabel?", "Eine Wildnis kann auch ruhig mal groß
+sein und eine Höhle auch."
+
+- Jede neue Zone würfelt ihre Größe aus dem Seed (`ZoneGenerator.size_roll`):
+  20x15 (40 %), 32x24 (30 %), 48x36 (18 %) oder 64x48 (12 %).  Plant Claude
+  eine Siedlung (Händler oder zwei Bewohner), wird sie mindestens 48x36.
+  Flecken, Bäume und Gegner wachsen mit der Fläche (`area`, Einheiten von
+  20x15); der EnemyValidator erlaubt `per_zone * zone_area` Gegner.
+- Höhlen innen: 14x10, 22x14 oder 30x18, Ausgang unten in der Mitte.
+- MapView legt nur die Bildkacheln der sichtbaren Zellen als Instanzen an
+  (Vorrat `tiles`, neu belegt beim Überschreiten einer Zellgrenze); eine
+  64x48-Zone braucht so etwa 300 statt über 3000 Instanzen.
+- Wegstein (`src/client/ui/waystone_window.aiml`): jeder Held hat einen im
+  Beutel.  "USE" öffnet drei Plätze: MARK merkt den Ort draußen, GO springt
+  dorthin (`ZoneTravel.jump`).  Die Orte stehen im SaveState (`waypoints`).
+  Test: `test/unit/test_waystone.aiml`.
+
 ## Noch offen
 
 - Ausrüstung gibt noch keine Werte-Boni (Kurzschwert, Wams usw. sind nur
