@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "figure_eight",
+        "circle",
+        "sequence",
+        "braziers",
+        "hidden_step"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "pieces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "piece_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "standing_stone",
+              "dead_tree",
+              "crystal",
+              "brazier"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "lit": {
+            "type": "boolean"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "piece_id",
+          "kind",
+          "label",
+          "lit",
+          "links"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "order": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "turn": {
+      "type": "string",
+      "enum": [
+        "",
+        "sunwise",
+        "widdershins",
+        "north",
+        "east",
+        "south",
+        "west"
+      ]
+    },
+    "count": {
+      "type": "integer"
+    },
+    "riddle": {
+      "type": "string"
+    },
+    "npc_hint": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "title",
+    "pieces",
+    "order",
+    "turn",
+    "count",
+    "riddle",
+    "npc_hint"
+  ],
+  "additionalProperties": false
+}

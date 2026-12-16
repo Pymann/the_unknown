@@ -1,0 +1,332 @@
+# PuzzleTemplates: Raetsel ohne KI (kein Schluessel, Fehler, Zeitlimit).
+#
+# Aus einem Seed entsteht ein PuzzlePlan der gewuenschten Art: Namen aus
+# kleinen Listen, Reihenfolge, Richtung und Anzahl ausgewuerfelt, Hinweise
+# aus Satzvorlagen, die alles nennen, was PuzzleRules verlangt.  Jede Vorlage
+# laeuft trotzdem durch den Validator (test_puzzle_builder).
+
+- import: "src/shared/puzzle/puzzle_rules.aiml"
+
+- class:
+    name: PuzzleTemplates
+    members:
+      - [state, i32, 1, { access: public }]
+    methods:
+      - def:
+          name: seed
+          access: public
+          args: [[seed, i32]]
+          body:
+            - decl: [plain, i32, seed]
+            - if: [{ lt: [plain, 0] }, true]
+              then:
+                - set: [plain, { -: [0, plain] }]
+            - set: [<.state, { +: [{ "%": [plain, 1000003] }, 1] }]
+
+      # Zahl in 0..count-1 (lineare Kongruenz wie ZoneFurnisher).
+      - def:
+          name: roll
+          access: public
+          args: [[count, i32]]
+          return: i32
+          body:
+            - set: [<.state, { "%": [{ +: [{ "*": [<.state, 1103] }, 12345] }, 1000003] }]
+            - if: [{ le: [count, 1] }, true]
+              then:
+                - return: 0
+            - return: { "%": [{ "/": [<.state, 7] }, count] }
+
+      - def:
+          name: pick
+          access: public
+          args: [[from, list<string>]]
+          return: string
+          body:
+            - return: { at: [from, { call: [<.roll, from.len] }] }
+
+      # `count` verschiedene Eintraege.
+      - def:
+          name: pick_some
+          access: public
+          args: [[from, list<string>], [count, i32]]
+          return: list<string>
+          body:
+            - decl: [rest, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, from.len] }
+                body:
+                  - call: [rest.push, { at: [from, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [out, list<string>]
+            - while:
+                condition: { and: [{ lt: [out.len, count] }, { gt: [rest.len, 0] }] }
+                body:
+                  - decl: [spot, i32, { call: [<.roll, rest.len] }]
+                  - call: [out.push, { at: [rest, spot] }]
+                  - call: [rest.remove, spot]
+            - return: out
+
+      - def:
+          name: piece
+          access: public
+          args: [[piece_id, string], [kind, string], [label, string]]
+          return: PuzzlePiece
+          body:
+            - decl: [one, PuzzlePiece]
+            - set: [one.piece_id, "${piece_id}"]
+            - set: [one.kind, "${kind}"]
+            - set: [one.label, "${label}"]
+            - return: one
+
+      # Ein Anker mit Namen passend zur Art.
+      - def:
+          name: anchor
+          access: public
+          static_off: ["str_cmp"]
+          args: [[piece_id, string], [kind, string], [taken, list<string>]]
+          return: PuzzlePiece
+          body:
+            - decl: [names, list<string>, ["heron", "fox", "owl", "hare", "raven", "stag", "moth", "lynx", "wren", "toad"]]
+            - decl: [ending, string, " stone"]
+            - if: [{ eq: [kind, "dead_tree"] }, true]
+              then:
+                - set: [names, ["hanged oak", "split ash", "hollow yew", "crooked elm", "weeping alder"]]
+                - set: [ending, ""]
+            - if: [{ eq: [kind, "crystal"] }, true]
+              then:
+                - set: [names, ["dawn", "dusk", "frost", "ember", "brine"]]
+                - set: [ending, " crystal"]
+            - decl: [name, string, { call: [<.pick, names] }]
+            - decl: [tries, i32, 0]
+            - while:
+                condition: { and: [{ call: [taken.contains, name] }, { lt: [tries, 20] }] }
+                body:
+                  - set: [name, { call: [<.pick, names] }]
+                  - set: [tries, { +: [tries, 1] }]
+            - call: [taken.push, name]
+            - return: { call: [<.piece, piece_id, kind, "the ${name}${ending}"] }
+
+      - def:
+          name: times
+          access: public
+          args: [[count, i32]]
+          return: string
+          body:
+            - decl: [words, list<string>, ["never", "once", "twice", "thrice", "four times", "five times"]]
+            - decl: [spot, i32, count]
+            - if: [{ gt: [spot, 5] }, true]
+              then:
+                - set: [spot, 5]
+            - return: { at: [words, spot] }
+
+      - def:
+          name: number
+          access: public
+          args: [[count, i32]]
+          return: string
+          body:
+            - decl: [words, list<string>, ["no", "one", "two", "three", "four", "five"]]
+            - decl: [spot, i32, count]
+            - if: [{ gt: [spot, 5] }, true]
+              then:
+                - set: [spot, 5]
+            - return: { at: [words, spot] }
+
+      - def:
+          name: plan_eight
+          access: public
+          args: [[plan, ref<PuzzlePlan>], [taken, list<string>]]
+          body:
+            - decl: [anchors, list<string>, ["standing_stone", "dead_tree", "crystal"]]
+            - decl: [first, PuzzlePiece, { call: [<.anchor, "a", { call: [<.pick, anchors] }, taken] }]
+            - decl: [second, PuzzlePiece, { call: [<.anchor, "b", { call: [<.pick, anchors] }, taken] }]
+            - call: [plan.pieces.push, first]
+            - call: [plan.pieces.push, second]
+            - set: [plan.order, ["a", "b"]]
+            - set: [plan.count, { +: [1, { call: [<.roll, 2] }] }]
+            - set: [plan.title, { call: [<.pick, ["The Bound Pair", "Twin Watchers", "The Endless Knot"]] }]
+            - decl: [again, string, ""]
+            - if: [{ eq: [plan.count, 2] }, true]
+              then:
+                - set: [again, " Twice, or it forgets."]
+            - set: [plan.riddle, "Bind ${first.label} to ${second.label} with an endless eight, and the runes will wake.${again}"]
+            - set: [plan.npc_hint, "My father walked a figure eight around ${first.label} and ${second.label}, one loop each way."]
+
+      - def:
+          name: plan_circle
+          access: public
+          static_off: ["str_cmp"]
+          args: [[plan, ref<PuzzlePlan>], [taken, list<string>]]
+          body:
+            - decl: [anchors, list<string>, ["standing_stone", "dead_tree", "crystal"]]
+            - decl: [only, PuzzlePiece, { call: [<.anchor, "a", { call: [<.pick, anchors] }, taken] }]
+            - call: [plan.pieces.push, only]
+            - set: [plan.order, ["a"]]
+            - set: [plan.count, { +: [1, { call: [<.roll, 3] }] }]
+            - set: [plan.turn, { call: [<.pick, ["sunwise", "widdershins"]] }]
+            - set: [plan.title, { call: [<.pick, ["Sun Dial", "The Turning Stone", "The Patient Round"]] }]
+            - decl: [way, string, "as the sun walks"]
+            - decl: [folk, string, "sunwise"]
+            - if: [{ eq: [plan.turn, "widdershins"] }, true]
+              then:
+                - set: [way, "against the sun"]
+                - set: [folk, "widdershins"]
+            - decl: [times, string, { call: [<.times, plan.count] }]
+            - set: [plan.riddle, "Go ${times} around ${only.label}, ${way}, and the way will open."]
+            - set: [plan.npc_hint, "Folk walk ${times} around ${only.label}, ${folk}, when they want the old gate to listen."]
+
+      - def:
+          name: plan_sequence
+          access: public
+          args: [[plan, ref<PuzzlePlan>], [taken, list<string>]]
+          body:
+            - decl: [count, i32, { +: [3, { call: [<.roll, 3] }] }]
+            - decl: [ids, list<string>, ["p1", "p2", "p3", "p4", "p5"]]
+            - decl: [used, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [one_id, string, { at: [ids, idx] }]
+                  - call: [plan.pieces.push, { call: [<.anchor, one_id, { call: [<.pick, ["standing_stone", "standing_stone", "crystal"]] }, taken] }]
+                  - call: [used.push, one_id]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [plan.order, { call: [<.pick_some, used, count] }]
+            - decl: [names, list<string>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [rules, ptr<PuzzleRules>, { new: PuzzleRules }]
+                  - call: [names.push, { call: [rules.label_of, plan.pieces, { at: [plan.order, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [last, string, { at: [names, { -: [count, 1] }] }]
+            - decl: [front, list<string>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, { -: [count, 1] }] }
+                body:
+                  - call: [front.push, { at: [names, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [opening, string, { call: [front.join, ", then "] }]
+            - set: [plan.title, { call: [<.pick, ["The Singing Stones", "The Old Song", "Stones of the Round"]] }]
+            - set: [plan.riddle, "First ${opening}, last ${last}: so the old song was sung."]
+            - decl: [all, string, { call: [names.join, ", "] }]
+            - set: [plan.npc_hint, "Gran hummed it while she worked: ${all}. Never another way."]
+
+      # Schalen: Verbindungen und Start auswuerfeln, bis die kuerzeste Loesung
+      # moves_min..count Beruehrungen braucht; sonst ein fester Ring aus vier.
+      - def:
+          name: brazier_set
+          access: public
+          args: [[metals, list<string>]]
+          return: list<PuzzlePiece>
+          body:
+            - decl: [ids, list<string>, ["p1", "p2", "p3", "p4", "p5"]]
+            - decl: [pieces, list<PuzzlePiece>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, metals.len] }
+                body:
+                  - decl: [metal, string, { at: [metals, idx] }]
+                  - decl: [one, PuzzlePiece, { call: [<.piece, { at: [ids, idx] }, "brazier", "the ${metal} brazier"] }]
+                  - set: [one.lit, { eq: [{ call: [<.roll, 3] }, 0] }]
+                  - decl: [other, i32, 0]
+                  - while:
+                      condition: { lt: [other, metals.len] }
+                      body:
+                        - if: [{ and: [{ neq: [other, idx] }, { lt: [one.links.len, 2] }, { eq: [{ call: [<.roll, 3] }, 0] }] }, true]
+                          then:
+                            - call: [one.links.push, { at: [ids, other] }]
+                        - set: [other, { +: [other, 1] }]
+                  - call: [pieces.push, one]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: pieces
+
+      - def:
+          name: plan_braziers
+          access: public
+          args: [[plan, ref<PuzzlePlan>], [taken, list<string>]]
+          body:
+            - decl: [rules, ptr<PuzzleRules>, { new: PuzzleRules }]
+            - call: [rules.setup]
+            - decl: [count, i32, { +: [3, { call: [<.roll, 3] }] }]
+            - decl: [metals, list<string>, { call: [<.pick_some, ["ash", "bone", "iron", "copper", "clay", "salt", "amber"], count] }]
+            - decl: [pieces, list<PuzzlePiece>]
+            - decl: [moves, i32, -1]
+            - decl: [tries, i32, 0]
+            - while:
+                condition: { and: [{ lt: [tries, 80] }, { or: [{ lt: [moves, rules.catalog.moves_min] }, { gt: [moves, count] }] }] }
+                body:
+                  - set: [pieces, { call: [<.brazier_set, metals] }]
+                  - set: [moves, { call: [rules.brazier_moves, pieces] }]
+                  - set: [tries, { +: [tries, 1] }]
+            - if: [{ or: [{ lt: [moves, rules.catalog.moves_min] }, { gt: [moves, count] }] }, true]
+              then:
+                # Ring: jede Schale weckt die naechste mit, alle aus -> 2 Beruehrungen
+                - decl: [ring, list<string>, ["ash", "bone", "iron", "clay"]]
+                - decl: [ids, list<string>, ["p1", "p2", "p3", "p4"]]
+                - decl: [fresh, list<PuzzlePiece>]
+                - set: [pieces, fresh]
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { lt: [idx, 4] }
+                    body:
+                      - decl: [metal, string, { at: [ring, idx] }]
+                      - decl: [one, PuzzlePiece, { call: [<.piece, { at: [ids, idx] }, "brazier", "the ${metal} brazier"] }]
+                      - call: [one.links.push, { at: [ids, { "%": [{ +: [idx, 1] }, 4] }] }]
+                      - call: [pieces.push, one]
+                      - set: [idx, { +: [idx, 1] }]
+            - set: [plan.pieces, pieces]
+            - set: [plan.title, { call: [<.pick, ["Cold Hearths", "The Ember Ring", "Fires of the Watch"]] }]
+            - set: [plan.riddle, "Wake every flame of the ring. Each fire stirs its neighbours, so watch which ones answer."]
+            - set: [plan.npc_hint, "Touch one brazier and others flare or die with it. Patience lights them all."]
+
+      - def:
+          name: plan_hidden
+          access: public
+          args: [[plan, ref<PuzzlePlan>], [taken, list<string>]]
+          body:
+            - decl: [anchors, list<string>, ["standing_stone", "dead_tree", "crystal"]]
+            - decl: [only, PuzzlePiece, { call: [<.anchor, "a", { call: [<.pick, anchors] }, taken] }]
+            - call: [plan.pieces.push, only]
+            - set: [plan.order, ["a"]]
+            - set: [plan.count, { +: [2, { call: [<.roll, 3] }] }]
+            - set: [plan.turn, { call: [<.pick, ["north", "east", "south", "west"]] }]
+            - set: [plan.title, { call: [<.pick, ["The Patient Shadow", "The Hollow Ground", "Where No One Stood"]] }]
+            - decl: [paces, string, { call: [<.number, plan.count] }]
+            - set: [plan.riddle, "From ${only.label}, ${paces} paces ${plan.turn}. Stand where no one stood, and the hidden way shows itself."]
+            - set: [plan.npc_hint, "The old shepherd counted ${paces} paces ${plan.turn} of ${only.label}, then stood very still."]
+
+      # Ein ganzer Plan der Art `kind` (unbekannte Art: Kreis).
+      - def:
+          name: plan
+          access: public
+          static_off: ["str_cmp"]
+          args: [[kind, string], [seed, i32]]
+          return: PuzzlePlan
+          body:
+            - call: [<.seed, seed]
+            - decl: [plan, PuzzlePlan]
+            - set: [plan.kind, "${kind}"]
+            - decl: [taken, list<string>]
+            - if: [{ eq: [kind, "figure_eight"] }, true]
+              then:
+                - call: [<.plan_eight, plan, taken]
+                - return: plan
+            - if: [{ eq: [kind, "sequence"] }, true]
+              then:
+                - call: [<.plan_sequence, plan, taken]
+                - return: plan
+            - if: [{ eq: [kind, "braziers"] }, true]
+              then:
+                - call: [<.plan_braziers, plan, taken]
+                - return: plan
+            - if: [{ eq: [kind, "hidden_step"] }, true]
+              then:
+                - call: [<.plan_hidden, plan, taken]
+                - return: plan
+            - set: [plan.kind, "circle"]
+            - call: [<.plan_circle, plan, taken]
+            - return: plan

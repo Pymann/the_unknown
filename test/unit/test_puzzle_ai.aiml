@@ -1,0 +1,156 @@
+# Unit-Test: Claude entwirft das Raetsel am Portal (Mock der Messages API).
+#   Reihenfolge: gueltiger Plan -> das Raetsel steht so in der Welt (origin "ai")
+#   Kreis:       Inschrift ohne Laufrichtung -> Validator lehnt ab (Server und
+#                Client), das Spiel nimmt eine Vorlage (origin "template")
+
+- import: "src/client/story/game_story.aiml"
+- import: "src/client/world/special_places.aiml"
+- import: "src/shared/world/zone_generator.aiml"
+
+- def:
+    name: answer_json
+    args: [[content, string]]
+    return: string
+    body:
+      - decl: [reply, BetaMessage]
+      - set: [reply.model, "claude-sonnet-5-5"]
+      - set: [reply.stop_reason, "end_turn"]
+      - decl: [block, BetaMessageContentItem]
+      - set: [block.type, "text"]
+      - set: [block.text, "${content}"]
+      - call: [reply.content.push, block]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - return: { call: [sys.serialize, reply, style] }
+
+- def:
+    name: stone
+    args: [[piece_id, string], [label, string]]
+    return: PuzzlePiece
+    body:
+      - decl: [one, PuzzlePiece]
+      - set: [one.piece_id, "${piece_id}"]
+      - set: [one.kind, "standing_stone"]
+      - set: [one.label, "${label}"]
+      - return: one
+
+- def:
+    name: mock_messages
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - decl: [content, string, req.body]
+      - decl: [plan, PuzzlePlan]
+      - if: [{ eq: [{ call: [content.contains, "kind sequence"] }, 1] }, true]
+        then:
+          - set: [plan.kind, "sequence"]
+          - set: [plan.title, "The Moth Choir"]
+          - call: [plan.pieces.push, { call: [stone, "p1", "the lantern moth"] }]
+          - call: [plan.pieces.push, { call: [stone, "p2", "the ash moth"] }]
+          - call: [plan.pieces.push, { call: [stone, "p3", "the pale bride"] }]
+          - set: [plan.order, ["p2", "p3", "p1"]]
+          - set: [plan.riddle, "The ash moth wakes the pale bride, and the bride calls the lantern moth home."]
+          - set: [plan.npc_hint, "Moths sing in turn here, my mother said."]
+        else:
+          - set: [plan.kind, "circle"]
+          - set: [plan.title, "Lost Way"]
+          - call: [plan.pieces.push, { call: [stone, "p1", "the leaning pillar"] }]
+          - set: [plan.order, ["p1"]]
+          - set: [plan.count, 2]
+          - set: [plan.turn, "sunwise"]
+          - set: [plan.riddle, "Go twice around the leaning pillar and listen."]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - set: [resp.status, 200]
+      - set: [resp.body, { call: [answer_json, { call: [sys.serialize, plan, style] }] }]
+      - call: [resp.send]
+
+- model:
+    name: Clock
+    fields:
+      - [now_ms, i32]
+
+# Takte, bis Claude geantwortet hat und das Raetsel steht.
+- def:
+    name: wait
+    args: [[story, ref<GameStory>], [special, ref<SpecialPlaces>], [scene, ref<WorldScene>], [clock, ref<Clock>]]
+    body:
+      - call: [special.tick_at, scene, clock.now_ms]
+      - decl: [rounds, i32, 0]
+      - while:
+          condition: { and: [{ eq: [special.puzzles.waits, 1] }, { lt: [rounds, 800] }] }
+          body:
+            - call: [time.sleep_ms, 10]
+            - set: [clock.now_ms, { +: [clock.now_ms, 10] }]
+            - call: [story.conversation.tick, clock.now_ms]
+            - call: [special.tick_at, scene, clock.now_ms]
+            - set: [rounds, { +: [rounds, 1] }]
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [red, i32, 0]
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18937] }]
+      - call: [srv.route, "POST", "/v1/messages", mock_messages]
+      - decl: [srv_thread, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 100]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - call: [story.link.server.claude.target_set, "http://127.0.0.1:18937/v1/messages", 0]
+      - call: [story.ai_client.key_set, "sk-mock"]
+      - decl: [clock, Clock]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [generator.enemy_catalog, { new: EnemyCatalog }]
+      - call: [generator.enemy_catalog.load_default]
+      # der Ausstatter entsteht beim ersten Erzeugen
+      - call: [generator.generate, 7000, "start_town", "north"]
+
+      # 1. Reihenfolge: Plan von Claude
+      - set: [generator.furnisher.portal_force, 1]
+      - decl: [zone, WorldFragment, { call: [generator.generate, 7101, "start_town", "east"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, zone, 0]
+      - decl: [special, ptr<SpecialPlaces>, { new: SpecialPlaces }]
+      - call: [special.puzzle_setup, story.ai_client]
+      - set: [special.puzzles.seed, 5]
+      - set: [special.puzzles.kind_force, "sequence"]
+      - call: [wait, story, special, scene, clock]
+      - if: [{ neq: [scene.fragment.puzzles.len, 1] }, true]
+        then:
+          - print: ["FAIL no puzzle after Claude answered (source ${special.puzzles.plan_source})"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          - decl: [puzzle, Puzzle, { at: [scene.fragment.puzzles, 0] }]
+          - if: [{ or: [{ neq: [puzzle.origin, "ai"] }, { neq: [puzzle.title, "The Moth Choir"] }] }, true]
+            then:
+              - print: ["FAIL Claude's plan not used: ${puzzle.title} (${puzzle.origin}, source ${special.puzzles.plan_source})"]
+              - set: [red, { +: [red, 1] }]
+          - if: [{ neq: [puzzle.clue, "Touch them in this order: the ash moth, then the pale bride, then the lantern moth."] }, true]
+            then:
+              - print: ["FAIL clue: ${puzzle.clue}"]
+              - set: [red, { +: [red, 1] }]
+
+      # 2. Kreis: unfair angedeutet -> Vorlage
+      - set: [generator.furnisher.portal_force, 1]
+      - decl: [zone_c, WorldFragment, { call: [generator.generate, 7202, "start_town", "west"] }]
+      - decl: [scene_c, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene_c.load, zone_c, 0]
+      - set: [special.puzzles.kind_force, "circle"]
+      - call: [wait, story, special, scene_c, clock]
+      - if: [{ neq: [scene_c.fragment.puzzles.len, 1] }, true]
+        then:
+          - print: ["FAIL no puzzle after a broken plan"]
+          - set: [red, { +: [red, 1] }]
+        else:
+          - decl: [fallback, Puzzle, { at: [scene_c.fragment.puzzles, 0] }]
+          - if: [{ or: [{ neq: [fallback.origin, "template"] }, { eq: [fallback.title, "Lost Way"] }, { neq: [fallback.kind, "circle"] }] }, true]
+            then:
+              - print: ["FAIL broken plan was used: ${fallback.title} (${fallback.origin})"]
+              - set: [red, { +: [red, 1] }]
+
+      - call: [story.link.close]
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok puzzle ai"]
+      - return: red

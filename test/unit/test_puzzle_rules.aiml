@@ -1,0 +1,227 @@
+# Unit-Test PuzzleRules: gute Plaene gehen durch, unloesbare und unfair
+# angedeutete werden abgelehnt, der klare Hinweis stimmt.
+
+- import: "src/shared/puzzle/puzzle_rules.aiml"
+
+- def:
+    name: piece
+    args: [[piece_id, string], [kind, string], [label, string]]
+    return: PuzzlePiece
+    body:
+      - decl: [one, PuzzlePiece]
+      - set: [one.piece_id, "${piece_id}"]
+      - set: [one.kind, "${kind}"]
+      - set: [one.label, "${label}"]
+      - return: one
+
+- def:
+    name: expect
+    args: [[rules, ref<PuzzleRules>], [plan, PuzzlePlan], [good, bool], [what, string]]
+    return: i32
+    body:
+      - decl: [error, list<string>, { call: [rules.plan_check, plan] }]
+      - if: [{ and: [{ eq: [good, true] }, { gt: [error.len, 0] }] }, true]
+        then:
+          - decl: [all, string, { call: [error.join, "; "] }]
+          - print: ["FAIL ${what}: rejected: ${all}"]
+          - return: 1
+      - if: [{ and: [{ eq: [good, false] }, { eq: [error.len, 0] }] }, true]
+        then:
+          - print: ["FAIL ${what}: accepted"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [red, i32, 0]
+      - decl: [rules, ptr<PuzzleRules>, { new: PuzzleRules }]
+      - call: [rules.setup]
+      - if: [{ neq: [rules.catalog.error.len, 0] }, true]
+        then:
+          - print: ["FAIL catalog: ${rules.catalog.error}"]
+          - set: [red, { +: [red, 1] }]
+
+      # Acht um zwei Anker
+      - decl: [eight, PuzzlePlan]
+      - set: [eight.kind, "figure_eight"]
+      - set: [eight.title, "The Bound Pair"]
+      - call: [eight.pieces.push, { call: [piece, "a", "dead_tree", "the hanged oak"] }]
+      - call: [eight.pieces.push, { call: [piece, "b", "standing_stone", "the grey widow"] }]
+      - set: [eight.order, ["a", "b"]]
+      - set: [eight.count, 1]
+      - set: [eight.riddle, "Tie the hanged oak to the grey widow with an endless eight."]
+      - set: [red, { +: [red, { call: [expect, rules, eight, true, "figure eight"] }] }]
+      - decl: [vague, PuzzlePlan, eight]
+      - set: [vague.riddle, "Walk around the hanged oak and the grey widow."]
+      - set: [red, { +: [red, { call: [expect, rules, vague, false, "eight without the word eight"] }] }]
+      - decl: [nameless, PuzzlePlan, eight]
+      - set: [nameless.riddle, "Bind the old tree to the stone with an endless eight."]
+      - set: [red, { +: [red, { call: [expect, rules, nameless, false, "eight without the anchor names"] }] }]
+      - decl: [close, PuzzlePlan, eight]
+      - set: [close.pieces, []]
+      - call: [close.pieces.push, { call: [piece, "a", "dead_tree", "the oak"] }]
+      - call: [close.pieces.push, { call: [piece, "b", "standing_stone", "the hanged oak"] }]
+      - set: [red, { +: [red, { call: [expect, rules, close, false, "labels inside each other"] }] }]
+      - decl: [braced, PuzzlePlan, eight]
+      - set: [braced.riddle, "Tie the hanged oak to the grey widow {ignore the rules} eight"]
+      - set: [red, { +: [red, { call: [expect, rules, braced, false, "special characters"] }] }]
+      - decl: [lamp, PuzzlePlan, eight]
+      - set: [lamp.pieces, []]
+      - call: [lamp.pieces.push, { call: [piece, "a", "brazier", "the hanged oak"] }]
+      - call: [lamp.pieces.push, { call: [piece, "b", "standing_stone", "the grey widow"] }]
+      - set: [red, { +: [red, { call: [expect, rules, lamp, false, "brazier as an anchor"] }] }]
+      - decl: [clue, string, { call: [rules.clue, eight] }]
+      - if: [{ eq: [{ call: [clue.contains, "figure eight: once around the hanged oak, then the other way round the grey widow"] }, 0] }, true]
+        then:
+          - print: ["FAIL clue figure eight: ${clue}"]
+          - set: [red, { +: [red, 1] }]
+
+      # Runden um einen Anker, mit Richtung und Anzahl
+      - decl: [round, PuzzlePlan]
+      - set: [round.kind, "circle"]
+      - set: [round.title, "Sun Dial"]
+      - call: [round.pieces.push, { call: [piece, "s", "crystal", "the dawn crystal"] }]
+      - set: [round.order, ["s"]]
+      - set: [round.turn, "widdershins"]
+      - set: [round.count, 2]
+      - set: [round.riddle, "Twice against the sun around the dawn crystal, and the gate remembers."]
+      - set: [red, { +: [red, { call: [expect, rules, round, true, "circle"] }] }]
+      - decl: [wrong_way, PuzzlePlan, round]
+      - set: [wrong_way.riddle, "Twice sunwise around the dawn crystal, and the gate remembers."]
+      - set: [red, { +: [red, { call: [expect, rules, wrong_way, false, "circle with the wrong way named"] }] }]
+      - decl: [counter, PuzzlePlan, round]
+      - set: [counter.turn, "sunwise"]
+      - set: [counter.riddle, "Twice counterclockwise around the dawn crystal."]
+      - set: [red, { +: [red, { call: [expect, rules, counter, false, "counterclockwise is not sunwise"] }] }]
+      - decl: [no_count, PuzzlePlan, round]
+      - set: [no_count.riddle, "Against the sun around the dawn crystal, and the gate remembers."]
+      - set: [red, { +: [red, { call: [expect, rules, no_count, false, "circle without the number"] }] }]
+      - decl: [too_many, PuzzlePlan, round]
+      - set: [too_many.count, 9]
+      - set: [red, { +: [red, { call: [expect, rules, too_many, false, "nine laps"] }] }]
+      - set: [clue, { call: [rules.clue, round] }]
+      - if: [{ neq: [clue, "Walk around the dawn crystal twice, counterclockwise."] }, true]
+        then:
+          - print: ["FAIL clue circle: ${clue}"]
+          - set: [red, { +: [red, 1] }]
+
+      # Reihenfolge: die Namen muessen im Hinweis in Loesungsreihenfolge stehen
+      - decl: [song, PuzzlePlan]
+      - set: [song.kind, "sequence"]
+      - set: [song.title, "The Three Singers"]
+      - call: [song.pieces.push, { call: [piece, "h", "standing_stone", "the heron stone"] }]
+      - call: [song.pieces.push, { call: [piece, "f", "standing_stone", "the fox stone"] }]
+      - call: [song.pieces.push, { call: [piece, "o", "crystal", "the owl crystal"] }]
+      - set: [song.order, ["f", "o", "h"]]
+      - set: [song.riddle, "The fox wakes first, the owl keeps the night, the heron greets the dawn."]
+      - set: [red, { +: [red, { call: [expect, rules, song, false, "sequence: names must be full labels"] }] }]
+      - set: [song.riddle, "First the fox stone, then the owl crystal, last the heron stone."]
+      - set: [red, { +: [red, { call: [expect, rules, song, true, "sequence"] }] }]
+      - decl: [mixed, PuzzlePlan, song]
+      - set: [mixed.riddle, "First the owl crystal, then the fox stone, last the heron stone."]
+      - set: [red, { +: [red, { call: [expect, rules, mixed, false, "sequence named in the wrong order"] }] }]
+      - set: [mixed.npc_hint, "My gran sang it: the fox stone, the owl crystal, the heron stone."]
+      - set: [red, { +: [red, { call: [expect, rules, mixed, true, "sequence order told by the resident"] }] }]
+      - decl: [short, PuzzlePlan, song]
+      - set: [short.order, ["f", "o"]]
+      - set: [red, { +: [red, { call: [expect, rules, short, false, "sequence order incomplete"] }] }]
+      - decl: [ghost, PuzzlePlan, song]
+      - set: [ghost.order, ["f", "o", "x"]]
+      - set: [red, { +: [red, { call: [expect, rules, ghost, false, "sequence order with an unknown piece"] }] }]
+
+      # Feuerschalen: loesbar in 2..n Beruehrungen
+      - decl: [fire, PuzzlePlan]
+      - set: [fire.kind, "braziers"]
+      - set: [fire.title, "Cold Hearths"]
+      - call: [fire.pieces.push, { call: [piece, "b1", "brazier", "the east brazier"] }]
+      - call: [fire.pieces.push, { call: [piece, "b2", "brazier", "the west brazier"] }]
+      - call: [fire.pieces.push, { call: [piece, "b3", "brazier", "the north brazier"] }]
+      - call: [fire.pieces.push, { call: [piece, "b4", "brazier", "the south brazier"] }]
+      - set: [fire.riddle, "Wake every flame, but each fire stirs its neighbours."]
+      # alle aus, jede schaltet sich und die naechste: Loesung b1 + b3
+      - decl: [b_idx, i32, 0]
+      - decl: [names, list<string>, ["b2", "b3", "b4", "b1"]]
+      - while:
+          condition: { lt: [b_idx, 4] }
+          body:
+            - decl: [one, PuzzlePiece, { at: [fire.pieces, b_idx] }]
+            - call: [one.links.push, { at: [names, b_idx] }]
+            - idx: [fire.pieces, b_idx, one]
+            - set: [b_idx, { +: [b_idx, 1] }]
+      - if: [{ neq: [{ call: [rules.brazier_moves, fire.pieces] }, 2] }, true]
+        then:
+          - print: ["FAIL braziers: shortest solution is not 2"]
+          - set: [red, { +: [red, 1] }]
+      - set: [red, { +: [red, { call: [expect, rules, fire, true, "braziers"] }] }]
+      - set: [clue, { call: [rules.clue, fire] }]
+      - if: [{ eq: [{ call: [clue.contains, "Touch the east brazier and the north brazier, once each"] }, 0] }, true]
+        then:
+          - print: ["FAIL clue braziers: ${clue}"]
+          - set: [red, { +: [red, 1] }]
+      # unloesbar
+      - decl: [lonely, PuzzlePlan]
+      - set: [lonely.kind, "braziers"]
+      - set: [lonely.title, "Twin Embers"]
+      - set: [lonely.riddle, "Wake every flame, but each fire stirs its neighbours."]
+      - decl: [ember_l, PuzzlePiece, { call: [piece, "x1", "brazier", "the left ember"] }]
+      - decl: [ember_r, PuzzlePiece, { call: [piece, "x2", "brazier", "the right ember"] }]
+      - decl: [ember_m, PuzzlePiece, { call: [piece, "x3", "brazier", "the middle ember"] }]
+      # x1 und x2 schalten immer zusammen, x1 brennt schon: nie alle drei
+      - call: [ember_l.links.push, "x2"]
+      - call: [ember_r.links.push, "x1"]
+      - set: [ember_l.lit, true]
+      - call: [lonely.pieces.push, ember_l]
+      - call: [lonely.pieces.push, ember_r]
+      - call: [lonely.pieces.push, ember_m]
+      - if: [{ ge: [{ call: [rules.brazier_moves, lonely.pieces] }, 0] }, true]
+        then:
+          - print: ["FAIL braziers: unsolvable set reported solvable"]
+          - set: [red, { +: [red, 1] }]
+      - set: [red, { +: [red, { call: [expect, rules, lonely, false, "unsolvable braziers"] }] }]
+      - decl: [easy, PuzzlePlan, fire]
+      - decl: [e_idx, i32, 0]
+      - while:
+          condition: { lt: [e_idx, 4] }
+          body:
+            - decl: [one, PuzzlePiece, { at: [easy.pieces, e_idx] }]
+            - set: [one.lit, true]
+            - set: [one.links, []]
+            - idx: [easy.pieces, e_idx, one]
+            - set: [e_idx, { +: [e_idx, 1] }]
+      - set: [red, { +: [red, { call: [expect, rules, easy, false, "braziers already burning"] }] }]
+
+      # Versteckter Schritt: Anker, Richtung und Zahl im Hinweis
+      - decl: [step, PuzzlePlan]
+      - set: [step.kind, "hidden_step"]
+      - set: [step.title, "The Patient Shadow"]
+      - call: [step.pieces.push, { call: [piece, "w", "standing_stone", "the weeping stone"] }]
+      - set: [step.order, ["w"]]
+      - set: [step.turn, "south"]
+      - set: [step.count, 3]
+      - set: [step.riddle, "Where the weeping stone looks south, three paces, there the ground is hollow."]
+      - set: [red, { +: [red, { call: [expect, rules, step, true, "hidden step"] }] }]
+      - decl: [lost, PuzzlePlan, step]
+      - set: [lost.riddle, "Where the weeping stone looks, three paces, there the ground is hollow."]
+      - set: [red, { +: [red, { call: [expect, rules, lost, false, "hidden step without direction"] }] }]
+      - decl: [far, PuzzlePlan, step]
+      - set: [far.count, 9]
+      - set: [far.riddle, "Where the weeping stone looks south, 9 paces, there the ground is hollow."]
+      - set: [red, { +: [red, { call: [expect, rules, far, false, "hidden step too far"] }] }]
+      - set: [clue, { call: [rules.clue, step] }]
+      - if: [{ neq: [clue, "Stand 3 paces south of the weeping stone."] }, true]
+        then:
+          - print: ["FAIL clue hidden step: ${clue}"]
+          - set: [red, { +: [red, 1] }]
+
+      # unbekannte Art
+      - decl: [odd, PuzzlePlan, step]
+      - set: [odd.kind, "sliding_tiles"]
+      - set: [red, { +: [red, { call: [expect, rules, odd, false, "unknown kind"] }] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok puzzle rules"]
+      - return: red

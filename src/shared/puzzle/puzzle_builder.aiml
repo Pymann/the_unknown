@@ -1,0 +1,441 @@
+# PuzzleBuilder: stellt einen PuzzlePlan auf die Kachelkarte und prueft
+# gespeicherte Raetsel gegen ihre Karte (Server: WorldValidator).
+#
+# Die KI waehlt keine Positionen.  Je Art braucht das Raetsel ein freies
+# Rechteck (nur begehbarer Boden, keine Objekte), in dem jedes Teil einen
+# freien Rand hat:
+#   figure_eight  7 x 3, Anker in Spalte 1 und 5 (drei Kacheln dazwischen)
+#   circle        3 x 3, Anker in der Mitte
+#   sequence,     Teile im Abstand 3 (nie zwei Teile neben derselben Kachel),
+#   braziers      bis drei je Reihe; Reihenfolge auf der Karte gemischt
+#   hidden_step   Anker und Zielkachel auf einer Linie, count Kacheln entfernt
+# Das Rechteck liegt so nah wie moeglich am Siegel (Portal), aber nicht
+# daneben, ist von dort aus erreichbar und beruehrt den Kartenrand nicht.
+# Teile werden MapObjects mit object_id "pz_<puzzle_id>_<piece_id>".
+
+- import: "src/shared/puzzle/puzzle_templates.aiml"
+- import: "src/shared/world/tile_map.aiml"
+
+- class:
+    name: PuzzleBuilder
+    members:
+      - [rules,     ptr<PuzzleRules>, null, { access: public }]
+      - [templates, ptr<PuzzleTemplates>, null, { access: public }]
+      - [collision, ptr<MapCollision>, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ neq: [<.rules, null] }, true]
+              then:
+                - return: null
+            - set: [<.rules, { new: PuzzleRules }]
+            - call: [<.rules.setup]
+            - set: [<.templates, { new: PuzzleTemplates }]
+            - set: [<.collision, { new: MapCollision }]
+
+      - def:
+          name: object_id
+          access: public
+          args: [[puzzle_id, string], [piece_id, string]]
+          return: string
+          body:
+            - return: "pz_${puzzle_id}_${piece_id}"
+
+      # Brennende Schale "brazier", kalte "brazier_cold", sonst die Art.
+      - def:
+          name: object_kind
+          access: public
+          args: [[piece, PuzzlePiece]]
+          return: string
+          body:
+            - if: [{ eq: [piece.kind, "brazier"] }, true]
+              then:
+                - if: [{ eq: [piece.lit, false] }, true]
+                  then:
+                    - return: "brazier_cold"
+            - return: "${piece.kind}"
+
+      # [breite, hoehe, dx0, dy0, dx1, dy1, ...] je Teil.
+      - def:
+          name: layout
+          access: public
+          static_off: ["str_cmp"]
+          args: [[plan, PuzzlePlan]]
+          return: list<i32>
+          body:
+            - if: [{ eq: [plan.kind, "figure_eight"] }, true]
+              then:
+                - return: [7, 3, 1, 1, 5, 1]
+            - if: [{ eq: [plan.kind, "circle"] }, true]
+              then:
+                - return: [3, 3, 1, 1]
+            - if: [{ eq: [plan.kind, "hidden_step"] }, true]
+              then:
+                - decl: [far, i32, plan.count]
+                - if: [{ eq: [plan.turn, "north"] }, true]
+                  then:
+                    - return: [3, { +: [far, 3] }, 1, { +: [far, 1] }]
+                - if: [{ eq: [plan.turn, "south"] }, true]
+                  then:
+                    - return: [3, { +: [far, 3] }, 1, 1]
+                - if: [{ eq: [plan.turn, "west"] }, true]
+                  then:
+                    - return: [{ +: [far, 3] }, 3, { +: [far, 1] }, 1]
+                - return: [{ +: [far, 3] }, 3, 1, 1]
+            # Raster mit Abstand 3; die Plaetze werden gemischt verteilt
+            - decl: [count, i32, plan.pieces.len]
+            - decl: [columns, i32, { call: [math.min, count, 3] }]
+            - decl: [rows, i32, { "/": [{ +: [count, 2] }, 3] }]
+            - decl: [out, list<i32>]
+            - call: [out.push, { "*": [columns, 3] }]
+            - call: [out.push, { "*": [rows, 3] }]
+            - decl: [slots, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - call: [slots.push, "${idx}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [mixed, list<string>, { call: [<.templates.pick_some, slots, count] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, count] }
+                body:
+                  - decl: [slot_text, string, { at: [mixed, idx] }]
+                  - decl: [slot, i32, { call: [slot_text.parse_i32] }]
+                  - call: [out.push, { +: [1, { "*": [{ "%": [slot, 3] }, 3] }] }]
+                  - call: [out.push, { +: [1, { "*": [{ "/": [slot, 3] }, 3] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out
+
+      # Welche freien Kacheln erreicht man von den Nachbarn des Siegels aus?
+      - def:
+          name: reach
+          access: public
+          args: [[map, TileMap], [race, list<i32>], [seal, MapObject]]
+          return: list<i32>
+          body:
+            - decl: [reached, list<i32>]
+            - decl: [snake, list<i32>]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, race.len] }
+                body:
+                  - call: [reached.push, 0]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [s_y, i32, { -: [seal.pos_y, 1] }]
+            - while:
+                condition: { le: [s_y, { +: [seal.pos_y, seal.height] }] }
+                body:
+                  - decl: [s_x, i32, { -: [seal.pos_x, 1] }]
+                  - while:
+                      condition: { le: [s_x, { +: [seal.pos_x, seal.width] }] }
+                      body:
+                        - if: [{ and: [{ ge: [s_x, 0] }, { ge: [s_y, 0] }, { lt: [s_x, map.width] }, { lt: [s_y, map.height] }] }, true]
+                          then:
+                            - decl: [tile, i32, { +: [{ "*": [s_y, map.width] }, s_x] }]
+                            - if: [{ and: [{ eq: [{ at: [race, tile] }, 0] }, { eq: [{ at: [reached, tile] }, 0] }] }, true]
+                              then:
+                                - idx: [reached, tile, 1]
+                                - call: [snake.push, tile]
+                        - set: [s_x, { +: [s_x, 1] }]
+                  - set: [s_y, { +: [s_y, 1] }]
+            - decl: [head, i32, 0]
+            - decl: [step_x, list<i32>, [0, 1, 0, -1]]
+            - decl: [step_y, list<i32>, [-1, 0, 1, 0]]
+            - while:
+                condition: { lt: [head, snake.len] }
+                body:
+                  - decl: [current, i32, { at: [snake, head] }]
+                  - set: [head, { +: [head, 1] }]
+                  - decl: [column, i32, { "%": [current, map.width] }]
+                  - decl: [row, i32, { "/": [current, map.width] }]
+                  - decl: [dir, i32, 0]
+                  - while:
+                      condition: { lt: [dir, 4] }
+                      body:
+                        - decl: [n_x, i32, { +: [column, { at: [step_x, dir] }] }]
+                        - decl: [n_y, i32, { +: [row, { at: [step_y, dir] }] }]
+                        - if: [{ and: [{ ge: [n_x, 0] }, { ge: [n_y, 0] }, { lt: [n_x, map.width] }, { lt: [n_y, map.height] }] }, true]
+                          then:
+                            - decl: [neighbor, i32, { +: [{ "*": [n_y, map.width] }, n_x] }]
+                            - if: [{ and: [{ eq: [{ at: [race, neighbor] }, 0] }, { eq: [{ at: [reached, neighbor] }, 0] }] }, true]
+                              then:
+                                - idx: [reached, neighbor, 1]
+                                - call: [snake.push, neighbor]
+                        - set: [dir, { +: [dir, 1] }]
+            - return: reached
+
+      # Linke obere Ecke eines freien, erreichbaren Rechtecks nahe am Siegel,
+      # [-1, -1] = keins.
+      - def:
+          name: spot
+          access: public
+          args: [[map, TileMap], [reached, list<i32>], [seal, MapObject], [size, list<i32>]]
+          return: list<i32>
+          body:
+            - decl: [width, i32, { at: [size, 0] }]
+            - decl: [height, i32, { at: [size, 1] }]
+            - decl: [best, list<i32>, [-1, -1]]
+            - decl: [best_far, i32, 1000000]
+            - decl: [top, i32, 1]
+            - while:
+                condition: { le: [{ +: [top, height] }, { -: [map.height, 1] }] }
+                body:
+                  - decl: [left, i32, 1]
+                  - while:
+                      condition: { le: [{ +: [left, width] }, { -: [map.width, 1] }] }
+                      body:
+                        # nicht neben dem Siegel (Abstand mindestens 2 Kacheln)
+                        - decl: [apart, bool, { or: [{ lt: [{ +: [left, width] }, { -: [seal.pos_x, 1] }] }, { gt: [left, { +: [{ +: [seal.pos_x, seal.width] }, 1] }] }, { lt: [{ +: [top, height] }, { -: [seal.pos_y, 1] }] }, { gt: [top, { +: [{ +: [seal.pos_y, seal.height] }, 1] }] }] }]
+                        - decl: [far, i32, { +: [{ call: [math.abs, { -: [{ +: [left, { "/": [width, 2] }] }, seal.pos_x] }] }, { call: [math.abs, { -: [{ +: [top, { "/": [height, 2] }] }, seal.pos_y] }] }] }]
+                        - if: [{ and: [{ eq: [apart, true] }, { lt: [far, best_far] }] }, true]
+                          then:
+                            - decl: [free, bool, true]
+                            - decl: [r_y, i32, top]
+                            - while:
+                                condition: { and: [{ eq: [free, true] }, { lt: [r_y, { +: [top, height] }] }] }
+                                body:
+                                  - decl: [r_x, i32, left]
+                                  - while:
+                                      condition: { and: [{ eq: [free, true] }, { lt: [r_x, { +: [left, width] }] }] }
+                                      body:
+                                        - if: [{ eq: [{ at: [reached, { +: [{ "*": [r_y, map.width] }, r_x] }] }, 0] }, true]
+                                          then:
+                                            - set: [free, false]
+                                        - set: [r_x, { +: [r_x, 1] }]
+                                  - set: [r_y, { +: [r_y, 1] }]
+                            - if: [{ eq: [free, true] }, true]
+                              then:
+                                - set: [best, [left, top]]
+                                - set: [best_far, far]
+                        - set: [left, { +: [left, 1] }]
+                  - set: [top, { +: [top, 1] }]
+            - return: best
+
+      # Plan auf die Karte stellen.  Rueckgabe: das Raetsel; puzzle_id ""
+      # heisst: kein Platz.  Die Teile landen als Objekte in `map`.
+      - def:
+          name: place
+          access: public
+          args: [[plan, PuzzlePlan], [map, ref<TileMap>], [puzzle_id, string], [seal, MapObject], [seed, i32]]
+          return: Puzzle
+          body:
+            - call: [<.setup]
+            - call: [<.templates.seed, seed]
+            - decl: [puzzle, Puzzle]
+            - decl: [race, list<i32>, { call: [<.collision.grid, map] }]
+            - decl: [reached, list<i32>, { call: [<.reach, map, race, seal] }]
+            - decl: [shape, list<i32>, { call: [<.layout, plan] }]
+            - decl: [corner, list<i32>, { call: [<.spot, map, reached, seal, shape] }]
+            - if: [{ lt: [{ at: [corner, 0] }, 0] }, true]
+              then:
+                - return: puzzle
+            - set: [puzzle.puzzle_id, "${puzzle_id}"]
+            - set: [puzzle.kind, "${plan.kind}"]
+            - set: [puzzle.title, "${plan.title}"]
+            - set: [puzzle.order, plan.order]
+            - set: [puzzle.turn, "${plan.turn}"]
+            - set: [puzzle.count, plan.count]
+            - set: [puzzle.riddle, "${plan.riddle}"]
+            - set: [puzzle.npc_hint, "${plan.npc_hint}"]
+            - set: [puzzle.clue, { call: [<.rules.clue, plan] }]
+            - set: [puzzle.seal_id, "${seal.object_id}"]
+            - decl: [pieces, list<PuzzlePiece>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, plan.pieces.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [plan.pieces, idx] }]
+                  - decl: [fresh, PuzzlePiece]
+                  - set: [fresh.piece_id, "${one.piece_id}"]
+                  - set: [fresh.kind, "${one.kind}"]
+                  - set: [fresh.label, "${one.label}"]
+                  - set: [fresh.lit, one.lit]
+                  - set: [fresh.links, one.links]
+                  - set: [fresh.pos_x, { +: [{ at: [corner, 0] }, { at: [shape, { +: [2, { "*": [idx, 2] }] }] }] }]
+                  - set: [fresh.pos_y, { +: [{ at: [corner, 1] }, { at: [shape, { +: [3, { "*": [idx, 2] }] }] }] }]
+                  - call: [pieces.push, fresh]
+                  - decl: [obj, MapObject]
+                  - set: [obj.object_id, { call: [<.object_id, puzzle_id, one.piece_id] }]
+                  - set: [obj.kind, { call: [<.object_kind, fresh] }]
+                  - set: [obj.pos_x, fresh.pos_x]
+                  - set: [obj.pos_y, fresh.pos_y]
+                  - set: [obj.width, 1]
+                  - set: [obj.height, 1]
+                  - call: [map.objects.push, obj]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [puzzle.pieces, pieces]
+            - return: puzzle
+
+      # Objektart einer Schale nach dem Umschalten nachziehen.
+      - def:
+          name: objects_sync
+          access: public
+          args: [[puzzle, Puzzle], [map, ref<TileMap>]]
+          return: bool
+          body:
+            - decl: [changed, bool, false]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - decl: [p_idx, i32, 0]
+                  - while:
+                      condition: { lt: [p_idx, puzzle.pieces.len] }
+                      body:
+                        - decl: [one, PuzzlePiece, { at: [puzzle.pieces, p_idx] }]
+                        - if: [{ eq: [obj.object_id, { call: [<.object_id, puzzle.puzzle_id, one.piece_id] }] }, true]
+                          then:
+                            - decl: [kind, string, { call: [<.object_kind, one] }]
+                            - if: [{ neq: [obj.kind, kind] }, true]
+                              then:
+                                - set: [obj.kind, kind]
+                                - idx: [map.objects, idx, obj]
+                                - set: [changed, true]
+                        - set: [p_idx, { +: [p_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: changed
+
+      # Freie Nachbarn (8) einer Kachel.
+      - def:
+          name: free_around
+          access: public
+          args: [[map, TileMap], [race, list<i32>], [column, i32], [row, i32]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [d_y, i32, -1]
+            - while:
+                condition: { le: [d_y, 1] }
+                body:
+                  - decl: [d_x, i32, -1]
+                  - while:
+                      condition: { le: [d_x, 1] }
+                      body:
+                        - decl: [n_x, i32, { +: [column, d_x] }]
+                        - decl: [n_y, i32, { +: [row, d_y] }]
+                        - if: [{ and: [{ or: [{ neq: [d_x, 0] }, { neq: [d_y, 0] }] }, { ge: [n_x, 0] }, { ge: [n_y, 0] }, { lt: [n_x, map.width] }, { lt: [n_y, map.height] }] }, true]
+                          then:
+                            - if: [{ eq: [{ at: [race, { +: [{ "*": [n_y, map.width] }, n_x] }] }, 0] }, true]
+                              then:
+                                - set: [count, { +: [count, 1] }]
+                        - set: [d_x, { +: [d_x, 1] }]
+                  - set: [d_y, { +: [d_y, 1] }]
+            - return: count
+
+      # Steht das Raetsel so auf der Karte, dass man es loesen kann?  (Server:
+      # WorldValidator, bevor eine Zone mit Raetsel gespeichert wird.)
+      - def:
+          name: placement_check
+          access: public
+          static_off: ["str_cmp"]
+          args: [[error, list<string>], [puzzle, Puzzle], [map, TileMap]]
+          body:
+            - call: [<.setup]
+            - decl: [name, string, "Puzzle '${puzzle.puzzle_id}'"]
+            - decl: [race, list<i32>, { call: [<.collision.grid, map] }]
+            - decl: [winds, list<string>, ["figure_eight", "circle"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, puzzle.pieces.len] }
+                body:
+                  - decl: [one, PuzzlePiece, { at: [puzzle.pieces, idx] }]
+                  - decl: [wanted, string, { call: [<.object_id, puzzle.puzzle_id, one.piece_id] }]
+                  - decl: [found, bool, false]
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, map.objects.len] }
+                      body:
+                        - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                        - if: [{ and: [{ eq: [obj.object_id, wanted] }, { eq: [obj.pos_x, one.pos_x] }, { eq: [obj.pos_y, one.pos_y] }, { eq: [obj.kind, { call: [<.object_kind, one] }] }] }, true]
+                          then:
+                            - set: [found, true]
+                        - set: [o_idx, { +: [o_idx, 1] }]
+                  - if: [{ eq: [found, false] }, true]
+                    then:
+                      - call: [error.push, "${name}: piece '${one.piece_id}' is not on the map as '${wanted}'"]
+                    else:
+                      - decl: [around, i32, { call: [<.free_around, map, race, one.pos_x, one.pos_y] }]
+                      - if: [{ and: [{ call: [winds.contains, puzzle.kind] }, { lt: [around, 8] }] }, true]
+                        then:
+                          - call: [error.push, "${name}: one cannot walk all the way around '${one.label}'"]
+                      - if: [{ eq: [around, 0] }, true]
+                        then:
+                          - call: [error.push, "${name}: nobody can stand beside '${one.label}'"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ and: [{ eq: [puzzle.kind, "hidden_step"] }, { gt: [puzzle.pieces.len, 0] }] }, true]
+              then:
+                - decl: [tracker_tile, list<i32>, { call: [<.hidden_target, puzzle] }]
+                - decl: [t_x, i32, { at: [tracker_tile, 0] }]
+                - decl: [t_y, i32, { at: [tracker_tile, 1] }]
+                - decl: [inside, bool, { and: [{ ge: [t_x, 1] }, { ge: [t_y, 1] }, { lt: [t_x, { -: [map.width, 1] }] }, { lt: [t_y, { -: [map.height, 1] }] }] }]
+                - if: [{ eq: [inside, false] }, true]
+                  then:
+                    - call: [error.push, "${name}: the hidden step lies off the map"]
+                  else:
+                    - if: [{ neq: [{ at: [race, { +: [{ "*": [t_y, map.width] }, t_x] }] }, 0] }, true]
+                      then:
+                        - call: [error.push, "${name}: nobody can stand on the hidden step"]
+            - if: [{ eq: [puzzle.seal, "portal"] }, true]
+              then:
+                - decl: [sealed, bool, false]
+                - decl: [passages, list<string>, ["portal", "gate"]]
+                - set: [idx, 0]
+                - while:
+                    condition: { lt: [idx, map.objects.len] }
+                    body:
+                      - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                      - if: [{ and: [{ eq: [obj.object_id, puzzle.seal_id] }, { call: [passages.contains, obj.kind] }] }, true]
+                        then:
+                          - set: [sealed, true]
+                      - set: [idx, { +: [idx, 1] }]
+                - if: [{ eq: [sealed, false] }, true]
+                  then:
+                    - call: [error.push, "${name}: seals '${puzzle.seal_id}', which is no portal on the map"]
+
+      # Zielkachel des versteckten Schritts (wie PuzzleTracker.hidden_tile).
+      - def:
+          name: hidden_target
+          access: public
+          static_off: ["str_cmp"]
+          args: [[puzzle, Puzzle]]
+          return: list<i32>
+          body:
+            - decl: [anchor, PuzzlePiece, { at: [puzzle.pieces, 0] }]
+            - decl: [d_x, i32, 0]
+            - decl: [d_y, i32, 0]
+            - if: [{ eq: [puzzle.turn, "north"] }, true]
+              then:
+                - set: [d_y, -1]
+            - if: [{ eq: [puzzle.turn, "south"] }, true]
+              then:
+                - set: [d_y, 1]
+            - if: [{ eq: [puzzle.turn, "east"] }, true]
+              then:
+                - set: [d_x, 1]
+            - if: [{ eq: [puzzle.turn, "west"] }, true]
+              then:
+                - set: [d_x, -1]
+            - return: [{ +: [anchor.pos_x, { "*": [d_x, puzzle.count] }] }, { +: [anchor.pos_y, { "*": [d_y, puzzle.count] }] }]
+
+      # Der Plan hinter einem gespeicherten Raetsel (fuer PuzzleRules.plan_check).
+      - def:
+          name: plan_of
+          access: public
+          args: [[puzzle, Puzzle]]
+          return: PuzzlePlan
+          body:
+            - decl: [plan, PuzzlePlan]
+            - set: [plan.kind, "${puzzle.kind}"]
+            - set: [plan.title, "${puzzle.title}"]
+            - set: [plan.pieces, puzzle.pieces]
+            - set: [plan.order, puzzle.order]
+            - set: [plan.turn, "${puzzle.turn}"]
+            - set: [plan.count, puzzle.count]
+            - set: [plan.riddle, "${puzzle.riddle}"]
+            - set: [plan.npc_hint, "${puzzle.npc_hint}"]
+            - return: plan

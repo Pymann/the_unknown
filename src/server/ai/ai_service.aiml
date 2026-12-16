@@ -35,6 +35,7 @@
 - import: "src/shared/skill/skill_validator.aiml"
 - import: "src/shared/skill/skill_wire_codec.aiml"
 - import: "src/shared/world/zone_plan.aiml"
+- import: "src/shared/puzzle/puzzle_rules.aiml"
 - import: "src/server/store/data_store.aiml"
 - import: "src/server/ai/chronicle_keeper.aiml"
 - import: "src/server/ai/memory_recall.aiml"
@@ -213,9 +214,9 @@
               then:
                 - call: [error.push, "The answer is not a JSON object"]
                 - return: error
-            # Reihenfolge: npc_profile, quest_generate, dialog_turn, zone_plan, skill_generate
+            # Reihenfolge: npc_profile, quest_generate, dialog_turn, zone_plan, skill_generate, puzzle_plan
             - decl: [entry, AiKind, { at: [<.kinds, <.kind_no] }]
-            - decl: [known, list<string>, ["npc_profile", "quest_generate", "dialog_turn", "zone_plan", "skill_generate"]]
+            - decl: [known, list<string>, ["npc_profile", "quest_generate", "dialog_turn", "zone_plan", "skill_generate", "puzzle_plan"]]
             - decl: [which, i32, { call: [known.index_of, entry.kind] }]
             - if: [{ eq: [which, 0] }, true]
               then:
@@ -254,6 +255,12 @@
                     - set: [found, { call: [<.skills.skill_fits, skill, ctx] }]
                 - call: [wrong.extend, found]
                 - return: wrong
+            # puzzle_plan: form, solvable, fair hints (doc/spec/puzzles.md)
+            - if: [{ eq: [which, 5] }, true]
+              then:
+                - decl: [puzzle_plan, PuzzlePlan, { call: [sys.deserialize, json, "PuzzlePlan"] }]
+                - decl: [puzzle_rules, ptr<PuzzleRules>, { new: PuzzleRules }]
+                - return: { call: [puzzle_rules.plan_check, puzzle_plan] }
             - call: [error.push, "No check for kind '${entry.kind}'"]
             - return: error
 

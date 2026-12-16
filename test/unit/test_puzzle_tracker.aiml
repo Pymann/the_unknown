@@ -1,0 +1,250 @@
+# Unit-Test PuzzleTracker: Wege des Helden werden zu Loesungen.
+#   Acht um zwei Anker loest, ein Kreis um beide nicht
+#   Runden in der falschen Richtung setzen zurueck
+#   Steine in falscher Reihenfolge setzen zurueck, richtige loesen
+#   Feuerschalen schalten mit ihren Nachbarn, alle an = geloest
+#   versteckter Schritt: nur die richtige Kachel loest
+
+- import: "src/shared/puzzle/puzzle_tracker.aiml"
+
+- def:
+    name: piece
+    args: [[piece_id, string], [label, string], [column, i32], [row, i32]]
+    return: PuzzlePiece
+    body:
+      - decl: [one, PuzzlePiece]
+      - set: [one.piece_id, "${piece_id}"]
+      - set: [one.kind, "standing_stone"]
+      - set: [one.label, "${label}"]
+      - set: [one.pos_x, column]
+      - set: [one.pos_y, row]
+      - return: one
+
+# Laeufer: legt dem Tracker Wege des Helden vor.
+- class:
+    name: Walker
+    members:
+      - [tracker, ptr<PuzzleTracker>, null, { access: public }]
+      - [mid_x, f32, 0.0, { access: public }]
+      - [mid_y, f32, 0.0, { access: public }]
+      - [radius, f32, 48.0, { access: public }]
+    methods:
+      # Fusspunkt mitten auf einer Kachel (wie HeroMovement.up_tile).
+      - def:
+          name: at_tile
+          access: public
+          args: [[puzzle, ref<Puzzle>], [column, i32], [row, i32]]
+          return: i32
+          body:
+            - return: { call: [<.tracker.step, puzzle, { cast: [{ +: [{ "*": [column, 32] }, 16] }, f32] }, { cast: [{ +: [{ "*": [row, 32] }, 24] }, f32] }] }
+
+      # Eine Lemniskate (Gerono) um die Mitte: eine Acht, `rounds` mal;
+      # reverse 1 laeuft sie andersherum.  Rueckgabe: das hoechste Ergebnis.
+      - def:
+          name: eight
+          access: public
+          args: [[puzzle, ref<Puzzle>], [rounds, i32], [reverse, i32]]
+          return: i32
+          body:
+            - decl: [best, i32, 0]
+            # ein Stueck ueber den Startpunkt hinaus, damit die letzte Runde voll ist
+            - decl: [steps, i32, { +: [{ "*": [rounds, 80] }, 6] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { le: [idx, steps] }
+                body:
+                  - decl: [turn, f32, { "*": [{ cast: [idx, f32] }, 0.0785398] }]
+                  - if: [{ eq: [reverse, 1] }, true]
+                    then:
+                      - set: [turn, { -: [0.0, turn] }]
+                  - decl: [p_x, f32, { +: [<.mid_x, { "*": [100.0, { call: [math.cos, turn] }] }] }]
+                  - decl: [p_y, f32, { +: [<.mid_y, { "*": [100.0, { "*": [{ call: [math.sin, turn] }, { call: [math.cos, turn] }] }] }] }]
+                  - set: [best, { call: [math.max, best, { call: [<.tracker.step, puzzle, p_x, p_y] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      # Kreis um die Mitte mit `radius`; sign 1 = im Uhrzeigersinn (Bildschirm).
+      - def:
+          name: circle
+          access: public
+          args: [[puzzle, ref<Puzzle>], [rounds, i32], [sign, i32]]
+          return: i32
+          body:
+            - decl: [best, i32, 0]
+            - decl: [steps, i32, { "*": [rounds, 60] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { le: [idx, steps] }
+                body:
+                  - decl: [turn, f32, { "*": [{ cast: [{ "*": [idx, sign] }, f32] }, 0.1047198] }]
+                  - decl: [p_x, f32, { +: [<.mid_x, { "*": [<.radius, { call: [math.cos, turn] }] }] }]
+                  - decl: [p_y, f32, { +: [<.mid_y, { "*": [<.radius, { call: [math.sin, turn] }] }] }]
+                  - set: [best, { call: [math.max, best, { call: [<.tracker.step, puzzle, p_x, p_y] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [walk, ptr<Walker>, { new: Walker }]
+      - set: [walk.tracker, { new: PuzzleTracker }]
+      - decl: [tracker, ptr<PuzzleTracker>, walk.tracker]
+
+      # 1. Acht um zwei Anker (Mitten 176/176 und 272/176)
+      - decl: [eight, Puzzle]
+      - set: [eight.puzzle_id, "p_eight"]
+      - set: [eight.kind, "figure_eight"]
+      - set: [eight.count, 1]
+      - call: [eight.pieces.push, { call: [piece, "a", "the hanged oak", 5, 5] }]
+      - call: [eight.pieces.push, { call: [piece, "b", "the grey widow", 8, 5] }]
+      - set: [eight.order, ["a", "b"]]
+      - set: [walk.mid_x, 224.0]
+      - set: [walk.mid_y, 180.0]
+      - set: [walk.radius, 140.0]
+      - if: [{ eq: [{ call: [walk.circle, eight, 2, 1] }, 2] }, true]
+        then:
+          - print: ["FAIL a circle around both anchors solves the eight"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [eight.solved, true] }, true]
+        then:
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [walk.eight, eight, 1, 0] }, 2] }, true]
+        then:
+          - print: ["FAIL the eight is not solved (streak ${tracker.streak})"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [eight.solved, false] }, true]
+        then:
+          - print: ["FAIL the eight did not mark the puzzle solved"]
+          - set: [red, { +: [red, 1] }]
+      # zwei Achten, andersherum gelaufen
+      - decl: [twice, Puzzle, eight]
+      - set: [twice.puzzle_id, "p_twice"]
+      - set: [twice.count, 2]
+      - set: [twice.solved, false]
+      - if: [{ neq: [{ call: [walk.eight, twice, 1, 1] }, 1] }, true]
+        then:
+          - print: ["FAIL one eight solves a puzzle that wants two"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [walk.eight, twice, 1, 1] }, 2] }, true]
+        then:
+          - print: ["FAIL two eights do not solve (streak ${tracker.streak})"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Kreis: zweimal gegen die Sonne
+      - decl: [round, Puzzle]
+      - set: [round.puzzle_id, "p_round"]
+      - set: [round.kind, "circle"]
+      - set: [round.turn, "widdershins"]
+      - set: [round.count, 2]
+      - call: [round.pieces.push, { call: [piece, "s", "the dawn crystal", 6, 6] }]
+      - set: [round.order, ["s"]]
+      - set: [walk.mid_x, 208.0]
+      - set: [walk.mid_y, 208.0]
+      - set: [walk.radius, 48.0]
+      - call: [walk.circle, round, 1, -1]
+      - if: [{ neq: [tracker.progress, 1] }, true]
+        then:
+          - print: ["FAIL one lap widdershins counts ${tracker.progress}"]
+          - set: [red, { +: [red, 1] }]
+      - call: [walk.circle, round, 1, 1]
+      - if: [{ neq: [tracker.progress, 0] }, true]
+        then:
+          - print: ["FAIL a lap sunwise does not reset (${tracker.progress})"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [cold, list<string>, { call: [tracker.notice_collect] }]
+      - decl: [cold_text, string, { call: [cold.join, " "] }]
+      - if: [{ eq: [{ call: [cold_text.contains, "The dawn crystal grows cold"] }, 0] }, true]
+        then:
+          - print: ["FAIL no notice for the wrong way: ${cold_text}"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [walk.circle, round, 3, -1] }, 2] }, true]
+        then:
+          - print: ["FAIL laps widdershins do not solve"]
+          - set: [red, { +: [red, 1] }]
+
+      # 3. Reihenfolge fox, owl, heron
+      - decl: [song, Puzzle]
+      - set: [song.puzzle_id, "p_song"]
+      - set: [song.kind, "sequence"]
+      - call: [song.pieces.push, { call: [piece, "h", "the heron stone", 2, 2] }]
+      - call: [song.pieces.push, { call: [piece, "f", "the fox stone", 5, 2] }]
+      - call: [song.pieces.push, { call: [piece, "o", "the owl stone", 8, 2] }]
+      - set: [song.order, ["f", "o", "h"]]
+      - call: [walk.at_tile, song, 5, 3]
+      - call: [walk.at_tile, song, 5, 6]
+      - call: [walk.at_tile, song, 2, 3]
+      - if: [{ neq: [tracker.progress, 0] }, true]
+        then:
+          - print: ["FAIL wrong stone does not reset (${tracker.progress})"]
+          - set: [red, { +: [red, 1] }]
+      - call: [walk.at_tile, song, 5, 3]
+      # stehen bleiben zaehlt nicht doppelt
+      - call: [walk.at_tile, song, 5, 3]
+      - call: [walk.at_tile, song, 8, 3]
+      - if: [{ neq: [tracker.progress, 2] }, true]
+        then:
+          - print: ["FAIL fox then owl gives ${tracker.progress}"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [walk.at_tile, song, 2, 3] }, 2] }, true]
+        then:
+          - print: ["FAIL right order does not solve"]
+          - set: [red, { +: [red, 1] }]
+      # geloest bleibt geloest
+      - if: [{ neq: [{ call: [walk.at_tile, song, 5, 3] }, 0] }, true]
+        then:
+          - print: ["FAIL solved puzzle still reacts"]
+          - set: [red, { +: [red, 1] }]
+
+      # 4. Feuerschalen im Ring: jede schaltet die naechste mit
+      - decl: [fire, Puzzle]
+      - set: [fire.puzzle_id, "p_fire"]
+      - set: [fire.kind, "braziers"]
+      - decl: [ids, list<string>, ["b1", "b2", "b3", "b4"]]
+      - decl: [b_idx, i32, 0]
+      - while:
+          condition: { lt: [b_idx, 4] }
+          body:
+            - decl: [one, PuzzlePiece, { call: [piece, { at: [ids, b_idx] }, "a brazier", { +: [2, { "*": [b_idx, 3] }] }, 10] }]
+            - set: [one.kind, "brazier"]
+            - call: [one.links.push, { at: [ids, { "%": [{ +: [b_idx, 1] }, 4] }] }]
+            - call: [fire.pieces.push, one]
+            - set: [b_idx, { +: [b_idx, 1] }]
+      - call: [walk.at_tile, fire, 2, 11]
+      - decl: [second, PuzzlePiece, { at: [fire.pieces, 1] }]
+      - if: [{ eq: [second.lit, false] }, true]
+        then:
+          - print: ["FAIL touching b1 does not light b2"]
+          - set: [red, { +: [red, 1] }]
+      - call: [walk.at_tile, fire, 2, 14]
+      - if: [{ neq: [{ call: [walk.at_tile, fire, 8, 11] }, 2] }, true]
+        then:
+          - print: ["FAIL b1 and b3 do not light all braziers"]
+          - set: [red, { +: [red, 1] }]
+
+      # 5. versteckter Schritt: 3 Schritte suedlich von (5, 5)
+      - decl: [hidden, Puzzle]
+      - set: [hidden.puzzle_id, "p_hidden"]
+      - set: [hidden.kind, "hidden_step"]
+      - set: [hidden.turn, "south"]
+      - set: [hidden.count, 3]
+      - call: [hidden.pieces.push, { call: [piece, "w", "the weeping stone", 5, 5] }]
+      - set: [hidden.order, ["w"]]
+      - if: [{ eq: [{ call: [walk.at_tile, hidden, 5, 7] }, 2] }, true]
+        then:
+          - print: ["FAIL two paces solve a three-pace step"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [{ call: [walk.at_tile, hidden, 6, 8] }, 2] }, true]
+        then:
+          - print: ["FAIL the wrong column solves"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [walk.at_tile, hidden, 5, 8] }, 2] }, true]
+        then:
+          - print: ["FAIL the hidden step is not found"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok puzzle tracker"]
+      - return: red

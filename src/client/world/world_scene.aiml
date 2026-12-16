@@ -105,6 +105,36 @@
             - decl: [place, Place, { at: [<.fragment.places, <.place_idx] }]
             - return: place.place_id
 
+      # NPC am Place des Helden (drinnen: der des Raums, draussen: irgendeiner
+      # der Zone).  npc_id "" = niemand da.
+      - def:
+          name: npc_here
+          access: public
+          return: Npc
+          body:
+            - decl: [place, string, { call: [<.place_id] }]
+            - decl: [hit, Npc]
+            - decl: [near, string, { call: [<.next_npc, 3] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { and: [{ gt: [near.len, 0] }, { lt: [idx, <.fragment.npcs.len] }] }
+                body:
+                  - decl: [candidate, Npc, { at: [<.fragment.npcs, idx] }]
+                  - if: [{ eq: [candidate.npc_id, near] }, true]
+                    then:
+                      - return: candidate
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [<.fragment.npcs, idx] }]
+                  - if: [{ or: [{ eq: [place.len, 0] }, { eq: [npc.place_id, place] }] }, true]
+                    then:
+                      - return: npc
+                  - set: [idx, { +: [idx, 1] }]
+            - return: hit
+
       - def:
           name: map_set
           access: public

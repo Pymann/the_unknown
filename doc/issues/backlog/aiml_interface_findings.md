@@ -28,3 +28,10 @@ nach github.com/Pymann/aiml.
 6. **`if: [flag, true]` mit einer bool-Variablen** stuerzt weiterhin ab (wie 4.),
    auch ohne verschachtelte Schleife (SkillValidator, 15.12.2026, v2.0.0.23).
    Umgehung: `{ eq: [flag, true] }`.
+7. **`list<bool>.contains`** bringt den Compiler zum Absturz (16.12.2026,
+   v2.0.0.23, Raetsel).  Umgehung: Schleife.
+8. **`{ at: [liste, { call: [math.min, ...] }] }`**: Index direkt aus `math.min`
+   stuerzt den Compiler ab.  Umgehung: erst `decl: [i, i32, ...]`.
+9. **`sys.serialize` eines Feldes hinter einem Zeiger** (`scene.fragment` mit
+   `scene: ptr<WorldScene>`) lieferte 13 unsinnige Zeichen.  Umgehung: erst in
+   eine lokale Variable kopieren, dann serialisieren.

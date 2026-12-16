@@ -6,6 +6,8 @@
 # Validator (src/server/world_validator.aiml) in die Welt uebernommen.
 #
 # `enemy` (Dezember 2026): Feinde der Zone, geprueft vom EnemyValidator.
+# `puzzles` (16.12.2026): Raetsel der Zone (doc/spec/puzzles.md), geprueft
+# von PuzzleRules und PuzzleBuilder.placement_check im WorldValidator.
 # `map` ist (noch) optional: breite 0 heisst, die Zone hat keine Kachelkarte.
 # Neue Felder nur am ENDE anhaengen.
 
@@ -13,6 +15,7 @@
 - import: "src/shared/world/place.aiml"
 - import: "src/shared/world/tile_map.aiml"
 - import: "src/shared/combat/enemy.aiml"
+- import: "src/shared/puzzle/puzzle.aiml"
 
 - model:
     name: WorldFragment
@@ -22,3 +25,4 @@
       - [npcs, list<Npc>]
       - [map, TileMap]
       - [enemy, list<Enemy>]
+      - [puzzles, list<Puzzle>]

@@ -6,16 +6,44 @@
 #   - Portal oder Tor: wer daneben tritt, reist (ZoneTravel.portal_travel).  Danach
 #     ist das Portal gesperrt, bis der Held einmal weggegangen ist, damit er
 #     am Ziel nicht gleich zurueckspringt.
+#   - Raetsel (PuzzleWorld, doc/spec/puzzles.md): ein versiegeltes Portal
+#     bringt nicht weiter, sondern zeigt seine Inschrift.  `puzzles` ist null,
+#     solange niemand `puzzle_setup` ruft (Tests ohne Raetsel).
 #
-# `tick` meldet 0 nichts, 1 Truhe geoeffnet, 2 Portal betreten.
+# `tick` meldet 0 nichts, 1 Truhe geoeffnet, 2 Portal betreten, 3 Meldung
+# eines Raetsels (`notice`), 4 Raetsel geloest (`notice`, `solved_kind`).
 
-- import: "src/client/world/world_scene.aiml"
+- import: "src/client/world/puzzle_world.aiml"
 
 - class:
     name: SpecialPlaces
     members:
       - [portal_locked, i32, 1, { access: public }]
+      - [puzzles, ptr<PuzzleWorld>, null, { access: public }]
+      - [notice, string, "", { access: public }]
+      - [solved_kind, string, "", { access: public }]
     methods:
+      - def:
+          name: puzzle_setup
+          access: public
+          args: [[ai_client, ref<AiClient>]]
+          body:
+            - set: [<.puzzles, { new: PuzzleWorld }]
+            - call: [<.puzzles.setup]
+            - call: [<.puzzles.ai_set, ai_client]
+
+      # Wie tick, mit der Spielzeit fuer den KI-Auftrag.
+      - def:
+          name: tick_at
+          access: public
+          args: [[scene, ref<WorldScene>], [now_ms, i32]]
+          return: i32
+          body:
+            - if: [{ neq: [<.puzzles, null] }, true]
+              then:
+                - set: [<.puzzles.now_ms, now_ms]
+            - return: { call: [<.tick, scene] }
+
       - def:
           name: beside
           access: public
@@ -35,9 +63,19 @@
             - if: [{ eq: [{ call: [scene.has_map] }, false] }, true]
               then:
                 - return: 0
+            - decl: [riddle, i32, 0]
+            - if: [{ neq: [<.puzzles, null] }, true]
+              then:
+                - set: [riddle, { call: [<.puzzles.tick, scene] }]
+                - set: [<.notice, "${<.puzzles.notice}"]
+                - set: [<.solved_kind, "${<.puzzles.solved_kind}"]
+            - if: [{ eq: [riddle, 4] }, true]
+              then:
+                - return: 4
             # Portal (gleiche Ebene) und Tor (neue Ebene) reisen beide
             - decl: [passages, list<string>, ["portal", "gate"]]
             - decl: [am_portal, bool, false]
+            - decl: [portal_id, string, ""]
             - decl: [chest, string, ""]
             - decl: [idx, i32, 0]
             - while:
@@ -49,6 +87,7 @@
                       - if: [{ call: [passages.contains, obj.kind] }, true]
                         then:
                           - set: [am_portal, true]
+                          - set: [portal_id, "${obj.object_id}"]
                       - if: [{ eq: [{ call: [obj.object_id.contains, "_cave_chest"] }, 1] }, true]
                         then:
                           - set: [chest, "${obj.object_id}"]
@@ -60,9 +99,17 @@
             - if: [{ eq: [am_portal, false] }, true]
               then:
                 - set: [<.portal_locked, 0]
-                - return: 0
+                - return: riddle
             - if: [{ eq: [<.portal_locked, 1] }, true]
               then:
-                - return: 0
+                - return: riddle
             - set: [<.portal_locked, 1]
+            - if: [{ neq: [<.puzzles, null] }, true]
+              then:
+                # versiegelt: Inschrift statt Reise
+                - if: [{ call: [<.puzzles.seal_read, scene, portal_id] }, true]
+                  then:
+                    - set: [<.notice, "${<.puzzles.notice}"]
+                    - return: 3
+                - set: [<.puzzles.by_portal, true]
             - return: 2

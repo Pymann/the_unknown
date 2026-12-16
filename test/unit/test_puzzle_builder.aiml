@@ -1,0 +1,154 @@
+# Unit-Test PuzzleTemplates und PuzzleBuilder:
+#   jede Vorlage (alle Arten, mehrere Seeds) besteht den Validator
+#   der Builder stellt jedes Raetsel frei, erreichbar und nicht neben das
+#   Portal; placement_check nimmt es an
+#   ohne Platz kein Raetsel; verschobene oder eingemauerte Teile fallen auf
+
+- import: "src/shared/puzzle/puzzle_builder.aiml"
+
+- def:
+    name: meadow
+    args: [[width, i32], [height, i32]]
+    return: TileMap
+    body:
+      - decl: [map, TileMap]
+      - set: [map.width, width]
+      - set: [map.height, height]
+      - decl: [line, string, ""]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, width] }
+          body:
+            - set: [line, "${line}."]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [idx, 0]
+      - while:
+          condition: { lt: [idx, height] }
+          body:
+            - call: [map.ground.push, line]
+            - set: [idx, { +: [idx, 1] }]
+      - decl: [portal, MapObject]
+      - set: [portal.object_id, "z_portal"]
+      - set: [portal.kind, "portal"]
+      - set: [portal.pos_x, 12]
+      - set: [portal.pos_y, 3]
+      - set: [portal.width, 1]
+      - set: [portal.height, 1]
+      - call: [map.objects.push, portal]
+      - return: map
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [builder, ptr<PuzzleBuilder>, { new: PuzzleBuilder }]
+      - call: [builder.setup]
+      - decl: [kinds, list<string>, ["figure_eight", "circle", "sequence", "braziers", "hidden_step"]]
+      - decl: [k_idx, i32, 0]
+      - while:
+          condition: { lt: [k_idx, kinds.len] }
+          body:
+            - decl: [kind, string, { at: [kinds, k_idx] }]
+            - decl: [seed, i32, 1]
+            - while:
+                condition: { le: [seed, 8] }
+                body:
+                  - decl: [templates, ptr<PuzzleTemplates>, { new: PuzzleTemplates }]
+                  - decl: [plan, PuzzlePlan, { call: [templates.plan, kind, { "*": [seed, 7919] }] }]
+                  - decl: [error, list<string>, { call: [builder.rules.plan_check, plan] }]
+                  - if: [{ gt: [error.len, 0] }, true]
+                    then:
+                      - decl: [all, string, { call: [error.join, "; "] }]
+                      - print: ["FAIL template ${kind} seed ${seed}: ${all} (${plan.riddle})"]
+                      - set: [red, { +: [red, 1] }]
+                  - decl: [map, TileMap, { call: [meadow, 26, 18] }]
+                  - decl: [portal, MapObject, { at: [map.objects, 0] }]
+                  - decl: [puzzle, Puzzle, { call: [builder.place, plan, map, "t${seed}", portal, seed] }]
+                  - if: [{ eq: [puzzle.puzzle_id.len, 0] }, true]
+                    then:
+                      - print: ["FAIL ${kind} seed ${seed}: no place on an open meadow"]
+                      - set: [red, { +: [red, 1] }]
+                    else:
+                      - set: [puzzle.seal, "portal"]
+                      - decl: [placed, list<string>]
+                      - call: [builder.placement_check, placed, puzzle, map]
+                      - if: [{ gt: [placed.len, 0] }, true]
+                        then:
+                          - decl: [all_placed, string, { call: [placed.join, "; "] }]
+                          - print: ["FAIL ${kind} seed ${seed} placement: ${all_placed}"]
+                          - set: [red, { +: [red, 1] }]
+                      - if: [{ neq: [map.objects.len, { +: [1, puzzle.pieces.len] }] }, true]
+                        then:
+                          - print: ["FAIL ${kind} seed ${seed}: ${map.objects.len} objects on the map"]
+                          - set: [red, { +: [red, 1] }]
+                      - decl: [p_idx, i32, 0]
+                      - while:
+                          condition: { lt: [p_idx, puzzle.pieces.len] }
+                          body:
+                            - decl: [one, PuzzlePiece, { at: [puzzle.pieces, p_idx] }]
+                            - if: [{ and: [{ le: [{ call: [math.abs, { -: [one.pos_x, 12] }] }, 2] }, { le: [{ call: [math.abs, { -: [one.pos_y, 3] }] }, 2] }] }, true]
+                              then:
+                                - print: ["FAIL ${kind} seed ${seed}: ${one.piece_id} stands next to the portal"]
+                                - set: [red, { +: [red, 1] }]
+                            - set: [p_idx, { +: [p_idx, 1] }]
+                      - if: [{ eq: [puzzle.clue.len, 0] }, true]
+                        then:
+                          - print: ["FAIL ${kind}: no clue"]
+                  - set: [seed, { +: [seed, 1] }]
+            - set: [k_idx, { +: [k_idx, 1] }]
+
+      # Kein Platz: alles Wasser bis auf einen Streifen am Portal
+      - decl: [pond, TileMap, { call: [meadow, 26, 18] }]
+      - decl: [r_idx, i32, 0]
+      - while:
+          condition: { lt: [r_idx, 18] }
+          body:
+            - if: [{ neq: [r_idx, 3] }, true]
+              then:
+                - idx: [pond.ground, r_idx, "~~~~~~~~~~~~~~~~~~~~~~~~~~"]
+            - set: [r_idx, { +: [r_idx, 1] }]
+      - decl: [templates, ptr<PuzzleTemplates>, { new: PuzzleTemplates }]
+      - decl: [eight, PuzzlePlan, { call: [templates.plan, "figure_eight", 5] }]
+      - decl: [pond_portal, MapObject, { at: [pond.objects, 0] }]
+      - decl: [none, Puzzle, { call: [builder.place, eight, pond, "t_pond", pond_portal, 5] }]
+      - if: [{ gt: [none.puzzle_id.len, 0] }, true]
+        then:
+          - print: ["FAIL a puzzle was placed into the pond"]
+          - set: [red, { +: [red, 1] }]
+
+      # verschoben und eingemauert
+      - decl: [field, TileMap, { call: [meadow, 26, 18] }]
+      - decl: [field_portal, MapObject, { at: [field.objects, 0] }]
+      - decl: [round, PuzzlePlan, { call: [templates.plan, "circle", 9] }]
+      - decl: [placed_round, Puzzle, { call: [builder.place, round, field, "t_round", field_portal, 9] }]
+      - decl: [anchor, PuzzlePiece, { at: [placed_round.pieces, 0] }]
+      - decl: [wall, MapObject]
+      - set: [wall.object_id, "wall"]
+      - set: [wall.kind, "rock"]
+      - set: [wall.pos_x, { +: [anchor.pos_x, 1] }]
+      - set: [wall.pos_y, { +: [anchor.pos_y, 1] }]
+      - set: [wall.width, 1]
+      - set: [wall.height, 1]
+      - call: [field.objects.push, wall]
+      - decl: [walled, list<string>]
+      - call: [builder.placement_check, walled, placed_round, field]
+      - decl: [walled_text, string, { call: [walled.join, "; "] }]
+      - if: [{ eq: [{ call: [walled_text.contains, "cannot walk all the way around"] }, 0] }, true]
+        then:
+          - print: ["FAIL walled anchor not noticed: ${walled_text}"]
+          - set: [red, { +: [red, 1] }]
+      - set: [anchor.pos_x, 2]
+      - idx: [placed_round.pieces, 0, anchor]
+      - decl: [moved, list<string>]
+      - call: [builder.placement_check, moved, placed_round, field]
+      - decl: [moved_text, string, { call: [moved.join, "; "] }]
+      - if: [{ eq: [{ call: [moved_text.contains, "is not on the map"] }, 0] }, true]
+        then:
+          - print: ["FAIL moved piece not noticed: ${moved_text}"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok puzzle builder"]
+      - return: red

@@ -78,8 +78,9 @@
               then:
                 - return: true
             # go_to: Place, talk_with: NPC, besiege: Gegnerart, bringe: Item,
-            # untersuche: Art eines Dings, sammle: Sammelart; finde: alles davon
-            - decl: [kinds, list<string>, ["go_to", "talk_with", "defeat", "bring", "examine", "gather"]]
+            # untersuche: Art eines Dings, sammle: Sammelart, solve: Raetsel-Art;
+            # finde: alles davon
+            - decl: [kinds, list<string>, ["go_to", "talk_with", "defeat", "bring", "examine", "gather", "solve"]]
             - decl: [number, i32, { call: [kinds.index_of, step.kind] }]
             - if: [{ eq: [number, 0] }, true]
               then:
@@ -99,6 +100,9 @@
             - if: [{ eq: [number, 5] }, true]
               then:
                 - return: { call: [<.catalogs.gather_kinds.contains, step.target_id] }
+            - if: [{ eq: [number, 6] }, true]
+              then:
+                - return: { call: [<.catalogs.puzzle_kinds.contains, step.target_id] }
             - if: [{ call: [<.facts.is_npc, step.target_id] }, true]
               then:
                 - return: true
