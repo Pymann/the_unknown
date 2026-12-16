@@ -1,0 +1,72 @@
+# Unit-Test fuer die eigenen Bilder von Kartenobjekten (ObjectImages) und
+# ihre Groessen in beiden Kartengrafiken.  Kein Fenster, kein GL.
+
+- import: "src/client/world/placeholder_graphics.aiml"
+
+- def:
+    name: check
+    args: [[what, string], [actual, i32], [wanted, i32]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: ${actual} instead of ${wanted}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: check_text
+    args: [[what, string], [actual, string], [wanted, string]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: '${actual}' instead of '${wanted}'"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [error, i32, 0]
+      - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+      - decl: [kinds, list<string>, { call: [own.table] }]
+      - decl: [sizes, list<i32>, { call: [own.sizes] }]
+      - set: [error, { +: [error, { call: [check, "two sizes per kind", sizes.len, { "*": [kinds.len, 2] }] }] }]
+      - set: [error, { +: [error, { call: [check, "house width", { call: [own.width, "house"] }, 132] }] }]
+      - set: [error, { +: [error, { call: [check, "cave height", { call: [own.height, "cave"] }, 92] }] }]
+      - set: [error, { +: [error, { call: [check, "barrel has none", { cast: [{ call: [own.has, "barrel"] }, i32] }, 0] }] }]
+
+      # Bilddateien: jede da, Groesse wie in der Tabelle (PNG-Kopf).
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, kinds.len] }
+          body:
+            - decl: [kind, string, { at: [kinds, idx] }]
+            - decl: [path, string, "assets/map/obj_${kind}.png"]
+            - if: [{ eq: [{ call: [io.exists, path] }, false] }, true]
+              then:
+                - print: ["FAIL missing ${path}"]
+                - set: [error, { +: [error, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+
+      # ImageGraphics: eigenes Bild und seine Groesse; ohne Bild wie bisher.
+      - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
+      - set: [error, { +: [error, { call: [check_text, "images house", { call: [images.object, "house"] }, "obj_house"] }] }]
+      - set: [error, { +: [error, { call: [check, "images house height", { call: [images.object_height, "house"] }, 120] }] }]
+      - set: [error, { +: [error, { call: [check, "images fence width", { call: [images.object_width, "fence"] }, 128] }] }]
+
+      # PlaceholderGraphics: mit Sprites das Bild, als Strichmaennchen-Welt die alten Groessen.
+      - decl: [placeholder, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
+      - set: [placeholder.with_gl, 0]
+      - set: [error, { +: [error, { call: [check_text, "placeholder tree", { call: [placeholder.object, "tree"] }, "obj_tree"] }] }]
+      - set: [error, { +: [error, { call: [check, "placeholder tree width", { call: [placeholder.object_width, "tree"] }, 92] }] }]
+      - set: [placeholder.hero_image, 0]
+      - set: [error, { +: [error, { call: [check, "drawn tree width", { call: [placeholder.object_width, "tree"] }, 48] }] }]
+      - set: [error, { +: [error, { call: [check, "drawn house height", { call: [placeholder.object_height, "house"] }, 96] }] }]
+
+      - if: [{ eq: [error, 0] }, true]
+        then:
+          - print: ["sprite images ok"]
+      - return: error

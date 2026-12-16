@@ -150,6 +150,8 @@
       # Austauschbar: beide Grafiken hinter demselben Interface.
       - decl: [slot, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
       - set: [slot.with_gl, 0]
+      # ohne Sprites: alles gemalt (mit Sprites: test_sprite_images)
+      - set: [slot.hero_image, 0]
       - decl: [graphics, ptr<MapGraphics>, slot]
       - set: [error, { +: [error, { call: [check_text, "placeholder tile", { call: [graphics.tile, "path", "pixellab_sentence", "water", 5] }, "pl_tile_water_5"] }] }]
       - set: [error, { +: [error, { call: [check_text, "placeholder house", { call: [graphics.object, "house"] }, "pl_object_house"] }] }]
@@ -158,7 +160,9 @@
       - set: [error, { +: [error, { call: [check, "house wide", { call: [graphics.object_width, "house"] }, 128] }] }]
       - set: [error, { +: [error, { call: [check, "house tall", { call: [graphics.object_height, "house"] }, 96] }] }]
       - set: [error, { +: [error, { call: [check, "Fass Standard", { call: [graphics.object_width, "barrel"] }, 32] }] }]
-      - set: [error, { +: [error, { call: [check_text, "Hero-Sprite", { call: [graphics.hero, "south"] }, "hero_south"] }] }]
+      - decl: [with_sprite, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
+      - set: [with_sprite.with_gl, 0]
+      - set: [error, { +: [error, { call: [check_text, "Hero-Sprite", { call: [with_sprite.hero, "south"] }, "hero_south"] }] }]
       - set: [error, { +: [error, { call: [check_text, "NPC smiley", { call: [graphics.npc, "host"] }, "pl_npc"] }] }]
       # Ohne Sprite: Strichmaennchen.
       - decl: [without_sprite, ptr<PlaceholderGraphics>, { new: PlaceholderGraphics }]
@@ -170,7 +174,7 @@
       - decl: [image_graphics, ptr<MapGraphics>, { new: ImageGraphics }]
       - set: [error, { +: [error, { call: [check_text, "image tile", { call: [image_graphics.tile, "", "", "water", 5] }, "tile_water_5"] }] }]
       - set: [error, { +: [error, { call: [check_text, "image ground", { call: [image_graphics.base, 0] }, "tile_path_0"] }] }]
-      - set: [error, { +: [error, { call: [check_text, "image house", { call: [image_graphics.object, "house"] }, "object_house"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "image house", { call: [image_graphics.object, "house"] }, "obj_house"] }] }]
       - set: [error, { +: [error, { call: [check, "image not underlaid", { call: [image_graphics.base_underlay] }, 0] }] }]
 
       - if: [{ gt: [error, 0] }, true]

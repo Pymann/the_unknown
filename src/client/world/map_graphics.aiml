@@ -17,6 +17,7 @@
 # (die Kacheln der Grafik sind dann ausserhalb der Maske durchsichtig).
 
 - import: "src/client/world/placeholder_painter.aiml"
+- import: "src/client/world/sprite_images.aiml"
 
 - interface:
     name: MapGraphics
@@ -34,33 +35,6 @@
       - [hero_walk,        string, [[facing, string], [frame, i32]]]
       # Kantenlaenge des Gegnerbilds: 68 (wie der Held), 64 oder 128 (Boss).
       - [enemy_extent,     i32,    [[kind, string]]]
-
-# Gegner mit eigenem Bild (assets/map/enemy_<art>, PixelLab, Platzhalter).
-- class:
-    name: EnemyImages
-    methods:
-      - def:
-          name: has
-          access: public
-          args: [[kind, string]]
-          return: bool
-          body:
-            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord"]]
-            - return: { call: [kinds.contains, kind] }
-
-      - def:
-          name: extent
-          access: public
-          args: [[kind, string]]
-          return: i32
-          body:
-            - if: [{ eq: [kind, "bone_lord"] }, true]
-              then:
-                - return: 128
-            - if: [{ call: [<.has, kind] }, true]
-              then:
-                - return: 64
-            - return: 68
 
 # Bilddateien (bisheriges Aussehen).
 - class:
@@ -126,6 +100,10 @@
           args: [[kind, string]]
           return: string
           body:
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - if: [{ call: [own.has, kind] }, true]
+              then:
+                - return: "obj_${kind}"
             # Sammeldinge, Stand, Fels, Hoehle, Portal, Truhe: noch keine Bilddatei.
             - decl: [without_image, list<string>, ["mushroom", "herb", "berry", "stall", "rock", "cave", "portal", "gate", "chest", "crate"]]
             - if: [{ call: [without_image.contains, kind] }, true]
@@ -136,8 +114,9 @@
                 - return: { call: [<.cache.ready, "pl_object_${kind}", "object", kind, 0, [32, 32]] }
             - return: "object_${kind}"
 
+      # Groesse der gemalten Platzhalter (ohne eigenes Bild).
       - def:
-          name: object_width
+          name: base_width
           access: public
           args: [[kind, string]]
           return: i32
@@ -148,7 +127,7 @@
             - return: { call: [<.image_b.get, kind, 32] }
 
       - def:
-          name: object_height
+          name: base_height
           access: public
           args: [[kind, string]]
           return: i32
@@ -157,6 +136,30 @@
               then:
                 - call: [<.setup]
             - return: { call: [<.image_h.get, kind, 32] }
+
+      - def:
+          name: object_width
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - if: [{ call: [own.has, kind] }, true]
+              then:
+                - return: { call: [own.width, kind] }
+            - return: { call: [<.base_width, kind] }
+
+      - def:
+          name: object_height
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - if: [{ call: [own.has, kind] }, true]
+              then:
+                - return: { call: [own.height, kind] }
+            - return: { call: [<.base_height, kind] }
 
       - def:
           name: hero

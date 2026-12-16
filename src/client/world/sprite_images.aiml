@@ -1,0 +1,89 @@
+# Eigene Bilder fuer Gegner und Kartenobjekte (Platzhalter).
+#
+#   EnemyImages   assets/map/enemy_<art> (PixelLab): Skelett, Wolf (64 px),
+#                 Knochenfuerst (Boss, 128 px).
+#   ObjectImages  assets/map/obj_<art>: aus Nikolais Tileset freigestellt
+#                 (doppelte Groesse, Fuesse unten mittig auf der Grundflaeche).
+#
+# Gibt es kein eigenes Bild, malt die Grafik wie bisher den Platzhalter.
+
+- class:
+    name: EnemyImages
+    methods:
+      - def:
+          name: has
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord"]]
+            - return: { call: [kinds.contains, kind] }
+
+      - def:
+          name: extent
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [kind, "bone_lord"] }, true]
+              then:
+                - return: 128
+            - if: [{ call: [<.has, kind] }, true]
+              then:
+                - return: 64
+            - return: 68
+
+- class:
+    name: ObjectImages
+    methods:
+      # [art, breite, hoehe] je Objekt mit eigenem Bild.
+      - def:
+          name: table
+          access: public
+          return: list<string>
+          body:
+            - return: ["house", "tree", "well", "rock", "stall", "cave"]
+
+      - def:
+          name: sizes
+          access: public
+          return: list<i32>
+          body:
+            - return: [132, 120, 92, 96, 64, 80, 42, 34, 76, 66, 100, 92]
+
+      - def:
+          name: has
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [kinds, list<string>, { call: [<.table] }]
+            - return: { call: [kinds.contains, kind] }
+
+      - def:
+          name: width
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [kinds, list<string>, { call: [<.table] }]
+            - decl: [spot, i32, { call: [kinds.index_of, kind] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: 32
+            - decl: [all, list<i32>, { call: [<.sizes] }]
+            - return: { at: [all, { "*": [spot, 2] }] }
+
+      - def:
+          name: height
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [kinds, list<string>, { call: [<.table] }]
+            - decl: [spot, i32, { call: [kinds.index_of, kind] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: 32
+            - decl: [all, list<i32>, { call: [<.sizes] }]
+            - return: { at: [all, { +: [{ "*": [spot, 2] }, 1] }] }
