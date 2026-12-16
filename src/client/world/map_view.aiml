@@ -19,6 +19,7 @@
 - import: "src/shared/world/tile_map.aiml"
 - import: "src/client/world/placeholder_graphics.aiml"
 - import: "src/client/world/hero_animation.aiml"
+- import: "src/client/world/skill_fx.aiml"
 
 - prefab:
     name: MapTile
@@ -76,6 +77,23 @@
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 68, height: 68 }
 
+# Gegnerbilder (PixelLab), Fusspunkt unten mittig (32, 62) bzw. (64, 124).
+- prefab:
+    name: MapEnemy64
+    width: 64
+    height: 64
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 64 }
+
+- prefab:
+    name: MapEnemy128
+    width: 128
+    height: 128
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 128 }
+
 # Runenkreis-Aura (Platzhalter): Boden hinter, Funken vor dem Helden.
 - prefab:
     name: MapAuraBehind
@@ -125,6 +143,8 @@
       - [aura_fore,    prefab_instance, null, { access: public }]
       - [aura_on,      i32, 1, { access: public }]
       - [aura_image,   i32, -1, { access: public }]
+      # Skill-Effekte (SkillFxView); ohne Helden-Bild nur gerechnet.
+      - [effects,      ptr<SkillFxView>, null, { access: public }]
     methods:
       # "bilder" = ImageGraphics (Dateien), sonst PlaceholderGraphics.  Wirkt beim
       # naechsten `build`.
@@ -233,6 +253,9 @@
             - call: [<.tile_x.clear]
             - call: [<.tile_y.clear]
             - call: [<.objects.clear]
+            - if: [{ neq: [<.effects, null] }, true]
+              then:
+                - call: [<.effects.clear]
             - call: [<.object_x.clear]
             - call: [<.object_y.clear]
             - call: [<.object_foot.clear]
@@ -405,6 +428,20 @@
             - call: [<.aura_back.set_visible, shown]
             - call: [<.aura_fore.set_visible, shown]
 
+      # Skill-Effekt abspielen (SkillFxView.play).
+      - def:
+          name: effect_play
+          access: public
+          args: [[kind, FxKind], [from, list<f32>], [target, list<f32>], [hold, f32]]
+          body:
+            - if: [{ eq: [<.effects, null] }, true]
+              then:
+                - set: [<.effects, { new: SkillFxView }]
+                - if: [{ eq: [<.hero, null] }, true]
+                  then:
+                    - set: [<.effects.with_gl, 0]
+            - call: [<.effects.play, kind, from, target, hold]
+
       # Bildname des Helden: Laufbild, wenn er laeuft und die Grafik eins hat.
       - def:
           name: hero_trunk
@@ -478,3 +515,6 @@
                     - set: [<.aura_image, <.animation.aura_frame]
                 - call: [<.aura_back.set_pos, { call: [math.floor, { -: [{ -: [hero_x, 40.0] }, <.camera_x] }] }, { call: [math.floor, { -: [{ -: [hero_y, 14.0] }, <.camera_y] }] }]
                 - call: [<.aura_fore.set_pos, { call: [math.floor, { -: [{ -: [hero_x, 22.0] }, <.camera_x] }] }, { call: [math.floor, { -: [{ -: [hero_y, 18.0] }, <.camera_y] }] }]
+            - if: [{ neq: [<.effects, null] }, true]
+              then:
+                - call: [<.effects.tick, { call: [engine.dt] }, <.camera_x, <.camera_y, <.visible]

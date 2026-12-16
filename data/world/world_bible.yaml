@@ -43,7 +43,7 @@ story:
   dialog_actions: [none, quest_offer, item_give, step_fulfilled]
   need_kinds:    [npc, item, place, enemy]
   positions:           [near, far]
-  enemy_kinds:    [wolf, highwayman, mist_spirit, giant_spider]
+  enemy_kinds:    [wolf, highwayman, mist_spirit, giant_spider, skeleton, bone_lord]
   # names beyond these (pool, no game rules): data/world/item_vocabulary.yaml
   items:    [bread, healing_potion, torch, rope, old_key, grain_sack, letter, amulet, short_sword, wooden_shield, leather_jerkin, walking_boots]
   # things a dialog may visibly place in the room (DialogThing.kind)
@@ -120,6 +120,9 @@ combat:
     - [highwayman,  Highwayman,  2, 2, 1, 2, 3, 3, 2, guarded,              60]
     - [mist_spirit,   Mist Spirit, 2, 1, 2, 1, 4, 2, 2, flees_at_weakness, 50]
     - [giant_spider, Giant Spider, 3, 3, 1, 2, 2, 3, 2, guarded,              56]
+    - [skeleton,     Skeleton,     2, 2, 1, 2, 3, 3, 1, guarded,              50]
+    # boss: big picture (128 px), strong, slow
+    - [bone_lord,    Bone Lord,    6, 6, 3, 5, 6, 5, 4, guarded,              40]
   limits:
     level_max:        10
     attribute_max:     30

@@ -32,6 +32,35 @@
       - [enemy,           string, [[kind, string]]]
       # Laufbild `frame` (0..7) in Blickrichtung, "" = keins (dann Standbild).
       - [hero_walk,        string, [[facing, string], [frame, i32]]]
+      # Kantenlaenge des Gegnerbilds: 68 (wie der Held), 64 oder 128 (Boss).
+      - [enemy_extent,     i32,    [[kind, string]]]
+
+# Gegner mit eigenem Bild (assets/map/enemy_<art>, PixelLab, Platzhalter).
+- class:
+    name: EnemyImages
+    methods:
+      - def:
+          name: has
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord"]]
+            - return: { call: [kinds.contains, kind] }
+
+      - def:
+          name: extent
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [kind, "bone_lord"] }, true]
+              then:
+                - return: 128
+            - if: [{ call: [<.has, kind] }, true]
+              then:
+                - return: 64
+            - return: 68
 
 # Bilddateien (bisheriges Aussehen).
 - class:
@@ -145,6 +174,15 @@
           body:
             - return: "hero_walk_${facing}_${frame}"
 
+      - def:
+          name: enemy_extent
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - return: { call: [own.extent, kind] }
+
       # Fuer NPCs gibt es noch keine Bilder: auch hier der Smiley.
       - def:
           name: npc
@@ -157,13 +195,17 @@
                 - set: [<.cache, { new: PlaceholderCache }]
             - return: { call: [<.cache.ready, "pl_npc", "npc", "smiley", 0, [68, 68]] }
 
-      # Auch fuer Enemy gibt es noch keine Bilder: der Platzhalter.
+      # Gegner: eigenes Bild, wenn es eins gibt, sonst der Platzhalter.
       - def:
           name: enemy
           access: public
           args: [[kind, string]]
           return: string
           body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - if: [{ call: [own.has, kind] }, true]
+              then:
+                - return: "enemy_${kind}"
             - if: [{ eq: [<.cache, null] }, true]
               then:
                 - set: [<.cache, { new: PlaceholderCache }]
