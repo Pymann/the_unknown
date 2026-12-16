@@ -30,6 +30,8 @@
       - [hero,             string, [[facing, string]]]
       - [npc,              string, [[role, string]]]
       - [enemy,           string, [[kind, string]]]
+      # Laufbild `frame` (0..7) in Blickrichtung, "" = keins (dann Standbild).
+      - [hero_walk,        string, [[facing, string], [frame, i32]]]
 
 # Bilddateien (bisheriges Aussehen).
 - class:
@@ -134,6 +136,14 @@
           return: string
           body:
             - return: "hero_${facing}"
+
+      - def:
+          name: hero_walk
+          access: public
+          args: [[facing, string], [frame, i32]]
+          return: string
+          body:
+            - return: "hero_walk_${facing}_${frame}"
 
       # Fuer NPCs gibt es noch keine Bilder: auch hier der Smiley.
       - def:

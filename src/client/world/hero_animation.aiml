@@ -1,0 +1,94 @@
+# HeroAnimation: Laufbild des Helden und Runenkreis-Aura (Platzhalter).
+#
+# Reine Logik ohne Grafik, damit sie ohne Display testbar ist.  MapView ruft
+# `advance` einmal je Bild mit dem Fusspunkt des Helden; hat er sich bewegt,
+# laeuft er (8 Bilder, `frame_s` je Bild), sonst steht er (Bild 0, Standbild).
+# Die Aura dreht sich immer weiter (12 Bilder, `aura_s` je Bild).
+#
+# Die Bilder (assets/map/, erzeugt mit PixelLab, Platzhalter):
+#   hero_walk_<blick>_<0..7>   Laufbilder, 68 x 68 wie hero_<blick>.
+#   aura_behind_<0..11>        Runenkreis am Boden, 80 x 29, hinter dem Helden;
+#                              Fusspunkt bei (40, 14).
+#   aura_front_<0..11>         Funken vor dem Helden, 32 x 24; Fusspunkt (22, 18).
+
+- class:
+    name: HeroAnimation
+    members:
+      - [frame,       i32, 0, { access: public }]
+      - [walking,     i32, 0, { access: public }]
+      - [time,        f32, 0.0, { access: public }]
+      - [frame_s,     f32, 0.1, { access: public }]
+      - [frames,      i32, 8, { access: public }]
+      - [aura_frame,  i32, 0, { access: public }]
+      - [aura_time,   f32, 0.0, { access: public }]
+      - [aura_s,      f32, 0.083, { access: public }]
+      - [aura_frames, i32, 12, { access: public }]
+      - [last_x,      f32, 0.0, { access: public }]
+      - [last_y,      f32, 0.0, { access: public }]
+      - [has_last,    i32, 0, { access: public }]
+    methods:
+      # Neuer Fusspunkt nach `delta` Sekunden.  Rueckgabe: 1, wenn er laeuft.
+      - def:
+          name: advance
+          access: public
+          args: [[pos_x, f32], [pos_y, f32], [delta, f32]]
+          return: i32
+          body:
+            - decl: [moved, f32, 0.0]
+            - if: [{ eq: [<.has_last, 1] }, true]
+              then:
+                - set: [moved, { +: [{ call: [math.abs, { -: [pos_x, <.last_x] }] }, { call: [math.abs, { -: [pos_y, <.last_y] }] }] }]
+            - set: [<.last_x, pos_x]
+            - set: [<.last_y, pos_y]
+            - set: [<.has_last, 1]
+            # Ein Sprung ueber mehr als eine Kachel (Tuer, neue Karte) ist kein Schritt.
+            - if: [{ and: [{ gt: [moved, 0.01] }, { lt: [moved, 32.0] }] }, true]
+              then:
+                - if: [{ eq: [<.walking, 0] }, true]
+                  then:
+                    # Sofort mit dem ersten Schritt beginnen, nicht im Stand.
+                    - set: [<.walking, 1]
+                    - set: [<.frame, 1]
+                    - set: [<.time, 0.0]
+                  else:
+                    - set: [<.time, { +: [<.time, delta] }]
+                - while:
+                    condition: { ge: [<.time, <.frame_s] }
+                    body:
+                      - set: [<.time, { -: [<.time, <.frame_s] }]
+                      - set: [<.frame, { "%": [{ +: [<.frame, 1] }, <.frames] }]
+              else:
+                - set: [<.walking, 0]
+                - set: [<.frame, 0]
+                - set: [<.time, 0.0]
+            - set: [<.aura_time, { +: [<.aura_time, delta] }]
+            - while:
+                condition: { ge: [<.aura_time, <.aura_s] }
+                body:
+                  - set: [<.aura_time, { -: [<.aura_time, <.aura_s] }]
+                  - set: [<.aura_frame, { "%": [{ +: [<.aura_frame, 1] }, <.aura_frames] }]
+            - return: <.walking
+
+      # Nach einem Kartenwechsel: nicht als Schritt werten.
+      - def:
+          name: reset
+          access: public
+          body:
+            - set: [<.has_last, 0]
+            - set: [<.walking, 0]
+            - set: [<.frame, 0]
+            - set: [<.time, 0.0]
+
+      - def:
+          name: aura_behind
+          access: public
+          return: string
+          body:
+            - return: "aura_behind_${<.aura_frame}"
+
+      - def:
+          name: aura_front
+          access: public
+          return: string
+          body:
+            - return: "aura_front_${<.aura_frame}"

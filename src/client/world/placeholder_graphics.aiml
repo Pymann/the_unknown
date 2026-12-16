@@ -98,6 +98,18 @@
                 - return: "hero_${facing}"
             - return: { call: [<.ready, "pl_hero_${facing}", "hero", facing, 0, [68, 68]] }
 
+      # Laufbilder nur mit dem Sprite; das Strichmaennchen steht still.
+      - def:
+          name: hero_walk
+          access: public
+          args: [[facing, string], [frame, i32]]
+          return: string
+          body:
+            - if: [{ eq: [<.hero_image, 1] }, true]
+              then:
+                - return: "hero_walk_${facing}_${frame}"
+            - return: ""
+
       # NPCs: Smiley (eine Grafik fuer alle Rollen).
       - def:
           name: npc
