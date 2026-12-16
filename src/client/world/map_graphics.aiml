@@ -48,6 +48,9 @@
       - [image_b, map<string:i32>, null, { access: public }]
       - [image_h, map<string:i32>, null, { access: public }]
       - [cache,  ptr<PlaceholderCache>, null, { access: public }]
+      # Von PixelLab gemalte Boden-Saetze zeigen?  0: nur die dunklen Saetze
+      # aus assets/map (deren helles Gras passte nicht dazu, 16.12.2026).
+      - [painted_ground, i32, 0, { access: public }]
     methods:
       - def:
           name: setup
@@ -77,7 +80,7 @@
           args: [[sentence_layer, string], [sentence_trunk, string], [layer, string], [mask, i32]]
           return: string
           body:
-            - if: [{ and: [{ gt: [sentence_trunk.len, 0] }, { eq: [sentence_layer, layer] }] }, true]
+            - if: [{ and: [{ eq: [<.painted_ground, 1] }, { gt: [sentence_trunk.len, 0] }, { eq: [sentence_layer, layer] }] }, true]
               then:
                 - decl: [own, string, "${sentence_trunk}_${mask}"]
                 - if: [{ eq: [{ call: [gl.has_texture, own] }, 1] }, true]
