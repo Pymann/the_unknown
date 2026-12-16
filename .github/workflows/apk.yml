@@ -17,6 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Fingerabdruck von android/debug.keystore; jede APK muss damit signiert
+  # sein, sonst laesst sie sich nicht ueber die installierte App spielen.
+  APK_CERT_SHA256: f923b3d03ad1f7aa27e612a178665c9d014afb4663b00c07c75b3d983222c364
   # v2.0.0.22 enthaelt den Schema-Generator mit pointer/merge (aiml PR 166).
   AIML_VERSION: v2.0.0.22
   # Gesetzt: aiml aus dem gruenen CI-Lauf dieses masterv2-Commits statt aus dem
@@ -96,8 +99,18 @@ jobs:
           gradle assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk ../the_unknown.apk
           # Signatur pruefen (v1/v2/v3), sonst lehnt das Telefon die APK ab.
-          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$APKSIGNER" verify --verbose --print-certs ../the_unknown.apk
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${TOOLS}apksigner" verify --verbose --print-certs ../the_unknown.apk | tee /tmp/sig.txt
+          # Update statt Neuinstallation geht nur mit demselben Schluessel und
+          # einem hoeheren versionCode.  Beides hier festhalten.
+          grep -q "SHA-256 digest: ${APK_CERT_SHA256}" /tmp/sig.txt \
+            || { echo "FAIL  APK mit fremdem Schluessel signiert (erwartet ${APK_CERT_SHA256})"; exit 1; }
+          code=$("${TOOLS}aapt2" dump badging ../the_unknown.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          paket=$("${TOOLS}aapt2" dump badging ../the_unknown.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          echo "Paket ${paket}, versionCode ${code}"
+          [ "$paket" = "de.theunknown.client" ] || { echo "FAIL  applicationId geaendert: ${paket}"; exit 1; }
+          # 102 = letzter Bau mit dem alten Schema (GITHUB_RUN_NUMBER).
+          [ "${code:-0}" -gt 102 ] || { echo "FAIL  versionCode ${code} nicht ueber 102"; exit 1; }
 
       # Artefakt nur als Zugabe: ist das Speicherkontingent des Kontos voll,
       # bleibt die Vorab-Version apk-neu der Weg zur APK.
@@ -119,4 +132,5 @@ jobs:
               --notes "Wird bei jedem Push auf main neu gebaut. the_unknown.apk aufs Telefon laden und installieren (Installation aus unbekannten Quellen erlauben)."
           fi
           gh release upload apk-neu the_unknown.apk --clobber
-          gh release edit apk-neu --notes "Gebaut aus ${GITHUB_SHA::7} (Lauf ${GITHUB_RUN_NUMBER}). the_unknown.apk aufs Telefon laden und installieren (Installation aus unbekannten Quellen erlauben)."
+          code=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2" dump badging the_unknown.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          gh release edit apk-neu --notes "Gebaut aus ${GITHUB_SHA::7} (Lauf ${GITHUB_RUN_NUMBER}, versionCode ${code}). the_unknown.apk aufs Telefon laden und ueber die vorhandene App installieren (Installation aus unbekannten Quellen erlauben)."
