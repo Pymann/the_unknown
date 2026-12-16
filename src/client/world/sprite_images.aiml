@@ -6,6 +6,8 @@
 #                 Verwandlung (Skill `transform`), z. B. als Wolf (PixelLab).
 #   ObjectImages  assets/map/obj_<art>: aus Nikolais Tileset freigestellt
 #                 (doppelte Groesse, Fuesse unten mittig auf der Grundflaeche).
+#                 Portal und Tor: Nikolais Runenportal (16.12.2026), Magenta
+#                 freigestellt, auf 80 x 80 verkleinert (doc/assets/portal_source.png).
 #
 # Gibt es kein eigenes Bild, malt die Grafik wie bisher den Platzhalter.
 
@@ -44,14 +46,14 @@
           access: public
           return: list<string>
           body:
-            - return: ["house", "tree", "well", "rock", "stall", "cave"]
+            - return: ["house", "tree", "well", "rock", "stall", "cave", "portal", "gate"]
 
       - def:
           name: sizes
           access: public
           return: list<i32>
           body:
-            - return: [132, 120, 92, 96, 64, 80, 42, 34, 76, 66, 100, 92]
+            - return: [132, 120, 92, 96, 64, 80, 42, 34, 76, 66, 100, 92, 80, 80, 80, 80]
 
       - def:
           name: has
