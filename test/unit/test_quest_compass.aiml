@@ -1,0 +1,233 @@
+# Unit-Test fuer Questziele und Portalschilder (Nikolai, 16.12.2026: "einen
+# offenen Quest findet man nie wieder", "welches Portal wohin fuehrt, ist
+# unklar").  Drei Zonen: Mistford --Norden--> Ashwood --Portal--> Grey Hollow.
+# Ohne Fenster und ohne GL.
+
+- import: "src/client/world/way_marks.aiml"
+- import: "src/client/ui/quest_log.aiml"
+
+- def:
+    name: zone_of
+    args: [[zone_id, string], [name, string]]
+    return: WorldFragment
+    body:
+      - decl: [frag, WorldFragment]
+      - set: [frag.zone.zone_id, "${zone_id}"]
+      - set: [frag.zone.name, "${name}"]
+      - set: [frag.map.width, 20]
+      - set: [frag.map.height, 15]
+      - return: frag
+
+- def:
+    name: exit_of
+    static_off: ["same_arg"]
+    args: [[direction, string], [target, string]]
+    return: ZoneExit
+    body:
+      - decl: [exit, ZoneExit]
+      - set: [exit.direction, "${direction}"]
+      - set: [exit.target_zone_id, "${target}"]
+      - return: exit
+
+- def:
+    name: portal_of
+    static_off: ["same_arg"]
+    args: [[object_id, string], [target, string]]
+    return: MapObject
+    body:
+      - decl: [obj, MapObject]
+      - set: [obj.object_id, "${object_id}"]
+      - set: [obj.kind, "portal"]
+      - set: [obj.pos_x, 10]
+      - set: [obj.pos_y, 4]
+      - set: [obj.width, 2]
+      - set: [obj.height, 2]
+      - set: [obj.door_target_place_id, "${target}"]
+      - return: obj
+
+- def:
+    name: quest_of
+    static_off: ["same_arg"]
+    args: [[kind, string], [target, string]]
+    return: Quest
+    body:
+      - decl: [quest, Quest]
+      - set: [quest.quest_id, "q_${kind}"]
+      - set: [quest.title, "Find ${target}"]
+      - set: [quest.quest_giver_npc, "maren"]
+      - decl: [step, QuestStep]
+      - set: [step.kind, "${kind}"]
+      - set: [step.target_id, "${target}"]
+      - set: [step.count, 1]
+      - set: [step.hint, "Look for ${target}."]
+      - call: [quest.steps.push, step]
+      - return: quest
+
+- def:
+    name: progress_of
+    args: [[status, string]]
+    return: QuestProgress
+    body:
+      - decl: [progress, QuestProgress]
+      - set: [progress.status, "${status}"]
+      - return: progress
+
+- def:
+    name: expect
+    args: [[what, string], [actual, string], [wanted, string]]
+    return: i32
+    body:
+      - if: [{ eq: [actual, wanted] }, true]
+        then:
+          - return: 0
+      - print: ["FAIL ${what}: '${actual}', expected '${wanted}'"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [town, WorldFragment, { call: [zone_of, "mistford", "Mistford"] }]
+      - call: [town.zone.exits.push, { call: [exit_of, "north", "ashwood"] }]
+      - call: [town.zone.exits.push, { call: [exit_of, "east", ""] }]
+      - decl: [maren, Npc]
+      - set: [maren.npc_id, "maren"]
+      - set: [maren.name, "Maren"]
+      - call: [town.npcs.push, maren]
+      - decl: [wood, WorldFragment, { call: [zone_of, "ashwood", "Ashwood"] }]
+      - call: [wood.zone.exits.push, { call: [exit_of, "south", "mistford"] }]
+      - call: [wood.map.objects.push, { call: [portal_of, "wood_portal", "hollow"] }]
+      - decl: [old_portal, MapObject, { call: [portal_of, "old_portal", ""] }]
+      - set: [old_portal.pos_x, 3]
+      - call: [wood.map.objects.push, old_portal]
+      - decl: [hollow, WorldFragment, { call: [zone_of, "hollow", "Grey Hollow"] }]
+      - decl: [tamo, Npc]
+      - set: [tamo.npc_id, "tamo"]
+      - set: [tamo.name, "Tamo"]
+      - call: [hollow.npcs.push, tamo]
+      - decl: [shrine, MapObject, { call: [portal_of, "shrine", ""] }]
+      - set: [shrine.kind, "shrine"]
+      - call: [hollow.map.objects.push, shrine]
+      - decl: [fragments, list<WorldFragment>]
+      - call: [fragments.push, town]
+      - call: [fragments.push, wood]
+      - call: [fragments.push, hollow]
+
+      # 1. Zonen von NPC und Ort, erster Weg
+      - decl: [compass, ptr<QuestCompass>, { new: QuestCompass }]
+      - set: [red, { +: [red, { call: [expect, "npc zone", { call: [compass.npc_zone, fragments, "tamo"] }, "hollow"] }] }]
+      - set: [red, { +: [red, { call: [expect, "unknown npc", { call: [compass.npc_zone, fragments, "nobody"] }, ""] }] }]
+      - set: [red, { +: [red, { call: [expect, "object zone", { call: [compass.place_zone, fragments, "shrine"] }, "hollow"] }] }]
+      - set: [red, { +: [red, { call: [expect, "hop town->hollow", { call: [compass.first_hop, fragments, "mistford", "hollow"] }, "north"] }] }]
+      - set: [red, { +: [red, { call: [expect, "hop wood->hollow", { call: [compass.first_hop, fragments, "ashwood", "hollow"] }, "portal"] }] }]
+      - set: [red, { +: [red, { call: [expect, "hop wood->town", { call: [compass.first_hop, fragments, "ashwood", "mistford"] }, "south"] }] }]
+      - set: [red, { +: [red, { call: [expect, "hop there", { call: [compass.first_hop, fragments, "hollow", "hollow"] }, ""] }] }]
+      - set: [red, { +: [red, { call: [expect, "hop no way", { call: [compass.first_hop, fragments, "hollow", "mistford"] }, "?"] }] }]
+
+      # 2. Quest-Schritte und Text fuers Questbuch
+      - decl: [talk, Quest, { call: [quest_of, "talk_with", "tamo"] }]
+      - if: [{ eq: [{ call: [compass.aim_quest, talk, { call: [progress_of, "done"] }, fragments, "mistford"] }, true] }, true]
+        then:
+          - print: ["FAIL a finished quest still has a target"]
+          - set: [red, { +: [red, 1] }]
+      - call: [compass.aim_quest, talk, { call: [progress_of, "active"] }, fragments, "mistford"]
+      - set: [red, { +: [red, { call: [expect, "talk zone", compass.zone_id, "hollow"] }] }]
+      - set: [red, { +: [red, { call: [expect, "where from town", { call: [compass.where_text, fragments, "mistford"] }, "Grey Hollow, leave to the north"] }] }]
+      - set: [red, { +: [red, { call: [expect, "where from wood", { call: [compass.where_text, fragments, "ashwood"] }, "Grey Hollow, through the portal"] }] }]
+      - set: [red, { +: [red, { call: [expect, "where there", { call: [compass.where_text, fragments, "hollow"] }, "here in Grey Hollow (follow the arrow)"] }] }]
+      - decl: [bring, Quest, { call: [quest_of, "bring", "herb"] }]
+      - call: [compass.aim_quest, bring, { call: [progress_of, "active"] }, fragments, "hollow"]
+      - set: [red, { +: [red, { call: [expect, "bring target", compass.target, "maren"] }] }]
+      - set: [red, { +: [red, { call: [expect, "bring where", { call: [compass.where_text, fragments, "hollow"] }, "Mistford, no known way from here"] }] }]
+      - decl: [lost, Quest, { call: [quest_of, "talk_with", "nobody"] }]
+      - call: [compass.aim_quest, lost, { call: [progress_of, "active"] }, fragments, "mistford"]
+      - set: [red, { +: [red, { call: [expect, "unknown where", { call: [compass.where_text, fragments, "mistford"] }, "not on your map yet"] }] }]
+
+      # Questbuch: "Where:" unter dem Schritt
+      - decl: [book, ptr<QuestBook>, { new: QuestBook }]
+      - call: [book.quests.push, talk]
+      - call: [book.states.push, { call: [progress_of, "active"] }]
+      - decl: [log_window, ptr<QuestLog>, { new: QuestLog }]
+      - call: [log_window.locate, book, fragments, "mistford"]
+      - decl: [log_text, string, { call: [log_window.content, book, town.npcs] }]
+      - if: [{ lt: [{ call: [log_text.index_of, "Where: Grey Hollow, leave to the north"] }, 0] }, true]
+        then:
+          - print: ["FAIL quest log without where line:\n${log_text}"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [book_aim, bool, { call: [compass.aim, book, fragments, "ashwood"] }]
+      - if: [{ or: [{ eq: [book_aim, false] }, { neq: [compass.zone_id, "hollow"] }] }, true]
+        then:
+          - print: ["FAIL aim over the book: '${compass.zone_id}'"]
+          - set: [red, { +: [red, 1] }]
+
+      # 3. WayMarks: Pfeilrichtung, Pfeilbild, Portalschilder
+      - decl: [marks, ptr<WayMarks>, { new: WayMarks }]
+      - call: [marks.setup]
+      - decl: [sectors, list<i32>]
+      - call: [sectors.push, { call: [marks.sector, 10.0, 0.0] }]
+      - call: [sectors.push, { call: [marks.sector, 5.0, 5.0] }]
+      - call: [sectors.push, { call: [marks.sector, 0.0, 10.0] }]
+      - call: [sectors.push, { call: [marks.sector, -10.0, 1.0] }]
+      - call: [sectors.push, { call: [marks.sector, 0.5, -10.0] }]
+      - call: [sectors.push, { call: [marks.sector, 7.0, -6.0] }]
+      - decl: [wanted, list<i32>, [0, 1, 2, 4, 6, 7]]
+      - decl: [s_idx, i32, 0]
+      - while:
+          condition: { lt: [s_idx, wanted.len] }
+          body:
+            - decl: [got, i32, { at: [sectors, s_idx] }]
+            - decl: [want, i32, { at: [wanted, s_idx] }]
+            - if: [{ neq: [got, want] }, true]
+              then:
+                - print: ["FAIL sector ${s_idx}: ${got}, expected ${want}"]
+                - set: [red, { +: [red, 1] }]
+            - set: [s_idx, { +: [s_idx, 1] }]
+      # Pfeil nach Osten: Spitze rechts gefuellt, links davon nichts
+      - if: [{ neq: [{ call: [marks.arrow_point, 0, 12, 8] }, 1] }, true]
+        then:
+          - print: ["FAIL east arrow has no tip"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [marks.arrow_point, 0, 2, 2] }, 0] }, true]
+        then:
+          - print: ["FAIL east arrow fills the corner"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [to_hollow, MapObject, { at: [wood.map.objects, 0] }]
+      - decl: [unused, MapObject, { at: [wood.map.objects, 1] }]
+      - set: [red, { +: [red, { call: [expect, "portal tag", { call: [marks.tag_text, to_hollow, fragments] }, "TO GREY HOLLOW"] }] }]
+      - set: [red, { +: [red, { call: [expect, "unused portal tag", { call: [marks.tag_text, unused, fragments] }, "UNKNOWN"] }] }]
+
+      # 4. Zielpunkt auf der Karte: vom Startort zum Nordrand, im Wald zum Portal
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - call: [scene.load, town, 0]
+      - call: [marks.compass.aim_quest, talk, { call: [progress_of, "active"] }, fragments, "mistford"]
+      - call: [marks.aim_point, scene, field, fragments]
+      - if: [{ or: [{ neq: [marks.aim_ok, 1] }, { gt: [marks.aim_y, 16.5] }] }, true]
+        then:
+          - print: ["FAIL town aim ${marks.aim_ok} at ${marks.aim_x},${marks.aim_y}, expected the north edge"]
+          - set: [red, { +: [red, 1] }]
+      - call: [scene.load, wood, 0]
+      - call: [marks.aim_point, scene, field, fragments]
+      - if: [{ or: [{ neq: [marks.aim_ok, 1] }, { neq: [marks.aim_x, 352.0] }, { neq: [marks.aim_y, 192.0] }] }, true]
+        then:
+          - print: ["FAIL wood aim ${marks.aim_ok} at ${marks.aim_x},${marks.aim_y}, expected the portal (352,192)"]
+          - set: [red, { +: [red, 1] }]
+
+      # 5. NPC im Haus des Startorts: Pfeil zur Tuer des Gasthauses (3+1, 3+2)
+      - decl: [inn_text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, inn_text, "WorldFragment"] }]
+      - call: [scene.load, start, 0]
+      - decl: [inn_quest, Quest, { call: [quest_of, "talk_with", "start_town_innkeeper"] }]
+      - call: [marks.compass.aim_quest, inn_quest, { call: [progress_of, "active"] }, fragments, "start_town"]
+      - set: [marks.compass.zone_id, "start_town"]
+      - call: [marks.aim_point, scene, field, fragments]
+      - if: [{ or: [{ neq: [marks.aim_ok, 1] }, { neq: [marks.aim_x, 144.0] }, { neq: [marks.aim_y, 192.0] }] }, true]
+        then:
+          - print: ["FAIL inn aim ${marks.aim_ok} at ${marks.aim_x},${marks.aim_y}, expected the inn door (144,192)"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok quest compass"]
+      - return: red

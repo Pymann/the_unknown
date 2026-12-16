@@ -6,9 +6,12 @@
 # scrollen (Rad, Leiste).  Den Inhalt baut `content` ohne GL; er hat einen
 # eigenen Unit-Test.  Quest-Texte sind Daten: "|" bricht in einer textbox
 # eine Zeile um und wird deshalb zu "/".
+# Unter dem Schritt steht "Where: ...": Zielzone und erster Weg dorthin
+# (QuestCompass, gefuellt von `locate` vor `show`).
 
 - import: "src/client/ui/frame_painter.aiml"
 - import: "src/client/story/quest_book.aiml"
+- import: "src/client/story/quest_compass.aiml"
 - import: "src/shared/world/place.aiml"
 
 - prefab:
@@ -26,7 +29,28 @@
     name: QuestLog
     members:
       - [panel, prefab_instance, null, { access: public }]
+      # je Quest im Buch ein "Where"-Text ("" = keiner)
+      - [where_texts, list<string>, null, { access: public }]
     methods:
+      # Wo die aktiven Quests weitergehen, von der Zone `here` aus.
+      - def:
+          name: locate
+          access: public
+          args: [[book, ref<QuestBook>], [fragments, list<WorldFragment>], [here, string]]
+          body:
+            - call: [<.where_texts.clear]
+            - decl: [compass, ptr<QuestCompass>, { new: QuestCompass }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.quests.len] }
+                body:
+                  - decl: [text, string, ""]
+                  - if: [{ call: [compass.aim_quest, { at: [book.quests, idx] }, { at: [book.states, idx] }, fragments, here] }, true]
+                    then:
+                      - set: [text, { call: [compass.where_text, fragments, here] }]
+                  - call: [<.where_texts.push, text]
+                  - set: [idx, { +: [idx, 1] }]
+
       - def:
           name: build
           access: public
@@ -95,6 +119,12 @@
                             then:
                               - set: [active, "${active} (${progress.counter}/${step.count})"]
                           - set: [active, "${active}\n"]
+                          - if: [{ lt: [idx, <.where_texts.len] }, true]
+                            then:
+                              - decl: [where, string, { call: [<.clean, { at: [<.where_texts, idx] }] }]
+                              - if: [{ gt: [where.len, 0] }, true]
+                                then:
+                                  - set: [active, "${active}  Where: ${where}\n"]
                       - set: [active, "${active}\n"]
                   - if: [{ eq: [kind, 1] }, true]
                     then:

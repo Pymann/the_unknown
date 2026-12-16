@@ -32,6 +32,7 @@
 - import: "src/client/ui/attribute_points.aiml"
 - import: "src/client/world/special_places.aiml"
 - import: "src/client/ui/skill_sheet.aiml"
+- import: "src/client/world/way_marks.aiml"
 
 - class:
     name: GameUi
@@ -92,6 +93,8 @@
       # skills: insights, lore items, the AI writing them; focus sliders (SKILLS)
       - [skill_play,  ptr<SkillPlay>, null, { access: public }]
       - [skill_sheet, ptr<SkillSheet>, null, { access: public }]
+      # quest arrow at the hero, portal labels (WayMarks)
+      - [way,        ptr<WayMarks>, null, { access: public }]
     methods:
       # Fenster oeffnen und alles anlegen.  0 = ok, 1 = kein Fenster.
       - def:
@@ -157,6 +160,8 @@
             - set: [<.points.start_value, <.attributes.base]
             - call: [<.points.build, <.painter, <.start.layout]
             - call: [<.quest_log.build, <.painter]
+            - set: [<.way, { new: WayMarks }]
+            - call: [<.way.build]
             - set: [<.skill_play, { new: SkillPlay }]
             - call: [<.skill_play.setup]
             - set: [<.skill_play.ai_client, <.story.ai_client]
@@ -773,6 +778,7 @@
                 - call: [<.talk]
             - if: [{ eq: [button, 4] }, true]
               then:
+                - call: [<.quest_log.locate, <.story.quest_book, <.travel.fragments, <.world.fragment.zone.zone_id]
                 - call: [<.quest_log.show, <.story.quest_book, <.world.fragment.npcs, { call: [lay.window_x, 320, 58] }, { call: [lay.window_y, 300, 104] }]
             - if: [{ eq: [button, 5] }, true]
               then:
@@ -1372,6 +1378,7 @@
             - call: [<.combat_tick]
             - call: [<.quest_world_tick]
             - call: [<.combat.tick]
+            - call: [<.way.tick, <.world, <.field, <.story.quest_book, <.travel.fragments]
             - decl: [button, i32, { call: [<.hud.tick] }]
             - if: [{ ge: [button, 0] }, true]
               then:

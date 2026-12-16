@@ -196,6 +196,29 @@ Wer neben einem Ding steht, das ein aktueller Schritt verlangt, sammelt es
 Ereignis geht ans QuestBook.  Sammeldinge haben Platzhalter-Grafiken (Pilz,
 Kraut, Beeren).
 
+## Wegweiser: Quest-Pfeil, "Where" im Questbuch, Portalschilder (16.12.2026)
+
+Nikolai: "einen offenen Quest findet man nie wieder", "welches Portal zu
+welchem fuehrt, ist unklar".
+
+- `QuestCompass` (`src/client/story/quest_compass.aiml`, ohne GL) bestimmt fuer
+  den aktuellen Schritt der ersten aktiven Quest die Zielzone: `talk_with` die
+  Zone des NPC, `bring` die des Auftraggebers, `go_to` die Zone des Ortes oder
+  Objekts, sonst die aktuelle Zone (QuestWorld stellt Gegner und Dinge dorthin).
+  `first_hop` sucht per Breitensuche ueber bekannte Ausgaenge und benutzte
+  Portale den ersten Schritt ("north" ... oder "portal" mit `via` = object_id).
+- Questbuch: unter jedem Schritt "Where: ..." (`QuestLog.locate`), z. B.
+  "Grey Hollow, leave to the north", "..., through the portal",
+  "here in Mistford (follow the arrow)", "not on your map yet".
+- `WayMarks` (`src/client/world/way_marks.aiml`): goldener Pfeil (acht
+  Richtungen) am Helden zum Ziel: NPC auf der Karte, sonst Tuer seines Hauses;
+  Ort, naechster passender Gegner oder naechstes Ding; in einer anderen Zone
+  der Ausgang oder das Portal des ersten Schritts; drinnen der Ausgang.  Nah
+  am Ziel verschwindet er.
+- Ueber jedem Portal und Tor steht "TO <ZONE>" oder "UNKNOWN", solange es nie
+  benutzt wurde.
+- Test: `test/unit/test_quest_compass.aiml`.
+
 ## Schritte
 
 1. [x] Models, Kataloge, Faktenbasis, StoryValidator (`test/unit/test_story_validator.aiml`)

@@ -1,0 +1,261 @@
+# QuestCompass: wohin der naechste Quest-Schritt fuehrt (Nikolai,
+# 16.12.2026: "einen offenen Quest findet man nie wieder").
+#
+# Reine Logik ohne GL.  Aus dem aktuellen Schritt einer aktiven Quest und den
+# bekannten Zonen (Fragmente des Geraets) folgt die Zielzone:
+#   talk_with  die Zone des NPC
+#   bring      zurueck zum Auftraggeber
+#   go_to      die Zone des Ortes (oder die Zone selbst)
+#   defeat, gather, examine  hier (QuestWorld stellt sie in die aktuelle Zone)
+# `first_hop` sucht ueber bekannte Ausgaenge und Portale den ersten Schritt
+# dorthin (Breitensuche); WayMarks zeigt daraus den Pfeil am Helden, das
+# Questbuch den Text "Where: ...".
+
+- import: "src/client/story/quest_book.aiml"
+- import: "src/shared/world/world_fragment.aiml"
+
+- class:
+    name: QuestCompass
+    members:
+      - [zone_id, string, "", { access: public }]
+      - [kind,    string, "", { access: public }]
+      - [target,  string, "", { access: public }]
+      - [title,   string, "", { access: public }]
+      # object_id des Portals, wenn first_hop "portal" sagt
+      - [via,     string, "", { access: public }]
+    methods:
+      # Zone des NPC, "" = unbekannt.
+      - def:
+          name: npc_zone
+          access: public
+          args: [[fragments, list<WorldFragment>], [npc_id, string]]
+          return: string
+          body:
+            - decl: [f_idx, i32, 0]
+            - while:
+                condition: { lt: [f_idx, fragments.len] }
+                body:
+                  - decl: [frag, WorldFragment, { at: [fragments, f_idx] }]
+                  - decl: [n_idx, i32, 0]
+                  - while:
+                      condition: { lt: [n_idx, frag.npcs.len] }
+                      body:
+                        - decl: [npc, Npc, { at: [frag.npcs, n_idx] }]
+                        - if: [{ eq: [npc.npc_id, npc_id] }, true]
+                          then:
+                            - return: "${frag.zone.zone_id}"
+                        - set: [n_idx, { +: [n_idx, 1] }]
+                  - set: [f_idx, { +: [f_idx, 1] }]
+            - return: ""
+
+      # Zone eines Ortes (Place, Objekt) oder die Zone selbst; "" = unbekannt.
+      - def:
+          name: place_zone
+          access: public
+          args: [[fragments, list<WorldFragment>], [place_id, string]]
+          return: string
+          body:
+            - decl: [f_idx, i32, 0]
+            - while:
+                condition: { lt: [f_idx, fragments.len] }
+                body:
+                  - decl: [frag, WorldFragment, { at: [fragments, f_idx] }]
+                  - if: [{ eq: [frag.zone.zone_id, place_id] }, true]
+                    then:
+                      - return: "${frag.zone.zone_id}"
+                  - decl: [p_idx, i32, 0]
+                  - while:
+                      condition: { lt: [p_idx, frag.places.len] }
+                      body:
+                        - decl: [place, Place, { at: [frag.places, p_idx] }]
+                        - if: [{ eq: [place.place_id, place_id] }, true]
+                          then:
+                            - return: "${frag.zone.zone_id}"
+                        - set: [p_idx, { +: [p_idx, 1] }]
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, frag.map.objects.len] }
+                      body:
+                        - decl: [obj, MapObject, { at: [frag.map.objects, o_idx] }]
+                        - if: [{ eq: [obj.object_id, place_id] }, true]
+                          then:
+                            - return: "${frag.zone.zone_id}"
+                        - set: [o_idx, { +: [o_idx, 1] }]
+                  - set: [f_idx, { +: [f_idx, 1] }]
+            - return: ""
+
+      - def:
+          name: zone_name
+          access: public
+          args: [[fragments, list<WorldFragment>], [zone_id, string]]
+          return: string
+          body:
+            - decl: [f_idx, i32, 0]
+            - while:
+                condition: { lt: [f_idx, fragments.len] }
+                body:
+                  - decl: [frag, WorldFragment, { at: [fragments, f_idx] }]
+                  - if: [{ eq: [frag.zone.zone_id, zone_id] }, true]
+                    then:
+                      - return: "${frag.zone.name}"
+                  - set: [f_idx, { +: [f_idx, 1] }]
+            - return: "an unknown place"
+
+      # Erster Schritt von `from` nach `to`: "north", "east", "south", "west",
+      # "portal"; "" = schon da; "?" = kein bekannter Weg.
+      - def:
+          name: first_hop
+          access: public
+          args: [[fragments, list<WorldFragment>], [from, string], [goal, string]]
+          return: string
+          body:
+            - set: [<.via, ""]
+            - if: [{ eq: [from, goal] }, true]
+              then:
+                - return: ""
+            - decl: [queue, list<string>]
+            - decl: [hops, list<string>]
+            - decl: [hop_vias, list<string>]
+            - decl: [seen, list<string>]
+            - call: [queue.push, "${from}"]
+            - call: [hops.push, ""]
+            - call: [hop_vias.push, ""]
+            - call: [seen.push, "${from}"]
+            - decl: [passages, list<string>, ["portal", "gate"]]
+            - decl: [head, i32, 0]
+            - while:
+                condition: { lt: [head, queue.len] }
+                body:
+                  - decl: [here, string, { at: [queue, head] }]
+                  - decl: [hop, string, { at: [hops, head] }]
+                  - decl: [hop_via, string, { at: [hop_vias, head] }]
+                  - decl: [f_idx, i32, 0]
+                  - while:
+                      condition: { lt: [f_idx, fragments.len] }
+                      body:
+                        - decl: [frag, WorldFragment, { at: [fragments, f_idx] }]
+                        - if: [{ eq: [frag.zone.zone_id, here] }, true]
+                          then:
+                            - decl: [nexts, list<string>]
+                            - decl: [ways, list<string>]
+                            - decl: [vias, list<string>]
+                            - decl: [e_idx, i32, 0]
+                            - while:
+                                condition: { lt: [e_idx, frag.zone.exits.len] }
+                                body:
+                                  - decl: [exit, ZoneExit, { at: [frag.zone.exits, e_idx] }]
+                                  - if: [{ gt: [exit.target_zone_id.len, 0] }, true]
+                                    then:
+                                      - call: [nexts.push, "${exit.target_zone_id}"]
+                                      - call: [ways.push, "${exit.direction}"]
+                                      - call: [vias.push, ""]
+                                  - set: [e_idx, { +: [e_idx, 1] }]
+                            - decl: [o_idx, i32, 0]
+                            - while:
+                                condition: { lt: [o_idx, frag.map.objects.len] }
+                                body:
+                                  - decl: [obj, MapObject, { at: [frag.map.objects, o_idx] }]
+                                  - if: [{ and: [{ call: [passages.contains, obj.kind] }, { gt: [obj.door_target_place_id.len, 0] }] }, true]
+                                    then:
+                                      - call: [nexts.push, "${obj.door_target_place_id}"]
+                                      - call: [ways.push, "portal"]
+                                      - call: [vias.push, "${obj.object_id}"]
+                                  - set: [o_idx, { +: [o_idx, 1] }]
+                            - decl: [n_idx, i32, 0]
+                            - while:
+                                condition: { lt: [n_idx, nexts.len] }
+                                body:
+                                  - decl: [next, string, { at: [nexts, n_idx] }]
+                                  - decl: [way, string, { at: [ways, n_idx] }]
+                                  - decl: [way_via, string, { at: [vias, n_idx] }]
+                                  - if: [{ gt: [hop.len, 0] }, true]
+                                    then:
+                                      - set: [way, "${hop}"]
+                                      - set: [way_via, "${hop_via}"]
+                                  - if: [{ eq: [next, goal] }, true]
+                                    then:
+                                      - set: [<.via, way_via]
+                                      - return: way
+                                  - if: [{ eq: [{ call: [seen.contains, next] }, false] }, true]
+                                    then:
+                                      - call: [seen.push, "${next}"]
+                                      - call: [queue.push, "${next}"]
+                                      - call: [hops.push, "${way}"]
+                                      - call: [hop_vias.push, "${way_via}"]
+                                  - set: [n_idx, { +: [n_idx, 1] }]
+                        - set: [f_idx, { +: [f_idx, 1] }]
+                  - set: [head, { +: [head, 1] }]
+            - return: "?"
+
+      # Ziel des aktuellen Schritts einer Quest setzen.  false = nichts offen.
+      - def:
+          name: aim_quest
+          access: public
+          args: [[quest, Quest], [progress, QuestProgress], [fragments, list<WorldFragment>], [here, string]]
+          return: bool
+          body:
+            - if: [{ or: [{ neq: [progress.status, "active"] }, { ge: [progress.step_idx, quest.steps.len] }] }, true]
+              then:
+                - return: false
+            - decl: [step, QuestStep, { at: [quest.steps, progress.step_idx] }]
+            - set: [<.kind, "${step.kind}"]
+            - set: [<.target, "${step.target_id}"]
+            - set: [<.title, "${quest.title}"]
+            - set: [<.zone_id, "${here}"]
+            - decl: [far_kinds, list<string>, ["talk_with", "bring", "go_to"]]
+            - decl: [far, i32, { call: [far_kinds.index_of, step.kind] }]
+            - if: [{ eq: [far, 0] }, true]
+              then:
+                - set: [<.zone_id, { call: [<.npc_zone, fragments, step.target_id] }]
+            - if: [{ eq: [far, 1] }, true]
+              then:
+                - set: [<.target, "${quest.quest_giver_npc}"]
+                - set: [<.zone_id, { call: [<.npc_zone, fragments, quest.quest_giver_npc] }]
+            - if: [{ eq: [far, 2] }, true]
+              then:
+                - set: [<.zone_id, { call: [<.place_zone, fragments, step.target_id] }]
+            - return: true
+
+      # Erste aktive Quest mit offenem Schritt.
+      - def:
+          name: aim
+          access: public
+          args: [[book, ref<QuestBook>], [fragments, list<WorldFragment>], [here, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.quests.len] }
+                body:
+                  - if: [{ call: [<.aim_quest, { at: [book.quests, idx] }, { at: [book.states, idx] }, fragments, here] }, true]
+                    then:
+                      - return: true
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.zone_id, ""]
+            - set: [<.kind, ""]
+            - return: false
+
+      # Text fuer das Questbuch nach `aim_quest`.
+      - def:
+          name: where_text
+          access: public
+          args: [[fragments, list<WorldFragment>], [here, string]]
+          return: string
+          body:
+            - if: [{ eq: [<.zone_id.len, 0] }, true]
+              then:
+                - return: "not on your map yet"
+            - decl: [name, string, { call: [<.zone_name, fragments, <.zone_id] }]
+            - if: [{ eq: [<.zone_id, here] }, true]
+              then:
+                - return: "here in ${name} (follow the arrow)"
+            - decl: [hop, string, { call: [<.first_hop, fragments, here, <.zone_id] }]
+            - decl: [odd_hops, list<string>, ["?", "portal"]]
+            - decl: [odd, i32, { call: [odd_hops.index_of, hop] }]
+            - if: [{ eq: [odd, 0] }, true]
+              then:
+                - return: "${name}, no known way from here"
+            - if: [{ eq: [odd, 1] }, true]
+              then:
+                - return: "${name}, through the portal"
+            - return: "${name}, leave to the ${hop}"

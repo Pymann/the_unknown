@@ -1,0 +1,460 @@
+# WayMarks: Wegweiser auf der Karte (Nikolai, 16.12.2026).
+#
+#   - Ein goldener Pfeil (16x16, doppelt gross) am Helden zeigt zum naechsten Quest-Ziel: in der
+#     Zone auf NPC, Ort, Gegner oder Sammelding; sonst auf den Ausgang (oder
+#     das Portal), ueber den der bekannte Weg dorthin fuehrt (QuestCompass);
+#     drinnen auf den Ausgang des Hauses.  Nah am Ziel verschwindet er.
+#   - Ueber jedem Portal und Tor steht, wohin es fuehrt ("TO ASHWOOD"), oder
+#     "UNKNOWN", solange es noch nie benutzt wurde.
+#
+# `aim_point` (welcher Kartenpunkt) und `sector` (welcher Pfeil) sind ohne GL
+# testbar; `build` und `tick` legen Bilder an und bewegen sie mit der Kamera.
+
+- import: "src/client/world/combat_field.aiml"
+- import: "src/client/story/quest_compass.aiml"
+
+- prefab:
+    name: QuestArrow
+    width: 32
+    height: 32
+    input_transparent: true
+    children:
+      # 16x16-Bild doppelt gross (scharf, NEAREST)
+      - { name: arrow_image, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 32 }
+
+- prefab:
+    name: PortalTag
+    width: 160
+    height: 14
+    input_transparent: true
+    children:
+      - { name: tag_base, type: rect, pos_x: 0, pos_y: 0, width: 160, height: 14, bg_color: 0x00000000 }
+      - { name: tag_text, type: label, pos_x: 0, pos_y: 3, width: 160, height: 10, anchor: center, label: "", color: 0xE8C8FFFF, font: "press_start", font_size: 8 }
+
+- class:
+    name: WayMarks
+    members:
+      - [compass,  ptr<QuestCompass>, null, { access: public }]
+      - [arrow,    prefab_instance, null, { access: public }]
+      - [arrow_tex, list<gl_texture>, null, { access: public }]
+      - [arrow_shown, i32, -1, { access: public }]
+      - [tags,     list<prefab_instance>, null, { access: public }]
+      - [tag_x,    list<f32>, null, { access: public }]
+      - [tag_y,    list<f32>, null, { access: public }]
+      - [tags_key, string, "-", { access: public }]
+      # Ergebnis von aim_point: Kartenpixel, aim_ok 0 = kein Ziel
+      - [aim_x,    f32, 0.0, { access: public }]
+      - [aim_y,    f32, 0.0, { access: public }]
+      - [aim_ok,   i32, 0, { access: public }]
+      - [with_gl,  i32, 1, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ eq: [<.compass, null] }, true]
+              then:
+                - set: [<.compass, { new: QuestCompass }]
+
+      # Pfeilrichtung 0..7 (O, SO, S, SW, W, NW, N, NO; y nach unten).
+      - def:
+          name: sector
+          access: public
+          args: [[d_x, f32], [d_y, f32]]
+          return: i32
+          body:
+            - decl: [dir_x, list<f32>, [1.0, 0.7071, 0.0, -0.7071, -1.0, -0.7071, 0.0, 0.7071]]
+            - decl: [dir_y, list<f32>, [0.0, 0.7071, 1.0, 0.7071, 0.0, -0.7071, -1.0, -0.7071]]
+            - decl: [best, i32, 0]
+            - decl: [best_dot, f32, -100000.0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 8] }
+                body:
+                  - decl: [dot, f32, { +: [{ "*": [d_x, { at: [dir_x, idx] }] }, { "*": [d_y, { at: [dir_y, idx] }] }] }]
+                  - if: [{ gt: [dot, best_dot] }, true]
+                    then:
+                      - set: [best_dot, dot]
+                      - set: [best, idx]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: best
+
+      # Pixel (p_x, p_y) des Pfeils `dir` in 16x16: 0 leer, 1 Gold, 2 Kontur.
+      - def:
+          name: arrow_point
+          access: public
+          args: [[dir, i32], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.arrow_fill, dir, p_x, p_y] }, 1] }, true]
+              then:
+                - return: 1
+            - decl: [d_y, i32, -1]
+            - while:
+                condition: { le: [d_y, 1] }
+                body:
+                  - decl: [d_x, i32, -1]
+                  - while:
+                      condition: { le: [d_x, 1] }
+                      body:
+                        - if: [{ eq: [{ call: [<.arrow_fill, dir, { +: [p_x, d_x] }, { +: [p_y, d_y] }] }, 1] }, true]
+                          then:
+                            - return: 2
+                        - set: [d_x, { +: [d_x, 1] }]
+                  - set: [d_y, { +: [d_y, 1] }]
+            - return: 0
+
+      - def:
+          name: arrow_fill
+          access: public
+          args: [[dir, i32], [p_x, i32], [p_y, i32]]
+          return: i32
+          body:
+            - decl: [dir_x, list<f32>, [1.0, 0.7071, 0.0, -0.7071, -1.0, -0.7071, 0.0, 0.7071]]
+            - decl: [dir_y, list<f32>, [0.0, 0.7071, 1.0, 0.7071, 0.0, -0.7071, -1.0, -0.7071]]
+            - decl: [r_x, f32, { -: [{ cast: [p_x, f32] }, 7.5] }]
+            - decl: [r_y, f32, { -: [{ cast: [p_y, f32] }, 7.5] }]
+            - decl: [along, f32, { +: [{ "*": [r_x, { at: [dir_x, dir] }] }, { "*": [r_y, { at: [dir_y, dir] }] }] }]
+            - decl: [across, f32, { call: [math.abs, { -: [{ "*": [r_x, { at: [dir_y, dir] }] }, { "*": [r_y, { at: [dir_x, dir] }] }] }] }]
+            # Spitze: along 0..6, Breite nimmt nach vorn ab
+            - if: [{ and: [{ ge: [along, -1.0] }, { le: [along, 6.0] }, { le: [across, { "*": [{ -: [6.0, along] }, 0.85] }] }] }, true]
+              then:
+                - return: 1
+            # Schaft
+            - if: [{ and: [{ ge: [along, -6.0] }, { lt: [along, -1.0] }, { le: [across, 1.6] }] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      - def:
+          name: arrow_texture
+          access: public
+          args: [[dir, i32]]
+          return: gl_texture
+          body:
+            - decl: [pixel, buffer]
+            - call: [pixel.alloc, 1024]
+            # Zeilen von unten nach oben (spec/43_2 §5.1)
+            - decl: [row, i32, 15]
+            - while:
+                condition: { ge: [row, 0] }
+                body:
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, 16] }
+                      body:
+                        - decl: [value, i32, { call: [<.arrow_point, dir, column, row] }]
+                        - decl: [red, u8, 0]
+                        - decl: [green, u8, 0]
+                        - decl: [blue, u8, 0]
+                        - decl: [alpha, u8, 0]
+                        - if: [{ eq: [value, 1] }, true]
+                          then:
+                            - set: [red, 255]
+                            - set: [green, 216]
+                            - set: [blue, 107]
+                            - set: [alpha, 255]
+                        - if: [{ eq: [value, 2] }, true]
+                          then:
+                            - set: [red, 11]
+                            - set: [green, 11]
+                            - set: [blue, 26]
+                            - set: [alpha, 230]
+                        - call: [pixel.write, red, u8]
+                        - call: [pixel.write, green, u8]
+                        - call: [pixel.write, blue, u8]
+                        - call: [pixel.write, alpha, u8]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { -: [row, 1] }]
+            - decl: [tex, gl_texture, { call: [gl.create_texture, 16, 16, pixel] }]
+            - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+            - return: tex
+
+      - def:
+          name: build
+          access: public
+          body:
+            - call: [<.setup]
+            - set: [<.arrow, { call: [engine.instantiate, "QuestArrow"] }]
+            - call: [<.arrow.set_z, 6]
+            - call: [<.arrow.set_visible, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 8] }
+                body:
+                  - call: [<.arrow_tex.push, { call: [<.arrow_texture, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Kartenpunkt eines Ausgangs: Mitte der Seite, eine halbe Kachel innen.
+      - def:
+          name: edge_point
+          access: public
+          args: [[map, TileMap], [direction, string]]
+          body:
+            - decl: [width, f32, { cast: [{ "*": [map.width, 32] }, f32] }]
+            - decl: [height, f32, { cast: [{ "*": [map.height, 32] }, f32] }]
+            - set: [<.aim_x, { "/": [width, 2.0] }]
+            - set: [<.aim_y, { "/": [height, 2.0] }]
+            - set: [<.aim_ok, 1]
+            - decl: [sides, list<string>, ["north", "south", "west", "east"]]
+            - decl: [side, i32, { call: [sides.index_of, direction] }]
+            - if: [{ eq: [side, 0] }, true]
+              then:
+                - set: [<.aim_y, 16.0]
+            - if: [{ eq: [side, 1] }, true]
+              then:
+                - set: [<.aim_y, { -: [height, 16.0] }]
+            - if: [{ eq: [side, 2] }, true]
+              then:
+                - set: [<.aim_x, 16.0]
+            - if: [{ eq: [side, 3] }, true]
+              then:
+                - set: [<.aim_x, { -: [width, 16.0] }]
+
+      # Naechstes Objekt der Art `kind` (oder mit object_id `ident`, wenn
+      # gesetzt) zum Helden; aim_ok 0, wenn keins da ist.
+      - def:
+          name: object_point
+          access: public
+          args: [[scene, ref<WorldScene>], [kind, string], [ident, string]]
+          body:
+            - decl: [best, f32, 100000000.0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - decl: [hit, bool, false]
+                  - if: [{ and: [{ gt: [kind.len, 0] }, { eq: [obj.kind, kind] }] }, true]
+                    then:
+                      - set: [hit, true]
+                  - if: [{ and: [{ gt: [ident.len, 0] }, { eq: [obj.object_id, ident] }] }, true]
+                    then:
+                      - set: [hit, true]
+                  - if: [{ eq: [hit, true] }, true]
+                    then:
+                      - decl: [o_x, f32, { cast: [{ +: [{ "*": [obj.pos_x, 32] }, { "*": [obj.width, 16] }] }, f32] }]
+                      - decl: [o_y, f32, { cast: [{ "*": [{ +: [obj.pos_y, obj.height] }, 32] }, f32] }]
+                      - decl: [d_x, f32, { -: [o_x, scene.hero.pos_x] }]
+                      - decl: [d_y, f32, { -: [o_y, scene.hero.pos_y] }]
+                      - decl: [square, f32, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }]
+                      - if: [{ lt: [square, best] }, true]
+                        then:
+                          - set: [best, square]
+                          - set: [<.aim_x, o_x]
+                          - set: [<.aim_y, o_y]
+                          - set: [<.aim_ok, 1]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Tuer des Hauses, in dem der NPC `npc_id` wohnt (aim_ok 0 = keins).
+      - def:
+          name: door_point
+          access: public
+          args: [[scene, ref<WorldScene>], [npc_id, string]]
+          body:
+            - decl: [home, string, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [scene.fragment.npcs, idx] }]
+                  - if: [{ eq: [npc.npc_id, npc_id] }, true]
+                    then:
+                      - set: [home, "${npc.place_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [home.len, 0] }, true]
+              then:
+                - return: null
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - if: [{ and: [{ eq: [obj.has_door, true] }, { eq: [obj.door_target_place_id, home] }] }, true]
+                    then:
+                      - set: [<.aim_x, { cast: [{ +: [{ "*": [{ +: [obj.pos_x, obj.door_dx] }, 32] }, 16] }, f32] }]
+                      - set: [<.aim_y, { cast: [{ "*": [{ +: [{ +: [obj.pos_y, obj.door_dy] }, 1] }, 32] }, f32] }]
+                      - set: [<.aim_ok, 1]
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Wohin der Pfeil zeigt (Kartenpixel) nach compass.aim; Ergebnis in aim_*.
+      - def:
+          name: aim_point
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [fragments, list<WorldFragment>]]
+          body:
+            - set: [<.aim_ok, 0]
+            - decl: [here, string, "${scene.fragment.zone.zone_id}"]
+            - if: [{ eq: [<.compass.zone_id.len, 0] }, true]
+              then:
+                - return: null
+            # NPC auf dieser Karte (draussen oder im Haus)?
+            - decl: [npc_kinds, list<string>, ["talk_with", "bring"]]
+            - if: [{ call: [npc_kinds.contains, <.compass.kind] }, true]
+              then:
+                - decl: [n_idx, i32, { call: [scene.npc_ids.index_of, <.compass.target] }]
+                - if: [{ ge: [n_idx, 0] }, true]
+                  then:
+                    - set: [<.aim_x, { cast: [{ +: [{ "*": [{ at: [scene.npc_columns, n_idx] }, 32] }, 16] }, f32] }]
+                    - set: [<.aim_y, { cast: [{ +: [{ "*": [{ at: [scene.npc_rows, n_idx] }, 32] }, 24] }, f32] }]
+                    - set: [<.aim_ok, 1]
+                    - return: null
+                # NPC in einem Haus dieser Zone: zu dessen Tuer.
+                - if: [{ and: [{ lt: [scene.place_idx, 0] }, { eq: [<.compass.zone_id, here] }] }, true]
+                  then:
+                    - call: [<.door_point, scene, <.compass.target]
+                    - if: [{ eq: [<.aim_ok, 1] }, true]
+                      then:
+                        - return: null
+            # Drinnen: alles andere liegt draussen, also zur Tuer.
+            - if: [{ ge: [scene.place_idx, 0] }, true]
+              then:
+                - call: [<.edge_point, scene.map, "south"]
+                - return: null
+            - if: [{ neq: [<.compass.zone_id, here] }, true]
+              then:
+                - decl: [hop, string, { call: [<.compass.first_hop, fragments, here, <.compass.zone_id] }]
+                - if: [{ eq: [hop, "portal"] }, true]
+                  then:
+                    - call: [<.object_point, scene, "", <.compass.via]
+                    - return: null
+                - decl: [sides, list<string>, ["north", "east", "south", "west"]]
+                - if: [{ call: [sides.contains, hop] }, true]
+                  then:
+                    - call: [<.edge_point, scene.map, hop]
+                - return: null
+            - decl: [near_kinds, list<string>, ["go_to", "defeat"]]
+            - decl: [near, i32, { call: [near_kinds.index_of, <.compass.kind] }]
+            - if: [{ eq: [near, 0] }, true]
+              then:
+                - call: [<.object_point, scene, "", <.compass.target]
+                - return: null
+            - if: [{ eq: [near, 1] }, true]
+              then:
+                - decl: [best, f32, 100000000.0]
+                - decl: [f_idx, i32, 0]
+                - while:
+                    condition: { lt: [f_idx, field.figures.len] }
+                    body:
+                      - decl: [fig, ref<EnemyFigure>, { at: [field.figures, f_idx] }]
+                      - if: [{ eq: [fig.data.kind, <.compass.target] }, true]
+                        then:
+                          - decl: [d_x, f32, { -: [fig.movement.pos_x, scene.hero.pos_x] }]
+                          - decl: [d_y, f32, { -: [fig.movement.pos_y, scene.hero.pos_y] }]
+                          - decl: [square, f32, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }]
+                          - if: [{ lt: [square, best] }, true]
+                            then:
+                              - set: [best, square]
+                              - set: [<.aim_x, fig.movement.pos_x]
+                              - set: [<.aim_y, fig.movement.pos_y]
+                              - set: [<.aim_ok, 1]
+                      - set: [f_idx, { +: [f_idx, 1] }]
+                - return: null
+            - call: [<.object_point, scene, <.compass.target, ""]
+
+      # Schilder ueber Portalen und Toren neu anlegen, wenn sich die Karte aendert.
+      - def:
+          name: tags_build
+          access: public
+          args: [[scene, ref<WorldScene>], [fragments, list<WorldFragment>]]
+          body:
+            - decl: [passages, list<string>, ["portal", "gate"]]
+            - decl: [key, string, "${scene.fragment.zone.zone_id}/${scene.place_idx}/${scene.map.width}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - if: [{ call: [passages.contains, obj.kind] }, true]
+                    then:
+                      - set: [key, "${key}/${obj.door_target_place_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [key, <.tags_key] }, true]
+              then:
+                - return: null
+            - set: [<.tags_key, key]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.tags.len] }
+                body:
+                  - call: [engine.destroy, { at: [<.tags, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.tags.clear]
+            - call: [<.tag_x.clear]
+            - call: [<.tag_y.clear]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - if: [{ call: [passages.contains, obj.kind] }, true]
+                    then:
+                      - decl: [text, string, { call: [<.tag_text, obj, fragments] }]
+                      - decl: [tag, prefab_instance, { call: [engine.instantiate, "PortalTag"] }]
+                      - call: [tag.set_text, "tag_text", text]
+                      - call: [tag.set_z, 6]
+                      - call: [tag.set_visible, scene.visible]
+                      - call: [<.tags.push, tag]
+                      - call: [<.tag_x.push, { cast: [{ -: [{ +: [{ "*": [obj.pos_x, 32] }, { "*": [obj.width, 16] }] }, 80] }, f32] }]
+                      - call: [<.tag_y.push, { cast: [{ -: [{ "*": [{ +: [obj.pos_y, obj.height] }, 32] }, 136] }, f32] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # "TO <ZONE>" oder "UNKNOWN" (noch nie benutzt).
+      - def:
+          name: tag_text
+          access: public
+          args: [[obj, MapObject], [fragments, list<WorldFragment>]]
+          return: string
+          body:
+            - call: [<.setup]
+            - if: [{ eq: [obj.door_target_place_id.len, 0] }, true]
+              then:
+                - return: "UNKNOWN"
+            - decl: [name, string, { call: [<.compass.zone_name, fragments, obj.door_target_place_id] }]
+            - decl: [upper, string, { call: [name.upper] }]
+            - return: "TO ${upper}"
+
+      # Ein Bild: Ziel suchen, Pfeil stellen, Schilder mit der Kamera schieben.
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>], [book, ref<QuestBook>], [fragments, list<WorldFragment>]]
+          body:
+            - if: [{ eq: [<.arrow, null] }, true]
+              then:
+                - return: null
+            - call: [<.tags_build, scene, fragments]
+            - decl: [cam_x, f32, scene.view.camera_x]
+            - decl: [cam_y, f32, scene.view.camera_y]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.tags.len] }
+                body:
+                  - decl: [tag, prefab_instance, { at: [<.tags, idx] }]
+                  - call: [tag.set_pos, { -: [{ at: [<.tag_x, idx] }, cam_x] }, { -: [{ at: [<.tag_y, idx] }, cam_y] }]
+                  - call: [tag.set_visible, scene.visible]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [show, i32, 0]
+            - if: [{ and: [{ eq: [scene.visible, 1] }, { call: [<.compass.aim, book, fragments, scene.fragment.zone.zone_id] }] }, true]
+              then:
+                - call: [<.aim_point, scene, field, fragments]
+                - if: [{ eq: [<.aim_ok, 1] }, true]
+                  then:
+                    - decl: [hero_x, f32, scene.hero.pos_x]
+                    - decl: [hero_y, f32, { -: [scene.hero.pos_y, 22.0] }]
+                    - decl: [d_x, f32, { -: [<.aim_x, hero_x] }]
+                    - decl: [d_y, f32, { -: [<.aim_y, hero_y] }]
+                    - decl: [length, f32, { call: [math.sqrt, { +: [{ "*": [d_x, d_x] }, { "*": [d_y, d_y] }] }] }]
+                    - if: [{ gt: [length, 52.0] }, true]
+                      then:
+                        - set: [show, 1]
+                        - decl: [dir, i32, { call: [<.sector, d_x, d_y] }]
+                        - if: [{ neq: [dir, <.arrow_shown] }, true]
+                          then:
+                            - call: [<.arrow.set_texture, "arrow_image", { at: [<.arrow_tex, dir] }]
+                            - set: [<.arrow_shown, dir]
+                        - decl: [put_x, f32, { +: [hero_x, { "/": [{ "*": [d_x, 36.0] }, length] }] }]
+                        - decl: [put_y, f32, { +: [hero_y, { "/": [{ "*": [d_y, 36.0] }, length] }] }]
+                        - call: [<.arrow.set_pos, { call: [math.floor, { -: [{ -: [put_x, 16.0] }, cam_x] }] }, { call: [math.floor, { -: [{ -: [put_y, 16.0] }, cam_y] }] }]
+            - call: [<.arrow.set_visible, show]
