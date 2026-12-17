@@ -284,3 +284,110 @@
           return: bool
           body:
             - return: { gt: [{ cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, 3] }] }, i32] }, 0] }
+
+# FrameTrim: entfernt aus einem Animationsbild (--frames) Teile der
+# Nachbarbilder, die ueber den Rahmen hereinragen: zusammenhaengende Flaechen
+# (8er-Nachbarschaft), die den linken oder rechten Rand beruehren, kleiner
+# als `share` % der groessten Flaeche sind und das mittlere Drittel nicht
+# erreichen (ein eigener Schwung-Bogen bis zum Rand bleibt).
+- class:
+    name: FrameTrim
+    members:
+      - [share,   i32, 25, { access: public }]
+      - [removed, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: trim
+          access: public
+          args: [[pic, ref<Picture>]]
+          body:
+            - set: [<.removed, 0]
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - decl: [cells, i32, { "*": [wide, high] }]
+            - if: [{ lt: [cells, 1] }, true]
+              then:
+                - return: null
+            # owner: Nummer der Flaeche + 1, 0 = durchsichtig
+            - decl: [owner, list<i32>, []]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - call: [owner.push, 0]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [areas, list<i32>, []]
+            - decl: [edges, list<i32>, []]
+            - decl: [nearby, list<i32>, [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1]]
+            - decl: [third, i32, { "/": [wide, 3] }]
+            - set: [cell, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [owner, cell] }, 0] }, { gt: [{ call: [<.alpha, pic, cell] }, 0] }] }, true]
+                    then:
+                      - decl: [mark, i32, { +: [areas.len, 1] }]
+                      - decl: [queue, list<i32>, [cell]]
+                      - idx: [owner, cell, mark]
+                      - decl: [touch, i32, 0]
+                      - decl: [central, i32, 0]
+                      - decl: [head, i32, 0]
+                      - while:
+                          condition: { lt: [head, queue.len] }
+                          body:
+                            - decl: [here, i32, { at: [queue, head] }]
+                            - set: [head, { +: [head, 1] }]
+                            - decl: [col, i32, { "%": [here, wide] }]
+                            - decl: [row, i32, { "/": [here, wide] }]
+                            - if: [{ or: [{ eq: [col, 0] }, { eq: [col, { -: [wide, 1] }] }] }, true]
+                              then:
+                                - set: [touch, 1]
+                            - if: [{ and: [{ ge: [col, third] }, { lt: [col, { -: [wide, third] }] }] }, true]
+                              then:
+                                - set: [central, 1]
+                            - decl: [way, i32, 0]
+                            - while:
+                                condition: { lt: [way, 16] }
+                                body:
+                                  - decl: [n_col, i32, { +: [col, { at: [nearby, way] }] }]
+                                  - decl: [n_row, i32, { +: [row, { at: [nearby, { +: [way, 1] }] }] }]
+                                  - set: [way, { +: [way, 2] }]
+                                  - if: [{ and: [{ ge: [n_col, 0] }, { ge: [n_row, 0] }, { lt: [n_col, wide] }, { lt: [n_row, high] }] }, true]
+                                    then:
+                                      - decl: [next, i32, { +: [{ "*": [n_row, wide] }, n_col] }]
+                                      - if: [{ and: [{ eq: [{ at: [owner, next] }, 0] }, { gt: [{ call: [<.alpha, pic, next] }, 0] }] }, true]
+                                        then:
+                                          - idx: [owner, next, mark]
+                                          - call: [queue.push, next]
+                      - call: [areas.push, queue.len]
+                      # 1 = Kandidat: am Rand, nicht in der Mitte
+                      - call: [edges.push, { "*": [touch, { -: [1, central] }] }]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [biggest, i32, 0]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, areas.len] }
+                body:
+                  - set: [biggest, { call: [int_max, biggest, { at: [areas, pos] }] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - set: [cell, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - decl: [mark, i32, { at: [owner, cell] }]
+                  - if: [{ gt: [mark, 0] }, true]
+                    then:
+                      - decl: [slot, i32, { -: [mark, 1] }]
+                      - if: [{ and: [{ eq: [{ at: [edges, slot] }, 1] }, { lt: [{ "*": [{ at: [areas, slot] }, 100] }, { "*": [biggest, <.share] }] }] }, true]
+                        then:
+                          - idx: [pic.pixels, { +: [{ "*": [cell, 4] }, 3] }, 0]
+                          - set: [<.removed, { +: [<.removed, 1] }]
+                  - set: [cell, { +: [cell, 1] }]
+
+      - def:
+          name: alpha
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32]]
+          return: i32
+          body:
+            - return: { cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, 3] }] }, i32] }

@@ -607,12 +607,14 @@
                   - set: [pos, { +: [pos, 1] }]
 
       # Animationsbild: den ganzen Rahmen ablegen, ohne knapp zu schneiden,
-      # damit alle Bilder einer Animation denselben Fusspunkt haben.
+      # damit alle Bilder einer Animation denselben Fusspunkt haben; was vom
+      # Nachbarbild seitlich hereinragt, faellt weg (FrameTrim).
       - def:
           name: store_frame
           access: public
           args: [[small, ref<Picture>], [dest, string], [name, string], [rect, list<i32>]]
           body:
+            - decl: [trimmer, ptr<FrameTrim>, { new: FrameTrim }]
             - decl: [left, i32, { at: [rect, 0] }]
             - decl: [top, i32, { at: [rect, 1] }]
             - decl: [wide, i32, { call: [int_max, 1, { at: [rect, 2] }] }]
@@ -620,12 +622,14 @@
             - if: [{ and: [{ ge: [left, 0] }, { ge: [top, 0] }, { le: [{ +: [left, wide] }, small.width] }, { le: [{ +: [top, high] }, small.height] }] }, true]
               then:
                 - decl: [inside, ptr<Picture>, { call: [small.crop, left, top, wide, high] }]
+                - call: [trimmer.trim, inside]
                 - call: [<.store, inside, dest, name, left, top]
                 - return: null
             # Rahmen ragt ueber den Rand: leeres Bild, Inhalt hineinkopieren.
             - decl: [part, ptr<Picture>, { new: Picture }]
             - call: [part.blank, wide, high]
             - call: [part.paste, small, { -: [0, left] }, { -: [0, top] }, 1]
+            - call: [trimmer.trim, part]
             - call: [<.store, part, dest, name, left, top]
 
       # Knapp um die deckenden Pixel im Rahmen [x, y, breite, hoehe] schneiden
