@@ -37,13 +37,18 @@
     args: [[drv, ref<ui_test.UiTest>], [game, ref<GameUi>]]
     return: i32
     body:
-        # 4. Karte (Vollbild): Nebelwald liegt noerdlich (Zelle 199 im 21x21-Raster),
-        #    antippen zeigt seinen Namen; Zoom per Knopf, Ziehen verschiebt.
+        # 4. Karte (Vollbild): ein neuer Charakter kennt nur den Startort; noerdlich
+        #    (Zelle 199 im 21x21-Raster) liegt Nebel.  Antippen waehlt das Feld;
+        #    Zoom per Knopf, Ziehen verschiebt.
         - call: [drv.click, { at: [game.hud.buttons, 2] }, "button_area"]
         - call: [drv.wait_frames, 1]
         - if: [{ or: [{ eq: [{ call: [game.map.open] }, false] }, { neq: [game.world.locked, 1] }] }, true]
           then:
             - print: ["FAIL map not open or world not blocked"]
+            - return: 1
+        - if: [{ neq: [{ call: [game.map.view.known_count] }, 1] }, true]
+          then:
+            - print: ["FAIL new character sees ${{ call: [game.map.view.known_count] }} discovered zones on the map (1 expected)"]
             - return: 1
         - call: [photo, drv, "05_map"]
         - decl: [factor, f32, { "/": [{ call: [game.map.base.child_rect_w, "backdrop"] }, 720.0] }]

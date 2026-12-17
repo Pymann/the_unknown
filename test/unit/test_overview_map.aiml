@@ -46,6 +46,24 @@
         then:
           - print: ["FAIL kinds"]
           - return: 1
+      - if: [{ neq: [{ call: [view.known_count] }, 2] }, true]
+        then:
+          - print: ["FAIL known_count ${{ call: [view.known_count] }} (2 expected)"]
+          - return: 1
+      # Neuer Charakter: nur der Startort, Ausgaenge ohne Ziel -> eine Zone, Rest Nebel
+      - decl: [alone, list<Zone>]
+      - decl: [fresh, Zone]
+      - set: [fresh.zone_id, "start_town"]
+      - call: [fresh.exits.push, { call: [exit, "north", ""] }]
+      - call: [fresh.exits.push, { call: [exit, "east", ""] }]
+      - call: [alone.push, fresh]
+      - decl: [first, ptr<OverviewMap>, { new: OverviewMap }]
+      - call: [first.setup, 21]
+      - call: [first.fill, alone, "start_town", "start_town"]
+      - if: [{ or: [{ neq: [{ call: [first.known_count] }, 1] }, { neq: [{ at: [first.kinds, 199] }, 2] }, { neq: [{ at: [first.kinds, 221] }, 2] }] }, true]
+        then:
+          - print: ["FAIL new character: ${{ call: [first.known_count] }} known zones (1 expected)"]
+          - return: 1
       # Pixel der Mitte (10*16 = 160): Rand golden, Held, Haendlermarke, Terrain wiese (12)
       - decl: [rim, i32, { call: [view.point, 161, 168] }]
       - decl: [hero, i32, { call: [view.point, 167, 167] }]
