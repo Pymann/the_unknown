@@ -495,6 +495,8 @@ SkillCatalog/SkillWireCodec bleiben Quelle für Labels und Wire-Konvertierung. S
 
 Die bestehenden Gewichte bei der KI-Auswahl beibehalten. Ein gültiger Treffer kann Praxis beitragen, zehn Treffer eines Flächenzaubers dürfen den Lernfortschritt nur nach einer bewusst festgelegten Regel vervielfachen. Für den ersten Vergleich je bestätigter Anwendung höchstens einmal persönliche Meisterschaft gutschreiben. Die getrennte Frage, ob aus dieser Einsicht eine neue Variante entsteht, ändert die Schule nicht.
 
+**Für Skills gelten maximal vier Evolutionsstufen.** Im Entwurf zählt die Grundform als Stufe 0, danach folgen I bis IV. Das bestehende [`Skill.tier`](spec/skills.md) bestimmt weiterhin das Stärkebudget von 1 bis 5. Der persönliche `mastery_rank` beschreibt die Übung. Beide Werte sind unabhängig von der Evolutionsstufe.
+
 ### 7.1 Beispiel einer gemeinsamen Progression-Datenform
 
 AIML-Entwurf: die Basisreferenzen werden von CharacterSkills bzw. Craft-/Harvest-Katalogen aufgelöst. Die drei Domänen teilen Mastery-/Lehrpfad-Mechanik, nicht ihre ausführbaren Effekte.
@@ -532,17 +534,19 @@ AIML-Entwurf: die Basisreferenzen werden von CharacterSkills bzw. Craft-/Harvest
 
 TeachingAcceptance separat: learner_id, path_id/version, Gewicht in festem Bereich, angenommen_am, widerrufen_am. Lehrpfade können von NPCs oder Spielern stammen und nur publizierte, gültige Wegabschnitte nutzen; Gewicht ist freiwillig und kann geändert werden. Lehrpfad beeinflusst mögliche Evolutionen, erzwingt sie nicht. Für RAG werden nur angenommene und zugelassene Wege und relevante Meilensteine geladen. Persönliche Informationen eines anderen Spielers bleiben privat; zum Teilen explizit abgespeckte TeachingPath-Version veröffentlichen.
 
+Für Skills verweist `MasteryRecord.current_version_id` auf die aktive `SkillVariant`. Diese speichert `base_skill_id`, `parent_version_id` und `evolution_stage` (`i32`, 0 bis 4). Der Server setzt die Grundform auf 0 und berechnet bei einer Evolution die Stufe aus der Elternvariante plus eins. Die Basis-ID bleibt gleich. Eine reine VFX-Korrektur behält die Stufe. Ein Lehrpfad beeinflusst die Auswahl. Auch bei einer später möglichen direkten Übernahme einer Variante bleibt deren Stufe erhalten. Für Crafting und Harvesting ist keine solche Obergrenze festgelegt.
+
 ### 7.2 Lern- und Evolutionsroutine
 
 Pseudocode (keine neue AIML-Syntax):
 
 1. Ein gültiges serverseitiges PracticeEvent aktualisiert persistente aggregierte Mastery (nicht jeden Frame). Missbrauch: Wiederholung ohne Herausforderung, AFK-Farming oder eigene Trigger-Ketten liefern keinen unendlichen Fortschritt.
 2. Lernquelle auswerten. Tat, Fundstück, Lehrer und Quest können unterschiedliche Vorgaben für die Schule haben. Eine bereits bestimmte Schule bleibt erhalten. Der Anteil kreativer Neugenerierungen wird erst innerhalb der gültigen Möglichkeiten entschieden.
-3. Bei erreichtem Meilenstein Kandidaten aus Katalog und Lehre suchen. Standard-Variante verwenden, wenn sinnvoll; für besonders individuelle Weggabelung reservierten AI-Job anlegen.
+3. Bei erreichtem Meilenstein zuerst die aktive Variante prüfen. Für einen Skill auf Stufe IV endet hier die Evolutionsroutine. Es entfallen RAG-Abfrage, KI-Auftrag und PixelLab-Aufruf für eine weitere Stufe. Andernfalls Kandidaten aus Katalog und Lehre suchen. Standard-Variante verwenden, wenn sinnvoll; für besonders individuelle Weggabelung reservierten AI-Job anlegen.
 4. ContextAssembler liefert nur Basisversion, relevante Regeln, Nutzungsmuster (aggregiert), akzeptierte Lehrer-Richtung, Kultur, freigegebene Facts und erlaubte Weiterentwicklungsoptionen.
 5. KI schlägt SkillDelta vor (z.B. 2-Tile-Flächenimpact als Fireball-Evolution, Brand-Proc oder Fokus-Buff nach Treffer). BalanceValidator prüft School/Element, SkillRule, Cooldown, Anzahl potentieller Treffer, die nachhaltige Wirkung auf getrennte Pools und den Lehrweg.
 6. AssetResolver sucht vorhandene VFX (Projektil, Impact, Status); fehlender Baustein wird bei PixelLab beauftragt. Neue Grafik darf das mechanische Treffergebiet nicht falsch signalisieren. Veröffentliche erst mit passenden Assets oder vorab zulässigem Platzhalter.
-7. Spieler erhält nachvollziehbare Wahl; beim Akzeptieren persönliche Version aktualisieren, lineage-Fakt und Lernereignis schreiben. Andere Mastery-Daten unverändert.
+7. Beim Annehmen prüft der Server für Skills erneut, ob die angebotene Elternversion noch aktiv ist, die Basis-ID übereinstimmt und `Zielstufe = aktuelle Stufe + 1 ≤ 4` gilt. Die persönliche Version nur bei unverändertem Ausgangsstand wechseln und das Lernereignis samt Abstammung genau einmal verbuchen (Abschnitt 10.5). Veraltete Angebote verwerfen.
 8. Spieler kann seinen Evolutionsweg als neue TeachingPath-Version anbieten. Verfügbarkeit, Voraussetzungen und Gildenrechte prüfen.
 
 Das gewählte Volk gibt kulturellen Kontext. Questentscheidungen und freiwillige Lehre beeinflussen die Richtung. Crafting prüft Rezept, Werkzeug, Materialverbrauch und Ertrag. Harvesting prüft Vorkommen, Standort und Nachwachsen. Beide verwenden das gemeinsame Mastery-Modell mit eigenen fachlichen Regeln.
@@ -553,7 +557,9 @@ flowchart TD
     Valid --> Mastery["Mastery aggregieren"]
     Mastery --> M{"Meilenstein?"}
     M -->|nein| End["Normaler Spielfluss"]
-    M -->|ja| T["Fokus + Entscheidungen + akzeptierte Lehre"]
+    M -->|ja| L{"Skill bereits auf Stufe IV?"}
+    L -->|ja| End
+    L -->|nein| T["Fokus + Entscheidungen + akzeptierte Lehre"]
     T --> Retrieve["Katalog und persönliche RAG-Fakten"]
     Retrieve --> Options{"Geeignete Evolution?"}
     Options -->|vorhanden| Offer["Optionen zusammenstellen"]
@@ -563,7 +569,9 @@ flowchart TD
     A --> Offer
     Offer --> Choose{"Spieler wählt"}
     Choose -->|ablehnen| End
-    Choose -->|annehmen| Commit["Version + persönliche Mastery + Facts"]
+    Choose -->|annehmen| Recheck{"Ausgangsversion aktuell und Folgestufe zulässig?"}
+    Recheck -->|nein| End
+    Recheck -->|ja| Commit["Version + persönliche Mastery + Facts"]
     Commit --> Share["Optional: neuen Lehrpfad publizieren"]
     Share -->|freiwillig angenommen| Future["Einfluss beim nächsten passenden Meilenstein"]
 ```
@@ -1216,6 +1224,7 @@ flowchart LR
 - Kampf: normale/kritische/streifende Treffer, Miss, Flucht, vorhandener Finisher, Profildifferenzen A/B, status/Proc/cooldown/AoE-Grenzen, keine HP-Modelleinführung.
 - Asset: Zaunecken mit korrekt gedrehter Richtung, unpassende Familien und Höhen, Krone-über-Wurzel zulässig, Grab auf Krone unzulässig, dahinter auf Ground zulässig, Pfaderreichbarkeit, Missing Asset, Quarantäne, zwei Clients Version-Hash.
 - Native Asset Engine: vorhandene AIML-Tests test_asset_registry_basic/kinds/overlap, test_asset_register und uses_assets; eigene Fixtures für statische Stem-Auflösung, dynamische Registrierung, fehlendes oder kaputtes Bild, Bundle-Revision, echte Decode-Prüfung Native/WASM (vorhandener register-Test nutzt Fake-Handle, beweist keinen GPU-Decode), gleiche Blob-Hashes → ein registrierter Handle, parallele Downloads/Zone-Wechsel, kein Register-Overwrite, GL-Kontext-Recovery und langfristiges GPU-/RAM-Budget. Vollständiges Wang-Set (16 Masken, 32px), PrepReport-Import, Animationsanker, VFX-Mechanik und Fallback-Geometrie. Native und Web mit tatsächlichem GL-Kontext prüfen.
+- Skill-Evolution prüfen. Von III auf IV darf genau eine von zwei gleichzeitigen Entscheidungen wirksam werden. Ein erneuter Versuch mit derselben ID erzeugt kein zweites Lernereignis. Auf IV auch nach Lehrerwechsel keinen Auftrag für V starten. Stufensprünge und verspätete Ergebnisse ablehnen.
 - Progression: valide Praxis, kein AFK-/Loop-Mastery, Evolution individuell, vom NPC und Spieler geteilte Lehre nach freiwilligem Gewicht, Abwahl, Crafting-Ressourcenbilanz/Harvest-Respawn.
 - RAG: widersprechender/alter Canon, Facts mit Zugangsrechten, Gildenwechsel, privater Charakterkontext, Prompt-Injection als Daten, kompakte Context-Projektion, Kontext-/Versions-Cacheinvalidierung, optional VecStore-Rebuild.
 - Puzzle: alle Mechaniktypen lösbar, Hinweise verfügbar, alternative Fähigkeiten, Reset/Softlock, gleichzeitige Interaktionen.

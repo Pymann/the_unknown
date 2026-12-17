@@ -20,6 +20,7 @@ Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen 
 - Sechs Skill-Domänen: **Kampfskills, Beschwörung, Elementares, Glaube, Okkultes, Verwandlung.**
 - Statistische Skill-Verteilungen bleiben erhalten; die KI soll darüber hinaus neue, thematisch sinnvolle Skills erfinden.
 - Skills werden durch Benutzung stärker und können sich mechanisch und grafisch weiterentwickeln (z. B. Feuerball erhält eine Explosion und eine veränderte Wirkungsfläche).
+- **Jeder Skill hat maximal vier Evolutionsstufen.**
 - NPC-Lehrer können eine Entwicklungsrichtung vorgeben. Spieler können ihre eigenen Evolutionswege lehren; Schüler entscheiden über die Stärke des Einflusses. Dasselbe Prinzip gilt für Crafting und Harvesting.
 - Kampf basiert auf Trefferarten und Trefferpools, nicht auf einer klassischen Lebenspunkteleiste. Modell A ist der aktuelle Standard, Modell B wird erwogen.
 - Assets werden primär aus einer Datenbank wiederverwendet; fehlende Assets und VFX sollen über PixelLab ergänzt werden.
@@ -833,7 +834,7 @@ flowchart TD
 | Visuals | Asset-IDs, Icon, Cast-, Projectile-, Impact-, Area-, Status-VFX, Timing |
 | Narrative | Lore-, Volks-, Kultur-, Lehrer- und Episodenreferenzen |
 | Lernbarkeit | Berechtigte Anwender, Voraussetzungen, statistische Gewichtung |
-| Entwicklung | Root-Skill-ID, Parent-ID, Evolution Delta, Abstammung |
+| Entwicklung | Root-Skill-ID, Parent-ID, Evolutionsstufe, Evolution Delta, Abstammung |
 
 Spieler, Monster, NPCs und Bosse verwenden dieselbe mechanische Skill-Registry mit differenzierten Actor- und Lernregeln. Definition und persönliche Instanz bleiben getrennt.
 
@@ -1054,6 +1055,8 @@ Puzzle Curator registriert abstrahiertes Template, Zustandsgraph, erforderliche 
 
 Ein Skill wird durch Anwendung stärker. Die Entwicklung kann sowohl Stärke, Trefferwahrscheinlichkeiten und Reichweite als auch neue qualitative Mechaniken, Wirkungsfläche und Grafik betreffen.
 
+**Zählweise für den Entwurf.** Die Grundform zählt als Stufe 0. Auf einem Entwicklungspfad folgen höchstens die Stufen I bis IV. Ein Pfad kann früher enden. Mehrere Varianten derselben Stufe sind Alternativen. Übung, ein Lehrerwechsel und grafische Korrekturen verbrauchen keine Stufe und setzen die Zählung auch nicht zurück.
+
 ### 16.1 Zwei Entwicklungsebenen (Vorschlag)
 
 | Skill Mastery | Skill Evolution |
@@ -1071,7 +1074,9 @@ flowchart TD
     U --> H[("Skill Usage Profile")]
     M --> D{"Evolution-Meilenstein erreicht?"}
     D -->|Nein| A
-    D -->|Ja| R["Evolution Request"]
+    D -->|Ja| L{"Stufe unter IV?"}
+    L -->|Nein| A
+    L -->|Ja| R["Evolution Request"]
     H & R --> CB["Evolution Context Builder"]
     PM[("Player Memory und akzeptierte Lehren")] --> CB
     GR[("Skill und Evolution Grammar")] --> CB
@@ -1080,10 +1085,12 @@ flowchart TD
     EB --> V["Semantic, Combat und Balance Validation"]
     V --> AU["VFX und Asset Resolver"] --> CU["Skill Curator"]
     CU --> DB[("Global Skill Registry")]
-    CU --> I["Neue persönliche Skill-Variante freigeben"] --> P --> A
+    CU --> W{"Wahl bestätigt, Ausgangsversion aktuell und Folgestufe höchstens IV?"}
+    W -->|Ja| I["Persönliche Skill-Variante übernehmen"] --> P --> A
+    W -->|Nein| A
 ```
 
-Der Nutzungs-Tracker kann relevante Einsätze von absichtlichem Farming unterscheiden (z. B. folgenlose Wiederholungen gegen eine Wand). Die konkreten Anti-Farming-Regeln, Mastery-Grenzen, Meilensteine und Häufigkeiten sind offen.
+Der Nutzungs-Tracker kann relevante Einsätze von absichtlichem Farming unterscheiden (z. B. folgenlose Wiederholungen gegen eine Wand). Offen bleibt, wie viel Übung ein Meilenstein erfordert, wie der Server gezieltes Farming erkennt und welche Verbesserungen durch Übung auf Stufe IV noch möglich sind.
 
 ### 16.2 Usage Profile statt vollständigem Kampflog
 
@@ -1103,16 +1110,15 @@ Erfahrung beeinflusst die Entwicklung, legt sie aber nicht vollständig fest. Le
 
 ```mermaid
 flowchart TD
-    F["Feuerball"] --> T["Trainierter Feuerball"] --> M["Gemeisterter Feuerball"]
-    M --> E["Explosiver Feuerball"] & P["Durchdringender Feuerball"]
-    M --> B["Glutfeuerball"] & W["Flammenkern"]
-    E --> E1["Area: Explosion beim Aufprall"]
-    P --> P1["Ziele entlang der Flugbahn"]
-    B --> B1["Nachwirkender Brandbereich"]
-    W --> W1["Treffer erzeugt Wärme-Buff"]
+    F["0 · Feuerball"] --> T["I · Stabilere Flugbahn"]
+    T --> M["II · Gebündelter Flammenkern"]
+    M --> E["III · Explosion beim Aufprall"] & P["III · Durchdringendes Projektil"]
+    E --> B["IV · Brandfläche am Einschlagort"]
+    E --> W["IV · Wärme-Buff bei einem Treffer"]
+    P --> G["IV · Glutspur entlang der Flugbahn"]
 ```
 
-Der explosive Feuerball ist ein Kernbeispiel des Nutzers. Er erhält eine veränderte Wirkungsfläche und gegebenenfalls neue Explosion-VFX. Die anderen Zweige sind illustrative Vorschläge, keine fest vorgegebenen Skilltrees. Eine Explosion muss mit dem Trefferpoolmodell und einer klar definierten Trefferauflösung pro Ziel funktionieren.
+Im Beispiel wählt der Spieler auf Stufe IV nach der Explosion entweder die Brandfläche oder den Wärme-Buff. Damit endet dieser Pfad. Schon auf Stufe III verändert die Explosion die Wirkungsfläche und erfordert gegebenenfalls neue VFX. Die Zweige veranschaulichen mögliche Entwicklungen. Eine Explosion muss mit dem Trefferpoolmodell und einer klar definierten Trefferauflösung pro Ziel funktionieren.
 
 Weitere Beispiele: Schwerthieb → Rundumtechnik; Wolfsbeschwörung → Begleiter mit verändertem Jagdverhalten; Schutzsegen → Aura; Geisterblick → Erinnerungen wahrnehmen; Verwandlung → neue Sinne oder Bewegung. Ungewöhnliche Entwicklungen brauchen eine thematisch und mechanisch nachvollziehbare Verbindung.
 
@@ -1149,7 +1155,7 @@ flowchart TD
     EA & EB & EC & VA & VB --> R[("Versionierte Skill Registry")]
 ```
 
-Abstammungsdaten: Skill-ID, Root-ID, Parent-ID, Evolutionsgeneration, Entdecker-ID, relevante Erfahrungen und Lehren, Mechanical Delta, Visual Delta, Asset-Referenzen, Validierungsprofil und Versionsstatus. Spieler ändern nicht die globale Definition eines Skills aller anderen Spieler.
+Abstammungsdaten: Skill-ID, Root-ID, Parent-ID, Evolutionsstufe, Entdecker-ID, relevante Erfahrungen und Lehren, Mechanical Delta, Visual Delta, Asset-Referenzen, Validierungsprofil und Versionsstatus. Spieler ändern nicht die globale Definition eines Skills aller anderen Spieler.
 
 Eine Variante kann exklusiv bleiben oder als Lehre anderen zugänglich werden. Die Weitergabe als Entwicklungsweg ist ausdrücklich erwünscht. Ob eine Variante auch direkt von anderen erlernt werden kann und welche Berechtigungen dafür gelten, bleibt offen.
 
