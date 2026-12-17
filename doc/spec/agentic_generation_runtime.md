@@ -1,0 +1,50 @@
+# Agentic generation runtime — first increment
+
+Extends the existing AI workflow (ai_workflow.md), rather than replacing it.
+The ServerCore remains embedded in the client via ServerLink and its JSON
+GameApi contract. No database migration or native-only imports in this increment.
+
+## Local generation plan
+
+A plan belongs to one character or server-owned preparation scope. It is an
+in-memory, bounded dependency graph, not yet a durable published-world registry.
+A job has an explicit kind (episode, NPC story, quest, location, monster,
+skill/evolution, puzzle, art, asset metadata, canon). Dependencies must refer to
+earlier jobs in the same plan, preventing cycles. An ID is unique within its
+plan; a repeated ID is rejected without changing budget. Prices are not used
+as game rewards.
+
+Each job specifies upper bounds on text calls (including retries) and art calls.
+The root plan limits the sum and size before accepting jobs. Zero-cost local
+jobs are allowed. A text key alone permits narrative plans without art; absent
+credentials wait, rather than charging another player. Existing static/standard
+content remains available without credentials. A text-only plan rejects art
+work before reservation. Jobs never contain credentials.
+
+State transitions: queued -> running -> staged -> validated; or rejected.
+Only validated prerequisites unlock their dependants; a rejected prerequisite
+blocks/rejects the dependant. A staged draft is not public content. The new
+runtime deliberately has no public publish operation until typed validators,
+scope and atomic persistence are attached. A provider result alone cannot
+advance to validated; the caller must explicitly supply the local validation
+decision. This initial plan is scoped to one local server and is not an
+authentication boundary. No automatic external calls.
+
+## Next increments
+
+1. Bind the plan executor to AiService, its existing CanonBuilder and
+   MemoryRecall; keep provider-specific request/response formatting behind
+   an interface (Claude, OpenAI, Gemini, other adapters).
+2. Add scoped NPC history, individual quest offers and acceptance-only
+   uniqueness, then transactional commit/recovery and shared world registry.
+3. Add location/monster/puzzle/skill planners; use existing validators and
+   typed cascade rules. Keep combat and skill training server-authoritative.
+4. Bind art jobs to PixelLab MCP quota, asset metadata curator and AIML
+   managed texture cache, only if missing verified assets.
+5. Connect evolution, teaching, crafting, harvesting and movement access rules.
+
+AIML release target: v2.0.0.24 (predicted, not yet released when specified).
+The Exodus env tag records the intended toolchain; it does not automatically
+install/select it. Existing compiler variable remains $AIML.
+
+The new unit tests use no provider keys, GPU or network.
