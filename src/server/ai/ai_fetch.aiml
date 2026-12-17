@@ -20,7 +20,7 @@
       - def:
           name: requests
           access: public
-          args: [[cli, ref<TextProvider>], [job, ref<ClaudeJob>]]
+          args: [[cli, ref<ClaudeClient>], [job, ref<ClaudeJob>]]
           return: bool
           body:
             - if: [{ eq: [<.runs, 1] }, true]
@@ -28,7 +28,7 @@
                 - return: false
             - decl: [head, string, { call: [cli.header_lines, job.model] }]
             - decl: [body, string, { call: [cli.request, job] }]
-            - set: [<.job, { call: [http.fetch_start, "POST", { call: [cli.endpoint] }, head, body] }]
+            - set: [<.job, { call: [http.fetch_start, "POST", cli.url, head, body] }]
             - if: [{ le: [<.job, 0] }, true]
               then:
                 - return: false
@@ -59,7 +59,7 @@
       - def:
           name: collect
           access: public
-          args: [[cli, ref<TextProvider>], [attempt, i32]]
+          args: [[cli, ref<ClaudeClient>], [attempt, i32]]
           return: ClaudeResult
           body:
             - decl: [code, i32, { call: [http.fetch_status_of, <.job] }]
