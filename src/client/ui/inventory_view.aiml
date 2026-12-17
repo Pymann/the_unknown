@@ -240,8 +240,9 @@
                   then:
                     - call: [<.panel.set_text, "button_action", "READ"]
                     - call: [<.panel.set_child_visible, "button_action", 1]
-                # the waystone: USE (WaystoneWindow)
-                - if: [{ eq: [thing.item_id, "waystone"] }, true]
+                # the waystone (WaystoneWindow) and the sky drum (SkyDrum): USE
+                - decl: [usable, list<string>, ["waystone", "sky_drum"]]
+                - if: [{ call: [usable.contains, thing.item_id] }, true]
                   then:
                     - call: [<.panel.set_text, "button_action", "USE"]
                     - call: [<.panel.set_child_visible, "button_action", 1]
@@ -329,11 +330,14 @@
                 - if: [{ eq: [<.selection_kind, 1] }, true]
                   then:
                     - decl: [chosen, Item, { at: [<.inventory.bag, <.selection_idx] }]
-                    - if: [{ eq: [chosen.item_id, "waystone"] }, true]
+                    # USE: 3 = waystone (WaystoneWindow), 4 = sky drum (SkyDrum)
+                    - decl: [uses, list<string>, ["waystone", "sky_drum"]]
+                    - decl: [use, i32, { call: [uses.index_of, chosen.item_id] }]
+                    - if: [{ ge: [use, 0] }, true]
                       then:
                         - set: [<.selection_kind, 0]
                         - set: [<.selection_idx, -1]
-                        - return: 3
+                        - return: { +: [use, 3] }
                     - if: [{ gt: [chosen.lore.kind.len, 0] }, true]
                       then:
                         - set: [<.read_slot, <.selection_idx]

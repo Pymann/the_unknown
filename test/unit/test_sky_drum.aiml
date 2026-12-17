@@ -1,0 +1,124 @@
+# Unit-Test fuer die Himmelstrommel und den Drachenflug (Nikolai,
+# 17.12.2026): Trommel im Beutel, Quest-Haken, Zielliste, Flugphasen und
+# Landung in der Zielzone.  Ohne Fenster und ohne GL.
+
+- import: "src/client/ui/sky_drum_window.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [drum, ptr<SkyDrum>, { new: SkyDrum }]
+      - decl: [book, ptr<QuestBook>, { new: QuestBook }]
+
+      # 1. Eine Trommel im Beutel, nie zwei
+      - decl: [bag, ptr<Inventory>, { new: Inventory }]
+      - call: [drum.ensure, bag, book]
+      - call: [drum.ensure, bag, book]
+      - decl: [first, Item, { at: [bag.bag, 0] }]
+      - if: [{ or: [{ neq: [bag.bag.len, 1] }, { neq: [first.symbol, "drum"] }] }, true]
+        then:
+          - print: ["FAIL ${bag.bag.len} items after ensure, expected one sky drum"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Quest-Haken: unerledigte Quest = keine Trommel, kein Ruf
+      - decl: [locked_drum, ptr<SkyDrum>, { new: SkyDrum }]
+      - set: [locked_drum.quest_needed, "wyrm_trust"]
+      - decl: [bag_2, ptr<Inventory>, { new: Inventory }]
+      - call: [locked_drum.ensure, bag_2, book]
+      - if: [{ or: [{ neq: [bag_2.bag.len, 0] }, { call: [locked_drum.allowed, book] }] }, true]
+        then:
+          - print: ["FAIL the quest hook lets the drum through"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [quest, Quest]
+      - set: [quest.quest_id, "wyrm_trust"]
+      - call: [book.quests.push, quest]
+      - decl: [progress, QuestProgress]
+      - set: [progress.status, "done"]
+      - call: [book.states.push, progress]
+      - if: [{ eq: [{ call: [locked_drum.allowed, book] }, false] }, true]
+        then:
+          - print: ["FAIL the drum stays locked after the quest is done"]
+          - set: [red, { +: [red, 1] }]
+
+      # 3. Ziele: bekannte Zonen ohne die aktuelle
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [start, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, start, 0]
+      - decl: [travel, ptr<ZoneTravel>, { new: ZoneTravel }]
+      - call: [travel.setup]
+      - call: [travel.remember, start]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [far, WorldFragment, { call: [generator.generate, 4242, "start_town", "north"] }]
+      - call: [travel.remember, far]
+      - call: [scene.spots, 15, 10, "south"]
+      - call: [drum.destinations, scene, travel]
+      - if: [{ or: [{ neq: [drum.targets.len, 1] }, { neq: [{ call: [drum.line, 0] }, far.zone.name] }, { neq: [{ call: [drum.line, 1] }, ""] }] }, true]
+        then:
+          - print: ["FAIL destinations: ${drum.targets.len}, first '${{ call: [drum.line, 0] }}'"]
+          - set: [red, { +: [red, 1] }]
+
+      # 4. Drinnen hoert der Drache nichts
+      - set: [scene.place_idx, 0]
+      - decl: [inside, string, { call: [drum.call_dragon, 0, scene, book] }]
+      - if: [{ or: [{ eq: [{ call: [inside.contains, "Go outside"] }, 0] }, { call: [drum.flight.running] }] }, true]
+        then:
+          - print: ["FAIL the dragon came indoors (${inside})"]
+          - set: [red, { +: [red, 1] }]
+      - set: [scene.place_idx, -1]
+
+      # 5. Flug: Phasen, Reiter, Sprung, Landung
+      - decl: [called, string, { call: [drum.call_dragon, 0, scene, book] }]
+      - if: [{ or: [{ eq: [{ call: [drum.flight.running] }, false] }, { neq: [scene.locked, 1] }] }, true]
+        then:
+          - print: ["FAIL calling did not start the flight (${called})"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ call: [drum.flight.rider_on] }, { neq: [{ call: [drum.flight.stem] }, "dragon_fly_0"] }] }, true]
+        then:
+          - print: ["FAIL approach shows '${{ call: [drum.flight.stem] }}'"]
+          - set: [red, { +: [red, 1] }]
+      # Anflug beginnt weit links oben und landet am Helden
+      - decl: [begin, list<f32>, { call: [drum.flight.anchor] }]
+      - if: [{ or: [{ gt: [{ at: [begin, 0] }, { -: [scene.hero.pos_x, 300.0] }] }, { lt: [{ at: [begin, 2] }, 200.0] }] }, true]
+        then:
+          - print: ["FAIL approach starts at ${{ at: [begin, 0] }} height ${{ at: [begin, 2] }}"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [said, string, { call: [drum.advance, 2.1, scene, travel] }]
+      - if: [{ or: [{ neq: [drum.flight.phase, 2] }, { eq: [{ call: [drum.flight.rider_on] }, false] }] }, true]
+        then:
+          - print: ["FAIL after landing+mount phase ${drum.flight.phase}"]
+          - set: [red, { +: [red, 1] }]
+      - set: [said, { call: [drum.advance, 1.7, scene, travel] }]
+      - if: [{ neq: [scene.fragment.zone.zone_id, far.zone.zone_id] }, true]
+        then:
+          - print: ["FAIL after the flight in '${scene.fragment.zone.zone_id}' (${said})"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [{ call: [said.contains, far.zone.name] }, 0] }, true]
+        then:
+          - print: ["FAIL arrival notice '${said}'"]
+          - set: [red, { +: [red, 1] }]
+      - decl: [arrival, string, { call: [drum.flight.stem] }]
+      - if: [{ or: [{ neq: [drum.flight.phase, 4] }, { eq: [{ call: [arrival.starts_with, "dragon_ride_"] }, false] }] }, true]
+        then:
+          - print: ["FAIL arrival phase ${drum.flight.phase}, image ${arrival}"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ or: [{ neq: [drum.flight.land_x, scene.hero.pos_x] }, { neq: [drum.flight.land_y, scene.hero.pos_y] }] }, true]
+        then:
+          - print: ["FAIL the dragon does not land at the hero"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ eq: [travel.new_zone, 0] }, true]
+        then:
+          - print: ["FAIL the flight did not report a new zone"]
+          - set: [red, { +: [red, 1] }]
+      - set: [said, { call: [drum.advance, 5.0, scene, travel] }]
+      - if: [{ or: [{ call: [drum.flight.running] }, { neq: [scene.locked, 0] }] }, true]
+        then:
+          - print: ["FAIL flight still running (${drum.flight.phase}) or hero locked (${scene.locked})"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok sky drum"]
+      - return: red

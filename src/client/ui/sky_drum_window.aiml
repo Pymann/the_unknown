@@ -1,0 +1,332 @@
+# SkyDrum: die Himmelstrommel ruft den Drachen (Nikolai, 17.12.2026: "a la
+# secret of mana, wenn wir mit der trommel den drachen rufen" - die
+# Mechanik, Name und Bild sind eigen).
+#
+# Im Beutel "USE" oeffnet dieses Fenster: die bekannten Zonen (ZoneTravel
+# fragments, ohne die aktuelle), je Zeile "FLY".  Dann holt der Drache den
+# Helden ab und fliegt ihn hin (DragonFlight); am Ziel landet der Held nahe
+# der Kartenmitte.  Drinnen (Haus, Hoehle) hoert der Drache die Trommel nicht.
+#
+# Quest-Haken: `quest_needed` ist die quest_id, die erledigt sein muss, bevor
+# die Trommel in den Beutel kommt (`ensure`) und klingt (`allowed`).  Heute
+# "" = gleich frei.  Spaeter setzt der Inhalt eine Quest ein.
+#
+# Logik (`allowed`, `ensure`, `destinations`, `line`, `call_dragon`,
+# `advance`) laeuft ohne GL und hat einen Unit-Test.
+
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/ui_layout.aiml"
+- import: "src/client/world/zone_travel.aiml"
+- import: "src/client/world/dragon_flight.aiml"
+- import: "src/client/story/quest_book.aiml"
+- import: "src/shared/player/inventory.aiml"
+
+- prefab:
+    name: SkyDrumPanel
+    width: 460
+    height: 280
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 460, height: 280 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 295, height: 10, label: "SKY DRUM", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 426, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: place_0, type: label, pos_x: 12, pos_y: 44, width: 330, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: fly_0, type: button, pos_x: 357, pos_y: 36, width: 94, height: 30, label: "FLY", bg_color: 0x204A3AFF, hover_color: 0x2E6A52FF, active_color: 0x3E8A6AFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: place_1, type: label, pos_x: 12, pos_y: 84, width: 330, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: fly_1, type: button, pos_x: 357, pos_y: 76, width: 94, height: 30, label: "FLY", bg_color: 0x204A3AFF, hover_color: 0x2E6A52FF, active_color: 0x3E8A6AFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: place_2, type: label, pos_x: 12, pos_y: 124, width: 330, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: fly_2, type: button, pos_x: 357, pos_y: 116, width: 94, height: 30, label: "FLY", bg_color: 0x204A3AFF, hover_color: 0x2E6A52FF, active_color: 0x3E8A6AFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: place_3, type: label, pos_x: 12, pos_y: 164, width: 330, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: fly_3, type: button, pos_x: 357, pos_y: 156, width: 94, height: 30, label: "FLY", bg_color: 0x204A3AFF, hover_color: 0x2E6A52FF, active_color: 0x3E8A6AFF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: page_back, type: button, pos_x: 12, pos_y: 200, width: 60, height: 26, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: page_text, type: label, pos_x: 80, pos_y: 208, width: 120, height: 10, label: "", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: page_next, type: button, pos_x: 210, pos_y: 200, width: 60, height: 26, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: hint_text, type: label, pos_x: 12, pos_y: 248, width: 436, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: SkyDrum
+    members:
+      - [panel,  prefab_instance, null, { access: public }]
+      - [flight, ptr<DragonFlight>, null, { access: public }]
+      # quest_id, die vorher erledigt sein muss; "" = frei (Quest-Haken)
+      - [quest_needed, string, "", { access: public }]
+      # zone_ids der Ziele (fuer das offene Fenster) und die Seite (4 je Seite)
+      - [targets, list<string>, null, { access: public }]
+      - [names,   list<string>, null, { access: public }]
+      - [page,    i32, 0, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ eq: [<.flight, null] }, true]
+              then:
+                - set: [<.flight, { new: DragonFlight }]
+
+      # Darf die Trommel klingen?  (Quest-Haken)
+      - def:
+          name: allowed
+          access: public
+          args: [[book, ref<QuestBook>]]
+          return: bool
+          body:
+            - if: [{ eq: [<.quest_needed.len, 0] }, true]
+              then:
+                - return: true
+            - return: { eq: [{ call: [book.status, <.quest_needed] }, "done"] }
+
+      # Eine Trommel in den Beutel, falls erlaubt und keine da ist.
+      - def:
+          name: ensure
+          access: public
+          args: [[inventory, ref<Inventory>], [book, ref<QuestBook>]]
+          body:
+            - if: [{ eq: [{ call: [<.allowed, book] }, false] }, true]
+              then:
+                - return: null
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, inventory.bag.len] }
+                body:
+                  - decl: [thing, Item, { at: [inventory.bag, idx] }]
+                  - if: [{ eq: [thing.item_id, "sky_drum"] }, true]
+                    then:
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [drum, Item]
+            - set: [drum.item_id, "sky_drum"]
+            - set: [drum.name, "Sky Drum"]
+            - set: [drum.symbol, "drum"]
+            - set: [drum.description, "Beat it under the open sky and the sky wyrm comes to carry you to a place you know."]
+            - call: [inventory.pick_up, drum]
+
+      # Ziele: bekannte Zonen ausser der aktuellen.
+      - def:
+          name: destinations
+          access: public
+          args: [[world, ref<WorldScene>], [travel, ref<ZoneTravel>]]
+          body:
+            - call: [<.targets.clear]
+            - call: [<.names.clear]
+            - decl: [here, string, ""]
+            - if: [{ call: [world.has_map] }, true]
+              then:
+                - set: [here, "${world.fragment.zone.zone_id}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, travel.fragments.len] }
+                body:
+                  - decl: [ask, WorldFragment, { at: [travel.fragments, idx] }]
+                  - if: [{ and: [{ neq: [ask.zone.zone_id, here] }, { eq: [{ call: [<.targets.contains, ask.zone.zone_id] }, false] }] }, true]
+                    then:
+                      - call: [<.targets.push, "${ask.zone.zone_id}"]
+                      - call: [<.names.push, "${ask.zone.name}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.page, 0]
+
+      # Text der Zeile `row` auf der aktuellen Seite ("" = leer).
+      - def:
+          name: line
+          access: public
+          args: [[row, i32]]
+          return: string
+          body:
+            - decl: [spot, i32, { +: [{ "*": [<.page, 4] }, row] }]
+            - if: [{ ge: [spot, <.names.len] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.names, spot] }
+
+      - def:
+          name: pages
+          access: public
+          return: i32
+          body:
+            - decl: [count, i32, { cast: [{ call: [math.floor, { "/": [{ cast: [{ +: [<.names.len, 3] }, f32] }, 4.0] }] }, i32] }]
+            - if: [{ lt: [count, 1] }, true]
+              then:
+                - return: 1
+            - return: count
+
+      # Trommel schlagen: Drache zum Ziel `spot` (Index in targets) rufen.
+      # Rueckgabe: Meldung fuers HUD.
+      - def:
+          name: call_dragon
+          access: public
+          args: [[spot, i32], [world, ref<WorldScene>], [book, ref<QuestBook>]]
+          return: string
+          body:
+            - call: [<.setup]
+            - if: [{ eq: [{ call: [<.allowed, book] }, false] }, true]
+              then:
+                - return: "The drum stays silent. The sky wyrm does not know you yet."
+            - if: [{ ge: [world.place_idx, 0] }, true]
+              then:
+                - return: "The sky wyrm cannot hear the drum in here. Go outside."
+            - if: [{ or: [{ lt: [spot, 0] }, { ge: [spot, <.targets.len] }] }, true]
+              then:
+                - return: ""
+            - if: [{ call: [<.flight.running] }, true]
+              then:
+                - return: ""
+            - call: [<.flight.start, world.hero.pos_x, world.hero.pos_y, { at: [<.targets, spot] }]
+            - set: [world.locked, 1]
+            - return: "You beat the sky drum. Wings answer from the clouds ..."
+
+      # Ein Takt des Flugs (ohne GL testbar).  Rueckgabe: Meldung oder "".
+      - def:
+          name: advance
+          access: public
+          args: [[delta, f32], [world, ref<WorldScene>], [travel, ref<ZoneTravel>]]
+          return: string
+          body:
+            - call: [<.setup]
+            - if: [{ eq: [{ call: [<.flight.running] }, false] }, true]
+              then:
+                - return: ""
+            # Waehrend des Flugs laeuft der Held nicht (auch wenn ein Fenster
+            # schliesst und entsperrt).
+            - set: [world.locked, 1]
+            - decl: [event, FlightEvent, { call: [<.flight.advance, delta] }]
+            - if: [{ eq: [event, FlightEvent.jump] }, true]
+              then:
+                - decl: [known, i32, { call: [travel.find, <.flight.target] }]
+                - if: [{ lt: [known, 0] }, true]
+                  then:
+                    - set: [<.flight.phase, 0]
+                    - set: [world.locked, 0]
+                    - return: "The sky wyrm circles, but cannot find that place."
+                - decl: [target, WorldFragment, { at: [travel.fragments, known] }]
+                - decl: [went, string, { call: [travel.jump, world, <.flight.target, { cast: [{ call: [math.floor, { "/": [{ cast: [target.map.width, f32] }, 2.0] }] }, i32] }, { cast: [{ call: [math.floor, { "/": [{ cast: [target.map.height, f32] }, 2.0] }] }, i32] }] }]
+                - call: [<.flight.arrive_at, world.hero.pos_x, world.hero.pos_y]
+                - return: "The sky wyrm carries you to ${target.zone.name}."
+            - if: [{ eq: [event, FlightEvent.done] }, true]
+              then:
+                - set: [world.locked, 0]
+            - return: ""
+
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>]]
+          body:
+            - call: [<.setup]
+            - set: [<.panel, { call: [engine.instantiate, "SkyDrumPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 460, 280] }]
+            - call: [<.panel.set_z, 50]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.hide]
+
+      # Fenster oeffnen (aus dem Beutel).  Rueckgabe: Meldung fuers HUD.
+      - def:
+          name: open
+          access: public
+          args: [[world, ref<WorldScene>], [travel, ref<ZoneTravel>], [book, ref<QuestBook>], [layout, ref<UiLayout>]]
+          return: string
+          body:
+            - call: [<.setup]
+            - if: [{ eq: [{ call: [<.allowed, book] }, false] }, true]
+              then:
+                - return: "The drum stays silent. The sky wyrm does not know you yet."
+            - if: [{ call: [<.flight.running] }, true]
+              then:
+                - return: ""
+            - call: [<.destinations, world, travel]
+            - call: [<.refresh]
+            - if: [{ eq: [<.targets.len, 0] }, true]
+              then:
+                - call: [<.panel.set_text, "hint_text", "No other place known yet. Explore first."]
+              else:
+                - call: [<.panel.set_text, "hint_text", "Where shall the sky wyrm carry you?"]
+            - set: [world.locked, 1]
+            - call: [<.panel.set_visible, 1]
+            - call: [layout.fit, <.panel, 460, 280, 104]
+            - return: ""
+
+      - def:
+          name: refresh
+          access: public
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, 4] }
+                body:
+                  - decl: [text, string, { call: [<.line, row] }]
+                  - call: [<.panel.set_text, "place_${row}", text]
+                  - decl: [shown, i32, 0]
+                  - if: [{ gt: [text.len, 0] }, true]
+                    then:
+                      - set: [shown, 1]
+                  - call: [<.panel.set_child_visible, "fly_${row}", shown]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [number, i32, { +: [<.page, 1] }]
+            - call: [<.panel.set_text, "page_text", "${number} / ${{ call: [<.pages] }}"]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - if: [{ neq: [<.panel, null] }, true]
+              then:
+                - call: [<.panel.set_visible, 0]
+
+      # Ein Bild: Fenster, Flug, Beutel.  Rueckgabe: Meldung fuers HUD.
+      - def:
+          name: tick
+          access: public
+          args: [[world, ref<WorldScene>], [travel, ref<ZoneTravel>], [inventory, ref<Inventory>], [book, ref<QuestBook>], [layout, ref<UiLayout>]]
+          return: string
+          body:
+            - call: [<.ensure, inventory, book]
+            - decl: [said, string, ""]
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 1] }, true]
+              then:
+                - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+                  then:
+                    - call: [<.hide]
+                    - set: [world.locked, 0]
+                - if: [{ and: [{ call: [<.panel.child_clicked, "page_back"] }, { gt: [<.page, 0] }] }, true]
+                  then:
+                    - set: [<.page, { -: [<.page, 1] }]
+                    - call: [<.refresh]
+                - if: [{ and: [{ call: [<.panel.child_clicked, "page_next"] }, { lt: [{ +: [<.page, 1] }, { call: [<.pages] }] }] }, true]
+                  then:
+                    - set: [<.page, { +: [<.page, 1] }]
+                    - call: [<.refresh]
+                - decl: [row, i32, 0]
+                - while:
+                    condition: { lt: [row, 4] }
+                    body:
+                      - if: [{ call: [<.panel.child_clicked, "fly_${row}"] }, true]
+                        then:
+                          - call: [<.hide]
+                          - set: [said, { call: [<.call_dragon, { +: [{ "*": [<.page, 4] }, row] }, world, book] }]
+                          - if: [{ eq: [{ call: [<.flight.running] }, false] }, true]
+                            then:
+                              - set: [world.locked, 0]
+                      - set: [row, { +: [row, 1] }]
+            - decl: [flying, bool, { call: [<.flight.running] }]
+            - decl: [news, string, { call: [<.advance, { call: [engine.dt] }, world, travel] }]
+            - if: [{ gt: [news.len, 0] }, true]
+              then:
+                - set: [said, news]
+                # neue Zone: Kamera und Held sofort richtig setzen
+                - if: [{ neq: [world.view, null] }, true]
+                  then:
+                    - call: [world.view.camera, world.hero.pos_x, world.hero.pos_y, world.hero.facing, { cast: [layout.design_b, f32] }, { cast: [layout.design_h, f32] }]
+            - if: [{ or: [flying, { call: [<.flight.running] }] }, true]
+              then:
+                - if: [{ and: [{ neq: [world.view, null] }, { neq: [world.view.hero, null] }] }, true]
+                  then:
+                    - decl: [hero_shown, i32, 1]
+                    - if: [{ call: [<.flight.rider_on] }, true]
+                      then:
+                        - set: [hero_shown, 0]
+                    - call: [world.view.hero.set_visible, hero_shown]
+                    # die Aura gehoert zum Helden: mit ihm aus und an
+                    - if: [{ neq: [world.view.aura_back, null] }, true]
+                      then:
+                        - call: [world.view.aura_back.set_visible, { "*": [hero_shown, world.view.aura_on] }]
+                        - call: [world.view.aura_fore.set_visible, { "*": [hero_shown, world.view.aura_on] }]
+                    - call: [<.flight.draw, world.view.camera_x, world.view.camera_y]
+            - return: said
