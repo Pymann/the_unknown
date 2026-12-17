@@ -1,0 +1,252 @@
+# DragonFlight: der Flug des Himmelsdrachen (Nikolai, 17.12.2026: "ein
+# Drache, der einen abholt und zu beliebiger Map fliegt"; gerufen mit der
+# Himmelstrommel, SkyDrum).
+#
+# Ablauf (Phasen, Sekunden):
+#   1 approach  1.8  der Drache kommt von links oben und landet am Helden
+#   2 mount     0.5  der Held steigt auf (sein eigenes Bild sitzt im Sattel)
+#   3 depart    1.4  der Drache steigt nach rechts oben aus dem Bild
+#                    -> FlightEvent.jump: SkyDrum laedt die Zielzone
+#   4 arrive    1.8  in der Zielzone: Anflug mit Reiter, Landung am Helden
+#   5 dismount  0.5  der Held steigt ab (Heldenbild wieder an)
+#   6 leave     1.4  der Drache fliegt davon -> FlightEvent.done
+#
+# Die Logik (Phase, Ort, Bildname) laeuft ohne GL und hat einen Unit-Test;
+# `draw` setzt nur Bild und Schatten.
+#
+# Bilder (assets/map/):
+#   dragon_fly_<0..7>   128 x 128, Blick nach Osten, Fluegelschlag (PixelLab:
+#                       create_image_pixflux, dann animate_image, 17.12.2026)
+#   dragon_shadow        64 x 14, Schatten am Boden
+#   Ankerpunkt (zwischen den Fuessen): (64, 105) im Bild, Sattel bei (70, 66).
+#   Gezeigt doppelt gross (256 x 256, scharf), der Drache traegt ja einen
+#   Menschen.
+
+# Was ein Takt meldet: nichts, Zielzone laden, Flug vorbei.
+- enum:
+    name: FlightEvent
+    values: [none, jump, done]
+
+- prefab:
+    name: DragonImage
+    width: 256
+    height: 256
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 256, height: 256 }
+
+- prefab:
+    name: DragonShadow
+    width: 128
+    height: 28
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 28 }
+
+- class:
+    name: DragonFlight
+    members:
+      # 0 = ruht, 1..6 siehe oben
+      - [phase,   i32, 0, { access: public }]
+      - [time,    f32, 0.0, { access: public }]
+      # Fusspunkt des Helden in Karten-Pixeln (Landeplatz)
+      - [land_x,  f32, 0.0, { access: public }]
+      - [land_y,  f32, 0.0, { access: public }]
+      # Zielzone (zone_id), von SkyDrum gesetzt
+      - [target,  string, "", { access: public }]
+      - [flap,    f32, 0.0, { access: public }]
+      - [image,   prefab_instance, null, { access: public }]
+      - [shadow,  prefab_instance, null, { access: public }]
+      - [shown,   string, "", { access: public }]
+      - [with_gl, i32, 1, { access: public }]
+    methods:
+      - def:
+          name: length
+          access: public
+          args: [[phase, i32]]
+          return: f32
+          body:
+            - decl: [lengths, list<f32>, [0.0, 1.8, 0.5, 1.4, 1.8, 0.5, 1.4]]
+            - if: [{ or: [{ lt: [phase, 0] }, { gt: [phase, 6] }] }, true]
+              then:
+                - return: 0.0
+            - return: { at: [lengths, phase] }
+
+      - def:
+          name: running
+          access: public
+          return: bool
+          body:
+            - return: { gt: [<.phase, 0] }
+
+      # Flug zum Helden bei (foot_x, foot_y) beginnen.
+      - def:
+          name: start
+          access: public
+          args: [[foot_x, f32], [foot_y, f32], [target, string]]
+          body:
+            - set: [<.land_x, foot_x]
+            - set: [<.land_y, foot_y]
+            - set: [<.target, "${target}"]
+            - set: [<.phase, 1]
+            - set: [<.time, 0.0]
+
+      # Neuer Landeplatz in der Zielzone (nach FlightEvent.jump).
+      - def:
+          name: arrive_at
+          access: public
+          args: [[foot_x, f32], [foot_y, f32]]
+          body:
+            - set: [<.land_x, foot_x]
+            - set: [<.land_y, foot_y]
+
+      # Zeit weiter.  Rueckgabe: Ereignis dieses Takts.
+      - def:
+          name: advance
+          access: public
+          args: [[delta, f32]]
+          return: FlightEvent
+          body:
+            - if: [{ eq: [<.phase, 0] }, true]
+              then:
+                - return: FlightEvent.none
+            - set: [<.time, { +: [<.time, delta] }]
+            - set: [<.flap, { +: [<.flap, delta] }]
+            - decl: [event, FlightEvent, FlightEvent.none]
+            - while:
+                condition: { and: [{ gt: [<.phase, 0] }, { ge: [<.time, { call: [<.length, <.phase] }] }] }
+                body:
+                  - set: [<.time, { -: [<.time, { call: [<.length, <.phase] }] }]
+                  - if: [{ eq: [<.phase, 3] }, true]
+                    then:
+                      - set: [event, FlightEvent.jump]
+                  - set: [<.phase, { +: [<.phase, 1] }]
+                  - if: [{ gt: [<.phase, 6] }, true]
+                    then:
+                      - set: [<.phase, 0]
+                      - set: [<.time, 0.0]
+                      - set: [event, FlightEvent.done]
+            - return: event
+
+      # Anteil 0..1 der laufenden Phase.
+      - def:
+          name: part
+          access: public
+          return: f32
+          body:
+            - decl: [whole, f32, { call: [<.length, <.phase] }]
+            - if: [{ le: [whole, 0.0] }, true]
+              then:
+                - return: 0.0
+            - return: { call: [math.min, 1.0, { "/": [<.time, whole] }] }
+
+      # Sitzt der Held gerade auf dem Drachen (Heldenbild im Sattel)?
+      - def:
+          name: rider_on
+          access: public
+          return: bool
+          body:
+            - if: [{ and: [{ ge: [<.phase, 3] }, { le: [<.phase, 4] }] }, true]
+              then:
+                - return: true
+            - if: [{ eq: [<.phase, 2] }, true]
+              then:
+                - return: { ge: [{ call: [<.part] }, 0.5] }
+            - if: [{ eq: [<.phase, 5] }, true]
+              then:
+                - return: { lt: [{ call: [<.part] }, 0.5] }
+            - return: false
+
+      # Ankerpunkt des Drachen in Karten-Pixeln: [x, y, Hoehe ueber Boden].
+      - def:
+          name: anchor
+          access: public
+          return: list<f32>
+          body:
+            - decl: [part, f32, { call: [<.part] }]
+            - decl: [far_x, f32, 520.0]
+            - decl: [far_y, f32, 320.0]
+            # Anflug (1, 4): bremst zur Landung hin
+            - if: [{ or: [{ eq: [<.phase, 1] }, { eq: [<.phase, 4] }] }, true]
+              then:
+                - decl: [rest, f32, { -: [1.0, part] }]
+                - decl: [ease, f32, { "*": [rest, rest] }]
+                - return: [{ -: [<.land_x, { "*": [far_x, ease] }] }, <.land_y, { "*": [far_y, ease] }]
+            # Abflug (3, 6): beschleunigt
+            - if: [{ or: [{ eq: [<.phase, 3] }, { eq: [<.phase, 6] }] }, true]
+              then:
+                - decl: [ease, f32, { "*": [part, part] }]
+                - return: [{ +: [<.land_x, { "*": [far_x, ease] }] }, <.land_y, { "*": [far_y, ease] }]
+            # am Boden (2, 5): leichtes Schweben
+            - return: [<.land_x, <.land_y, 4.0]
+
+      # Bildname (Fluegelschlag; am Boden langsamer).
+      - def:
+          name: stem
+          access: public
+          return: string
+          body:
+            - decl: [fps, f32, 10.0]
+            - if: [{ or: [{ eq: [<.phase, 2] }, { eq: [<.phase, 5] }] }, true]
+              then:
+                - set: [fps, 6.0]
+            - decl: [frame, i32, { "%": [{ cast: [{ call: [math.floor, { "*": [<.flap, fps] }] }, i32] }, 8] }]
+            - return: "dragon_fly_${frame}"
+
+      # Fusspunkt des Helden im Sattel, Karten-Pixel: [x, y].
+      - def:
+          name: saddle
+          access: public
+          return: list<f32>
+          body:
+            - decl: [spot, list<f32>, { call: [<.anchor] }]
+            - return: [{ +: [{ at: [spot, 0] }, 12.0] }, { -: [{ -: [{ at: [spot, 1] }, { at: [spot, 2] }] }, 70.0] }]
+
+      # Bild und Schatten setzen (nur mit GL).
+      - def:
+          name: draw
+          access: public
+          args: [[camera_x, f32], [camera_y, f32]]
+          body:
+            - if: [{ eq: [<.with_gl, 0] }, true]
+              then:
+                - return: null
+            - if: [{ eq: [<.image, null] }, true]
+              then:
+                - set: [<.shadow, { call: [engine.instantiate, "DragonShadow"] }]
+                - call: [<.shadow.set_z, 3]
+                - decl: [dark, gl_texture, { call: [gl.tex, "dragon_shadow"] }]
+                - call: [dark.set_filter, gl.NEAREST, gl.NEAREST]
+                - call: [<.shadow.set_texture, "tile_image", dark]
+                - set: [<.image, { call: [engine.instantiate, "DragonImage"] }]
+                - call: [<.image.set_z, 7]
+                - set: [<.shown, ""]
+            - decl: [shown, i32, { call: [<.yes_no, { call: [<.running] }] }]
+            - call: [<.image.set_visible, shown]
+            - call: [<.shadow.set_visible, shown]
+            - if: [{ eq: [shown, 0] }, true]
+              then:
+                - return: null
+            - decl: [stem, string, { call: [<.stem] }]
+            - if: [{ neq: [stem, <.shown] }, true]
+              then:
+                - decl: [tex, gl_texture, { call: [gl.tex, stem] }]
+                - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+                - call: [<.image.set_texture, "tile_image", tex]
+                - set: [<.shown, "${stem}"]
+            - decl: [spot, list<f32>, { call: [<.anchor] }]
+            - decl: [at_x, f32, { at: [spot, 0] }]
+            - decl: [at_y, f32, { -: [{ at: [spot, 1] }, { at: [spot, 2] }] }]
+            - call: [<.image.set_pos, { call: [math.floor, { -: [{ -: [at_x, 128.0] }, camera_x] }] }, { call: [math.floor, { -: [{ -: [at_y, 210.0] }, camera_y] }] }]
+            - call: [<.shadow.set_pos, { call: [math.floor, { -: [{ -: [at_x, 60.0] }, camera_x] }] }, { call: [math.floor, { -: [{ -: [{ at: [spot, 1] }, 14.0] }, camera_y] }] }]
+
+      - def:
+          name: yes_no
+          access: public
+          args: [[value, bool]]
+          return: i32
+          body:
+            - if: [{ eq: [value, true] }, true]
+              then:
+                - return: 1
+            - return: 0

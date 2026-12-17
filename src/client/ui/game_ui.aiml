@@ -34,6 +34,7 @@
 - import: "src/client/ui/skill_sheet.aiml"
 - import: "src/client/world/way_marks.aiml"
 - import: "src/client/ui/waystone_window.aiml"
+- import: "src/client/ui/sky_drum_window.aiml"
 - import: "src/client/world/world_events.aiml"
 
 - class:
@@ -98,6 +99,7 @@
       # quest arrow at the hero, portal labels (WayMarks)
       - [way,        ptr<WayMarks>, null, { access: public }]
       - [waystone,   ptr<WaystoneWindow>, null, { access: public }]
+      - [drum,       ptr<SkyDrum>, null, { access: public }]
       # village raids, guild battles, the guild window (WorldEvents)
       - [events,     ptr<WorldEvents>, null, { access: public }]
     methods:
@@ -169,6 +171,8 @@
             - call: [<.way.build]
             - set: [<.waystone, { new: WaystoneWindow }]
             - call: [<.waystone.build, <.painter]
+            - set: [<.drum, { new: SkyDrum }]
+            - call: [<.drum.build, <.painter]
             - set: [<.events, { new: WorldEvents }]
             - call: [<.events.setup, <.story.link, <.story.quest_book, <.story.validator]
             - call: [<.events.build, <.painter, <.hud, <.inventory]
@@ -758,6 +762,7 @@
           body:
             - call: [<.inventory_window.hide]
             - call: [<.waystone.hide]
+            - call: [<.drum.hide]
             - call: [<.sheet.hide]
             - call: [<.menu.hide]
             - call: [<.map.hide]
@@ -1376,6 +1381,7 @@
             - call: [<.world.control, <.pad.active, <.pad.rich_x, <.pad.rich_y]
             - call: [<.world_notice, { call: [<.world.tick, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
             - call: [<.world_notice, { call: [<.travel.tick, <.world, { call: [engine.dt] }] }]
+            - call: [<.world_notice, { call: [<.drum.tick, <.world, <.travel, <.inventory, <.story.quest_book, <.start.layout] }]
             - call: [<.check_place]
             - call: [<.npc_tick]
             - call: [<.special_tick]
@@ -1417,6 +1423,10 @@
                 - call: [<.waystone.show, 0.0, 0.0]
                 - call: [<.start.layout.fit, <.waystone.panel, 460, 240, 104]
             - call: [<.waystone_tick]
+            - if: [{ eq: [bag_choice, 4] }, true]
+              then:
+                - call: [<.window_close]
+                - call: [<.world_notice, { call: [<.drum.open, <.world, <.travel, <.story.quest_book, <.start.layout] }]
             - if: [{ eq: [bag_choice, 2] }, true]
               then:
                 - call: [<.skill_say, { call: [<.skill_play.read, <.inventory, <.inventory_window.read_slot, <.stats, <.hero.race] }]

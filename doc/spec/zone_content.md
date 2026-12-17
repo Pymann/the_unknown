@@ -104,6 +104,36 @@ sein und eine Höhle auch."
   ganze untere Reihe einer Höhle ist Eingang, weil die Öffnung im Bild mittig
   liegt (`MapCollision`).  Test: `test/unit/test_cave_open.aiml`.
 
+## Himmelstrommel und Drachenflug (17.12.2026)
+
+Nikolai: "einen Drachen oder Pegasus oder Luftschiff, das einen abholen kann
+und zu beliebiger Map fliegen kann (später ist natürlich eine bestimmte Quest
+Voraussetzung)", "wir machen es à la Secret of Mana, wenn wir mit der Trommel
+den Drachen rufen".  Übernommen ist nur die Mechanik (Trommel ruft Reittier);
+Name, Aussehen und Bilder sind eigen.
+
+- Himmelstrommel (`src/client/ui/sky_drum_window.aiml`, Item `sky_drum`,
+  Symbol `drum`): liegt im Beutel, sobald sie erlaubt ist.  "USE" öffnet die
+  Liste der bekannten Zonen außer der aktuellen (4 je Seite), je Zeile "FLY".
+  Drinnen (Haus, Höhle) hört der Drache die Trommel nicht.
+- Flug (`src/client/world/dragon_flight.aiml`, `DragonFlight`): Anflug von
+  links oben, Landung am Helden, Aufsteigen (das Heldenbild sitzt im
+  Sattel, die Aura ist aus), Abflug nach rechts; dann lädt die Zielzone
+  (`ZoneTravel.jump` nahe der Kartenmitte), Anflug mit Reiter, Absteigen, der Drache fliegt
+  davon.  Etwa 7,4 Sekunden; der Held ist so lange gesperrt.
+- Quest-Haken: `SkyDrum.quest_needed` (quest_id).  Leer = gleich frei (heute).
+  Mit einer Quest kommt die Trommel erst in den Beutel und klingt erst, wenn
+  `QuestBook.status` "done" meldet.
+- Bilder von PixelLab (MCP `create_image_pixflux`, 1 Generierung, dann
+  `animate_image`, 8 Bilder, 2 Generierungen): `assets/map/dragon_fly_<0..7>`
+  (128x128, doppelt groß gezeigt), dazu `dragon_shadow`.  Die REST-API nimmt
+  die 5 Tagesgenerierungen erst, wenn das Testkontingent ganz leer ist; über
+  die MCP-Schnittstelle gehen sie.
+- Tests: `test/unit/test_sky_drum.aiml`, `test/ui/test_dragon_flight.aiml`
+  (Bildschirmfotos `logs/ui/dragon_*.png`).
+- Landeplatz nahe der Mitte, auch wenn dort Gegner stehen (Nikolai: "das
+  ist nicht schlimm").
+
 ## Noch offen
 
 - Ausrüstung gibt noch keine Werte-Boni (Kurzschwert, Wams usw. sind nur

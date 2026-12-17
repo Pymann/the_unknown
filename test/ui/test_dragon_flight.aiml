@@ -1,0 +1,179 @@
+# UI-Test (headless, xvfb): Himmelstrommel aus dem Beutel, Ziel waehlen,
+# der Drache holt den Helden ab und fliegt ihn in die andere Zone.
+# Bildschirmfotos: logs/ui/dragon_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: DragonTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+
+- decl: [g_drag, ptr<DragonTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_drag.game.tick]
+
+- def:
+    name: hold
+    args: [[drv, ref<ui_test.UiTest>], [keypress, string], [images, i32]]
+    body:
+      - call: [input.post_key_down, keypress]
+      - call: [drv.wait_frames, images]
+      - call: [input.post_key_up, keypress]
+      - call: [drv.wait_frames, 1]
+
+# Taste halten, bis der Held am Place `target` ist ("" = draussen), hoechstens
+# `limit` Bilder (headless sind Bilder sehr kurz, engine.dt klein).  Ist
+# `path_from` gesetzt: bis er in einer anderen Zone als `path_from` steht.
+- def:
+    name: walk_until
+    args: [[drv, ref<ui_test.UiTest>], [keypress, string], [target, string], [path_from, string], [limit, i32]]
+    return: bool
+    body:
+      - call: [input.post_key_down, keypress]
+      - decl: [image, i32, 0]
+      - decl: [arrived, bool, false]
+      - while:
+          condition: { and: [{ lt: [image, limit] }, { eq: [arrived, false] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - if: [{ gt: [path_from.len, 0] }, true]
+              then:
+                - set: [arrived, { neq: [g_drag.game.world.fragment.zone.zone_id, path_from] }]
+              else:
+                - set: [arrived, { eq: [{ call: [g_drag.game.world.place_id] }, target] }]
+            - set: [image, { +: [image, 1] }]
+      - call: [input.post_key_up, keypress]
+      - call: [drv.wait_frames, 1]
+      - return: arrived
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_drag, { new: DragonTest }]
+      - set: [g_drag.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_drag.game.open, 1280, 720, "dragon_flight"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_drag.game]
+      - call: [g_drag.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_drag.game]
+      # Server im Speicher: kein echter SaveState wird ueberschrieben.
+      - call: [game.story.link.open, "memory"]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+
+      - decl: [panel, prefab_instance, game.creation.panel]
+      - call: [drv.click, panel, "name_field"]
+      - call: [drv.type, "Jorun"]
+      - call: [drv.click, panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - decl: [points, prefab_instance, game.points.panel]
+      - call: [drv.click, points, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, points, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, points, "plus_dexterity"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, points, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, points, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, points, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - if: [{ eq: [game.world.view.tiles.len, 0] }, true]
+        then:
+          - print: ["FAIL no map tiles created"]
+          - return: 1
+
+      # Erst eine zweite Zone kennen: nach Norden hinaus, wieder zurueck.
+      - call: [game.world.spots, 9, 1, "north"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ eq: [{ call: [walk_until, drv, "Up", "", "start_town", 2000] }, false] }, true]
+        then:
+          - print: ["FAIL no new zone in the north"]
+          - return: 1
+      - decl: [far_id, string, "${game.world.fragment.zone.zone_id}"]
+      - decl: [far_name, string, "${game.world.fragment.zone.name}"]
+      - if: [{ eq: [{ call: [walk_until, drv, "Down", "", far_id, 4000] }, false] }, true]
+        then:
+          - print: ["FAIL not back in the start town"]
+          - return: 1
+      - call: [game.world.spots, 9, 8, "east"]
+      - call: [drv.wait_frames, 3]
+
+      # Die Himmelstrommel liegt im Beutel.
+      - decl: [has_drum, bool, false]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, game.inventory.bag.len] }
+          body:
+            - decl: [thing, Item, { at: [game.inventory.bag, idx] }]
+            - if: [{ eq: [thing.item_id, "sky_drum"] }, true]
+              then:
+                - set: [has_drum, true]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ eq: [has_drum, false] }, true]
+        then:
+          - print: ["FAIL no sky drum in the bag"]
+          - return: 1
+
+      # Fenster: das Ziel steht in der Liste.
+      - call: [game.world_notice, { call: [game.drum.open, game.world, game.travel, game.story.quest_book, game.start.layout] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/dragon_01_window.png"]
+      - if: [{ or: [{ eq: [{ call: [game.drum.panel.get_visible] }, 0] }, { neq: [{ call: [game.drum.line, 0] }, far_name] }] }, true]
+        then:
+          - print: ["FAIL drum window: first line '${{ call: [game.drum.line, 0] }}', expected '${far_name}'"]
+          - return: 1
+      - call: [drv.click, game.drum.panel, "fly_0"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ eq: [{ call: [game.drum.flight.running] }, false] }, true]
+        then:
+          - print: ["FAIL FLY did not call the dragon"]
+          - return: 1
+
+      # Anflug halb, gelandet mit Reiter, Ankunft, Abflug.
+      - decl: [shots, list<string>, ["", "dragon_02_approach", "dragon_03_mounted", "dragon_04_takeoff", "dragon_05_arrival", "dragon_06_dismount", "dragon_07_leaving"]]
+      - decl: [phase_shot, i32, 1]
+      - decl: [image, i32, 0]
+      - while:
+          condition: { and: [{ lt: [image, 20000] }, { call: [game.drum.flight.running] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [image, { +: [image, 1] }]
+            - if: [{ and: [{ eq: [game.drum.flight.phase, phase_shot] }, { ge: [{ call: [game.drum.flight.part] }, 0.6] }] }, true]
+              then:
+                - call: [drv.screenshot, "logs/ui/${{ at: [shots, phase_shot] }}.png"]
+                - if: [{ eq: [phase_shot, 2] }, true]
+                  then:
+                    - if: [{ neq: [{ call: [game.world.view.hero.get_visible] }, 1] }, true]
+                      then:
+                        - print: ["FAIL the hero is not shown in the saddle"]
+                        - return: 1
+                - set: [phase_shot, { +: [phase_shot, 1] }]
+      - if: [{ call: [game.drum.flight.running] }, true]
+        then:
+          - print: ["FAIL the flight does not end (phase ${game.drum.flight.phase})"]
+          - return: 1
+      - call: [drv.wait_frames, 2]
+      - call: [drv.screenshot, "logs/ui/dragon_08_landed.png"]
+      - if: [{ or: [{ neq: [game.world.fragment.zone.zone_id, far_id] }, { neq: [game.hero.zone_id, far_id] }, { neq: [game.world.locked, 0] }, { neq: [{ call: [game.world.view.hero.get_visible] }, 1] }] }, true]
+        then:
+          - print: ["FAIL after the flight: zone ${game.world.fragment.zone.zone_id}, hero zone ${game.hero.zone_id}, locked ${game.world.locked}"]
+          - return: 1
+      - call: [game.store.delete]
+      - print: ["PASS test_dragon_flight"]
+      - return: 0

@@ -259,3 +259,18 @@ rune:
     - "..#accccc#.."
     - "...######..."
     - "............"
+drum:
+  colors: { a: "A0583A", b: "E8D8B0", c: "6A3420", r: "F0C450" }
+  image:
+    - "..#......#.."
+    - "...#....#..."
+    - "..########.."
+    - ".#bbbbbbbb#."
+    - ".#rrrrrrrr#."
+    - ".#aacaacaa#."
+    - ".#acaacaac#."
+    - ".#caacaaca#."
+    - ".#aacaacaa#."
+    - ".#rrrrrrrr#."
+    - "..#cccccc#.."
+    - "...######..."
