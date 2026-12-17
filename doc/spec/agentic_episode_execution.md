@@ -56,3 +56,31 @@ fixture, including wrong owner, duplicate polls/completion, no key, invalid
 draft, budget exhaustion and real StoryValidator. Run existing ai_workflow
 regression before PR is ready. Test via installed AIML or the actual PR #170
 artifact; no paid API requests.
+
+## Client conversation integration
+
+The existing Conversation entry point uses EpisodeApi for new personal quests
+when the configured text key is ready and the NPC has no active quest. No
+second model call is made to render an offer: build the dialog from the
+validated quest title and occasion with explicit Accept/Decline choices.
+No content is reserved on decline. Reopening the same NPC episode uses a stable
+request derived from zone, NPC and completed-quest count; it must not spend
+again. The server rejects reuse of a request ID for a different NPC/zone.
+A credential-free or failed generation uses the existing template conversation;
+it never falls back to the old paid quest generator. The legacy public AI
+methods and active-quest dialog path remain unchanged.
+
+The local QuestBook is saved before accepting a new offer, then reloaded only
+after the server confirms accepted. A reserved/accepted retry does not upload
+an old local snapshot before handoff. The accepted quest is announced once,
+added to new_quests, and a personal chronicle entry is written. Ordinary
+QuestBook events and reward processing remain unchanged; completion is recorded
+by the existing quest_done chronicle path. The provider receives bounded
+personal recall through the existing AiService memory lookup. Shared NPC
+canonical history (not private player interactions) is a separate follow-up.
+No automatic recharging after a rejected/interrupted generation in this slice.
+
+Tests: exercise actual Conversation with mocked text provider, no-key fallback,
+decline/reopen without another dispatch, accepted quest reloaded before the
+next save, completion without double rewards, personal RAG isolation, and
+legacy AI regression. Use the existing JSON boundary throughout.
