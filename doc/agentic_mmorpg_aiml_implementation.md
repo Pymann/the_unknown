@@ -1,7 +1,7 @@
 # Agentisches MMORPG in AIML – technischer Umsetzungsentwurf
 
 **Begleitdokument** zu [Agentic MMORPG Architecture](agentic_mmorpg_architecture.md).  
-**Status:** Architekturvorschlag, keine Implementierung. Die AIML-Beispiele orientieren sich an der Sprachspezifikation und vorhandenen Tests; sie wurden hier nicht kompiliert. Bestehende Spielregeln bleiben maßgeblich. Alle neu benannten Gruppen, Models, Collections und APIs sind Vorschläge, sofern nicht ausdrücklich als vorhanden bezeichnet.
+**Status:** Architekturvorschlag, keine Implementierung. Ergänzung: native AIML Asset Engine (spec/44.7 Asset Registry und spec/74 Asset-use) auf Basis von `Pymann/aiml@masterv2` und die bestehende Integration in the_unknown berücksichtigt. Die AIML-Beispiele orientieren sich an der Sprachspezifikation und vorhandenen Tests; sie wurden hier nicht kompiliert. Bestehende Spielregeln bleiben maßgeblich. Alle neu benannten Gruppen, Models, Collections und APIs sind Vorschläge, sofern nicht ausdrücklich als vorhanden bezeichnet.
 
 ## 1. Leitentscheidung
 
@@ -15,6 +15,7 @@ AIML ist hier die Programmiersprache aus [Pymann/aiml](https://github.com/Pymann
 - **AionDB** für persistente und indexierte Daten; optional VecStore für Ähnlichkeitssuche und Store für ECS.
 - **LLMs** für kreative Entscheidungen und neue Datenentwürfe, niemals für die direkte Ausführung beliebigen Codes.
 - **PixelLab** für gezielte Grafikaufträge, nicht als Autorität über Kollision, Raster, Verbindungen und Spielbalance.
+- **AIML Asset Engine** für Stem-Lookup, Build-Bundles und dynamische Texturen; vorhandene Engine-APIs statt eigener Lade-/GPU-Registry nutzen. AionDB erweitert diese um dauerhafte fachliche Metadaten und Versionen (Kapitel 8).
 
 | Entscheidung | Begründung |
 |---|---|
@@ -62,7 +63,7 @@ Der Entwurf soll kein zweites Spiel neben dem bestehenden erzeugen.
 | Skills | [Skill](../src/shared/skill/skill.aiml), [SkillSchool etc.](../src/shared/skill/skill_enums.aiml), SkillWireCodec, SkillCatalog, SkillValidator, CharacterSkills | Varianten, Cascade-Grammatik, Mastery, Lehre, VFX |
 | Kampf | [Enemy](../src/shared/combat/enemy.aiml), [CombatSupplies](../src/shared/combat/combat_state.aiml), HitRoll, bestehende Trefferregeln | Varianten, Bossphasen, Effekt-Dispatcher, zusätzliche Balancetests |
 | Quests und Rätsel | Quest, QuestStep, Reward, ContentNeed, Puzzle; bestehende Puzzletypen | Episodenledger, Einmaligkeit, Lösbarkeitsprüfung, zusätzliche Rätselgrammatik |
-| Grafik | PixelLabGateway, Asset-Pipeline, bestehende 32-Pixel-Kacheln | Asset-Metadaten-Curator, persistente Manifest- und Socket-Registry, dynamischer Loader nach Prüfung |
+| Grafik | PixelLabGateway, AssetPrep (PrepReport), MapGraphics, TileTextures, PlaceholderCache, AIML Asset Registry mit gl.tex/gl.decode_texture/gl.register_texture, 32-Pixel-Kacheln | Fachliche Metadaten-Registry, versionierte Manifest-/Stem-Auflösung, verallgemeinerter Download/Import über vorhandenen Engine-Cache, Socket-/Z-Regeln |
 | Gesellschaft | Völker, GuildKeeper, persönliche Charakterspeicher | Kulturen, Beziehungen, Lehre, Clan-/Gildenpolitik, versionierte Fakten |
 
 Die bestehende AI-Integration verwendet strukturierte Provider-Schemas, Weltbibel, Fakten, Chronik und Auswahllogik. Beibehalten, nicht durch eine beliebige Vektor-Datenbank ersetzen. Der vorhandene AiService besitzt einen asynchronen Start/tick/collect-Ablauf mit einer laufenden Anfrage; echte Mehrspieler-Abarbeitung und getrennte Credentials erfordern explizite Erweiterungen.
@@ -79,6 +80,8 @@ Relevante Repo-Konventionen: CLAUDE.md (AIML-Syntax anhand der Sprachspezifikati
 | classgroup (spec/58) | Abhängigkeiten, Instanzen, explizite Ports, Subgroups | Gruppierung ist keine Job-Queue; kein globaler Service Locator |
 | cascade (spec/44.7) | Typisierte numerische Zeile als Effekt- oder Bedingungsgrammatik | Formprüfung, keine fachlichen Garantien; zusätzliche Range-Checks |
 | cascade_class (spec/57) | Automatisch abgeleitete Beschreibung, Preview, später geprüfter Dispatcher | Draft/Teilimplementierung; zuerst konkrete Tests mit den tatsächlich unterstützten Carriern |
+| Asset Registry (spec/44.7, Asset Registry) | Compile-time Stem-Auflösung und gemeinsame Laufzeittexturen über gl.tex, gl.decode_texture und gl.register_texture | Kein persistenter Welt-/Asset-Metadatenkatalog; Runtime-Registrierung derzeit Textur-API; kein fertiger Cache-Eviction-Mechanismus |
+| uses_assets (spec/74) | Statische Abhängigkeiten für dynamisch adressierte Bundle-Stems, Folder-/Manifest-Prüfung | Draft, Pfad-/Existenzprüfung implementiert; Tree-Shake und Build-Depfile nicht voraussetzen |
 | schemed_model (spec/77) | Provider-Schemas und generierte Typen | Domain-Validator bleibt nötig |
 | union (spec/78) | Spätere diskriminierte Varianten, wenn notwendig | Draft; keine kritische Abhängigkeit im MVP |
 | pipeline (spec/62) | Build- und Testmatrizen | Nicht die Laufzeit-Orchestrierung |
@@ -119,7 +122,7 @@ Das bestehende ServerCore ist bereits eine Classgroup. Er bleibt Composition Roo
 | Gruppe | Komponenten | Zuständigkeit |
 |---|---|---|
 | GenerationRuntime | JobScheduler, GenerationCoordinator, ContextAssembler, DraftValidator | Planung, Budget, Abhängigkeiten, Retry |
-| AssetRuntime | AssetRegistry, AssetResolver, SpatialValidator, AssetCurator | Suche, Platzierung, PixelLab-Aufträge, Metadaten |
+| AssetDomainRuntime | AssetRegistry, AssetResolver, SpatialValidator, AssetCurator | Suche, Platzierung, PixelLab-Aufträge, Metadaten |
 | WorldRuntime | WorldService, RegionPlanner, MapValidator, QuestValidator, PuzzleSolver | Orte, Zonen, Erreichbarkeit, Weltkapazität |
 | ProgressionRuntime | SkillValidator, ProgressionService, TeachingService, BalanceValidator | Lernen, Evolution, Crafting, Harvesting |
 | CombatRuntime | CombatService, EffectInterpreter, EncounterFactory | Serverautoritatives Ausführen ohne KI |
@@ -132,7 +135,7 @@ flowchart TD
     Core["ServerCore"] --> API["GameApi"]
     Core --> Storage["DataStore / RegistryStore"]
     Core --> Gen["GenerationRuntime"]
-    Core --> Assets["AssetRuntime"]
+    Core --> Assets["AssetDomainRuntime"]
     Core --> World["WorldRuntime"]
     Core --> Progress["ProgressionRuntime"]
     Core --> Combat["CombatRuntime"]
@@ -155,7 +158,7 @@ Kleines **illustratives Zielbild** (Klassen- und Methodendeklarationen separat z
 
 ```yaml
 - classgroup:
-    name: AssetRuntime
+    name: AssetDomainRuntime
     requires: [[registry, RegistryStore]]
     instances:
       - class: AssetResolver
@@ -174,7 +177,7 @@ Kleines **illustratives Zielbild** (Klassen- und Methodendeklarationen separat z
       - class: GenerationCoordinator
         instance: coordinator
         sees: [registry, assets.resolver, assets.spatial]
-    subgroups: [[assets, AssetRuntime, { registry: registry }]]
+    subgroups: [[assets, AssetDomainRuntime, { registry: registry }]]
     export: [coordinator]
 ```
 
@@ -518,13 +521,15 @@ flowchart TD
     Share --> Retrieve
 ```
 
-## 8. Asset Registry, 3D-Platzierungsregeln in 2D-Pixelwelt
+## 8. AIML Asset Engine, fachliche Asset Registry und 3D-Platzierungsregeln in 2D-Pixelwelt
 
-Ausgangspunkt ist die vorhandene Raster-/Tileset-Engine. X/Y sind Kartenkoordinaten (Spalte/Zeile); Z ist physische Höhe, nicht Sprite-Zeichenreihenfolge. Vorschlag: +X entlang Spalten, +Y entlang Zeilen; View-Projektion separat. Physische Höhe, Ground-Footprint, Collision/Support und sichtbares Überdecken sind unabhängige Begriffe. Normierte Einheiten (Tiles/Unterzellen in Fixed Point) und eine versionierte Koordinatenkonvention. Kein automatischer Schluss von Alpha-Maske auf physische Kollision. Bestehende Tile-Collision bleibt zunächst Basis.
+**Zentrale Abgrenzung:** Die Asset Engine ist bereits Teil von AIML. Wir bauen weder einen zweiten Stem-Resolver noch einen zweiten GPU-Texturcache. Der fachliche Asset-Katalog in AionDB ist eine komplementäre Schicht (IDs, Versionen, räumliche Regeln, Kultur, Animationen, Provenienz und Freigabe). Der Client nutzt die vorhandene Asset Engine; der headless Server braucht keine GL-Handles. Die hier vorgeschlagene Classgroup AssetDomainRuntime ist Spielcode, nicht die namensähnliche C++-Asset-Runtime von AIML.
+
+Ausgangspunkt ist die vorhandene Raster-/Tileset-Engine. X/Y sind Kartenkoordinaten (Spalte/Zeile); Z ist physische Höhe, nicht Sprite-Zeichenreihenfolge. Vorschlag: +X entlang Spalten, +Y entlang Zeilen; View-Projektion separat. Physische Höhe, Ground-Footprint, Collision/Support und sichtbares Überdecken sind unabhängige Begriffe. Normierte Einheiten (Tiles/Unterzellen in Fixed Point) und eine versionierte Koordinatenkonvention. Kein automatischer Schluss von Alpha-Maske auf physische Kollision. Bestehende Tile-Collision bleibt zunächst Basis. Insbesondere die vorhandene Klasse `Layers` beschreibt Welt-/Portal-Ebenen (layer_*-Tags), nicht die physische lokale Z-Höhe eines Assets; Realm-Ebene, physische Z-Höhe und Render-Tiefe (`set_z`) sind drei getrennte Konzepte.
 
 ### 8.1 Registrierung und Datenform
 
-- AssetRecord: globale ID, Versions-ID, Kategorie, Stil/Paket, Volks-/Kultur-Tags, Hash, URI, Abmessungen, Animation, Pivot/Anchor, Policy-ID, Metadatenstatus.
+- AssetRecord: globale ID, Versions-ID, **fachliche** Kategorie (z.B. fence, tree, fireball), Stil/Paket, Volks-/Kultur-Tags, Binary-/Frame-Referenzen, Abmessungen, Animation, Pivot/Anchor, Policy-ID, Metadatenstatus. Technischer Asset-Kind und Stem werden in BinaryManifest bzw. AssetFrameRef geführt; kein GL-Handle in AionDB.
 - AssetSpatial: belegte Zellen inkl. Höhenintervalle; solid/collision, support, walkable, render footprint, erlaubte Orientation, Platzierungsanker, Layer; Masken ggf. als komprimierte Rasterdaten mit separater Prüfsumme.
 - AssetSocket: lokaler Anchor, Richtung (+/-X, +/-Y, +/-Z), Höhe, Sockettyp, Kompatibilitätsfamilie, Anschlussgröße, Verbindungspflicht und zulässige Gegenstücke.
 - PlacementPolicy: source_class, target_class, Art der Beziehung, Priorität, max. Overlap, Z-Bezug, Bedingungen; Default deny für physisch unzulässige Kombinationen.
@@ -568,7 +573,7 @@ Weitere Models je Datei getrennt. Beispielindex für AionDB §45; dynamische Fam
 
 ### 8.2 PixelLab und KI-Curator
 
-Ein neuer Bildauftrag ist zweite Wahl: zunächst bestehende Asset-Versionen anhand Kind, Stil, Volks-/Kultur-Fit, Größe, gewünschter Anschlüsse, Masken-/VFX-Kompatibilität abrufen. PixelLab erhält nur die bereits freigegebene Grafikbeschreibung (Look, Pixelgröße, Perspektive, Palette, Animation, gewünschte geometrische Eigenschaften und Referenzen), keinen gesamten Lore-Kontext. PixelLab liefert eine Grafik, keine verbindliche Physik. Danach KI-Curator schlägt Metadaten und Anschlussfamilien vor, unterstützt durch deterministisch aus Pixeln/Designvorgabe gewonnene Maße. Validator prüft Format, Hash, Pivot, physische Masken, Z-Support, erlaubte Socket-Richtungen, Gegenstücke, Policy-Konflikte und Probeplatzierung. Unsichere Semantik (z.B. Wurzeln, Support in Baumkrone) bleibt staged/Quarantäne, bis geprüft. Ein neuer Datensatz und neue Links werden zusammen veröffentlicht; referenzierende Orte warten. Asset-Binaries in content-addressed Ablage / Static Host, Registrierung in DB, niemals große PNG/Binärdaten in Prompts. Compilergebundene Asset-Verzeichnisse sind vom Live-Laden neuer Texturen zu unterscheiden; Client-Loader, Download, Cache, Manifest-Sicherheit und WASM-Kompatibilität gezielt prüfen und implementieren, statt stillschweigend GL-Aufrufe zu erfinden.
+Ein neuer Bildauftrag ist zweite Wahl: zunächst bestehende Asset-Versionen anhand Kind, Stil, Volks-/Kultur-Fit, Größe, gewünschter Anschlüsse, Masken-/VFX-Kompatibilität abrufen. PixelLab erhält nur die bereits freigegebene Grafikbeschreibung (Look, Pixelgröße, Perspektive, Palette, Animation, gewünschte geometrische Eigenschaften und Referenzen), keinen gesamten Lore-Kontext. PixelLab liefert eine Grafik, keine verbindliche Physik. Danach KI-Curator schlägt Metadaten und Anschlussfamilien vor, unterstützt durch deterministisch aus Pixeln/Designvorgabe gewonnene Maße. Validator prüft Format, Hash, Pivot, physische Masken, Z-Support, erlaubte Socket-Richtungen, Gegenstücke, Policy-Konflikte und Probeplatzierung. Unsichere Semantik (z.B. Wurzeln, Support in Baumkrone) bleibt staged/Quarantäne, bis geprüft. Ein neuer Datensatz und neue Links werden zusammen veröffentlicht; referenzierende Orte warten. Asset-Binaries in content-addressed Ablage / Static Host, Registrierung in DB, niemals große PNG/Binärdaten in Prompts. Die vorhandene AIML Asset Engine trägt den Render-Teil bereits: Build-Assets per `gl.tex(stem)` und Runtime-Texturen per `gl.decode_texture` + `gl.register_texture`. `TileTextures.login` ist dafür eine konkrete Spielimplementierung. Nur der versionsgebundene Manifest-/Transportadapter, fachliche Prüfung und die Verallgemeinerung über Tilesets hinaus müssen ergänzt werden (8.3–8.6).
 
 ```mermaid
 flowchart TD
@@ -585,6 +590,182 @@ flowchart TD
     Verify -->|ok| Publish["Commit Asset + Metadaten + Links"]
     Publish --> Lookup
     Existing --> Map["ZoneFurnisher / Encounter / Skill-VFX"]
+```
+
+### 8.3 Ist-Stand der nativen AIML Asset Engine
+
+Gelesene Quellen: [spec/44_7_asset_registry.md](https://github.com/Pymann/aiml/blob/masterv2/spec/44_7_asset_registry.md), [spec/74_asset_use.md](https://github.com/Pymann/aiml/blob/masterv2/spec/74_asset_use.md), [asset_runtime.h](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.h), [asset_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.cpp), [art_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/art_runtime.cpp). Die Default-Branch des Sprachrepos ist masterv2.
+
+| Zuständigkeit | In AIML bereits vorhanden | Im Spiel zu ergänzen |
+|---|---|---|
+| Build-Registry | exodus übergibt asset_directories als --asset-roots; AssetScanner scannt Directory oder Datei, klassifiziert nach Extension und prüft Literal-Stems | Bundle-Katalog mit fachlichen Metadaten importieren und gegen vorhandene Stems prüfen |
+| Identität | je Asset-Kind eindeutiger Dateiname ohne Extension (Stem); unterschiedliche Kinds dürfen denselben Stem haben | globaler fachlicher asset_id, immutable asset_version_id, Hash und Frame-Referenzen |
+| Texture Lookup | gl.tex(stem), Lazy Loading und gemeinsamer Engine-Cache; auch dynamische Stem-Argumente möglich | gültigen Stem aus Manifest und freigegebener Version ermitteln |
+| Runtime-Texturen | gl.has_texture(stem), gl.decode_texture(encoded_buffer), gl.register_texture(stem, tex); synthetischer Stem @art:sha256 | Payload beziehen, Größe/Hash/Format prüfen, laufende Downloads deduplizieren, sichere Fehler-/Fallback-Behandlung |
+| Procedural Graphics | gl.create_texture(width,height,buffer), anschließend register_texture | bestehende PlaceholderCache-/VFX-Strategie verwenden |
+| Audio / Font / Data / Mesh | audio.sfx/music, gl.font(stem,size), io.read_asset, gltf.model; per-kind Auflösung; Mesh-Handles unique ohne gemeinsamen Scene-Cache | separate technische Kind-Adapter, zuerst Runtime-Texturen; keine generische Live-Registrierungs-API für diese anderen Kinds behaupten |
+| Bundling | native/WASM Build-Registrierung, dynamische Lookup-Argumente aus Daten | kompatibles Client-Bundle/Manifest; live erzeugte Assets ohne Rebuild |
+| Asset-use (spec/74) | parameterisierter uses_assets-Decorator, Folder-/Manifest-Auflösung und fehlende Assets als Buildfehler | deklarieren, welche ausgelieferten Assets über dynamische Stems adressiert werden; noch kein automatisches Tree-Shaking oder Depfile voraussetzen |
+| Lifetime | gl.register_texture und gl.tex übergeben Textur in Besitz des Runtime-Caches (disown); keine unabhängigen GPU-Owner | Registry speichert ausschließlich Daten, Monitoring und Budget für GPU/RAM; Cache-Eviction/Hot-Reload nicht als fertig voraussetzen |
+
+Für Bundle-Stems: lowercase/sichere Namen, keine Pfade, keine Dateiendung. Gleichnamige Texturen aus zwei unterschiedlichen Verzeichnissen sind ein Buildfehler; überlappende Roots mit derselben Datei werden dedupliziert. Die Registry von AIML ist **kein** Dienst für serverseitige Suchabfragen zu Baumkronen, Kollisionsregeln oder Lore. Sie beantwortet die technische Frage „Wie löse ich dieses Asset auf und verwende es?“. AionDB beantwortet „Welches Asset ist für diese Spielentscheidung zulässig, und in welcher Version?“.
+
+Das Build-Asset-System in the_unknown ist bereits aktiviert: [exodus-client.json](../exodus-client.json) und [exodus-web.json](../exodus-web.json) deklarieren beide asset_directories: ["assets"]. Der Web-Build verwendet WASM/ASYNCIFY. Der vorhandene AIML Asset-Scanner registriert die Bundle-Stems und prüft statische Aufrufe; Live-Texturen verwenden später denselben technischen Lookup.
+
+```mermaid
+flowchart LR
+    Build["exodus-client / exodus-web"] --> Scanner["AIML AssetScanner: asset-roots"]
+    Scanner --> Bundle["Bundle-Stem-Mapping"]
+    Bundle --> Engine["AIML Asset Runtime / Texturcache"]
+    Server["Server + AionDB Fachkatalog"] --> Manifest["Immutable AssetVersion / FrameRef"]
+    Manifest --> Client["MapGraphics / SkillFx / Animate"]
+    Client -->|bundle stem| Engine
+    Server --> Bytes["Freigegebene Bildbytes"]
+    Bytes --> Verify["Client: Größenlimit + Hash + Typ"]
+    Verify --> Decode["gl.decode_texture"]
+    Decode --> Register["gl.register_texture: @art:hash"]
+    Register --> Engine
+    Client -->|gl.tex mit dynamischem Stem| Engine
+    Engine --> Screen["Sprite / Prefab / Karte"]
+```
+
+### 8.4 Bestehende Integration in the_unknown weiterverwenden
+
+| Code / Modell | Ist-Verhalten | Erweiterung |
+|---|---|---|
+| [PixelLabGateway](../src/server/pixellab/pixellab_gateway.aiml) | Wang-Tileset-Auftrag, 16 Kombinationen bei 32px, POST und Poll; TileSentence je Terrain in tilesets; BYOK-Key nur während Auftrag | vorhandenen Pfad beibehalten, versionierte AssetRequests für weitere Typen, strengere Prüfungen/Staging vor Publikation; kein GL auf Server |
+| [TileSentence / save_state](../src/shared/player/save_state.aiml) | masks: list<i32>, images: list<string> (PNG Base64) | vorhandener kompatibler Transfer; perspektivisch pro Maske eine immutable FrameRef und separater Blob-Transport |
+| [Tileset API](../src/shared/api/tileset_api.aiml) | tileset_get / tileset_order / tileset_poll | keine zweite Tileset-API; generischer Manifest-/Blobzugriff für weitere Assettypen |
+| [TileTextures.login](../src/client/world/tile_textures.aiml) | base64.decode → gl.decode_texture → NEAREST → gl.register_texture(trunk_mask, tex) | gleiche Engine-Schnittstelle für NPCs, Objekte, VFX, Ausrüstung; aus immutable Frame-Mapping laden, Cache-Hit vor Decode |
+| [MapGraphics](../src/client/world/map_graphics.aiml) | ImageGraphics oder PlaceholderGraphics; Methoden liefern Stem, Maße, Richtungs-/Animationsbild; generierte Boden-Sätze werden durch painted_ground gesteuert | RegistryGraphics/Resolver adaptieren; vorhandenes Interface erweitern/kompatibel halten; Stil-Gate statt unkontrolliertem Mix |
+| [MapView](../src/client/world/map_view.aiml) | gl.tex(trunk), NEAREST; Objektprefab MapImage{width}x{height}; Fußpunkt-Sortierung, flache Objekte hinter Figuren | vor Lookup validierte Version/Stem und Fallback; null-sicherer Lookup; neue erlaubte Größen oder getestetes generisches Sprite/Preset; Render-Tiefe aus Fußpunkt/Layer und ggf. physischem Z ableiten |
+| [MapObject / MapCollision](../src/shared/world/tile_map.aiml) | Grundfläche als Rechteck, Sonderarten begehbar, Türkoordinaten, 0/1/2 Raster | additive Versions-/Spatial-Referenz bzw. separate PlacementRecord; Kollisionsraster und Z-/Socket-Validator aus denselben serverautoritativen Metadaten |
+| [EnemyImages / ObjectImages / FormImages](../src/client/world/sprite_images.aiml), [NpcImages](../src/client/world/npc_images.aiml) | vorhandene Kind-/Rollen- und Richtungs-Stems, bekannte Grafikgrößen | Manifest-gebundene Frames/Anker für neue Definitionen; Rückfall auf bestehende Stems |
+| [SkillVisual / SkillFx / SkillFxView](../src/client/world/skill_fx.aiml) | definierte FxKind-Wirkungen, z.B. fireball mit Flug-/Explosionsframes, wohldefinierte Prefabgrößen/Pivots | manifestbasierte VFX-Varianten und AnimationClips; feste FxKind-Semantik bleibt; Trefferfläche/Timing aus SkillRule statt aus Bildmaßen |
+| [PlaceholderCache](../src/client/world/placeholder_painter.aiml) | prüft gl.has_texture, malt RGBA mit PlaceholderPainter, gl.create_texture, NEAREST, registriert pl_*-Stems | kompatible Standardgrafik, klar getrennte Fallback-Identität; keine Registrierung eines Ersatzbilds unter echtem Inhalts-Hash |
+
+**Konkrete Ist-Grenzen:** PixelLabGateway.tile_load akzeptiert im gelesenen Code einen TileSentence mit wenigstens einem Bild und speichert per Terrain; für Veröffentlichung eines vollständigen Wang-Satzes zusätzlich Masken 0–15 auf Einmaligkeit/Vollständigkeit, gleiche Bildmaße 32×32, Alpha-/Seam- und Stil-Fit prüfen. Bestehende Maske NW=8, NE=4, SW=2, SE=1 bleibt identisch. TileTextures.login erzeugt jede Textur neu und meldet sie unter trunk_mask an; künftig vor Decoder-Aufruf Cache-Hit nutzen und Stamm/Manifest mit Version binden. MapGraphics.ImageGraphics.painted_ground ist im Code initial 0, da bisher generierte helle Grassätze nicht zur dunklen Haut passten. Die Freigabe darf also nicht nur die Dateidimension bestätigen, sondern auch den konkreten Stil/Referenzsatz. MapView.texture ruft nach gl.tex direkt set_filter auf: für fehlende dynamische Stems vor Verwendung sichere Fallback-Prüfung ergänzen. Dies sind Quelltextbefunde, keine ausgeführten Laufzeittests.
+
+**AssetPrep ist nicht neu zu bauen.** Das vorhandene [Asset-Werkzeug](spec/asset_prep.md) und die Klassen unter [src/shared/assetprep](../src/shared/assetprep) bereiten Sheets, Bodentiles und Einzel-/Animationsbilder bereits auf. PrepOptions (objects/tiles/single, 32er Raster, Palette, Padding, Frames/Boxes) steuert AssetPrep.run. PixelGrid und Downscaler, BackgroundCutter/FringeCleaner, ObjectFinder und PaletteFit übernehmen messbare Bildaufbereitung; PrepItem und PrepReport liefern u.a. Name, Datei, Breite, Höhe, tiles_wide/high, art_width/height, seam und Rastererkennung, dazu manifest.json und Vorschau. Der Curator erhält kompaktes Report/Preview plus AssetNeed, schlägt nur fehlende fachliche Metadaten vor. Das gegenwärtig dateibasierte Tool kann auf dem Server in Staging ausgeführt oder mit einem geprüftem Buffer-Adapter verwendet werden. Keine doppelte Freistellungs-/Downscaling-Pipeline; bereits exakte PixelLab-32px-Tiles nicht unnötig zerschneiden oder umfärben. Animationsframes auf identischem Fuß-/Kontaktpunkt ausrichten (frames/boxes). Fehlende oder zweifelhafte Prep-Ergebnisse nicht als Canon übernehmen.
+
+```mermaid
+flowchart TD
+    Need["AssetNeed: fachlich und stilistisch"] --> Lookup["AionDB Registry: bereits freigegebene Version?"]
+    Lookup -->|ja| Bind["Version + FrameRefs an Content binden"]
+    Lookup -->|nein| Art["PixelLabGateway / neuer Art-Job"]
+    Art --> Stage["Bildantwort im Staging: bytes"]
+    Stage --> Prep["Vorhandenes AssetPrep / PrepOptions"]
+    Prep --> Report["PNG / PrepReport / Preview"]
+    Report --> Deterministic["Prüfung: Maße, Masken, Palette, Pivot, Animation"]
+    Deterministic --> Curator["KI-Metadaten: physische Regeln, Kultur, Sockets"]
+    Curator --> Domain["Spatial-/Fachvalidator: Testplatzierung"]
+    Domain -->|ungültig| Repair["Retry oder Quarantäne"]
+    Domain -->|gültig| Commit["Versioniertes AssetManifest + Hash + Metadaten"]
+    Commit --> Bind
+    Bind --> Client["Bestehende TileTextures / MapGraphics / SkillFx"]
+    Client --> Engine["AIML Stem- und Texturcache"]
+```
+
+### 8.5 Einheitliche Asset-Referenz: Bundle und Live-Textur
+
+Die Engine-Identität (kind + stem) ist nicht Asset-ID, Bild-Hash oder Version. Ein Baum und ein VFX können denselben Bild-Blob referenzieren, besitzen aber unterschiedliche fachliche Eigenschaften. Ein Asset kann aus mehreren Animation-/Richtungsframes bestehen; jedes Frame referenziert einen unveränderlichen Blob oder einen konkret versionierten Bundle-Stem. Folgendes ergänzende Model ist ein Vorschlag, kein bestehender Compiler-Typ. Der neue FrameRef wird per asset_version_id bzw. in einer versionsgebundenen Frame-Liste dem AssetRecord zugeordnet, statt Markdown- oder Prompt-Pfade als Quelle des Loaders zu verwenden.
+
+```yaml
+- enum:
+    name: AssetSourceKind
+    values: [bundle, runtime_texture]
+
+- model:
+    name: AssetFrameRef
+    fields:
+      - [asset_version_id, string, "", { db_indexed: true }]
+      - [frame_key, string]
+      - [source_kind, AssetSourceKind]
+      - [engine_kind, string, "texture"]
+      - [bundle_stem, string, ""]
+      - [bundle_revision, string, ""]
+      - [binary_hash, string, ""]
+      - [encoded_bytes, i64, 0]
+      - [width_px, i32]
+      - [height_px, i32]
+      - [pivot_x_px, i32]
+      - [pivot_y_px, i32]
+      - [duration_ms, i32, 0]
+```
+
+Frame-Key z.B. tile_mask_11, walk_south_2, impact_0 oder crown. AssetRecord.kind_key bleibt die fachliche Kategorie, engine_kind ist "texture" / "audio" / "font" / "data" / "mesh" (Shader separat nach tatsächlicher Runtime-Unterstützung). Runtime-Textur: stem deterministisch "@art:" + sha256 der **finalen kodierten Bytes nach Prep**, binary_hash und encoded_bytes im Manifest. Hash bezieht sich nicht auf Prompt, Asset-ID, Original vor Prep oder Position. Bundle: stem + bundle_revision; keine beliebigen Pfade oder externen URLs aus KI-Ausgaben. Client-Builder importiert den geprüften Katalog vorhandener Stems; neue Build-Assets können über asset_directories und optional AIML-Assetpackaging (spec/68) in spätere Bundle-Versionen aufgenommen werden. Live-Assets benötigen keinen Build. Wenn eine spätere Bundle-Version für einen alten Stem andere Bytes hat, explizite Versionsauflösung (neuer Stem/Bundle-Mapping oder alter Runtime-Blob), keine stille Änderung bestehender Weltinhalte.
+
+Für dynamisch ausgewählte **mitgelieferte** Texturen kann die bestehende Asset-use-Syntax aus spec/74 genutzt werden, z.B. als Deklaration an der Bundle-Resolver-Funktion:
+
+```yaml
+- def:
+    name: bundled_map_texture
+    decorator: [{ uses_assets: [texture, "map/"] }]
+    args: [[stem, string]]
+    return: gl_texture
+    body:
+      - return: { call: [gl.tex, stem] }
+```
+
+"map/" ist relativ zum deklarierten Asset-Root assets. Beispiel muss mit aktuellem Compiler geprüft werden; nur tatsächlich ausgelieferte Stems. Für engere Sets kann das spec/74-Manifestformat (ein Stem je Zeile) verwendet werden. Der Decorator lädt keine Datei und registriert keine neue Runtime-Textur. Existenzprüfungen sind implementiert; unused diagnostics, Tree-Shake und Depfile-Hook laut Draft nicht vollständig implementiert. Kompilierte UI/Prefab-Texturfeldeinträge bleiben reine Stems; zur Laufzeit erzeugte Bilder werden dagegen mit dynamischem berechnetem Stem nach der tatsächlichen Registrierung gesetzt.
+
+**Live-Textur registrieren:** Der AIML-Ausschnitt folgt den existierenden Aufrufen aus TileTextures.login, PlaceholderCache.ready und spec/44.7. Er setzt voraus, dass der autorisierte Manifest-Ref und die Bytes bereits vollständig geprüft wurden (Länge, SHA-256, erlaubtes Format, maximale Pixelgröße, erwartete Abmessungen). Keine eigene GPU-Cache-Map; nur Koordination laufender Requests je Stem. Die Funktion läuft auf dem Client mit gültigem GL-Kontext, außerhalb des synchronen Spielticks; WASM-Decode kann Asyncify/Browser-Decode nutzen.
+
+```yaml
+- def:
+    name: register_verified_asset
+    args: [[hash, string], [raw, buffer<u8>]]
+    return: string
+    body:
+      - decl: [stem, string, "@art:${hash}"]
+      - if: [{ eq: [{ call: [gl.has_texture, stem] }, 1] }, true]
+        then:
+          - return: stem
+      - decl: [tex, gl_texture, { call: [gl.decode_texture, raw] }]
+      - if: [{ pneq: [tex, null] }, true]
+        then:
+          - call: [tex.set_filter, gl.NEAREST, gl.NEAREST]
+          - call: [gl.register_texture, stem, tex]
+          - return: stem
+      - return: ""
+```
+
+Der Rückgabestem wird an bestehende MapGraphics/SkillFx weitergegeben; z.B. gl.tex(stem) erst nach erfolgreicher Registrierung. Bei fehlendem Frame einen kompatiblen Bundle-/Placeholder-Stem ausgeben, nicht einen erfundenen oder ungeprüften @art-Stem. Das Cache-Hit-API bedeutet „bereits gecacht“, nicht „Bundle-Datei existiert“. Bundle-Stems auflösen über vorhandene Asset Registry, nicht aus gl.has_texture==0 auf Nichtexistenz schließen. Vermeide paralleles Decode/Overwrite desselben Hash-Stems: asset_runtime.cpp schreibt bei register_texture in g_tex_cache und disown-t die Textur, aber ersetzt keinen persistierten Blob und implementiert keine sichere Eviction alter Einträge. Keine wiederholte Registrierung mit neuem Handle, keine manuelle Freigabe registrierter Shared-Handles, keine Überschreibung von Bundle-/Placeholder-Stems. Der vorgeschlagene Single-Flight-Adapter schützt vor redundanten Dekodierungen/Registrierungen; er ist kein weiterer GPU-Cache. Null-/Decode-Fehler, Kontextverlust/Neustart und native/WASM-Lasttest separat prüfen.
+
+### 8.6 Asset-Manifest, Transport und Animation im MMO
+
+- **Server/Import:** AionDB speichert versionsgebundene AssetFrameRefs, fachliche AssetRecord-/Spatial-/Socket-Daten, BinaryManifest und status; Dateien/Blobs hashadressiert (bestehende tilesets Base64 als kompatibler Übergang). Nach validierter Staging-Ausgabe persistieren, atomar Metadaten/Manifest zugänglich machen. Headless Server validiert Bilddaten mit AssetPrep/Image-Operationen, nie GPU-Texturen.
+- **Client:** Zone-/Episode-/Skill-Version liefert schlanke Manifest-IDs für tatsächlich benötigte Frames. Autorisierte Blob-Endpunkte am bekannten Server/Static-Dienst, nicht beliebige KI-generierte URLs. Pakete limitiert, gleiche Byte-Hashes deduplizieren; Fetch, Hashprüfung, Decode und Engine-Register asynchron/gebündelt. Die Engine besitzt den Texturcache, optional ein begrenzter Disk-/Browsercache hält **kodierte** Bytes (kein GL-Handle). Wasm/Neustart: Texturcache ist flüchtig, aus geprüftem Blob wieder registrieren.
+- **Wang-Tiles:** TileMap.sentence_layer und sentence_trunk bleiben im Legacy-Format; neue versionierte Zuordnung (tileset_version_id, mask) → FrameRef → Engine-Stem. Nicht denselben GPU-Handle unter zahlreichen Alias-Stems registrieren; idealer Resolver bildet trunk+mask auf den kanonischen Hash-Stem ab. Bestehende Zonen rekonstruieren über Plan+Seed+fixierte Asset-Versionen, nicht die jeweils neuesten Varianten.
+- **Objekte:** RegistryGraphics erweitert die vorhandene MapGraphics-Familie und kennt Dimension, Render-Pivot, Source und Fallback. MapView instanziiert heute feste MapImage-Größen (settlement_prefabs.aiml); zunächst nur vorhandene kompatible Maße, später ein getesteter datengesteuerter generischer Sprite/Preset. Physische Fußfläche unabhängig von Breite/Höhe des Renders. Placer verwendet MapCollision/SpatialValidator, Renderer verwendet Manifest. Keine willkürlichen neuen Prefabs pro Asset vom LLM schreiben lassen.
+- **NPCs/Monster/Form:** AnimationClip pro Version mit motion, facing, FrameRefs, Timing/Loop, Anker und Größe; Engine-Stems dynamisch über denselben Resolver. Vorhandene EnemyImages/NpcImages/FormImages als Fallback. Kultur/Völker-/Anatomie-Tags für Auswahl und Stil; Kollisionsdaten nicht aus visuellem Frame ableiten.
+- **Skill-VFX:** SkillVariant referenziert VfxDefinitionVersion. Diese beschreibt Projectile-/Impact-/Aura-Clips, AttachPoint, Dauer/Frames und ggf. geprüfte Render-Skalierung. Beispiel: Feuerball-Bolt aus bestehendem FX-Satz reuse, erweiterte AoE bekommt ggf. neue Impact-Frames. VfxDefinition ist Darstellungsdaten, dauerhafte SkillEffectRow die Mechanik. SkillFxView übernimmt Abspielen; HitRoll/CombatSupplies bleibt autoritativ. Die vorhandenen FxKind-Ordinals und Bilder bleiben kompatibel, neue Kombinationen aus bekannten Visual-Bausteinen dynamisch per ID. Gleichmäßige Pivots, Effektgebiet und Telegraphs prüfen. Temporäre oder ungeprüfte VFX dürfen nicht als veröffentlichte Frame-Referenz einer Skill-Version gespeichert werden.
+- **Cache-/Speicherbudget:** Engine-Spec markiert last_used, Eviction und Re-Load-/Pin-Verhalten als TODO. Kein unendliches Ansammeln einzigartiger Texturen im langen MMO-Client. Priorität sichtbare Zone und aktive Skills, begrenzte Prefetch-/Upload-Rate und Quoten je Szene/Sitzung; Wiederverwendung bestehender Hashes. Bei erreichtem Budget keine weitere unbeschränkte Registrierung (Fallback statt Absturz). Bevor unbegrenzte Realm-Reisen produktiv sind: Engine-Cache-Lifetime/Eviction über AIML selbst implementieren bzw. sicher nachweisen (pinned Prefabs/Materialien, GPU-Freigabe exakt einmal, erneutes Register nach Eviction). Nicht im Spiel manuell freigeben, solange Engine-Cache den Handle besitzt. Compile-time Asset hot reload wird nicht vorausgesetzt.
+
+Die Render-Abhängigkeit ist auch im Fehlerfall rein visuell: ein fehlendes PNG darf eine gemeinsam veröffentlichte Kollision, Position, Belohnung oder Trefferwirkung nicht verändern. Bietet die Fallback-Grafik keinen korrekten Telegraph/Fußpunkt für eine neue Mechanik, dann diese nicht freigeben bzw. Zugriff bis korrekter Darstellung sperren. Spieler sehen dieselbe Asset-Version, selbst wenn lokale Render-Optionen (Placeholder/Image) unterschiedlich sind.
+
+```mermaid
+sequenceDiagram
+    participant S as Server / Commit Coordinator
+    participant D as AionDB + Blob-Ablage
+    participant C as Client Asset-Adapter
+    participant E as AIML Asset Engine
+    participant V as MapView / SkillFxView
+    S->>D: Version + FrameRef + Hash veröffentlichen
+    S-->>C: Zone/Skill und Manifest-Referenz
+    C->>E: gl.has_texture(art-stem)
+    alt Runtime-Stem bereits geladen
+        E-->>C: Cache-Hit
+    else Runtime-Textur fehlt
+        C->>D: Autorisierte geprüfte Blob-Bytes abrufen
+        D-->>C: Kodierte Bytes
+        C->>C: Hash/Länge/Format/Version prüfen
+        C->>E: gl.decode_texture + NEAREST
+        C->>E: gl.register_texture(stem, tex)
+    end
+    C-->>V: Gültiger Stem oder kompatibler Fallback
+    V->>E: gl.tex(stem)
+    E-->>V: Gemeinsamer Texturhandle
 ```
 
 ## 9. Welt, Gegner, Rätsel, individuelle Episoden
@@ -657,7 +838,7 @@ flowchart TD
 | Semantische Ähnlichkeit | VecStore (HNSW, spec/31) | Optional nach Messung, mit Embedding-Provider |
 | Positions-/Kampfkomponenten | Store<T>, column/row, db.run_system | Optional für Hot Loop/ECS; Benchmark zuerst |
 | Telemetrie/Replays | TimeSeries<T> | Optional, nicht Autorität für fachliche Commits |
-| Grafiken | Content-addressed Datei, Manifest in KV; später Objektstore/CDN | Binärdaten nicht in Text-KV/RAG |
+| Grafiken | Bestehende AIML Asset Registry/Runtime für Bundles und GPU-Cache; content-addressed Bilddatei, Manifest in KV; später Objektstore/CDN | Bestehende tilesets Base64 kompatibel lassen; neue Binärdaten nicht in Prompts, GL-Handles nie in DB |
 | Cache | Bestehende ai_cache + begrenzte In-Memory-Caches | Keine zusätzliche Redis-Instanz im MVP |
 | Multi-Host / Sharding | Später PostgreSQL oder anderer getesteter transaktionaler Host-Store | Nur bei messbarem Bedarf an mehreren unabhängigen Schreibern bzw. Remote-Durability |
 
@@ -711,7 +892,8 @@ Alle Namen unten sind neue physische Namensvorschläge mit Präfix tu_v2_, keine
 | commits | commit_id | CommitManifest | state_key |
 | events | scope_key + sequence | DomainEvent | entity_id, event_key, commit_id |
 | outbox | message_id | OutboxRecord | commit_id, delivery_state |
-| asset_manifest | binary_hash | BinaryManifest | media_key |
+| asset_manifest | binary_hash | BinaryManifest | media_key; persistente Blob-/Hash-Identität, kein Engine-Handle |
+| asset_frames | asset_version_id + frame_key | AssetFrameRef | asset_version_id; Bundle-Revision/Stem oder Runtime-Hash, Maße und Pivot |
 
 Definitions-Header und spezifische Model-Daten werden über CommitManifest konsistent gehalten; nicht zwei konkurrierende Datenwahrheiten schaffen. Registry-IDs an den Rändern auflösen, nicht tief verschachtelte Objektkopien in jedem Save. Welt-/Zonen- und Charakter-State-Migration erst nach Tests; bestehende Spieler nicht verlieren.
 
@@ -896,7 +1078,7 @@ Neue GameApi-Funktionen (Namen Vorschläge): generation_status (nur eigener Job/
 | 2 | Scheduler, Budget, scoped Facts, Staging/Commit/Outbox | parallele Anfragen dedupliziert, Crash-Recovery, kein fremder Kontext |
 | 3 | Episode/Quest-Fingerprint, Solver, Welt-/Portal-Kapazitäten, NPC/Monster | keine doppelten individuellen Quests; zwei Spieler teilen Zone, besitzen getrennten Fortschritt |
 | 4 | Skill-Cascades, Mastery und Lehrer, Combat-Integration, VFX-Reuse | Fireball-Evolution ohne HP, valider Treffer-/Proc-Pfad; Lehrgewicht wirkt |
-| 5 | PixelLab-Curator mit Live-Manifest/Loader | fehlendes Asset wird validiert, registriert, auf zwei Clients korrekt sichtbar; alte Version unverändert |
+| 5 | Vorhandenen AssetPrep / PixelLabGateway und TileTextures auf Registry-Manifest verteilen; native AIML Asset Engine für Runtime-Texturen nutzen | fehlendes Asset wird vorbereitet, freigegeben, ohne Rebuild per gl.register_texture auf zwei Clients korrekt sichtbar; alte Version unverändert, GPU-Budget/Fallback geprüft |
 | 6 | Crafting/Harvesting und Spieler-Lehrpfade, Gilden/Kultur vertiefen | persönliche Progression, sichere Freigabe und Ressourcenökologie |
 | 7 | Performance messen, bei Bedarf VecStore, ECS, externe Multi-Host-Durability | gemessene Verbesserung statt zusätzlicher Infrastruktur per Default |
 
@@ -921,6 +1103,7 @@ flowchart LR
 - Wire: Namens-/Ordinal-Roundtrip für SkillSchool; sechs Fokuswerte exakt in bestehender Ordnung; unknown Enum, unzulässige Grammatik, Zahlüberläufe und überlange Payloads ablehnen; Schema und generierte Models synchron.
 - Kampf: normale/kritische/streifende Treffer, Miss, Flucht, vorhandener Finisher, Profildifferenzen A/B, status/Proc/cooldown/AoE-Grenzen, keine HP-Modelleinführung.
 - Asset: Zaunecken mit korrekt gedrehter Richtung, unpassende Familien und Höhen, Krone-über-Wurzel zulässig, Grab auf Krone unzulässig, dahinter auf Ground zulässig, Pfaderreichbarkeit, Missing Asset, Quarantäne, zwei Clients Version-Hash.
+- Native Asset Engine: vorhandene AIML-Tests test_asset_registry_basic/kinds/overlap, test_asset_register und uses_assets; eigene Fixtures für statische Stem-Auflösung, dynamische Registrierung, fehlendes oder kaputtes Bild, Bundle-Revision, echte Decode-Prüfung Native/WASM (vorhandener register-Test nutzt Fake-Handle, beweist keinen GPU-Decode), gleiche Blob-Hashes → ein registrierter Handle, parallele Downloads/Zone-Wechsel, kein Register-Overwrite, GL-Kontext-Recovery und langfristiges GPU-/RAM-Budget. Vollständiges Wang-Set (16 Masken, 32px), PrepReport-Import, Animationsanker, VFX-Mechanik und Fallback-Geometrie. Native und Web mit tatsächlichem GL-Kontext prüfen.
 - Progression: valide Praxis, kein AFK-/Loop-Mastery, Evolution individuell, vom NPC und Spieler geteilte Lehre nach freiwilligem Gewicht, Abwahl, Crafting-Ressourcenbilanz/Harvest-Respawn.
 - RAG: widersprechender/alter Canon, Facts mit Zugangsrechten, Gildenwechsel, privater Charakterkontext, Prompt-Injection als Daten, kompakte Context-Projektion, Kontext-/Versions-Cacheinvalidierung, optional VecStore-Rebuild.
 - Puzzle: alle Mechaniktypen lösbar, Hinweise verfügbar, alternative Fähigkeiten, Reset/Softlock, gleichzeitige Interaktionen.
@@ -933,7 +1116,7 @@ flowchart LR
 1. Profil B der Trefferpools konkret definieren (Auswirkung je Trefferart, Finisher-Verhalten und Simulationsgrenzen). A bleibt bestehender Modus.
 2. Was gilt spielweit als neue Quest? Fingerprint-Algorithmus und Ähnlichkeitsschwellen mit Beispielen aus der tatsächlichen Spielwelt kalibrieren. Keine absolute semantische Einmaligkeitsgarantie.
 3. Welche Völker, Stilfamilien, Königreichs-/Regionkapazitäten und Geheimhaltungsregeln gelten? Bestehende Weltbibel als Ursprung, keine ungeprüften festen neuen Völker.
-4. Live-Asset-Loader und genaue Z-/Maskeneinheiten anhand aktueller Renderer/Kollision spezifizieren; Assetfreigabe-Policy und Fallback-Limits definieren.
+4. Vorhandene AIML Asset Engine über Manifest-Adapter für weitere Runtime-Texturen nutzen; genaue Z-/Maskeneinheiten, erlaubte Prefabgrößen, Cache-Eviction/Lifetime und Freigabe-/Fallback-Limits definieren. Kein Ersatz-Loader.
 5. Budgetverantwortung: vorhandenes BYOK, eventuell zentral autorisierte Serverbudgets als spätere bewusste Entscheidung, nicht implizit.
 6. AionDB reale Haltbarkeit/Transaktionsumfang/Indexverhalten, Wachstum und multi-host-Grenzen messen; erst dann externe Datenbankentscheidung.
 7. Mechanik-Code (Enums und Cascade-Grammatik) versionieren, gewünschte Trigger und Grenzwerte mit Balancing festlegen; Draft-Function-Cascades schrittweise nutzen.
@@ -948,10 +1131,11 @@ flowchart LR
 - [SkillSchool/Vokabular](../src/shared/skill/skill_enums.aiml), [Skill Model](../src/shared/skill/skill.aiml), [SkillWire](../src/shared/skill/skill_wire.aiml), [AiJob](../src/shared/api/ai_job.aiml)
 
 ### Pymann/aiml – Sprachreferenz
-- [14 Enums](https://github.com/Pymann/aiml/blob/main/spec/14_enums.md), [15 Models](https://github.com/Pymann/aiml/blob/main/spec/15_models.md), [16 Classes](https://github.com/Pymann/aiml/blob/main/spec/16_classes.md)
-- [31 AionDB](https://github.com/Pymann/aiml/blob/main/spec/31_db_integration.md), [45 Secondary Indexes](https://github.com/Pymann/aiml/blob/main/spec/45_db_indexed_fields.md), [47 Thread Safety](https://github.com/Pymann/aiml/blob/main/spec/47_thread_safety.md), [33.1 Hash](https://github.com/Pymann/aiml/blob/main/spec/33_1_hash.md)
-- [44.7 Cascade Validate](https://github.com/Pymann/aiml/blob/main/spec/44_7_cascade_validate.md), [57 Function Cascades](https://github.com/Pymann/aiml/blob/main/spec/57_function_cascades.md), [58 Classgroups](https://github.com/Pymann/aiml/blob/main/spec/58_classgroups.md)
-- [51 AI](https://github.com/Pymann/aiml/blob/main/spec/51_ai_support.md), [62 Pipelines](https://github.com/Pymann/aiml/blob/main/spec/62_pipelines.md), [66 Services](https://github.com/Pymann/aiml/blob/main/spec/66_services.md), [77 Schemed Model](https://github.com/Pymann/aiml/blob/main/spec/77_schemed_model.md), [78 Union](https://github.com/Pymann/aiml/blob/main/spec/78_union.md)
-- Ausführbare AIML-Tests im Sprachrepo: [Cascade Render](https://github.com/Pymann/aiml/blob/main/tests/test_cascade_class_render.aiml), [Cascade Ability Text](https://github.com/Pymann/aiml/blob/main/tests/test_cascade_class_ability_text.aiml), [Classgroup Match](https://github.com/Pymann/aiml/blob/main/tests/test_classgroup_match_poc.aiml), [Classgroup Ports](https://github.com/Pymann/aiml/blob/main/tests/test_classgroup_subgroup_port.aiml).
+- [14 Enums](https://github.com/Pymann/aiml/blob/masterv2/spec/14_enums.md), [15 Models](https://github.com/Pymann/aiml/blob/masterv2/spec/15_models.md), [16 Classes](https://github.com/Pymann/aiml/blob/masterv2/spec/16_classes.md)
+- [31 AionDB](https://github.com/Pymann/aiml/blob/masterv2/spec/31_db_integration.md), [45 Secondary Indexes](https://github.com/Pymann/aiml/blob/masterv2/spec/45_db_indexed_fields.md), [47 Thread Safety](https://github.com/Pymann/aiml/blob/masterv2/spec/47_thread_safety.md), [33.1 Hash](https://github.com/Pymann/aiml/blob/masterv2/spec/33_1_hash.md)
+- [44.7 Cascade Validate](https://github.com/Pymann/aiml/blob/masterv2/spec/44_7_cascade_validate.md), [57 Function Cascades](https://github.com/Pymann/aiml/blob/masterv2/spec/57_function_cascades.md), [58 Classgroups](https://github.com/Pymann/aiml/blob/masterv2/spec/58_classgroups.md)
+- [44.7 Asset Registry](https://github.com/Pymann/aiml/blob/masterv2/spec/44_7_asset_registry.md), [74 Asset Use](https://github.com/Pymann/aiml/blob/masterv2/spec/74_asset_use.md), [68 Venv/Assetpakete](https://github.com/Pymann/aiml/blob/masterv2/spec/68_venv.md), [44.6 Prefabs](https://github.com/Pymann/aiml/blob/masterv2/spec/44_6_prefabs.md)
+- [51 AI](https://github.com/Pymann/aiml/blob/masterv2/spec/51_ai_support.md), [62 Pipelines](https://github.com/Pymann/aiml/blob/masterv2/spec/62_pipelines.md), [66 Services](https://github.com/Pymann/aiml/blob/masterv2/spec/66_services.md), [77 Schemed Model](https://github.com/Pymann/aiml/blob/masterv2/spec/77_schemed_model.md), [78 Union](https://github.com/Pymann/aiml/blob/masterv2/spec/78_union.md)
+- Ausführbare AIML-Tests im Sprachrepo: [Cascade Render](https://github.com/Pymann/aiml/blob/masterv2/tests/test_cascade_class_render.aiml), [Cascade Ability Text](https://github.com/Pymann/aiml/blob/masterv2/tests/test_cascade_class_ability_text.aiml), [Classgroup Match](https://github.com/Pymann/aiml/blob/masterv2/tests/test_classgroup_match_poc.aiml), [Classgroup Ports](https://github.com/Pymann/aiml/blob/masterv2/tests/test_classgroup_subgroup_port.aiml).
 
-**Zusammenfassung:** ServerCore und bestehende Infrastruktur behalten. KI schlägt kontrollierte Daten vor, AIML validiert, interpretiert und speichert. Eine native AionDB mit typisierten Indizes und scoped RAG ist der erste sinnvolle Schritt. Function Cascades liefern eine erweiterbare mechanische Grammatik; Classgroups strukturieren den Server. Individuelle Geschichten, gemeinsame Welt und Entwicklung entstehen durch persistent versionierte Definitionen, persönliche Records, Lehrpfade und einen überprüfbaren Publish-Prozess.
+**Zusammenfassung:** ServerCore und bestehende Infrastruktur inklusive AIML Asset Engine behalten; die Engine verwaltet Render-Ressourcen, AionDB hält den dauerhaften Fachkatalog. Keine doppelte Texture-Registry. KI schlägt kontrollierte Daten vor, AIML validiert, interpretiert und speichert. Eine native AionDB mit typisierten Indizes und scoped RAG ist der erste sinnvolle Schritt. Function Cascades liefern eine erweiterbare mechanische Grammatik; Classgroups strukturieren den Server. Individuelle Geschichten, gemeinsame Welt und Entwicklung entstehen durch persistent versionierte Definitionen, persönliche Records, Lehrpfade und einen überprüfbaren Publish-Prozess.
