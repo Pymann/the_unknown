@@ -527,6 +527,28 @@
             - set: [lap, { +: [lap, 1] }]
       - return: error
 
+# FrameTrim: ein Rest des Nachbarbilds am linken Rand faellt weg, ein
+# eigener Bogen von der Mitte bis zum rechten Rand bleibt.
+- def:
+    name: frame_trim
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 40, 20]
+      - decl: [body, list<i32>, [15, 5, 10, 12]]
+      - call: [ink.rect, pic, body, 1, { call: [ink.rgb, 90, 70, 50] }]
+      - decl: [sliver, list<i32>, [0, 8, 3, 4]]
+      - call: [ink.rect, pic, sliver, 1, { call: [ink.rgb, 90, 70, 50] }]
+      - decl: [arc, list<i32>, [26, 2, 14, 1]]
+      - call: [ink.rect, pic, arc, 1, { call: [ink.rgb, 200, 200, 190] }]
+      - decl: [trimmer, ptr<FrameTrim>, { new: FrameTrim }]
+      - call: [trimmer.trim, pic]
+      - decl: [error, i32, { call: [check, { eq: [{ call: [alpha_of, pic, 1, 9] }, 0] }, "Nachbarrest bleibt"] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 39, 2] }, 255] }, "eigener Bogen weg"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 20, 10] }, 255] }, "Figur weg"] }] }]
+      - return: error
+
 - def:
     name: main
     return: i32
@@ -546,6 +568,7 @@
       - set: [error, { +: [error, { call: [cut_white_fringe] }] }]
       - set: [error, { +: [error, { call: [no_grid] }] }]
       - set: [error, { +: [error, { call: [frames_and_soft] }] }]
+      - set: [error, { +: [error, { call: [frame_trim] }] }]
       - if: [{ gt: [error, 0] }, true]
         then:
           - print: ["test_asset_prep: ${error} Fehler"]
