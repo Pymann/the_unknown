@@ -1,0 +1,269 @@
+# Unit-Test: Burgen und Haefen (SettlementBuilder im ZoneGenerator).
+# Fuer mehrere Seeds und Ankunftsrichtungen: die Zone besteht den
+# MapValidator, der Hafen hat Meer ohne Ausgang dorthin, begehbare Stege
+# ("+", erreichbar vom Land) und Schiffe; die Burg hat den Bergfried mit Tuer
+# in den Thronsaal (Innenraum besteht den MapValidator), Torhaus begehbar.
+# Alle neuen Arten stehen im Katalog der Weltbibel (der Server prueft damit).
+
+- import: "src/shared/world/zone_generator.aiml"
+
+- class:
+    name: SettlementCheck
+    members:
+      - [failures, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: fail
+          access: public
+          args: [[text, string]]
+          body:
+            - print: ["FAIL ${text}"]
+            - set: [<.failures, { +: [<.failures, 1] }]
+
+      - def:
+          name: count_kind
+          access: public
+          args: [[map, TileMap], [prefix, string]]
+          return: i32
+          body:
+            - decl: [found, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ call: [obj.kind.starts_with, prefix] }, true]
+                    then:
+                      - set: [found, { +: [found, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: found
+
+      # Kacheln, die man vom Ausgang `start` aus erreicht (Flutfuellung).
+      - def:
+          name: reach
+          access: public
+          args: [[map, TileMap], [start_x, i32], [start_y, i32]]
+          return: list<i32>
+          body:
+            - decl: [rules, ptr<MapCollision>, { new: MapCollision }]
+            - decl: [race, list<i32>, { call: [rules.grid, map] }]
+            - decl: [seen, list<i32>]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, race.len] }
+                body:
+                  - call: [seen.push, 0]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [queue, list<i32>, [{ +: [{ "*": [start_y, map.width] }, start_x] }]]
+            - idx: [seen, { at: [queue, 0] }, 1]
+            - decl: [head, i32, 0]
+            - decl: [step_x, list<i32>, [1, -1, 0, 0]]
+            - decl: [step_y, list<i32>, [0, 0, 1, -1]]
+            - while:
+                condition: { lt: [head, queue.len] }
+                body:
+                  - decl: [here, i32, { at: [queue, head] }]
+                  - set: [head, { +: [head, 1] }]
+                  - decl: [way, i32, 0]
+                  - while:
+                      condition: { lt: [way, 4] }
+                      body:
+                        - decl: [n_x, i32, { +: [{ "%": [here, map.width] }, { at: [step_x, way] }] }]
+                        - decl: [n_y, i32, { +: [{ "/": [here, map.width] }, { at: [step_y, way] }] }]
+                        - if: [{ call: [rules.enterable, map, race, n_x, n_y] }, true]
+                          then:
+                            - decl: [next, i32, { +: [{ "*": [n_y, map.width] }, n_x] }]
+                            - if: [{ eq: [{ at: [seen, next] }, 0] }, true]
+                              then:
+                                - idx: [seen, next, 1]
+                                - call: [queue.push, next]
+                        - set: [way, { +: [way, 1] }]
+            - return: seen
+
+      - def:
+          name: harbor
+          access: public
+          args: [[ask, WorldFragment], [label, string], [sea, string]]
+          body:
+            - decl: [map, TileMap, ask.map]
+            - if: [{ eq: [{ call: [ask.zone.zone_tags.contains, "harbor"] }, false] }, true]
+              then:
+                - call: [<.fail, "${label}: no harbor tag"]
+            - decl: [e_idx, i32, 0]
+            - while:
+                condition: { lt: [e_idx, ask.zone.exits.len] }
+                body:
+                  - decl: [off, ZoneExit, { at: [ask.zone.exits, e_idx] }]
+                  - if: [{ eq: [off.direction, sea] }, true]
+                    then:
+                      - call: [<.fail, "${label}: exit towards the sea (${sea})"]
+                  - set: [e_idx, { +: [e_idx, 1] }]
+            - decl: [sea_row, i32, { -: [map.height, 1] }]
+            - if: [{ eq: [sea, "north"] }, true]
+              then:
+                - set: [sea_row, 0]
+            - decl: [line, string, { at: [map.ground, sea_row] }]
+            - decl: [sea_line, string, { call: [regex.replace, "~", line, ""] }]
+            - if: [{ gt: [sea_line.len, 0] }, true]
+              then:
+                - call: [<.fail, "${label}: edge row on the ${sea} is not all water: ${line}"]
+            - if: [{ lt: [{ call: [<.count_kind, map, "pier_"] }, 4] }, true]
+              then:
+                - call: [<.fail, "${label}: fewer than 4 pier pieces"]
+            - if: [{ lt: [{ call: [<.count_kind, map, "ship_"] }, 1] }, true]
+              then:
+                - call: [<.fail, "${label}: no ship"]
+            # Jede Stegkachel ist vom Weg in der Mitte aus erreichbar.
+            - decl: [seen, list<i32>, { call: [<.reach, map, { "/": [map.width, 2] }, { "/": [map.height, 2] }] }]
+            - decl: [planks, i32, 0]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, map.height] }
+                body:
+                  - decl: [ground, string, { at: [map.ground, row] }]
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, map.width] }
+                      body:
+                        - if: [{ eq: [{ call: [ground.substr, column, 1] }, "+"] }, true]
+                          then:
+                            - set: [planks, { +: [planks, 1] }]
+                            - if: [{ eq: [{ at: [seen, { +: [{ "*": [row, map.width] }, column] }] }, 0] }, true]
+                              then:
+                                - call: [<.fail, "${label}: pier tile ${column},${row} not reachable"]
+                                - set: [column, map.width]
+                                - set: [row, map.height]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - if: [{ lt: [planks, 16] }, true]
+              then:
+                - call: [<.fail, "${label}: only ${planks} pier tiles"]
+
+      - def:
+          name: castle
+          access: public
+          args: [[ask, WorldFragment], [label, string]]
+          body:
+            - decl: [map, TileMap, ask.map]
+            - if: [{ neq: [{ call: [<.count_kind, map, "castle_keep"] }, 1] }, true]
+              then:
+                - call: [<.fail, "${label}: not exactly one keep"]
+            - if: [{ neq: [{ call: [<.count_kind, map, "castle_gatehouse"] }, 1] }, true]
+              then:
+                - call: [<.fail, "${label}: not exactly one gatehouse"]
+            - decl: [hall_found, bool, false]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ eq: [obj.kind, "castle_keep"] }, true]
+                    then:
+                      - if: [{ eq: [obj.has_door, false] }, true]
+                        then:
+                          - call: [<.fail, "${label}: keep without door"]
+                      # Tuer vom Weg in der Mitte aus erreichbar, Torhaus begehbar.
+                      - decl: [seen, list<i32>, { call: [<.reach, map, { "/": [map.width, 2] }, { "/": [map.height, 2] }] }]
+                      - decl: [front, i32, { +: [{ "*": [{ +: [obj.pos_y, obj.height] }, map.width] }, obj.pos_x, obj.door_dx] }]
+                      - if: [{ eq: [{ at: [seen, front] }, 0] }, true]
+                        then:
+                          - call: [<.fail, "${label}: keep door not reachable"]
+                      - decl: [p_idx, i32, 0]
+                      - while:
+                          condition: { lt: [p_idx, ask.places.len] }
+                          body:
+                            - decl: [place, Place, { at: [ask.places, p_idx] }]
+                            - if: [{ eq: [place.place_id, obj.door_target_place_id] }, true]
+                              then:
+                                - set: [hall_found, true]
+                                - if: [{ neq: [place.place_type, "castle_hall"] }, true]
+                                  then:
+                                    - call: [<.fail, "${label}: door leads to ${place.place_type}"]
+                                - decl: [inner, ptr<MapValidator>, { new: MapValidator }]
+                                - decl: [builder, ptr<SettlementBuilder>, { new: SettlementBuilder }]
+                                - set: [inner.object_kinds, { call: [builder.parts] }]
+                                - decl: [bottom, list<ZoneExit>]
+                                - decl: [off, ZoneExit]
+                                - set: [off.direction, "south"]
+                                - call: [bottom.push, off]
+                                - decl: [none, list<string>]
+                                - decl: [error, list<string>]
+                                - call: [inner.check, error, place.inside, bottom, none]
+                                - if: [{ gt: [error.len, 0] }, true]
+                                  then:
+                                    - call: [<.fail, "${label}: hall: ${{ at: [error, 0] }}"]
+                                - if: [{ neq: [{ call: [<.count_kind, place.inside, "throne"] }, 1] }, true]
+                                  then:
+                                    - call: [<.fail, "${label}: hall without throne"]
+                            - set: [p_idx, { +: [p_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [hall_found, false] }, true]
+              then:
+                - call: [<.fail, "${label}: no great hall"]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<SettlementCheck>, { new: SettlementCheck }]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [ways, list<string>, ["north", "east", "south", "west"]]
+      - decl: [seed, i32, 1]
+      - while:
+          condition: { le: [seed, 16] }
+          body:
+            - decl: [out, string, { at: [ways, { "%": [seed, 4] }] }]
+            - decl: [arrival, string, { call: [generator.opposite, out] }]
+            - set: [generator.settlement_force, "harbor"]
+            - decl: [port, WorldFragment, { call: [generator.generate, { "*": [seed, 7919] }, "start_town", out] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - call: [check.fail, "harbor seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
+            - decl: [builder, ptr<SettlementBuilder>, { new: SettlementBuilder }]
+            - call: [check.harbor, port, "harbor seed ${seed} (${out})", { call: [builder.sea_for, arrival] }]
+            - set: [generator.settlement_force, "castle"]
+            - decl: [keep, WorldFragment, { call: [generator.generate, { +: [{ "*": [seed, 104729] }, 11] }, "start_town", out] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - call: [check.fail, "castle seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
+            - call: [check.castle, keep, "castle seed ${seed} (${out})"]
+            - set: [seed, { +: [seed, 1] }]
+      # Ohne Zwang: es gibt sie ab und zu, aber nicht immer.
+      - decl: [castles, i32, 0]
+      - decl: [harbors, i32, 0]
+      - set: [seed, 1]
+      - while:
+          condition: { le: [seed, 60] }
+          body:
+            - decl: [ask, WorldFragment, { call: [generator.generate, { "*": [seed, 31] }, "start_town", "east"] }]
+            - if: [{ call: [ask.zone.zone_tags.contains, "castle"] }, true]
+              then:
+                - set: [castles, { +: [castles, 1] }]
+            - if: [{ call: [ask.zone.zone_tags.contains, "harbor"] }, true]
+              then:
+                - set: [harbors, { +: [harbors, 1] }]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ or: [{ eq: [castles, 0] }, { eq: [harbors, 0] }, { gt: [{ +: [castles, harbors] }, 30] }] }, true]
+        then:
+          - call: [check.fail, "60 zones: ${castles} castles, ${harbors} harbors"]
+      # Weltbibel: jede neue Art im Katalog (WorldValidator auf dem Server).
+      - decl: [bible_file, file_handle, { call: [io.open, "data/world/world_bible.yaml", "r"] }]
+      - decl: [bible, string, { call: [io.read_all, bible_file] }]
+      - call: [io.close, bible_file]
+      - decl: [builder, ptr<SettlementBuilder>, { new: SettlementBuilder }]
+      - decl: [parts, list<string>, { call: [builder.parts] }]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, parts.len] }
+          body:
+            - decl: [part, string, { at: [parts, idx] }]
+            - if: [{ and: [{ eq: [{ call: [bible.contains, " ${part},"] }, 0] }, { eq: [{ call: [bible.contains, " ${part}]"] }, 0] }] }, true]
+              then:
+                - call: [check.fail, "${part} not in world_bible object_kinds"]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ gt: [check.failures, 0] }, true]
+        then:
+          - print: ["test_settlement_builder: ${check.failures} failures"]
+          - return: 1
+      - print: ["test_settlement_builder: ok (${castles} castles, ${harbors} harbors in 60 zones)"]
+      - return: 0

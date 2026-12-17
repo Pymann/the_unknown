@@ -40,9 +40,12 @@ Quelle: `src/shared/world/tile_map.aiml`, Feld `map` am Ende von
   | `~` | Wasser | nein |
   | `#` | Fels | nein |
   | `^` | Dichter Wald | nein |
+  | `+` | Steg (Hafen, ohne eigene Kacheln) | ja |
 
 - **Objekte** (Haus, Baum, Zaun, Brunnen …; Katalog `object_kinds` in der
-  Weltbibel) blockieren ihre ganze Grundflaeche.
+  Weltbibel) blockieren ihre ganze Grundflaeche; ausgenommen die
+  begehbaren Arten `MapCollision.passable` (Stege, Teppich, Torhaus,
+  [settlements.md](settlements.md)).
 - **Tuer**: eine Kachel am Rand der Grundflaeche (`door_dx`, `door_dy`
   relativ zur linken oberen Ecke).  Die Kachel davor (ausserhalb) ist der
   Zugang.  Wer die Tuerkachel betritt, wechselt zum Place `door_target_place_id`

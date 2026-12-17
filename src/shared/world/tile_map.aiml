@@ -9,8 +9,11 @@
 #   =  Weg     begehbar          #  Fels         blockiert
 #   :  Sand    begehbar          ^  Dichter Wald blockiert
 #   _  Dielen  begehbar (innen)  |  Wand (innen) blockiert
+#   +  Steg    begehbar (Hafen, ueber Wasser; ohne eigene Kacheln, das Bild
+#              des Stegs liegt darueber)
 #
-# Ein Objekt (Haus, Baum, Zaun ...) blockiert seine ganze Grundflaeche.  Hat es
+# Ein Objekt (Haus, Baum, Zaun ...) blockiert seine ganze Grundflaeche, ausser
+# den begehbaren Arten (MapCollision.passable: Stege, Teppich, Torbogen).  Hat es
 # eine Tuer, liegt die Tuerkachel (`door_dx`, `door_dy`, relativ zur linken
 # oberen Ecke) am Rand der Grundflaeche.  Die Kachel davor (ausserhalb) muss
 # begehbar sein; wer die Tuerkachel betritt, wechselt zum Place `door_target_place_id`.
@@ -53,9 +56,19 @@
 - class:
     name: MapCollision
     members:
-      - [walkable_grounds, string, ".=:_", { access: public }]
-      - [all_grounds,      string, ".=:~#^_|", { access: public }]
+      - [walkable_grounds, string, ".=:_+", { access: public }]
+      - [all_grounds,      string, ".=:~#^_|+", { access: public }]
     methods:
+      # Objekte, ueber die man geht (Burgen und Haefen, 17.12.2026): Stege,
+      # Teppich, Torhaus (man geht durch den Bogen).
+      - def:
+          name: passable
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [kinds, list<string>, ["carpet", "castle_gatehouse", "pier_rail", "pier_long", "pier_short", "pier_wide", "pier_post", "pier_corner", "quay_steps"]]
+            - return: { call: [kinds.contains, kind] }
+
       - def:
           name: ground_known
           args: [[char, string]]
@@ -138,6 +151,9 @@
                 body:
                   - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
                   - decl: [o_y, i32, obj.pos_y]
+                  - if: [{ call: [<.passable, obj.kind] }, true]
+                    then:
+                      - set: [o_y, { +: [obj.pos_y, obj.height] }]
                   - while:
                       condition: { lt: [o_y, { +: [obj.pos_y, obj.height] }] }
                       body:

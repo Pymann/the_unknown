@@ -46,6 +46,9 @@
       - decl: [view_file, file_handle, { call: [io.open, "src/client/world/map_view.aiml", "r"] }]
       - decl: [view_text, string, { call: [io.read_all, view_file] }]
       - call: [io.close, view_file]
+      - decl: [more_file, file_handle, { call: [io.open, "src/client/world/settlement_prefabs.aiml", "r"] }]
+      - set: [view_text, "${view_text}${{ call: [io.read_all, more_file] }}"]
+      - call: [io.close, more_file]
       - decl: [idx, i32, 0]
       - while:
           condition: { lt: [idx, kinds.len] }

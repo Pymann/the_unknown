@@ -27,6 +27,7 @@
 - import: "src/client/world/placeholder_graphics.aiml"
 - import: "src/client/world/hero_animation.aiml"
 - import: "src/client/world/skill_fx.aiml"
+- import: "src/client/world/settlement_prefabs.aiml"
 
 - prefab:
     name: MapTile
@@ -603,10 +604,16 @@
                   - call: [inst.set_z, 3]
                   - call: [inst.set_visible, <.visible]
                   - decl: [foot, i32, { "*": [{ +: [obj.pos_y, obj.height] }, 32] }]
+                  # Stege und Teppiche liegen flach: immer hinter Figuren.
+                  - decl: [flat_test, ptr<SettlementImages>, { new: SettlementImages }]
+                  - decl: [sort_foot, i32, foot]
+                  - if: [{ call: [flat_test.flat, obj.kind] }, true]
+                    then:
+                      - set: [sort_foot, -10000]
                   - call: [<.objects.push, inst]
                   - call: [<.object_x.push, { cast: [{ +: [{ "*": [obj.pos_x, 32] }, { "/": [{ -: [{ "*": [obj.width, 32] }, width] }, 2] }] }, f32] }]
                   - call: [<.object_y.push, { cast: [{ -: [foot, height] }, f32] }]
-                  - call: [<.object_foot.push, { cast: [foot, f32] }]
+                  - call: [<.object_foot.push, { cast: [sort_foot, f32] }]
                   - set: [o_idx, { +: [o_idx, 1] }]
             - if: [{ eq: [<.hero, null] }, true]
               then:

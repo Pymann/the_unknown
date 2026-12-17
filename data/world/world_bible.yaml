@@ -24,9 +24,22 @@ race_texts:      # short text for character creation (player-facing)
 catalogs:
   directions: [north, east, south, west]
   terrains:   [riverbank, forest, meadow, hills, mountains, swamp, coast, ruins, cave]
-  place_types:  [square, inn, merchant, forge, temple, ruin, camp, cave_entrance, lookout]
+  place_types:  [square, inn, merchant, forge, temple, ruin, camp, cave_entrance, lookout, castle_hall]
   roles:     [host, merchant, guard, scholar, wanderer, craftsman, hermit]
-  object_kinds: [house, tree, fence, well, rock, stall, jetty, bar_counter, table, barrel, crate, chest, mushroom, herb, berry, cave, portal, gate, standing_stone, dead_tree, crystal, brazier, brazier_cold, stele]
+  # castle_keep .. wreck_debris: castles and harbors (SettlementBuilder)
+  object_kinds: [house, tree, fence, well, rock, stall, jetty, bar_counter, table, barrel, crate, chest, mushroom, herb, berry, cave, portal, gate, standing_stone, dead_tree, crystal, brazier, brazier_cold, stele,
+    castle_keep, castle_gatehouse, castle_tower_flag, castle_tower, castle_tower_plain,
+    castle_wall, castle_wall_short, castle_wall_low, castle_wall_windows, castle_wall_banner,
+    castle_wall_arch, castle_ruin, castle_ruin_arch, castle_fence, castle_fountain, banner_stand,
+    lion_statue, knight_statue, fire_bowl, candelabra, supplies, supply_cart, spear_rack,
+    shield_rack, weapon_rack, archery_target, training_dummy, bed, feast_table, throne, bookshelf,
+    desk, chest_closed, chest_gold, carpet, curtain, wall_banner, chandelier, lighthouse,
+    harbor_tower, harbor_house, harbor_crane, harbor_hoist, anchor_gate, fish_stall, meat_stall,
+    crate_stack, bollards, bollard, barrels, sacks, anchor, cargo, fish_rack, net_fence, net_posts,
+    lamp_post, anchor_banner, rowboat, rowboat_long, rowboat_oars, boat_small, boat_flat,
+    boat_dinghy, pier_rail, pier_long, pier_short, pier_wide, pier_post, pier_corner, pier_broken,
+    pier_wreck, quay_steps, ship_galleon, ship_ghost, ship_warship, ship_cog, ship_sloop,
+    wreck_large, wreck_hull, wreck_bow, wreck_mast, wreck_ribs, wreck_planks, wreck_debris]
 
 limits:
   zone_description_max: 1200
