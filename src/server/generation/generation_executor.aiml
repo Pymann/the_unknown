@@ -1,0 +1,89 @@
+- import: "src/server/generation/generation_planner.aiml"
+
+- model:
+    name: GenerationWork
+    fields:
+      - [job, GenerationJob]
+      - [drafts, list<string>]
+
+- class:
+    name: GenerationExecutor
+    members:
+      - [plan, ref<GenerationPlan>, null]
+      - [active, string, ""]
+      - [results, map<string:string>]
+    methods:
+      - def:
+          name: bind
+          access: public
+          args: [[plan, ref<GenerationPlan>]]
+          return: bool
+          body:
+            - if: [{ or: [{ neq: [<.plan, null] }, { eq: [plan, null] }] }, true]
+              then: [{ return: false }]
+            - set: [<.plan, plan]
+            - return: true
+
+      - def:
+          name: draft
+          access: public
+          args: [[job_id, string]]
+          return: string
+          body:
+            - return: { call: [<.results.get, job_id, ""] }
+
+      - def:
+          name: next
+          access: public
+          args: [[text_ready, bool], [art_ready, bool]]
+          return: GenerationWork
+          body:
+            - decl: [work, GenerationWork]
+            - if: [{ or: [{ eq: [<.plan, null] }, { gt: [<.active.len, 0] }] }, true]
+              then: [{ return: work }]
+            - decl: [ids, list<string>, { call: [<.plan.job_ids] }]
+            - decl: [slot, i32, 0]
+            - while:
+                condition: { lt: [slot, ids.len] }
+                body:
+                  - decl: [job_id, string, { at: [ids, slot] }]
+                  - if: [{ call: [<.plan.start, job_id, text_ready, art_ready] }, true]
+                    then:
+                      - decl: [job, GenerationJob, { call: [<.plan.get, job_id] }]
+                      - decl: [dep_idx, i32, 0]
+                      - while:
+                          condition: { lt: [dep_idx, job.dependencies.len] }
+                          body:
+                            - decl: [payload, string, { call: [<.draft, { at: [job.dependencies, dep_idx] }] }]
+                            - if: [{ eq: [payload.len, 0] }, true]
+                              then:
+                                - call: [<.plan.reject, job_id]
+                                - return: work
+                            - call: [work.drafts.push, payload]
+                            - set: [dep_idx, { +: [dep_idx, 1] }]
+                      - set: [work.job, job]
+                      - set: [<.active, "${job_id}"]
+                      - return: work
+                  - set: [slot, { +: [slot, 1] }]
+            - return: work
+
+      - def:
+          name: finish
+          access: public
+          args: [[job_id, string], [draft, string], [valid, bool]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.plan, null] }, { eq: [<.active.len, 0] }, { neq: [<.active, job_id] }] }, true]
+              then: [{ return: false }]
+            - if: [{ or: [{ eq: [valid, false] }, { eq: [draft.len, 0] }, { gt: [draft.len, 32768] }] }, true]
+              then:
+                - call: [<.plan.reject, job_id]
+                - set: [<.active, ""]
+                - return: true
+            - if: [{ eq: [{ call: [<.plan.stage, job_id, job_id] }, false] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.plan.validate, job_id, true] }, false] }, true]
+              then: [{ return: false }]
+            - call: [<.results.set, job_id, draft]
+            - set: [<.active, ""]
+            - return: true
