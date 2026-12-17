@@ -1,0 +1,20 @@
+- import: "src/server/generation/episode_quest_service.aiml"
+
+- classgroup:
+    name: EpisodeRuntime
+    requires: [[catalogs, StoryCatalogs], [data, DataStore], [skills, SkillValidator], [chronicle, ChronicleKeeper], [characters, CharacterRepository], [world, WorldService], [episode_context, NpcEpisodeContextReader]]
+    instances:
+      - class: FactBasis
+        instance: facts
+        sees: [catalogs]
+      - class: StoryValidator
+        instance: validator
+        sees: [catalogs, facts]
+      - class: AiService
+        instance: episode_ai
+        constructor: [load_default]
+        sees: [validator, data, skills, chronicle]
+      - class: EpisodeQuestService
+        instance: episode_worker
+        sees: [episode_ai, facts, validator, characters, world, episode_context]
+    export: [episode_worker, episode_ai]
