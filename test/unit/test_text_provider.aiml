@@ -1,5 +1,5 @@
 # The provider contract preserves the current Claude wire format and response.
-- import: "src/server/ai/ai_fetch.aiml"
+- import: "src/server/ai/claude_text_provider.aiml"
 
 - def:
     name: verify_provider
@@ -37,4 +37,6 @@
     body:
       - decl: [client, ptr<ClaudeClient>, { new: ClaudeClient }]
       - set: [client.key, "fixture-only"]
-      - return: { call: [verify_provider, client] }
+      - decl: [adapter, ptr<ClaudeTextProvider>, { new: ClaudeTextProvider }]
+      - set: [adapter.client, client]
+      - return: { call: [verify_provider, adapter] }
