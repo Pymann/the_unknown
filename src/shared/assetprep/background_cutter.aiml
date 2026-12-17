@@ -12,6 +12,9 @@
 #   Bei einer satten Schluesselfarbe (Magenta, Gruen) faellt `step` weg, und
 #   ein Saum aus eingefaerbten Pixeln am Rand der Objekte wird mit entfernt
 #   (`spill` Ringe).
+#   Eingeschlossene Taschen in Hintergrundfarbe (weisser Grund zwischen
+#   Segeln und Takelage, im Bogen eines Tors) erreicht die Flutfuellung vom
+#   Rand nicht; ab `pocket` Pixeln werden sie trotzdem Hintergrund.
 
 - import: "src/shared/assetprep/picture.aiml"
 - import: "src/shared/assetprep/int_math.aiml"
@@ -31,6 +34,9 @@
       - [used_tolerance, i32, 0, { access: public }]
       - [keyed,     i32, 0, { access: public }]
       - [by_alpha,  i32, 0, { access: public }]
+      # Taschen ab so vielen Pixeln freistellen (0 = aus); Ergebnis: Anzahl.
+      - [pocket,    i32, 64, { access: public }]
+      - [pockets,   i32, 0, { access: public }]
     methods:
       # Setzt Alpha im Bild: 0 = Hintergrund, 255 = Objekt.
       - def:
@@ -150,6 +156,10 @@
                                   then:
                                     - idx: [back, next, 1]
                                     - call: [queue.push, next]
+            - set: [<.pockets, 0]
+            - if: [{ and: [{ eq: [<.by_alpha, 0] }, { gt: [<.pocket, 0] }] }, true]
+              then:
+                - call: [<.pockets_cut, pic, back, limit]
             # Saum aus Schluesselfarbe entfernen.
             - if: [{ eq: [<.keyed, 1] }, true]
               then:
@@ -170,6 +180,60 @@
                       - set: [value, 0]
                   - idx: [pic.pixels, { +: [{ "*": [cell, 4] }, 3] }, value]
                   - set: [cell, { +: [cell, 1] }]
+
+      # Eingeschlossene Flaechen in Hintergrundfarbe: je Flaeche eine eigene
+      # Fuellung (gleiche Regeln wie vom Rand); ab `pocket` Pixeln wird sie
+      # Hintergrund (1), kleinere bleiben Objekt (2 = gesehen).
+      - def:
+          name: pockets_cut
+          access: private
+          args: [[pic, ref<Picture>], [back, buffer<u8>], [limit, i32]]
+          body:
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - decl: [nearby, list<i32>, [1, 0, -1, 0, 0, 1, 0, -1]]
+            - decl: [start, i32, 0]
+            - while:
+                condition: { lt: [start, { "*": [wide, high] }] }
+                body:
+                  - if: [{ and: [{ eq: [{ cast: [{ at: [back, start] }, i32] }, 0] }, { le: [{ call: [<.distance, pic, start, <.key] }, { "/": [limit, 2] }] }] }, true]
+                    then:
+                      - decl: [region, list<i32>, [start]]
+                      - idx: [back, start, 2]
+                      - decl: [head, i32, 0]
+                      - while:
+                          condition: { lt: [head, region.len] }
+                          body:
+                            - decl: [cell, i32, { at: [region, head] }]
+                            - set: [head, { +: [head, 1] }]
+                            - decl: [col, i32, { "%": [cell, wide] }]
+                            - decl: [row, i32, { "/": [cell, wide] }]
+                            - decl: [way, i32, 0]
+                            - while:
+                                condition: { lt: [way, 8] }
+                                body:
+                                  - decl: [n_col, i32, { +: [col, { at: [nearby, way] }] }]
+                                  - decl: [n_row, i32, { +: [row, { at: [nearby, { +: [way, 1] }] }] }]
+                                  - set: [way, { +: [way, 2] }]
+                                  - if: [{ and: [{ ge: [n_col, 0] }, { ge: [n_row, 0] }, { lt: [n_col, wide] }, { lt: [n_row, high] }] }, true]
+                                    then:
+                                      - decl: [next, i32, { +: [{ "*": [n_row, wide] }, n_col] }]
+                                      - if: [{ eq: [{ cast: [{ at: [back, next] }, i32] }, 0] }, true]
+                                        then:
+                                          - if: [{ call: [<.joins, pic, cell, next, limit] }, true]
+                                            then:
+                                              - idx: [back, next, 2]
+                                              - call: [region.push, next]
+                      - if: [{ ge: [region.len, <.pocket] }, true]
+                        then:
+                          - set: [<.pockets, { +: [<.pockets, 1] }]
+                          - decl: [pos, i32, 0]
+                          - while:
+                              condition: { lt: [pos, region.len] }
+                              body:
+                                - idx: [back, { at: [region, pos] }, 1]
+                                - set: [pos, { +: [pos, 1] }]
+                  - set: [start, { +: [start, 1] }]
 
       # Darf die Fuellung von `cell` nach `next`?
       - def:

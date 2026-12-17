@@ -138,6 +138,9 @@
       # Groesse vor dem Auffuellen (setzt `store` fuer `save_item`).
       - [art_wide, i32, 0, { access: public }]
       - [art_high, i32, 0, { access: public }]
+      # Aus --boxes: je Rahmen ein Name und vier Zahlen (x, y, breite, hoehe).
+      - [box_names, list<string>, [], { access: public }]
+      - [box_rects, list<i32>, [], { access: public }]
     methods:
       # Nummer in PrepMode oder -1.
       - def:
@@ -188,6 +191,9 @@
             - if: [{ neq: [{ call: [<.load_palette] }, 0] }, true]
               then:
                 - return: 1
+            - if: [{ neq: [{ call: [<.load_boxes] }, 0] }, true]
+              then:
+                - return: 1
             - decl: [pos, i32, 0]
             - while:
                 condition: { lt: [pos, <.opts.positional.len] }
@@ -226,6 +232,71 @@
                       - call: [<.names.push, { call: [<.clean_name, line] }]
                   - set: [pos, { +: [pos, 1] }]
             - return: 0
+
+      # --boxes: je Zeile `name x y breite hoehe` (Pixel der Quelle), `#` = Kommentar.
+      - def:
+          name: load_boxes
+          access: public
+          return: i32
+          body:
+            - call: [<.box_names.clear]
+            - call: [<.box_rects.clear]
+            - if: [{ eq: [<.opts.boxes.len, 0] }, true]
+              then:
+                - return: 0
+            - decl: [handle, file_handle, { call: [io.open, <.opts.boxes, "r"] }]
+            - if: [{ eq: [handle, null] }, true]
+              then:
+                - set: [<.error, "Rahmenliste fehlt: ${<.opts.boxes}"]
+                - return: 1
+            - decl: [text, string, { call: [io.read_all, handle] }]
+            - call: [io.close, handle]
+            - set: [<.error, { call: [<.boxes_parse, text] }]
+            - if: [{ gt: [<.error.len, 0] }, true]
+              then:
+                - return: 1
+            - return: 0
+
+      # Rahmen aus Text lesen; Rueckgabe: Fehlertext oder "".
+      - def:
+          name: boxes_parse
+          access: public
+          args: [[text, string]]
+          return: string
+          body:
+            - decl: [lines, list<string>, { call: [text.split, "\n"] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, lines.len] }
+                body:
+                  - decl: [raw, string, { at: [lines, pos] }]
+                  - decl: [line, string, { call: [raw.trim] }]
+                  - set: [pos, { +: [pos, 1] }]
+                  - if: [{ and: [{ gt: [line.len, 0] }, { eq: [{ call: [line.starts_with, "#"] }, 0] }] }, true]
+                    then:
+                      - decl: [words, list<string>, []]
+                      - decl: [parts, list<string>, { call: [line.split, " "] }]
+                      - decl: [w_idx, i32, 0]
+                      - while:
+                          condition: { lt: [w_idx, parts.len] }
+                          body:
+                            - decl: [word, string, { at: [parts, w_idx] }]
+                            - if: [{ gt: [word.len, 0] }, true]
+                              then:
+                                - call: [words.push, word]
+                            - set: [w_idx, { +: [w_idx, 1] }]
+                      - if: [{ neq: [words.len, 5] }, true]
+                        then:
+                          - return: "Rahmen ${pos}: erwartet `name x y breite hoehe`"
+                      - call: [<.box_names.push, { call: [<.clean_name, { at: [words, 0] }] }]
+                      - decl: [n_idx, i32, 1]
+                      - while:
+                          condition: { lt: [n_idx, 5] }
+                          body:
+                            - decl: [number, string, { at: [words, n_idx] }]
+                            - call: [<.box_rects.push, { call: [number.to_int] }]
+                            - set: [n_idx, { +: [n_idx, 1] }]
+            - return: ""
 
       # Nur a-z, 0-9, _ und -; alles andere wird _ (keine Pfade aus Namen).
       - def:
@@ -349,7 +420,10 @@
                   - if: [{ eq: [mode, PrepMode.tiles] }, true]
                     then:
                       - call: [<.cut_tiles, small, dest, base]
-                  - if: [{ eq: [mode, PrepMode.objects] }, true]
+                  - if: [{ and: [{ eq: [mode, PrepMode.objects] }, { gt: [<.box_names.len, 0] }] }, true]
+                    then:
+                      - call: [<.cut_boxes, small, dest]
+                  - if: [{ and: [{ eq: [mode, PrepMode.objects] }, { eq: [<.box_names.len, 0] }] }, true]
                     then:
                       - call: [<.cut_objects, small, dest, base]
                   - if: [{ eq: [mode, PrepMode.single] }, true]
@@ -422,6 +496,7 @@
             - set: [cutter.tolerance, <.opts.tolerance]
             - set: [cutter.step, <.opts.step]
             - set: [cutter.spill, <.opts.spill]
+            - set: [cutter.pocket, <.opts.pocket]
             # Bodenkacheln sind randlos deckend: dort nichts freistellen.
             - if: [{ eq: [<.current_mode, PrepMode.tiles] }, true]
               then:
@@ -439,6 +514,10 @@
                 - set: [<.report.background, "none"]
             - decl: [down, ptr<Downscaler>, { new: Downscaler }]
             - set: [down.cover, <.opts.cover]
+            # Freigestellte Taschen sind gewollte Durchsicht, kein Loch.
+            - if: [{ gt: [cutter.pockets, 0] }, true]
+              then:
+                - set: [down.fill_enclosed, 0]
             - decl: [small, ptr<Picture>, { call: [down.shrink, sheet, size] }]
             - if: [{ neq: [<.fit, null] }, true]
               then:
@@ -497,17 +576,52 @@
             - if: [{ gt: [<.names.len, <.files.len] }, true]
               then:
                 - set: [name, { at: [<.names, <.files.len] }]
-            - decl: [from_x, i32, small.width]
-            - decl: [from_y, i32, small.height]
+            - call: [<.store_tight, small, dest, name, [0, 0, small.width, small.height]]
+
+      # Rahmen aus --boxes: Pixel der Quelle auf das verkleinerte Bild umrechnen.
+      - def:
+          name: cut_boxes
+          access: public
+          args: [[small, ref<Picture>], [dest, string]]
+          body:
+            - decl: [size, f32, <.report.pixel]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, <.box_names.len] }
+                body:
+                  - decl: [rect, list<i32>, []]
+                  - decl: [n_idx, i32, 0]
+                  - while:
+                      condition: { lt: [n_idx, 4] }
+                      body:
+                        - decl: [value, f32, { cast: [{ at: [<.box_rects, { +: [{ "*": [pos, 4] }, n_idx] }] }, f32] }]
+                        - call: [rect.push, { cast: [{ "/": [value, size] }, i32] }]
+                        - set: [n_idx, { +: [n_idx, 1] }]
+                  - call: [<.store_tight, small, dest, { at: [<.box_names, pos] }, rect]
+                  - set: [pos, { +: [pos, 1] }]
+
+      # Knapp um die deckenden Pixel im Rahmen [x, y, breite, hoehe] schneiden
+      # und ablegen.
+      - def:
+          name: store_tight
+          access: public
+          args: [[small, ref<Picture>], [dest, string], [name, string], [rect, list<i32>]]
+          body:
+            - decl: [left, i32, { call: [int_max, 0, { at: [rect, 0] }] }]
+            - decl: [top, i32, { call: [int_max, 0, { at: [rect, 1] }] }]
+            - decl: [right, i32, { call: [int_min, small.width, { +: [{ at: [rect, 0] }, { at: [rect, 2] }] }] }]
+            - decl: [bottom, i32, { call: [int_min, small.height, { +: [{ at: [rect, 1] }, { at: [rect, 3] }] }] }]
+            - decl: [from_x, i32, right]
+            - decl: [from_y, i32, bottom]
             - decl: [to_x, i32, -1]
             - decl: [to_y, i32, -1]
-            - decl: [row, i32, 0]
+            - decl: [row, i32, top]
             - while:
-                condition: { lt: [row, small.height] }
+                condition: { lt: [row, bottom] }
                 body:
-                  - decl: [col, i32, 0]
+                  - decl: [col, i32, left]
                   - while:
-                      condition: { lt: [col, small.width] }
+                      condition: { lt: [col, right] }
                       body:
                         - if: [{ gt: [{ band: [{ call: [small.color, col, row] }, 255] }, 0] }, true]
                           then:
@@ -519,7 +633,7 @@
                   - set: [row, { +: [row, 1] }]
             - if: [{ lt: [to_x, 0] }, true]
               then:
-                - call: [<.note, "${base}: leer nach dem Freistellen"]
+                - call: [<.note, "${name}: leer nach dem Freistellen"]
                 - return: null
             - decl: [part, ptr<Picture>, { call: [small.crop, from_x, from_y, { +: [{ -: [to_x, from_x] }, 1] }, { +: [{ -: [to_y, from_y] }, 1] }] }]
             - call: [<.store, part, dest, name, from_x, from_y]
