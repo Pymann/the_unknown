@@ -180,7 +180,7 @@
         then:
           - print: ["FAIL READ on a tome: ${game.skill_play.state.skills.len} skills"]
           - return: 1
-      - call: [drv.click, bag, "button_area"]
+      - call: [drv.click, game.inventory_window.panel, "button_close"]
       - call: [drv.wait_frames, 1]
       - call: [drv.click, { at: [game.hud.buttons, 1] }, "button_area"]
       - call: [drv.wait_frames, 1]
@@ -201,7 +201,31 @@
           - print: ["FAIL summoning slider ${before} -> ${after}"]
           - return: 1
       - call: [photo, drv, "04b_skills"]
-      - call: [drv.click, game.skill_sheet.panel, "button_close"]
+      # ALL SKILLS: the skill book, one page per skill (Nikolai, 17.12.2026)
+      - call: [drv.click, game.skill_sheet.panel, "button_book"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ or: [{ neq: [{ call: [game.skill_sheet.book.panel.get_visible] }, 1] }, { neq: [{ call: [game.skill_sheet.panel.get_visible] }, 0] }] }, true]
+        then:
+          - print: ["FAIL ALL SKILLS does not open the skill book"]
+          - return: 1
+      - call: [drv.expect_visible, game.skill_sheet.book.panel, "entry_0", 1]
+      - call: [photo, drv, "04e_skill_book"]
+      - call: [drv.click, game.skill_sheet.book.panel, "button_close"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.skill_sheet.book.panel.get_visible] }, 0] }, true]
+        then:
+          - print: ["FAIL skill book does not close"]
+          - return: 1
+      # the hero sheet opens the book directly (SKILLS)
+      - call: [drv.click, { at: [game.hud.buttons, 1] }, "button_area"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.sheet.panel, "button_book"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [game.skill_sheet.book.panel.get_visible] }, 1] }, true]
+        then:
+          - print: ["FAIL SKILLS on the hero sheet does not open the skill book"]
+          - return: 1
+      - call: [drv.click, game.skill_sheet.book.panel, "button_close"]
       - call: [drv.wait_frames, 1]
       - if: [{ neq: [{ call: [game.skill_sheet.panel.get_visible] }, 0] }, true]
         then:
@@ -284,6 +308,66 @@
 
 
 - def:
+    name: quest_pages
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [game, ref<GameUi>]]
+    return: i32
+    body:
+      - decl: [known_quests, i32, game.story.quest_book.quests.len]
+      - decl: [rats, Quest]
+      - set: [rats.quest_id, "ui_rats"]
+      - set: [rats.title, "Rats in the Cellar"]
+      - set: [rats.quest_giver_npc, "start_town_innkeeper"]
+      - set: [rats.occasion, "Something gnaws at the ale barrels every night, and the innkeeper is losing patience."]
+      - decl: [rat_step, QuestStep]
+      - set: [rat_step.kind, "besiege"]
+      - set: [rat_step.target_id, "rat"]
+      - set: [rat_step.count, 3]
+      - set: [rat_step.hint, "Drive the rats out of the cellar."]
+      - call: [rats.steps.push, rat_step]
+      - set: [rats.reward.gold, 20]
+      - decl: [rat_state, QuestProgress]
+      - set: [rat_state.quest_id, "ui_rats"]
+      - set: [rat_state.status, "active"]
+      - set: [rat_state.counter, 1]
+      - decl: [letter, Quest, rats]
+      - set: [letter.quest_id, "ui_letter"]
+      - set: [letter.title, "A Letter for the Ferryman"]
+      - decl: [letter_state, QuestProgress, rat_state]
+      - set: [letter_state.quest_id, "ui_letter"]
+      - set: [letter_state.status, "done"]
+      - call: [game.story.quest_book.quests.push, rats]
+      - call: [game.story.quest_book.states.push, rat_state]
+      - call: [game.story.quest_book.quests.push, letter]
+      - call: [game.story.quest_book.states.push, letter_state]
+      - call: [drv.click, { at: [game.hud.buttons, 4] }, "button_area"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.expect_visible, game.quest_log.panel, "entry_1", 1]
+      - call: [photo, drv, "06f_quest_page"]
+      - call: [drv.click, game.quest_log.panel, "page_next"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.quest_log.pages.page, 1] }, true]
+        then:
+          - print: ["FAIL > does not turn the quest page"]
+          - return: 1
+      - call: [photo, drv, "06g_quest_page_done"]
+      - call: [drv.click, game.quest_log.panel, "entry_0"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.quest_log.pages.page, 0] }, true]
+        then:
+          - print: ["FAIL a tap on the index does not open the quest"]
+          - return: 1
+      - call: [game.story.quest_book.quests.pop]
+      - call: [game.story.quest_book.states.pop]
+      - call: [game.story.quest_book.quests.pop]
+      - call: [game.story.quest_book.states.pop]
+      - if: [{ neq: [game.story.quest_book.quests.len, known_quests] }, true]
+        then:
+          - print: ["FAIL test quests not taken back"]
+          - return: 1
+      - return: 0
+
+- def:
     name: main
     return: i32
     body:
@@ -344,7 +428,8 @@
       - call: [drv.click, game.inventory_window.panel, "slot_0"]
       - call: [drv.wait_frames, 1]
       - call: [photo, drv, "03_inventory"]
-      - call: [drv.click, bag, "button_area"]
+      # the big window covers the strip: X closes it
+      - call: [drv.click, game.inventory_window.panel, "button_close"]
       - call: [drv.wait_frames, 1]
       - if: [{ neq: [{ call: [game.inventory_window.visible] }, 0] }, true]
         then:
@@ -449,6 +534,13 @@
           - print: ["FAIL quest log does not open"]
           - return: 1
       - call: [photo, drv, "06d_quests"]
+      # one quest per page (Nikolai, 17.12.2026): two quests, index left,
+      # the open page right; ">" turns to the second, a tap on the index back
+      - call: [drv.click, game.quest_log.panel, "button_close"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [{ call: [quest_pages, drv, game] }, 0] }, true]
+        then:
+          - return: 1
       - call: [drv.click, game.quest_log.panel, "button_close"]
       - call: [drv.wait_frames, 1]
       - if: [{ neq: [{ call: [game.quest_log.panel.get_visible] }, 0] }, true]

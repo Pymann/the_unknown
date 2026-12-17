@@ -1,28 +1,43 @@
-# QuestLog: Fenster mit den Aufgaben des Spielers (HUD-Knopf "Quests", Taste J).
+# QuestLog: das Questbuch (HUD-Knopf "Quests", Taste J).
 #
-# Oben die aktiven Quests mit Auftraggeber, Anlass und dem naechsten Schritt
-# (mit Zaehler, wenn er mehrfach zaehlt), darunter die erledigten.  Der Text
-# steht in einer `textbox`: sie bricht auf die Breite um und laesst sich
-# scrollen (Rad, Leiste).  Den Inhalt baut `content` ohne GL; er hat einen
-# eigenen Unit-Test.  Quest-Texte sind Daten: "|" bricht in einer textbox
-# eine Zeile um und wird deshalb zu "/".
-# Unter dem Schritt steht "Where: ...": Zielzone und erster Weg dorthin
-# (QuestCompass, gefuellt von `locate` vor `show`).
+# Eine Quest pro Seite (Nikolai, 17.12.2026): links das Verzeichnis (aktive
+# Quests zuerst, dann die erledigten), rechts die offene Seite in einer
+# `textbox`, die auf die Breite umbricht und sich scrollen laesst (Rad,
+# Leiste).  "<" und ">" blaettern, ein Tipp ins Verzeichnis schlaegt die
+# Quest auf.  Eine Seite zeigt Auftraggeber, Anlass, die erledigten Schritte,
+# den naechsten Schritt (mit Zaehler, wenn er mehrfach zaehlt) und darunter
+# "Where: ..." (Zielzone und erster Weg dorthin, QuestCompass, gefuellt von
+# `locate` vor `show`), dazu die Belohnung.  Den Text baut `page_text` ohne
+# GL; er hat einen eigenen Unit-Test.  Quest-Texte sind Daten: "|" bricht in
+# einer textbox eine Zeile um und wird deshalb zu "/".
 
 - import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/page_index.aiml"
 - import: "src/client/story/quest_book.aiml"
 - import: "src/client/story/quest_compass.aiml"
 - import: "src/shared/world/place.aiml"
 
 - prefab:
     name: QuestPanel
-    width: 320
-    height: 300
+    width: 600
+    height: 340
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 320, height: 300 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 600, height: 340 }
       - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 200, height: 10, label: "QUESTS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: button_close, type: button, pos_x: 286, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: quest_text, type: textbox, pos_x: 12, pos_y: 32, width: 296, height: 256,
+      - { name: page_label, type: label, pos_x: 380, pos_y: 10, width: 170, height: 10, anchor: right, label: "", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 566, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: entry_0, type: button, pos_x: 12, pos_y: 32, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_1, type: button, pos_x: 12, pos_y: 66, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_2, type: button, pos_x: 12, pos_y: 100, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_3, type: button, pos_x: 12, pos_y: 134, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_4, type: button, pos_x: 12, pos_y: 168, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_5, type: button, pos_x: 12, pos_y: 202, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_6, type: button, pos_x: 12, pos_y: 236, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_7, type: button, pos_x: 12, pos_y: 270, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: page_back, type: button, pos_x: 12, pos_y: 306, width: 86, height: 26, label: "<", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: page_next, type: button, pos_x: 106, pos_y: 306, width: 86, height: 26, label: ">", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sep_middle, type: rect, pos_x: 202, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
+      - { name: quest_text, type: textbox, pos_x: 212, pos_y: 32, width: 378, height: 300,
           color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
 
 - class:
@@ -31,6 +46,13 @@
       - [panel, prefab_instance, null, { access: public }]
       # je Quest im Buch ein "Where"-Text ("" = keiner)
       - [where_texts, list<string>, null, { access: public }]
+      # Seiten: Index ins Buch, aktive zuerst, dann erledigte
+      - [order, list<i32>, null, { access: public }]
+      - [pages, ptr<PageIndex>, null, { access: public }]
+      - [book, ref<QuestBook>, null, { access: public }]
+      - [npcs, list<Npc>, null, { access: public }]
+      # Zeichen eines Verzeichniseintrags, dahinter "..."
+      - [entry_chars, i32, 20, { access: public }]
     methods:
       # Wo die aktiven Quests weitergehen, von der Zone `here` aus.
       - def:
@@ -58,7 +80,7 @@
           body:
             - set: [<.panel, { call: [engine.instantiate, "QuestPanel"] }]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 320, 300] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 600, 340] }]
             - call: [<.panel.set_z, 50]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.hide]
@@ -86,70 +108,190 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: "${npc_id}"
 
-      # Text des Fensters.  `npcs` liefert die Namen der Auftraggeber.
+      # Seitenfolge: erst die aktiven Quests, dann die erledigten (Buchreihenfolge).
+      - def:
+          name: sort
+          access: public
+          args: [[book, ref<QuestBook>]]
+          body:
+            - call: [<.order.clear]
+            - decl: [wanted, list<string>, ["active", "done"]]
+            - decl: [round, i32, 0]
+            - while:
+                condition: { lt: [round, wanted.len] }
+                body:
+                  - decl: [idx, i32, 0]
+                  - while:
+                      condition: { lt: [idx, book.states.len] }
+                      body:
+                        - decl: [progress, QuestProgress, { at: [book.states, idx] }]
+                        - if: [{ and: [{ eq: [progress.status, { at: [wanted, round] }] }, { lt: [idx, book.quests.len] }] }, true]
+                          then:
+                            - call: [<.order.push, idx]
+                        - set: [idx, { +: [idx, 1] }]
+                  - set: [round, { +: [round, 1] }]
+            - if: [{ eq: [<.pages, null] }, true]
+              then:
+                - set: [<.pages, { new: PageIndex }]
+            - call: [<.pages.resize, <.order.len]
+
+      # Was die Quest am Ende bringt, "" = nichts.
+      - def:
+          name: reward_text
+          args: [[reward, Reward]]
+          return: string
+          body:
+            - decl: [parts, list<string>]
+            - if: [{ gt: [reward.gold, 0] }, true]
+              then:
+                - call: [parts.push, "${reward.gold} gold"]
+            - if: [{ gt: [reward.item_ids.len, 0] }, true]
+              then:
+                - call: [parts.push, "${reward.item_ids.len} item(s)"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, reward.attribute_ids.len] }
+                body:
+                  - decl: [attr, string, { at: [reward.attribute_ids, idx] }]
+                  - decl: [head, string, { call: [attr.substr, 0, 1] }]
+                  - call: [parts.push, "${{ call: [head.upper] }}${{ call: [attr.substr, 1] }} +1"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [parts.len, 0] }, true]
+              then:
+                - return: ""
+            - return: { call: [parts.join, ", "] }
+
+      # Die Seite der Quest Nummer `idx` im Buch.
+      - def:
+          name: page_text
+          access: public
+          args: [[book, ref<QuestBook>], [npcs, list<Npc>], [idx, i32]]
+          return: string
+          body:
+            - decl: [quest, Quest, { at: [book.quests, idx] }]
+            - decl: [progress, QuestProgress, { at: [book.states, idx] }]
+            - decl: [title, string, { call: [<.clean, quest.title] }]
+            - decl: [who, string, { call: [<.npc_name, npcs, quest.quest_giver_npc] }]
+            - decl: [occasion, string, { call: [<.clean, quest.occasion] }]
+            - decl: [finished, i32, 0]
+            - if: [{ eq: [progress.status, "done"] }, true]
+              then:
+                - set: [finished, 1]
+            - decl: [state, string, "ACTIVE"]
+            - if: [{ eq: [finished, 1] }, true]
+              then:
+                - set: [state, "DONE"]
+            - decl: [text, string, "${title}\nfrom ${who} - ${state}\n\n${occasion}\n\n"]
+            # erledigte Schritte
+            - decl: [reached, i32, progress.step_idx]
+            - if: [{ or: [{ eq: [finished, 1] }, { gt: [reached, quest.steps.len] }] }, true]
+              then:
+                - set: [reached, quest.steps.len]
+            - decl: [step_idx, i32, 0]
+            - while:
+                condition: { lt: [step_idx, reached] }
+                body:
+                  - decl: [old, QuestStep, { at: [quest.steps, step_idx] }]
+                  - set: [text, "${text}+ Step ${{ +: [step_idx, 1] }}: ${{ call: [<.clean, old.hint] }}\n"]
+                  - set: [step_idx, { +: [step_idx, 1] }]
+            - if: [{ and: [{ eq: [finished, 0] }, { lt: [progress.step_idx, quest.steps.len] }] }, true]
+              then:
+                - decl: [step, QuestStep, { at: [quest.steps, progress.step_idx] }]
+                - decl: [hint, string, { call: [<.clean, step.hint] }]
+                - decl: [number, i32, { +: [progress.step_idx, 1] }]
+                - set: [text, "${text}> Step ${number}/${quest.steps.len}: ${hint}"]
+                - if: [{ gt: [step.count, 1] }, true]
+                  then:
+                    - set: [text, "${text} (${progress.counter}/${step.count})"]
+                - set: [text, "${text}\n"]
+                - if: [{ lt: [idx, <.where_texts.len] }, true]
+                  then:
+                    - decl: [where, string, { call: [<.clean, { at: [<.where_texts, idx] }] }]
+                    - if: [{ gt: [where.len, 0] }, true]
+                      then:
+                        - set: [text, "${text}  Where: ${where}\n"]
+                - decl: [ahead, i32, { -: [{ -: [quest.steps.len, progress.step_idx] }, 1] }]
+                - if: [{ gt: [ahead, 0] }, true]
+                  then:
+                    - set: [text, "${text}  (${ahead} more step(s) after this)\n"]
+            - if: [{ eq: [finished, 1] }, true]
+              then:
+                - set: [text, "${text}All ${quest.steps.len} step(s) done.\n"]
+            - decl: [reward, string, { call: [<.reward_text, quest.reward] }]
+            - if: [{ gt: [reward.len, 0] }, true]
+              then:
+                - set: [text, "${text}\nReward: ${reward}\n"]
+            - return: text
+
+      # Eintrag im Verzeichnis: "! Titel" aktiv, "+ Titel" erledigt.
+      - def:
+          name: entry_text
+          access: public
+          args: [[book, ref<QuestBook>], [idx, i32]]
+          return: string
+          body:
+            - decl: [quest, Quest, { at: [book.quests, idx] }]
+            - decl: [progress, QuestProgress, { at: [book.states, idx] }]
+            - decl: [title, string, { call: [<.clean, quest.title] }]
+            - if: [{ gt: [title.len, <.entry_chars] }, true]
+              then:
+                - set: [title, "${{ call: [title.substr, 0, { -: [<.entry_chars, 2] }] }}.."]
+            - if: [{ eq: [progress.status, "done"] }, true]
+              then:
+                - return: "+ ${title}"
+            - return: "! ${title}"
+
+      # Text der offenen Seite (ohne Quests ein Hinweis).
       - def:
           name: content
           access: public
           args: [[book, ref<QuestBook>], [npcs, list<Npc>]]
           return: string
           body:
-            - decl: [active, string, ""]
-            - decl: [done, string, ""]
-            - decl: [status_names, list<string>, ["active", "done"]]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, book.quests.len] }
-                body:
-                  - decl: [quest, Quest, { at: [book.quests, idx] }]
-                  - decl: [progress, QuestProgress, { at: [book.states, idx] }]
-                  - decl: [title, string, { call: [<.clean, quest.title] }]
-                  - decl: [kind, i32, { call: [status_names.index_of, progress.status] }]
-                  - if: [{ eq: [kind, 0] }, true]
-                    then:
-                      - decl: [who, string, { call: [<.npc_name, npcs, quest.quest_giver_npc] }]
-                      - decl: [occasion, string, { call: [<.clean, quest.occasion] }]
-                      - set: [active, "${active}* ${title}\n  from ${who}\n  ${occasion}\n"]
-                      - if: [{ lt: [progress.step_idx, quest.steps.len] }, true]
-                        then:
-                          - decl: [step, QuestStep, { at: [quest.steps, progress.step_idx] }]
-                          - decl: [hint, string, { call: [<.clean, step.hint] }]
-                          - decl: [number, i32, { +: [progress.step_idx, 1] }]
-                          - set: [active, "${active}  > Step ${number}/${quest.steps.len}: ${hint}"]
-                          - if: [{ gt: [step.count, 1] }, true]
-                            then:
-                              - set: [active, "${active} (${progress.counter}/${step.count})"]
-                          - set: [active, "${active}\n"]
-                          - if: [{ lt: [idx, <.where_texts.len] }, true]
-                            then:
-                              - decl: [where, string, { call: [<.clean, { at: [<.where_texts, idx] }] }]
-                              - if: [{ gt: [where.len, 0] }, true]
-                                then:
-                                  - set: [active, "${active}  Where: ${where}\n"]
-                      - set: [active, "${active}\n"]
-                  - if: [{ eq: [kind, 1] }, true]
-                    then:
-                      - set: [done, "${done}+ ${title}\n"]
-                  - set: [idx, { +: [idx, 1] }]
-            - if: [{ and: [{ eq: [active.len, 0] }, { eq: [done.len, 0] }] }, true]
+            - call: [<.sort, book]
+            - if: [{ eq: [<.order.len, 0] }, true]
               then:
                 - return: "No tasks yet.\n\nTalk to people (Talk). Whoever needs help will offer you a quest."
-            - decl: [text, string, "ACTIVE\n"]
-            - if: [{ eq: [active.len, 0] }, true]
+            - return: { call: [<.page_text, book, npcs, { at: [<.order, <.pages.page] }] }
+
+      # Verzeichnis, Seitenzahl und offene Seite neu schreiben.
+      - def:
+          name: refresh
+          access: public
+          body:
+            - call: [<.panel.set_text, "quest_text", { call: [<.content, <.book, <.npcs] }]
+            - call: [<.panel.set_text, "page_label", { call: [<.pages.label] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, 8] }
+                body:
+                  - decl: [entry, i32, { call: [<.pages.entry, row] }]
+                  - call: [<.panel.set_child_visible, "entry_${row}", 0]
+                  - if: [{ ge: [entry, 0] }, true]
+                    then:
+                      - call: [<.panel.set_child_visible, "entry_${row}", 1]
+                      - call: [<.panel.set_text, "entry_${row}", { call: [<.entry_text, <.book, { at: [<.order, entry] }] }]
+                      - decl: [shade, i32, 0xF4F0E0FF]
+                      - if: [{ eq: [entry, <.pages.page] }, true]
+                        then:
+                          - set: [shade, 0xFFD86BFF]
+                      - call: [<.panel.set_color, "entry_${row}", shade]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [many, i32, 0]
+            - if: [{ gt: [<.pages.count, 1] }, true]
               then:
-                - set: [text, "${text}none\n\n"]
-              else:
-                - set: [text, "${text}${active}"]
-            - if: [{ gt: [done.len, 0] }, true]
-              then:
-                - set: [text, "${text}DONE\n${done}"]
-            - return: text
+                - set: [many, 1]
+            - call: [<.panel.set_child_visible, "page_back", many]
+            - call: [<.panel.set_child_visible, "page_next", many]
 
       - def:
           name: show
           access: public
           args: [[book, ref<QuestBook>], [npcs, list<Npc>], [pos_x, f32], [pos_y, f32]]
           body:
-            - call: [<.panel.set_text, "quest_text", { call: [<.content, book, npcs] }]
+            - set: [<.book, book]
+            - set: [<.npcs, npcs]
+            - call: [<.refresh]
             - call: [<.panel.set_pos, pos_x, pos_y]
             - call: [<.panel.set_visible, 1]
 
@@ -171,4 +313,25 @@
             - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
               then:
                 - return: 1
+            - decl: [before, i32, <.pages.page]
+            - if: [{ call: [<.panel.child_clicked, "page_back"] }, true]
+              then:
+                - call: [<.pages.turn, -1]
+            - if: [{ call: [<.panel.child_clicked, "page_next"] }, true]
+              then:
+                - call: [<.pages.turn, 1]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, 8] }
+                body:
+                  - decl: [entry, i32, { call: [<.pages.entry, row] }]
+                  - if: [{ call: [<.panel.child_clicked, "entry_${row}"] }, true]
+                    then:
+                      - if: [{ ge: [entry, 0] }, true]
+                        then:
+                          - set: [<.pages.page, entry]
+                  - set: [row, { +: [row, 1] }]
+            - if: [{ neq: [before, <.pages.page] }, true]
+              then:
+                - call: [<.refresh]
             - return: 0

@@ -1,52 +1,57 @@
 # SkillSheet: the six focus sliders and the known skills
 # (doc/spec/skills.md).  "-" and "+" move a slider by `step`; the others
-# follow (coupled, sum 100).  Opened from the character sheet (SKILLS).
+# follow (coupled, sum 100).  Right of them the known skills in short (a
+# scrollable list); ALL SKILLS opens the SkillBook with one page per skill.
+# Opened from the character sheet (FOCUS); the sheet owns the book.
 
 - import: "src/client/story/skill_play.aiml"
 - import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/skill_book.aiml"
 
 - prefab:
     name: SkillPanel
-    width: 344
-    height: 330
+    width: 600
+    height: 340
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 330 }
-      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 280, height: 10, label: "FOCUS - WHAT YOU LOOK OUT FOR", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: button_close, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: school_0, type: label, pos_x: 12, pos_y: 34, width: 112, height: 16, label: "Faith", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: minus_0, type: button, pos_x: 148, pos_y: 33, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: bar_0, type: bar, pos_x: 178, pos_y: 39, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: plus_0, type: button, pos_x: 280, pos_y: 33, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: value_0, type: label, pos_x: 306, pos_y: 37, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: school_1, type: label, pos_x: 12, pos_y: 56, width: 112, height: 16, label: "Summoning", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: minus_1, type: button, pos_x: 148, pos_y: 55, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: bar_1, type: bar, pos_x: 178, pos_y: 61, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: plus_1, type: button, pos_x: 280, pos_y: 55, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: value_1, type: label, pos_x: 306, pos_y: 59, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: school_2, type: label, pos_x: 12, pos_y: 78, width: 112, height: 16, label: "Martial", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: minus_2, type: button, pos_x: 148, pos_y: 77, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: bar_2, type: bar, pos_x: 178, pos_y: 83, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: plus_2, type: button, pos_x: 280, pos_y: 77, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: value_2, type: label, pos_x: 306, pos_y: 81, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: school_3, type: label, pos_x: 12, pos_y: 100, width: 112, height: 16, label: "Elemental", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: minus_3, type: button, pos_x: 148, pos_y: 99, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: bar_3, type: bar, pos_x: 178, pos_y: 105, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: plus_3, type: button, pos_x: 280, pos_y: 99, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: value_3, type: label, pos_x: 306, pos_y: 103, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: school_4, type: label, pos_x: 12, pos_y: 122, width: 112, height: 16, label: "Transformation", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: minus_4, type: button, pos_x: 148, pos_y: 121, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: bar_4, type: bar, pos_x: 178, pos_y: 127, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: plus_4, type: button, pos_x: 280, pos_y: 121, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: value_4, type: label, pos_x: 306, pos_y: 125, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: school_5, type: label, pos_x: 12, pos_y: 144, width: 112, height: 16, label: "Occult", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: minus_5, type: button, pos_x: 148, pos_y: 143, width: 24, height: 18, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: bar_5, type: bar, pos_x: 178, pos_y: 149, width: 96, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: plus_5, type: button, pos_x: 280, pos_y: 143, width: 24, height: 18, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: value_5, type: label, pos_x: 306, pos_y: 147, width: 30, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: sep_one, type: rect, pos_x: 12, pos_y: 168, width: 320, height: 1, bg_color: 0xE8D9A844 }
-      - { name: title_known, type: label, pos_x: 12, pos_y: 175, width: 320, height: 10, label: "SKILLS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: known_text, type: label, pos_x: 12, pos_y: 189, width: 320, height: 118, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
-      - { name: hint_text, type: label, pos_x: 12, pos_y: 312, width: 320, height: 10, anchor: center, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 600, height: 340 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 360, height: 10, label: "FOCUS - WHAT YOU LOOK OUT FOR", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 566, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: school_0, type: label, pos_x: 12, pos_y: 43, width: 110, height: 16, label: "Faith", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_0, type: button, pos_x: 124, pos_y: 40, width: 28, height: 22, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_0, type: bar, pos_x: 158, pos_y: 47, width: 150, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_0, type: button, pos_x: 314, pos_y: 40, width: 28, height: 22, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_0, type: label, pos_x: 342, pos_y: 46, width: 34, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_1, type: label, pos_x: 12, pos_y: 79, width: 110, height: 16, label: "Summoning", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_1, type: button, pos_x: 124, pos_y: 76, width: 28, height: 22, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_1, type: bar, pos_x: 158, pos_y: 83, width: 150, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_1, type: button, pos_x: 314, pos_y: 76, width: 28, height: 22, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_1, type: label, pos_x: 342, pos_y: 82, width: 34, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_2, type: label, pos_x: 12, pos_y: 115, width: 110, height: 16, label: "Martial", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_2, type: button, pos_x: 124, pos_y: 112, width: 28, height: 22, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_2, type: bar, pos_x: 158, pos_y: 119, width: 150, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_2, type: button, pos_x: 314, pos_y: 112, width: 28, height: 22, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_2, type: label, pos_x: 342, pos_y: 118, width: 34, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_3, type: label, pos_x: 12, pos_y: 151, width: 110, height: 16, label: "Elemental", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_3, type: button, pos_x: 124, pos_y: 148, width: 28, height: 22, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_3, type: bar, pos_x: 158, pos_y: 155, width: 150, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_3, type: button, pos_x: 314, pos_y: 148, width: 28, height: 22, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_3, type: label, pos_x: 342, pos_y: 154, width: 34, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_4, type: label, pos_x: 12, pos_y: 187, width: 110, height: 16, label: "Transformation", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_4, type: button, pos_x: 124, pos_y: 184, width: 28, height: 22, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_4, type: bar, pos_x: 158, pos_y: 191, width: 150, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_4, type: button, pos_x: 314, pos_y: 184, width: 28, height: 22, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_4, type: label, pos_x: 342, pos_y: 190, width: 34, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: school_5, type: label, pos_x: 12, pos_y: 223, width: 110, height: 16, label: "Occult", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: minus_5, type: button, pos_x: 124, pos_y: 220, width: 28, height: 22, label: "-", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bar_5, type: bar, pos_x: 158, pos_y: 227, width: 150, height: 8, value: 0.0, max: 100.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: plus_5, type: button, pos_x: 314, pos_y: 220, width: 28, height: 22, label: "+", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: value_5, type: label, pos_x: 342, pos_y: 226, width: 34, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: hint_text, type: label, pos_x: 12, pos_y: 266, width: 364, height: 16, anchor: center, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: hint_two, type: label, pos_x: 12, pos_y: 286, width: 364, height: 16, anchor: center, label: "Together they always make 100 %.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: sep_middle, type: rect, pos_x: 386, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
+      - { name: title_known, type: label, pos_x: 398, pos_y: 34, width: 190, height: 10, label: "SKILLS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: known_text, type: textbox, pos_x: 398, pos_y: 50, width: 192, height: 238, color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: button_book, type: button, pos_x: 398, pos_y: 298, width: 190, height: 32, label: "ALL SKILLS", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
 
 - class:
     name: SkillSheet
@@ -55,8 +60,8 @@
       - [play,  ref<SkillPlay>, null, { access: public }]
       # how far one press moves a slider
       - [step,  i32, 10, { access: public }]
-      # lines of the skill list
-      - [lines, i32, 7, { access: public }]
+      # every skill, one page each (ALL SKILLS, key K)
+      - [book,  ptr<SkillBook>, null, { access: public }]
     methods:
       - def:
           name: build
@@ -66,10 +71,12 @@
             - set: [<.play, play]
             - set: [<.panel, { call: [engine.instantiate, "SkillPanel"] }]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 330] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 600, 340] }]
             - call: [<.panel.set_z, 40]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.panel.set_visible, 0]
+            - set: [<.book, { new: SkillBook }]
+            - call: [<.book.build, painter, play]
 
       # Sliders, the skill list and what waits to be written.
       - def:
@@ -91,15 +98,12 @@
                 - set: [text, "None yet. Deeds, essences, tomes and runes teach them."]
             - set: [idx, 0]
             - while:
-                condition: { and: [{ lt: [idx, state.skills.len] }, { lt: [idx, <.lines] }] }
+                condition: { lt: [idx, state.skills.len] }
                 body:
                   - decl: [skill, Skill, { at: [state.skills, idx] }]
-                  - decl: [use_name, string, { call: [<.play.kit.skill_catalog.names.use, skill.use] }]
-                  - set: [text, "${text}${skill.name} - ${{ call: [<.play.school_title, skill.school] }}, ${use_name}, tier ${skill.tier}\n"]
+                  - decl: [skill_name, string, { call: [skill.name.replace, "|", "/"] }]
+                  - set: [text, "${text}${skill_name} - ${{ call: [<.play.school_title, skill.school] }} ${skill.tier}\n"]
                   - set: [idx, { +: [idx, 1] }]
-            - if: [{ gt: [state.skills.len, <.lines] }, true]
-              then:
-                - set: [text, "${text}... and ${{ -: [state.skills.len, <.lines] }} more"]
             - call: [<.panel.set_text, "known_text", text]
             - decl: [waiting, i32, { +: [<.play.asks.len, <.play.busy] }]
             - decl: [hint, string, "The sliders steer what you pick up."]
@@ -117,11 +121,22 @@
             - call: [<.panel.set_pos, pos_x, pos_y]
             - call: [<.panel.set_visible, 1]
 
+      # The skill book instead of the sliders, at the same place.
+      - def:
+          name: book_show
+          access: public
+          args: [[pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.panel.set_visible, 0]
+            - call: [<.book.panel.set_scale, { call: [<.panel.get_scale] }]
+            - call: [<.book.show, pos_x, pos_y]
+
       - def:
           name: hide
           access: public
           body:
             - call: [<.panel.set_visible, 0]
+            - call: [<.book.hide]
 
       # 1 = close, 2 = a slider moved (save), 0 = nothing.
       - def:
@@ -129,12 +144,19 @@
           access: public
           return: i32
           body:
+            - if: [{ eq: [{ call: [<.book.tick] }, 1] }, true]
+              then:
+                - return: 1
             - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
               then:
                 - return: 0
             - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
               then:
                 - return: 1
+            - if: [{ call: [<.panel.child_clicked, "button_book"] }, true]
+              then:
+                - call: [<.book_show, { call: [<.panel.get_x] }, { call: [<.panel.get_y] }]
+                - return: 0
             - decl: [schools, list<string>, <.play.kit.skill_catalog.schools]
             - decl: [moved, i32, 0]
             - decl: [idx, i32, 0]

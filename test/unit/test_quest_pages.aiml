@@ -1,0 +1,162 @@
+# Unit-Test fuer das Questbuch mit einer Quest pro Seite (Nikolai,
+# 17.12.2026: "ein Quest pro Seite mit Scrollbar").  PageIndex blaettert und
+# schiebt das Verzeichnis mit; QuestLog ordnet aktive vor erledigten Quests
+# und schreibt jede Seite mit erledigten Schritten, naechstem Schritt und
+# Belohnung.  Ohne Fenster und ohne GL.
+
+- import: "src/client/ui/quest_log.aiml"
+
+- def:
+    name: quest_of
+    static_off: ["same_arg"]
+    args: [[quest_id, string], [title, string], [steps, i32]]
+    return: Quest
+    body:
+      - decl: [quest, Quest]
+      - set: [quest.quest_id, "${quest_id}"]
+      - set: [quest.title, "${title}"]
+      - set: [quest.quest_giver_npc, "maren"]
+      - set: [quest.occasion, "The cellar is full of rats."]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, steps] }
+          body:
+            - decl: [step, QuestStep]
+            - set: [step.kind, "besiege"]
+            - set: [step.target_id, "rat"]
+            - set: [step.count, 3]
+            - set: [step.hint, "Step hint ${{ +: [idx, 1] }}."]
+            - call: [quest.steps.push, step]
+            - set: [idx, { +: [idx, 1] }]
+      - set: [quest.reward.gold, 25]
+      - call: [quest.reward.attribute_ids.push, "strength"]
+      - return: quest
+
+- def:
+    name: progress_of
+    args: [[status, string], [step_idx, i32]]
+    return: QuestProgress
+    body:
+      - decl: [progress, QuestProgress]
+      - set: [progress.status, "${status}"]
+      - set: [progress.step_idx, step_idx]
+      - set: [progress.counter, 1]
+      - return: progress
+
+- def:
+    name: has
+    static_off: ["same_arg"]
+    args: [[what, string], [text, string], [part, string]]
+    return: i32
+    body:
+      - if: [{ ge: [{ call: [text.index_of, part] }, 0] }, true]
+        then:
+          - return: 0
+      - print: ["FAIL ${what}: '${part}' missing in:\n${text}"]
+      - return: 1
+
+- def:
+    name: lacks
+    static_off: ["same_arg"]
+    args: [[what, string], [text, string], [part, string]]
+    return: i32
+    body:
+      - if: [{ lt: [{ call: [text.index_of, part] }, 0] }, true]
+        then:
+          - return: 0
+      - print: ["FAIL ${what}: '${part}' should not be in:\n${text}"]
+      - return: 1
+
+- def:
+    name: same
+    static_off: ["same_arg"]
+    args: [[what, string], [actual, i32], [wanted, i32]]
+    return: i32
+    body:
+      - if: [{ eq: [actual, wanted] }, true]
+        then:
+          - return: 0
+      - print: ["FAIL ${what}: ${actual}, expected ${wanted}"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+
+      # 1. PageIndex: blaettern stoppt an den Enden, das Verzeichnis rutscht mit
+      - decl: [pages, ptr<PageIndex>, { new: PageIndex }]
+      - call: [pages.resize, 12]
+      - set: [red, { +: [red, { call: [same, "first page", pages.page, 0] }] }]
+      - call: [pages.turn, -1]
+      - set: [red, { +: [red, { call: [same, "no page before the first", pages.page, 0] }] }]
+      - set: [red, { +: [red, { call: [same, "index starts at 0", { call: [pages.first] }, 0] }] }]
+      - set: [pages.page, 7]
+      - set: [red, { +: [red, { call: [same, "index follows the page", { call: [pages.first] }, 3] }] }]
+      - set: [red, { +: [red, { call: [same, "row 4 is the open page", { call: [pages.entry, 4] }, 7] }] }]
+      - set: [pages.page, 11]
+      - call: [pages.turn, 1]
+      - set: [red, { +: [red, { call: [same, "no page after the last", pages.page, 11] }] }]
+      - set: [red, { +: [red, { call: [same, "index stops at the end", { call: [pages.first] }, 4] }] }]
+      - set: [red, { +: [red, { call: [same, "row 8 does not exist", { call: [pages.entry, 8] }, -1] }] }]
+      - call: [pages.resize, 3]
+      - set: [red, { +: [red, { call: [same, "page shrinks with the book", pages.page, 2] }] }]
+      - set: [red, { +: [red, { call: [same, "empty row", { call: [pages.entry, 3] }, -1] }] }]
+      - if: [{ neq: [{ call: [pages.label] }, "3 / 3"] }, true]
+        then:
+          - print: ["FAIL page label '${{ call: [pages.label] }}'"]
+          - set: [red, { +: [red, 1] }]
+
+      # 2. Buch: erledigte Quest vorne im Buch, aktive dahinter
+      - decl: [book, ptr<QuestBook>, { new: QuestBook }]
+      - call: [book.quests.push, { call: [quest_of, "q_old", "Old Errand", 1] }]
+      - call: [book.states.push, { call: [progress_of, "done", 1] }]
+      - call: [book.quests.push, { call: [quest_of, "q_rats", "Rats in the Cellar of the Inn", 3] }]
+      - call: [book.states.push, { call: [progress_of, "active", 1] }]
+      - call: [book.quests.push, { call: [quest_of, "q_offer", "Only Offered", 1] }]
+      - call: [book.states.push, { call: [progress_of, "offered", 0] }]
+      - decl: [npcs, list<Npc>]
+      - decl: [maren, Npc]
+      - set: [maren.npc_id, "maren"]
+      - set: [maren.name, "Maren"]
+      - call: [npcs.push, maren]
+      - decl: [log_window, ptr<QuestLog>, { new: QuestLog }]
+      - call: [log_window.where_texts.push, ""]
+      - call: [log_window.where_texts.push, "Mistford, here"]
+      - call: [log_window.where_texts.push, ""]
+      - decl: [first, string, { call: [log_window.content, book, npcs] }]
+      - set: [red, { +: [red, { call: [same, "two pages (offered has none)", log_window.order.len, 2] }] }]
+      - set: [red, { +: [red, { call: [same, "active quest first", { at: [log_window.order, 0] }, 1] }] }]
+      # Seite 1: die aktive Quest, nur sie
+      - set: [red, { +: [red, { call: [has, "active page", first, "Rats in the Cellar of the Inn"] }] }]
+      - set: [red, { +: [red, { call: [has, "active page", first, "from Maren - ACTIVE"] }] }]
+      - set: [red, { +: [red, { call: [has, "active page", first, "+ Step 1: Step hint 1."] }] }]
+      - set: [red, { +: [red, { call: [has, "active page", first, "> Step 2/3: Step hint 2. (1/3)"] }] }]
+      - set: [red, { +: [red, { call: [has, "active page", first, "Where: Mistford, here"] }] }]
+      - set: [red, { +: [red, { call: [has, "active page", first, "(1 more step(s) after this)"] }] }]
+      - set: [red, { +: [red, { call: [has, "active page", first, "Reward: 25 gold, Strength +1"] }] }]
+      - set: [red, { +: [red, { call: [lacks, "active page", first, "Old Errand"] }] }]
+      - set: [red, { +: [red, { call: [lacks, "active page", first, "Step hint 3."] }] }]
+      # Seite 2: die erledigte
+      - call: [log_window.pages.turn, 1]
+      - decl: [second, string, { call: [log_window.content, book, npcs] }]
+      - set: [red, { +: [red, { call: [has, "done page", second, "Old Errand"] }] }]
+      - set: [red, { +: [red, { call: [has, "done page", second, "from Maren - DONE"] }] }]
+      - set: [red, { +: [red, { call: [has, "done page", second, "All 1 step(s) done."] }] }]
+      - set: [red, { +: [red, { call: [lacks, "done page", second, "Rats"] }] }]
+      # Verzeichnis: Marke und gekuerzter Titel
+      - decl: [entry, string, { call: [log_window.entry_text, book, 1] }]
+      - if: [{ neq: [entry, "! Rats in the Cellar.."] }, true]
+        then:
+          - print: ["FAIL index entry '${entry}'"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [log_window.entry_text, book, 0] }, "+ Old Errand"] }, true]
+        then:
+          - print: ["FAIL done index entry"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok quest pages"]
+      - return: red

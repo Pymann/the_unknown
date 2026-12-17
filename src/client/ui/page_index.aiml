@@ -1,0 +1,76 @@
+# PageIndex: one entry per page and an index column beside it (QuestLog,
+# SkillBook).  `page` is the open entry; the index shows `rows` entries at a
+# time and slides along so the open one stays visible.  No GL: own unit test
+# (test/unit/test_quest_book.aiml).
+
+- class:
+    name: PageIndex
+    members:
+      - [count, i32, 0, { access: public }]
+      - [page,  i32, 0, { access: public }]
+      - [rows,  i32, 8, { access: public }]
+    methods:
+      # New number of entries; the open page stays where it can.
+      - def:
+          name: resize
+          access: public
+          args: [[count, i32]]
+          body:
+            - set: [<.count, count]
+            - if: [{ ge: [<.page, count] }, true]
+              then:
+                - set: [<.page, { -: [count, 1] }]
+            - if: [{ lt: [<.page, 0] }, true]
+              then:
+                - set: [<.page, 0]
+
+      # Turn by `step` pages (-1 back, +1 on); stops at both ends.
+      - def:
+          name: turn
+          access: public
+          args: [[step, i32]]
+          body:
+            - decl: [next, i32, { +: [<.page, step] }]
+            - if: [{ and: [{ ge: [next, 0] }, { lt: [next, <.count] }] }, true]
+              then:
+                - set: [<.page, next]
+
+      # First entry the index column shows.
+      - def:
+          name: first
+          access: public
+          return: i32
+          body:
+            - decl: [start, i32, { -: [<.page, { "/": [<.rows, 2] }] }]
+            - decl: [last_start, i32, { -: [<.count, <.rows] }]
+            - if: [{ gt: [start, last_start] }, true]
+              then:
+                - set: [start, last_start]
+            - if: [{ lt: [start, 0] }, true]
+              then:
+                - set: [start, 0]
+            - return: start
+
+      # Entry behind index row `row`, -1 = the row is empty.
+      - def:
+          name: entry
+          access: public
+          args: [[row, i32]]
+          return: i32
+          body:
+            - decl: [idx, i32, { +: [{ call: [<.first] }, row] }]
+            - if: [{ or: [{ ge: [idx, <.count] }, { ge: [row, <.rows] }] }, true]
+              then:
+                - return: -1
+            - return: idx
+
+      # "2 / 5", "" without entries.
+      - def:
+          name: label
+          access: public
+          return: string
+          body:
+            - if: [{ eq: [<.count, 0] }, true]
+              then:
+                - return: ""
+            - return: "${{ +: [<.page, 1] }} / ${<.count}"

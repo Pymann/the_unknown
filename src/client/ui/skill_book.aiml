@@ -1,0 +1,287 @@
+# SkillBook: every skill the hero has mastered, one per page (Nikolai,
+# 17.12.2026: "eine Uebersicht mit allen Skills, die man beherrscht").
+# Left the index (name and tier, the open one in gold), right the open page
+# in a scrollable `textbox`: school, use, role, element, tier, cooldown, the
+# action field slot, what it does (description and effects), what it grows
+# with, how it was learned and how it fits the hero's story.  "<" and ">"
+# turn the pages.  Opened from the character sheet (SKILLS), the focus
+# sheet (ALL SKILLS) or key K.  `page_text` needs no GL (own unit test,
+# test/unit/test_skill_book.aiml).  Skill texts are AI data: "|" breaks a
+# line in a textbox and becomes "/".
+
+- import: "src/client/story/skill_play.aiml"
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/ui/page_index.aiml"
+
+- prefab:
+    name: SkillBookPanel
+    width: 600
+    height: 340
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 600, height: 340 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 300, height: 10, label: "SKILLS YOU KNOW", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: page_label, type: label, pos_x: 380, pos_y: 10, width: 170, height: 10, anchor: right, label: "", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 566, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: entry_0, type: button, pos_x: 12, pos_y: 32, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_1, type: button, pos_x: 12, pos_y: 66, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_2, type: button, pos_x: 12, pos_y: 100, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_3, type: button, pos_x: 12, pos_y: 134, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_4, type: button, pos_x: 12, pos_y: 168, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_5, type: button, pos_x: 12, pos_y: 202, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_6, type: button, pos_x: 12, pos_y: 236, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: entry_7, type: button, pos_x: 12, pos_y: 270, width: 180, height: 30, label: "", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4690FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xF4F0E0FF, font: "pixelify", font_size: 16, visible: false }
+      - { name: page_back, type: button, pos_x: 12, pos_y: 306, width: 86, height: 26, label: "<", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: page_next, type: button, pos_x: 106, pos_y: 306, width: 86, height: 26, label: ">", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sep_middle, type: rect, pos_x: 202, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
+      - { name: skill_text, type: textbox, pos_x: 212, pos_y: 32, width: 378, height: 300,
+          color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: SkillBook
+    members:
+      - [panel, prefab_instance, null, { access: public }]
+      - [play,  ref<SkillPlay>, null, { access: public }]
+      - [pages, ptr<PageIndex>, null, { access: public }]
+      # characters of an index entry before ".."
+      - [entry_chars, i32, 16, { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>], [play, ref<SkillPlay>]]
+          body:
+            - set: [<.play, play]
+            - set: [<.pages, { new: PageIndex }]
+            - set: [<.panel, { call: [engine.instantiate, "SkillBookPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 600, 340] }]
+            - call: [<.panel.set_z, 45]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.panel.set_visible, 0]
+
+      - def:
+          name: clean
+          args: [[raw, string]]
+          return: string
+          body:
+            - return: { call: [raw.replace, "|", "/"] }
+
+      - def:
+          name: big
+          args: [[word, string]]
+          return: string
+          body:
+            - if: [{ eq: [word.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [head, string, { call: [word.substr, 0, 1] }]
+            - return: "${{ call: [head.upper] }}${{ call: [word.substr, 1] }}"
+
+      # "strike force +20 % for 30 s (enemy)"
+      - def:
+          name: effect_line
+          access: public
+          static_off: ["str_cmp"]
+          args: [[effect, SkillEffect]]
+          return: string
+          body:
+            - decl: [row, SkillChannel, { call: [<.play.kit.skill_catalog.channel, effect.channel] }]
+            - decl: [label, string, { call: [effect.channel.replace, ".", " "] }]
+            - decl: [amount, string, ""]
+            - if: [{ neq: [row.unit, "switch"] }, true]
+              then:
+                - set: [amount, " +${effect.amount}"]
+                - if: [{ eq: [row.unit, "percent"] }, true]
+                  then:
+                    - set: [amount, "${amount} %"]
+                - if: [{ eq: [row.unit, "points"] }, true]
+                  then:
+                    - set: [amount, "${amount} pts"]
+            - decl: [line, string, "${label}${amount}"]
+            - if: [{ gt: [effect.seconds, 0] }, true]
+              then:
+                - set: [line, "${line} for ${effect.seconds} s"]
+            - decl: [target, string, { call: [<.play.kit.skill_catalog.names.target, effect.target] }]
+            - return: "${line} (${target})"
+
+      # Slot on the action field (1..7), 0 = not on it.
+      - def:
+          name: bar_slot
+          access: public
+          args: [[idx, i32]]
+          return: i32
+          body:
+            - decl: [slot, i32, { call: [<.play.combat.bar.index_of, idx] }]
+            - return: { +: [slot, 1] }
+
+      # The page of skill number `idx` in CharacterSkills.skills.
+      - def:
+          name: page_text
+          access: public
+          args: [[idx, i32]]
+          return: string
+          body:
+            - decl: [skill, Skill, { at: [<.play.state.skills, idx] }]
+            - decl: [names, ref<SkillNames>, <.play.kit.skill_catalog.names]
+            - decl: [line, string, "${{ call: [<.play.school_title, skill.school] }} - ${{ call: [names.use, skill.use] }}"]
+            - if: [{ neq: [skill.role, SkillRole.none] }, true]
+              then:
+                - set: [line, "${line} - ${{ call: [names.role, skill.role] }}"]
+            - if: [{ neq: [skill.element, SkillElement.none] }, true]
+              then:
+                - set: [line, "${line} - ${{ call: [names.element, skill.element] }}"]
+            - decl: [text, string, "${{ call: [<.clean, skill.name] }}\n${line} - tier ${skill.tier}\n"]
+            - decl: [when, string, "always on"]
+            - if: [{ gt: [skill.cooldown_s, 0] }, true]
+              then:
+                - set: [when, "cooldown ${skill.cooldown_s} s"]
+            - decl: [slot, i32, { call: [<.bar_slot, idx] }]
+            - if: [{ gt: [slot, 0] }, true]
+              then:
+                - set: [when, "${when}, action field ${slot}"]
+            - set: [text, "${text}${{ call: [<.big, when] }}\n\n${{ call: [<.clean, skill.description] }}\n"]
+            - if: [{ gt: [skill.creature.len, 0] }, true]
+              then:
+                - set: [text, "${text}Calls: ${{ call: [<.clean, skill.creature] }}\n"]
+            - if: [{ gt: [skill.form.len, 0] }, true]
+              then:
+                - set: [text, "${text}Turns into: ${{ call: [<.clean, skill.form] }}\n"]
+            - if: [{ gt: [skill.effects.len, 0] }, true]
+              then:
+                - set: [text, "${text}\nEFFECTS\n"]
+            - decl: [e_idx, i32, 0]
+            - while:
+                condition: { lt: [e_idx, skill.effects.len] }
+                body:
+                  - set: [text, "${text}- ${{ call: [<.effect_line, { at: [skill.effects, e_idx] }] }}\n"]
+                  - set: [e_idx, { +: [e_idx, 1] }]
+            - if: [{ gt: [skill.scales_with.len, 0] }, true]
+              then:
+                - decl: [table, AttributeTable]
+                - decl: [grows, list<string>]
+                - decl: [a_idx, i32, 0]
+                - while:
+                    condition: { lt: [a_idx, skill.scales_with.len] }
+                    body:
+                      - call: [grows.push, { call: [table.title, { at: [skill.scales_with, a_idx] }] }]
+                      - set: [a_idx, { +: [a_idx, 1] }]
+                - decl: [grown, string, { call: [grows.join, ", "] }]
+                - set: [text, "${text}\nGrows with: ${grown}\n"]
+            - decl: [learned, string, { call: [names.source, skill.source] }]
+            - if: [{ gt: [skill.source_ref.len, 0] }, true]
+              then:
+                - set: [learned, "${learned} (${{ call: [<.clean, skill.source_ref] }})"]
+            - if: [{ eq: [skill.scales_with.len, 0] }, true]
+              then:
+                - set: [text, "${text}\n"]
+            - set: [text, "${text}Learned: ${learned}\n"]
+            - if: [{ gt: [skill.story.len, 0] }, true]
+              then:
+                - set: [text, "${text}\n${{ call: [<.clean, skill.story] }}\n"]
+            - return: text
+
+      # "Mending Prayer  T1", cut to `entry_chars`.
+      - def:
+          name: entry_text
+          access: public
+          args: [[idx, i32]]
+          return: string
+          body:
+            - decl: [skill, Skill, { at: [<.play.state.skills, idx] }]
+            - decl: [title, string, { call: [<.clean, skill.name] }]
+            - if: [{ gt: [title.len, <.entry_chars] }, true]
+              then:
+                - set: [title, "${{ call: [title.substr, 0, { -: [<.entry_chars, 2] }] }}.."]
+            - return: "${title} T${skill.tier}"
+
+      # Text of the open page (a hint without skills).
+      - def:
+          name: content
+          access: public
+          return: string
+          body:
+            - call: [<.pages.resize, <.play.state.skills.len]
+            - if: [{ eq: [<.pages.count, 0] }, true]
+              then:
+                - return: "You know no skills yet.\n\nDeeds, essences, tomes and runes teach them. The focus sliders (Hero, FOCUS) steer what you pick up."
+            - return: { call: [<.page_text, <.pages.page] }
+
+      - def:
+          name: refresh
+          access: public
+          body:
+            - call: [<.panel.set_text, "skill_text", { call: [<.content] }]
+            - call: [<.panel.set_text, "page_label", { call: [<.pages.label] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, 8] }
+                body:
+                  - decl: [entry, i32, { call: [<.pages.entry, row] }]
+                  - call: [<.panel.set_child_visible, "entry_${row}", 0]
+                  - if: [{ ge: [entry, 0] }, true]
+                    then:
+                      - call: [<.panel.set_child_visible, "entry_${row}", 1]
+                      - call: [<.panel.set_text, "entry_${row}", { call: [<.entry_text, entry] }]
+                      - decl: [shade, i32, 0xF4F0E0FF]
+                      - if: [{ eq: [entry, <.pages.page] }, true]
+                        then:
+                          - set: [shade, 0xFFD86BFF]
+                      - call: [<.panel.set_color, "entry_${row}", shade]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [many, i32, 0]
+            - if: [{ gt: [<.pages.count, 1] }, true]
+              then:
+                - set: [many, 1]
+            - call: [<.panel.set_child_visible, "page_back", many]
+            - call: [<.panel.set_child_visible, "page_next", many]
+
+      - def:
+          name: show
+          access: public
+          args: [[pos_x, f32], [pos_y, f32]]
+          body:
+            - call: [<.refresh]
+            - call: [<.panel.set_pos, pos_x, pos_y]
+            - call: [<.panel.set_visible, 1]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      # 1 = close, 0 = nothing.
+      - def:
+          name: tick
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: 0
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+              then:
+                - return: 1
+            - decl: [before, i32, <.pages.page]
+            - if: [{ call: [<.panel.child_clicked, "page_back"] }, true]
+              then:
+                - call: [<.pages.turn, -1]
+            - if: [{ call: [<.panel.child_clicked, "page_next"] }, true]
+              then:
+                - call: [<.pages.turn, 1]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, 8] }
+                body:
+                  - decl: [entry, i32, { call: [<.pages.entry, row] }]
+                  - if: [{ call: [<.panel.child_clicked, "entry_${row}"] }, true]
+                    then:
+                      - if: [{ ge: [entry, 0] }, true]
+                        then:
+                          - set: [<.pages.page, entry]
+                  - set: [row, { +: [row, 1] }]
+            # a skill learned while the book is open
+            - if: [{ or: [{ neq: [before, <.pages.page] }, { neq: [<.pages.count, <.play.state.skills.len] }] }, true]
+              then:
+                - call: [<.refresh]
+            - return: 0

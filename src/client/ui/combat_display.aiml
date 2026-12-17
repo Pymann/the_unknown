@@ -63,21 +63,23 @@
           name: build
           access: public
           body:
+            # above the HUD (20-30), below the windows (40 and up): with the big
+            # menu windows a plaque would otherwise stand on top of them
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, 6] }
                 body:
                   - decl: [number, prefab_instance, { call: [engine.instantiate, "HitNumber"] }]
-                  - call: [number.set_z, 80]
+                  - call: [number.set_z, 36]
                   - call: [number.set_visible, 0]
                   - call: [<.numbers.push, number]
                   - call: [<.old.push, -1]
                   - set: [idx, { +: [idx, 1] }]
             - set: [<.plaque, { call: [engine.instantiate, "EnemyPlaque"] }]
-            - call: [<.plaque.set_z, 70]
+            - call: [<.plaque.set_z, 35]
             - call: [<.plaque.set_visible, 0]
             - set: [<.image, { call: [engine.instantiate, "EnemyImage"] }]
-            - call: [<.image.set_z, 65]
+            - call: [<.image.set_z, 34]
             - call: [<.image.set_visible, 0]
 
       - def:

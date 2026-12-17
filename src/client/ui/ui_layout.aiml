@@ -6,8 +6,11 @@
 # damit jedes Design-Pixel gleich viele Bildschirm-Pixel bekommt (keine
 # ungleichen Pixelreihen in Rahmen und Schrift).
 #
-# Alle Fenster sind hoechstens 344 Design-Pixel breit und passen damit in beide
-# Formate; das Layout entscheidet nur, WO sie stehen (doc/spec/ui_style.md).
+# Die Menue-Fenster sind im Querformat gross (Nikolai, 17.12.2026: "nutze fuer
+# die Menue-Screens ruhig noch mehr vom Bildschirm"): bis 600x340 Design-Pixel,
+# das passt in die kleinste Querformat-Leinwand 640x360.  Ist die Leinwand
+# schmaler (Hochformat, nur Probe am Rechner), verkleinert `fit` das Fenster,
+# bis es zwischen die Raender passt (doc/spec/ui_style.md).
 
 - class:
     name: UiLayout
@@ -198,3 +201,20 @@
               then:
                 - return: { -: [{ call: [<.bottom_y, 48] }, 400.0] }
             - return: { call: [<.middle_y, 348] }
+
+      # Fenster `panel` (Groesse width x height) setzen: mittig wie window_x /
+      # window_y; passt es nicht in die Breite, verkleinert.
+      - def:
+          name: fit
+          access: public
+          args: [[panel, prefab_instance], [width, i32], [height, i32], [edge, i32]]
+          body:
+            - decl: [room, i32, { -: [<.design_b, { "*": [<.rim, 2] }] }]
+            - decl: [scale, f32, 1.0]
+            - if: [{ gt: [width, room] }, true]
+              then:
+                - set: [scale, { "/": [{ cast: [room, f32] }, { cast: [width, f32] }] }]
+            - decl: [shown_b, i32, { cast: [{ "*": [{ cast: [width, f32] }, scale] }, i32] }]
+            - decl: [shown_h, i32, { cast: [{ "*": [{ cast: [height, f32] }, scale] }, i32] }]
+            - call: [panel.set_scale, scale]
+            - call: [panel.set_pos, { call: [<.window_x, shown_b, edge] }, { call: [<.window_y, shown_h, edge] }]

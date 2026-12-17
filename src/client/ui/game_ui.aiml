@@ -775,7 +775,7 @@
                 - call: [<.progress_remember]
             - set: [<.open, -1]
 
-      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel, 7 Skills, 8 Gilden.  Nochmal derselbe: schliessen.
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel, 7 Fokus, 8 Gilden, 9 Skill-Buch.  Nochmal derselbe: schliessen.
       - def:
           name: window_open
           access: public
@@ -791,11 +791,13 @@
             - if: [{ eq: [button, 0] }, true]
               then:
                 - set: [<.inventory_window.stat_line, { call: [<.inventory_window.stat_text_for, <.stats.strength, <.stats.dexterity, <.inventory.gold] }]
-                - call: [<.inventory_window.show, <.symbols, { call: [lay.window_x, 340, 58] }, { call: [lay.window_y, 290, 104] }]
+                - call: [<.inventory_window.show, <.symbols, 0.0, 0.0]
+                - call: [lay.fit, <.inventory_window.panel, 600, 340, 104]
             - if: [{ eq: [button, 1] }, true]
               then:
                 - call: [<.sheet.fill, <.hero, <.stats]
-                - call: [<.sheet.show, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 330, 56] }]
+                - call: [<.sheet.show, 0.0, 0.0]
+                - call: [lay.fit, <.sheet.panel, 600, 340, 56]
             - if: [{ eq: [button, 2] }, true]
               then:
                 - call: [<.map.show, { call: [<.map_zones] }, <.hero.zone_id, lay]
@@ -806,21 +808,30 @@
             - if: [{ eq: [button, 4] }, true]
               then:
                 - call: [<.quest_log.locate, <.story.quest_book, <.travel.fragments, <.world.fragment.zone.zone_id]
-                - call: [<.quest_log.show, <.story.quest_book, <.world.fragment.npcs, { call: [lay.window_x, 320, 58] }, { call: [lay.window_y, 300, 104] }]
+                - call: [<.quest_log.show, <.story.quest_book, <.world.fragment.npcs, 0.0, 0.0]
+                - call: [lay.fit, <.quest_log.panel, 600, 340, 104]
             - if: [{ eq: [button, 5] }, true]
               then:
                 - call: [<.menu_present]
-                - call: [<.menu.show, { call: [lay.window_x, 300, 58] }, { call: [lay.window_y, 268, 56] }]
+                - call: [<.menu.show, 0.0, 0.0]
+                - call: [lay.fit, <.menu.panel, 460, 300, 56]
             - if: [{ eq: [button, 6] }, true]
               then:
                 - call: [<.social_apply]
-                - call: [<.trade_window.show, <.story.conversation.npc.name, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 316, 104] }]
+                - call: [<.trade_window.show, <.story.conversation.npc.name, 0.0, 0.0]
+                - call: [lay.fit, <.trade_window.panel, 600, 340, 104]
             - if: [{ eq: [button, 7] }, true]
               then:
-                - call: [<.skill_sheet.show, { call: [lay.window_x, 344, 58] }, { call: [lay.window_y, 330, 56] }]
+                - call: [<.skill_sheet.show, 0.0, 0.0]
+                - call: [lay.fit, <.skill_sheet.panel, 600, 340, 56]
             - if: [{ eq: [button, 8] }, true]
               then:
-                - call: [<.events.window_show, { call: [lay.window_x, 340, 58] }, { call: [lay.window_y, 300, 104] }]
+                - call: [<.events.window_show, 0.0, 0.0]
+                - call: [lay.fit, <.events.window.panel, 600, 340, 104]
+            - if: [{ eq: [button, 9] }, true]
+              then:
+                - call: [<.skill_sheet.book_show, 0.0, 0.0]
+                - call: [lay.fit, <.skill_sheet.book.panel, 600, 340, 56]
 
       # Bildschirmpunkt (Design-Koordinaten) eines Kartenpunkts.
       - def:
@@ -1403,7 +1414,8 @@
                 - set: [<.world.locked, 1]
                 # open 0 (Beutel): window_close schreibt den Stand mit den Orten
                 - set: [<.open, 0]
-                - call: [<.waystone.show, { call: [<.start.layout.window_x, 320, 58] }, { call: [<.start.layout.window_y, 200, 104] }]
+                - call: [<.waystone.show, 0.0, 0.0]
+                - call: [<.start.layout.fit, <.waystone.panel, 460, 240, 104]
             - call: [<.waystone_tick]
             - if: [{ eq: [bag_choice, 2] }, true]
               then:
@@ -1416,6 +1428,9 @@
             - if: [{ eq: [sheet_choice, 2] }, true]
               then:
                 - call: [<.window_open, 7]
+            - if: [{ eq: [sheet_choice, 3] }, true]
+              then:
+                - call: [<.window_open, 9]
             - decl: [skill_choice, i32, { call: [<.skill_sheet.tick] }]
             - if: [{ eq: [skill_choice, 1] }, true]
               then:

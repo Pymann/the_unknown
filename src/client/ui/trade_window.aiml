@@ -16,83 +16,83 @@
 
 - prefab:
     name: TradePanel
-    width: 344
-    height: 316
+    width: 600
+    height: 340
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 316 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 600, height: 340 }
       - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 150, height: 10, label: "MERCHANT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: gold_text, type: label, pos_x: 164, pos_y: 10, width: 136, height: 10, label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
-      - { name: button_close, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: buy_title, type: label, pos_x: 12, pos_y: 28, width: 60, height: 8, label: "WARES", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: buy_back, type: button, pos_x: 82, pos_y: 24, width: 24, height: 14, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: buy_before, type: button, pos_x: 110, pos_y: 24, width: 24, height: 14, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: sell_title, type: label, pos_x: 164, pos_y: 28, width: 160, height: 8, label: "YOUR BAG", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: sep_middle, type: rect, pos_x: 148, pos_y: 26, width: 1, height: 178, bg_color: 0xE8D9A844 }
-      - { name: ware_0, type: button, pos_x: 12, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_0, type: sprite, pos_x: 18, pos_y: 46, width: 24, height: 24 }
-      - { name: ware_1, type: button, pos_x: 54, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_1, type: sprite, pos_x: 60, pos_y: 46, width: 24, height: 24 }
-      - { name: ware_2, type: button, pos_x: 96, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_2, type: sprite, pos_x: 102, pos_y: 46, width: 24, height: 24 }
-      - { name: ware_3, type: button, pos_x: 12, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_3, type: sprite, pos_x: 18, pos_y: 88, width: 24, height: 24 }
-      - { name: ware_4, type: button, pos_x: 54, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_4, type: sprite, pos_x: 60, pos_y: 88, width: 24, height: 24 }
-      - { name: ware_5, type: button, pos_x: 96, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_5, type: sprite, pos_x: 102, pos_y: 88, width: 24, height: 24 }
-      - { name: ware_6, type: button, pos_x: 12, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_6, type: sprite, pos_x: 18, pos_y: 130, width: 24, height: 24 }
-      - { name: ware_7, type: button, pos_x: 54, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_7, type: sprite, pos_x: 60, pos_y: 130, width: 24, height: 24 }
-      - { name: ware_8, type: button, pos_x: 96, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_8, type: sprite, pos_x: 102, pos_y: 130, width: 24, height: 24 }
-      - { name: ware_9, type: button, pos_x: 12, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_9, type: sprite, pos_x: 18, pos_y: 172, width: 24, height: 24 }
-      - { name: ware_10, type: button, pos_x: 54, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_10, type: sprite, pos_x: 60, pos_y: 172, width: 24, height: 24 }
-      - { name: ware_11, type: button, pos_x: 96, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: ware_image_11, type: sprite, pos_x: 102, pos_y: 172, width: 24, height: 24 }
-      - { name: bag_0, type: button, pos_x: 164, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_0, type: sprite, pos_x: 170, pos_y: 46, width: 24, height: 24 }
-      - { name: bag_1, type: button, pos_x: 206, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_1, type: sprite, pos_x: 212, pos_y: 46, width: 24, height: 24 }
-      - { name: bag_2, type: button, pos_x: 248, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_2, type: sprite, pos_x: 254, pos_y: 46, width: 24, height: 24 }
-      - { name: bag_3, type: button, pos_x: 290, pos_y: 40, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_3, type: sprite, pos_x: 296, pos_y: 46, width: 24, height: 24 }
-      - { name: bag_4, type: button, pos_x: 164, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_4, type: sprite, pos_x: 170, pos_y: 88, width: 24, height: 24 }
-      - { name: bag_5, type: button, pos_x: 206, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_5, type: sprite, pos_x: 212, pos_y: 88, width: 24, height: 24 }
-      - { name: bag_6, type: button, pos_x: 248, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_6, type: sprite, pos_x: 254, pos_y: 88, width: 24, height: 24 }
-      - { name: bag_7, type: button, pos_x: 290, pos_y: 82, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_7, type: sprite, pos_x: 296, pos_y: 88, width: 24, height: 24 }
-      - { name: bag_8, type: button, pos_x: 164, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_8, type: sprite, pos_x: 170, pos_y: 130, width: 24, height: 24 }
-      - { name: bag_9, type: button, pos_x: 206, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_9, type: sprite, pos_x: 212, pos_y: 130, width: 24, height: 24 }
-      - { name: bag_10, type: button, pos_x: 248, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_10, type: sprite, pos_x: 254, pos_y: 130, width: 24, height: 24 }
-      - { name: bag_11, type: button, pos_x: 290, pos_y: 124, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_11, type: sprite, pos_x: 296, pos_y: 130, width: 24, height: 24 }
-      - { name: bag_12, type: button, pos_x: 164, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_12, type: sprite, pos_x: 170, pos_y: 172, width: 24, height: 24 }
-      - { name: bag_13, type: button, pos_x: 206, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_13, type: sprite, pos_x: 212, pos_y: 172, width: 24, height: 24 }
-      - { name: bag_14, type: button, pos_x: 248, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_14, type: sprite, pos_x: 254, pos_y: 172, width: 24, height: 24 }
-      - { name: bag_15, type: button, pos_x: 290, pos_y: 166, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: bag_image_15, type: sprite, pos_x: 296, pos_y: 172, width: 24, height: 24 }
-      - { name: sep_bottom, type: rect, pos_x: 12, pos_y: 210, width: 320, height: 1, bg_color: 0xE8D9A844 }
-      - { name: info_name, type: label, pos_x: 12, pos_y: 214, width: 200, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
-      - { name: info_price, type: label, pos_x: 212, pos_y: 216, width: 120, height: 12, anchor: right, label: "", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
-      - { name: info_text, type: label, pos_x: 12, pos_y: 230, width: 236, height: 32, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
-      - { name: info_note, type: label, pos_x: 12, pos_y: 266, width: 236, height: 14, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
-      - { name: info_gain_0, type: label, pos_x: 12, pos_y: 284, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: info_gain_1, type: label, pos_x: 90, pos_y: 284, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: info_gain_2, type: label, pos_x: 168, pos_y: 284, width: 80, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: button_action, type: button, pos_x: 252, pos_y: 270, width: 80, height: 32, label: "BUY", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
+      - { name: gold_text, type: label, pos_x: 188, pos_y: 10, width: 200, height: 10, label: "GOLD 0", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 566, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: buy_title, type: label, pos_x: 12, pos_y: 34, width: 60, height: 8, label: "WARES", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: buy_back, type: button, pos_x: 100, pos_y: 28, width: 30, height: 18, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: buy_before, type: button, pos_x: 138, pos_y: 28, width: 30, height: 18, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sell_title, type: label, pos_x: 188, pos_y: 34, width: 200, height: 8, label: "YOUR BAG", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: sep_middle, type: rect, pos_x: 178, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
+      - { name: ware_0, type: button, pos_x: 12, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_0, type: sprite, pos_x: 18, pos_y: 58, width: 36, height: 36 }
+      - { name: ware_1, type: button, pos_x: 66, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_1, type: sprite, pos_x: 72, pos_y: 58, width: 36, height: 36 }
+      - { name: ware_2, type: button, pos_x: 120, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_2, type: sprite, pos_x: 126, pos_y: 58, width: 36, height: 36 }
+      - { name: ware_3, type: button, pos_x: 12, pos_y: 106, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_3, type: sprite, pos_x: 18, pos_y: 112, width: 36, height: 36 }
+      - { name: ware_4, type: button, pos_x: 66, pos_y: 106, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_4, type: sprite, pos_x: 72, pos_y: 112, width: 36, height: 36 }
+      - { name: ware_5, type: button, pos_x: 120, pos_y: 106, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_5, type: sprite, pos_x: 126, pos_y: 112, width: 36, height: 36 }
+      - { name: ware_6, type: button, pos_x: 12, pos_y: 160, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_6, type: sprite, pos_x: 18, pos_y: 166, width: 36, height: 36 }
+      - { name: ware_7, type: button, pos_x: 66, pos_y: 160, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_7, type: sprite, pos_x: 72, pos_y: 166, width: 36, height: 36 }
+      - { name: ware_8, type: button, pos_x: 120, pos_y: 160, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_8, type: sprite, pos_x: 126, pos_y: 166, width: 36, height: 36 }
+      - { name: ware_9, type: button, pos_x: 12, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_9, type: sprite, pos_x: 18, pos_y: 220, width: 36, height: 36 }
+      - { name: ware_10, type: button, pos_x: 66, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_10, type: sprite, pos_x: 72, pos_y: 220, width: 36, height: 36 }
+      - { name: ware_11, type: button, pos_x: 120, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: ware_image_11, type: sprite, pos_x: 126, pos_y: 220, width: 36, height: 36 }
+      - { name: bag_0, type: button, pos_x: 188, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_0, type: sprite, pos_x: 194, pos_y: 58, width: 36, height: 36 }
+      - { name: bag_1, type: button, pos_x: 242, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_1, type: sprite, pos_x: 248, pos_y: 58, width: 36, height: 36 }
+      - { name: bag_2, type: button, pos_x: 296, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_2, type: sprite, pos_x: 302, pos_y: 58, width: 36, height: 36 }
+      - { name: bag_3, type: button, pos_x: 350, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_3, type: sprite, pos_x: 356, pos_y: 58, width: 36, height: 36 }
+      - { name: bag_4, type: button, pos_x: 188, pos_y: 106, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_4, type: sprite, pos_x: 194, pos_y: 112, width: 36, height: 36 }
+      - { name: bag_5, type: button, pos_x: 242, pos_y: 106, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_5, type: sprite, pos_x: 248, pos_y: 112, width: 36, height: 36 }
+      - { name: bag_6, type: button, pos_x: 296, pos_y: 106, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_6, type: sprite, pos_x: 302, pos_y: 112, width: 36, height: 36 }
+      - { name: bag_7, type: button, pos_x: 350, pos_y: 106, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_7, type: sprite, pos_x: 356, pos_y: 112, width: 36, height: 36 }
+      - { name: bag_8, type: button, pos_x: 188, pos_y: 160, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_8, type: sprite, pos_x: 194, pos_y: 166, width: 36, height: 36 }
+      - { name: bag_9, type: button, pos_x: 242, pos_y: 160, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_9, type: sprite, pos_x: 248, pos_y: 166, width: 36, height: 36 }
+      - { name: bag_10, type: button, pos_x: 296, pos_y: 160, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_10, type: sprite, pos_x: 302, pos_y: 166, width: 36, height: 36 }
+      - { name: bag_11, type: button, pos_x: 350, pos_y: 160, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_11, type: sprite, pos_x: 356, pos_y: 166, width: 36, height: 36 }
+      - { name: bag_12, type: button, pos_x: 188, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_12, type: sprite, pos_x: 194, pos_y: 220, width: 36, height: 36 }
+      - { name: bag_13, type: button, pos_x: 242, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_13, type: sprite, pos_x: 248, pos_y: 220, width: 36, height: 36 }
+      - { name: bag_14, type: button, pos_x: 296, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_14, type: sprite, pos_x: 302, pos_y: 220, width: 36, height: 36 }
+      - { name: bag_15, type: button, pos_x: 350, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: bag_image_15, type: sprite, pos_x: 356, pos_y: 220, width: 36, height: 36 }
+      - { name: sep_bottom, type: rect, pos_x: 408, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
+      - { name: info_name, type: label, pos_x: 418, pos_y: 34, width: 170, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_price, type: label, pos_x: 418, pos_y: 54, width: 170, height: 12, anchor: right, label: "", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
+      - { name: info_text, type: label, pos_x: 418, pos_y: 72, width: 170, height: 120, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_note, type: label, pos_x: 418, pos_y: 196, width: 170, height: 14, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_0, type: label, pos_x: 418, pos_y: 216, width: 170, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_1, type: label, pos_x: 418, pos_y: 234, width: 170, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_2, type: label, pos_x: 418, pos_y: 252, width: 170, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: button_action, type: button, pos_x: 418, pos_y: 290, width: 170, height: 38, label: "BUY", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
 
 - class:
     name: TradeWindow
@@ -123,7 +123,7 @@
             - set: [<.gear, { new: GearRules }]
             - call: [<.gear.load_default]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 316] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 600, 340] }]
             - call: [<.panel.set_z, 50]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.hide]

@@ -332,6 +332,9 @@
             - if: [{ call: [input.key_pressed, "J"] }, true]
               then:
                 - set: [pressed, 4]
+            - if: [{ call: [input.key_pressed, "K"] }, true]
+              then:
+                - set: [pressed, 9]
             - if: [{ call: [input.key_pressed, "Escape"] }, true]
               then:
                 - set: [pressed, 5]

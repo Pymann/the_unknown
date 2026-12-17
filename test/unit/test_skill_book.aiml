@@ -1,0 +1,107 @@
+# Unit test SkillBook (Nikolai, 17.12.2026: "eine Uebersicht mit allen
+# Skills, die man beherrscht"): one page per known skill with school, use,
+# tier, cooldown, action field slot, effects, attributes, source and story;
+# the index entries; the hint without skills.  No window, no GL.
+
+- import: "src/client/ui/skill_book.aiml"
+
+- def:
+    name: has
+    static_off: ["same_arg"]
+    args: [[what, string], [text, string], [part, string]]
+    return: i32
+    body:
+      - if: [{ ge: [{ call: [text.index_of, part] }, 0] }, true]
+        then:
+          - return: 0
+      - print: ["FAIL ${what}: '${part}' missing in:\n${text}"]
+      - return: 1
+
+- def:
+    name: skill_of
+    args: [[name, string], [use, SkillUse]]
+    return: Skill
+    body:
+      - decl: [skill, Skill]
+      - set: [skill.skill_id, "s_${name}"]
+      - set: [skill.name, "${name}"]
+      - set: [skill.description, "A short prayer that closes wounds."]
+      - set: [skill.school, SkillSchool.faith]
+      - set: [skill.use, use]
+      - set: [skill.role, SkillRole.heal]
+      - set: [skill.element, SkillElement.light]
+      - set: [skill.tier, 2]
+      - set: [skill.cooldown_s, 8]
+      - call: [skill.scales_with.push, "heart"]
+      - call: [skill.scales_with.push, "will"]
+      - decl: [heal, SkillEffect]
+      - set: [heal.channel, "heal.supply"]
+      - set: [heal.amount, 1]
+      - set: [heal.target, EffectTarget.self]
+      - call: [skill.effects.push, heal]
+      - decl: [ward, SkillEffect]
+      - set: [ward.channel, "ward.chance"]
+      - set: [ward.amount, 20]
+      - set: [ward.seconds, 30]
+      - set: [ward.target, EffectTarget.ally]
+      - call: [skill.effects.push, ward]
+      - set: [skill.source, SkillSource.deed]
+      - set: [skill.source_ref, "heal"]
+      - set: [skill.story, "Learned at the bedside of a feverish child."]
+      - return: skill
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [play, ptr<SkillPlay>, { new: SkillPlay }]
+      - call: [play.setup]
+      - decl: [book, ptr<SkillBook>, { new: SkillBook }]
+      - set: [book.play, play]
+      - set: [book.pages, { new: PageIndex }]
+
+      # no skills: a hint, no pages
+      - set: [red, { +: [red, { call: [has, "empty book", { call: [book.content] }, "You know no skills yet."] }] }]
+
+      # one active skill on the action field
+      - call: [play.state.skills.push, { call: [skill_of, "Mending Prayer of the Long Night", SkillUse.active] }]
+      - decl: [passive, Skill, { call: [skill_of, "Calm", SkillUse.passive] }]
+      - set: [passive.cooldown_s, 0]
+      - call: [play.state.skills.push, passive]
+      - call: [play.combat.bar_build, play.state]
+      - decl: [page, string, { call: [book.content] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "Mending Prayer of the Long Night\n"] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "Faith - active - heal - light - tier 2"] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "Cooldown 8 s, action field 1"] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "A short prayer that closes wounds."] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "- heal supply +1 (self)"] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "- ward chance +20 % for 30 s (ally)"] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "Grows with: Heart, Will"] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "Learned: deed (heal)"] }] }]
+      - set: [red, { +: [red, { call: [has, "page", page, "feverish child"] }] }]
+      - if: [{ neq: [book.pages.count, 2] }, true]
+        then:
+          - print: ["FAIL two skills, ${book.pages.count} pages"]
+          - set: [red, { +: [red, 1] }]
+
+      # second page: the passive one, always on, not on the bar
+      - call: [book.pages.turn, 1]
+      - decl: [second, string, { call: [book.content] }]
+      - set: [red, { +: [red, { call: [has, "passive page", second, "Calm\nFaith - passive"] }] }]
+      - set: [red, { +: [red, { call: [has, "passive page", second, "Always on\n"] }] }]
+
+      # index entries: cut name and tier
+      - if: [{ neq: [{ call: [book.entry_text, 0] }, "Mending Prayer.. T2"] }, true]
+        then:
+          - print: ["FAIL index entry '${{ call: [book.entry_text, 0] }}'"]
+          - set: [red, { +: [red, 1] }]
+      - if: [{ neq: [{ call: [book.entry_text, 1] }, "Calm T2"] }, true]
+        then:
+          - print: ["FAIL index entry '${{ call: [book.entry_text, 1] }}'"]
+          - set: [red, { +: [red, 1] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ok skill book"]
+      - return: red

@@ -144,9 +144,12 @@ angezeigt und geht nur an api.anthropic.com.  Test: `test_ai_conversation`.
   `v` zeigt, dass noch etwas kommt.  Antworten erscheinen erst auf der letzten Seite, zu
   lange werden mit "..." gekuerzt.  Claude soll kurz antworten (Antwort hoechstens sechs
   Woerter, Text hoechstens drei Saetze).
-- **Questlog** (`QuestLog`, HUD-Knopf "Quests", Taste J): aktive Quests mit Auftraggeber,
-  Anlass und naechstem Schritt (mit Zaehler), darunter die erledigten; in einer
-  scrollbaren `textbox`.
+- **Questbuch** (`QuestLog`, HUD-Knopf "Quests", Taste J): eine Quest pro Seite (Nikolai,
+  17.12.2026).  Links das Verzeichnis (`PageIndex`, acht Zeilen, "!" aktiv, "+" erledigt,
+  die offene Quest in Gold; aktive vor erledigten), darunter "<" und ">" zum Blaettern.
+  Rechts die Seite in einer scrollbaren `textbox`: Titel, Auftraggeber und Stand, Anlass,
+  die erledigten Schritte ("+ Step 1: ..."), der naechste Schritt (mit Zaehler) mit
+  "Where: ...", wie viele Schritte danach noch kommen, und die Belohnung.
 - **Dinge im Raum** (`DialogThing` am Ende von `DialogTurn`): Erwaehnt ein Zug etwas, das
   sichtbar im Raum stehen soll ("ein Fass hinter der Theke"), steht es unter `things`
   (art aus `story.thing_kinds`, `near` = Objektart daneben oder leer, kurze Beschreibung,
