@@ -84,3 +84,8 @@ Tests: exercise actual Conversation with mocked text provider, no-key fallback,
 decline/reopen without another dispatch, accepted quest reloaded before the
 next save, completion without double rewards, personal RAG isolation, and
 legacy AI regression. Use the existing JSON boundary throughout.
+
+Acceptance replay of an already accepted quest known to the local QuestBook
+must preserve unsaved local progress; it must not reload an older server
+snapshot. The following episode must receive actual prior completion memory
+in the provider request (not just in a standalone memory reader).
