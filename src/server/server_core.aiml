@@ -23,6 +23,7 @@
 
 - import: "src/server/api/game_api_server.aiml"
 - import: "src/server/generation/generation_planner.aiml"
+- import: "src/server/generation/npc_episode_context.aiml"
 
 - classgroup:
     name: ServerCore
@@ -82,8 +83,12 @@
       - class: GenerationPlanner
         instance: generation
 
+      - class: NpcEpisodeContextReader
+        instance: episode_context
+        sees: [characters, chronicle, world]
+
       - class: GameApiServer
         instance: api
         sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context]
