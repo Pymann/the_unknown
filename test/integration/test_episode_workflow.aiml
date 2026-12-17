@@ -189,8 +189,22 @@
         then: [{ return: 12 }]
       - if: [{ call: [link.server.episodes.episode_ai.has_key] }, true]
         then: [{ return: 13 }]
+      # An intent written by a previously interrupted worker cannot be replayed.
+      - decl: [old_ledger, ptr<EpisodeLedger>, { new: EpisodeLedger }]
+      - set: [old_ledger.data, link.server.data]
+      - set: [poll.request_id, "interrupted_req"]
+      - if: [{ eq: [{ call: [old_ledger.begin, poll, "start_town", ask.npc_id] }, false] }, true]
+        then: [{ return: 20 }]
+      - set: [status, { call: [link.episode_poll, poll] }]
+      - if: [{ neq: [status.state, EpisodeState.interrupted] }, true]
+        then: [{ return: 21 }]
+      - set: [ask.request_id, poll.request_id]
+      - set: [status, { call: [link.episode_submit, ask] }]
+      - if: [{ neq: [status.state, EpisodeState.interrupted] }, true]
+        then: [{ return: 22 }]
       - call: [link.close]
       - call: [srv.stop]
       - call: [srv_thread.join]
       - print: ["personal episode workflow PASS"]
       - return: 0
+
