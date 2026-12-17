@@ -49,7 +49,7 @@ faktor = 2^d                                      ∈ (0,5 ; 2,0)
 
 - **Staerke** gegen Staerke des Gegners: Faktor auf die Chance `p`
 - **Geschick** gegen Geschick: Faktor auf die Fehlschlagsrate `1 − p`
-- **Ausdauer**: Groesse der eigenen Vorraete
+- **Ausdauer**: Groesse der eigenen Vorraete (`HeroSupplies`, Weltbibel `combat.hero_supplies`: je Vorrat Grundwert + Ausdauer / je; die Stufe fuellt nur auf, Nikolai 17.12.2026)
 
 Gleiche Werte ergeben genau 1,0.  Die Stufe wirkt auf dieselbe Weise ueber
 einen Stufenfaktor (eigene Stufe gegen Stufe des Gegners), damit ein
@@ -166,9 +166,10 @@ spaeter auf den Server wandern, liegen schon in `src/shared/combat/`.
   SaveState bringt ihn nicht zurueck).  Besiegt gibt 10 Erfahrung je Stufe
   des Gegners, zaehlt fuer Quests (`defeat` mit der Art) und laesst mit
   25 % + 5 % je Stufe einen Heiltrank zurueck.
-- **Stufe:** Erfahrung ueber `experience_next` hebt die Stufe; je Stufe +1
-  auf Staerke, Geschick, Ausdauer und jeden Vorrat, danach sind die Vorraete
-  voll; die naechste Schwelle ist das 1,5-fache.
+- **Stufe:** Erfahrung ueber `experience_next` hebt die Stufe; danach sind
+  die Vorraete voll, Attribute und Vorratsgroessen bleiben (die Vorraete
+  haengen an der Ausdauer, Nikolai 17.12.2026); die naechste Schwelle ist das
+  1,5-fache.
 - **Held getroffen:** Streifer verbraucht Streifer (ist keiner mehr da, zaehlt
   er als normaler Treffer); leerer Treffer- oder Kritisch-Vorrat macht
   ohnmaechtig: Vorraete voll, der Held steht nahe der Kartenmitte, die Enemy

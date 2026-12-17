@@ -1,0 +1,68 @@
+# HeroSupplies: wie gross die drei Vorraete des Helden sind (Streifer,
+# Treffer, Kritisch).  Sie haengen an der Ausdauer, nicht an der Stufe
+# (Nikolai, 17.12.2026; doc/spec/character_system.md "Ausdauer: Groesse der
+# eigenen Vorraete").  Weltbibel `combat.hero_supplies`, je Vorrat
+# [grundwert, je]:  vorrat = grundwert + ausdauer / je  (mindestens 1).
+
+- class:
+    name: HeroSupplies
+    members:
+      # streaks, hit, critical: je zwei Zahlen [grundwert, je]
+      - [numbers, list<i32>, null, { access: public }]
+      - [error, string, "", { access: public }]
+    methods:
+      - def:
+          name: pair
+          args: [[node, ref<yaml_node>], [base, i32], [every, i32]]
+          body:
+            - decl: [first, string, { call: [yaml.scalar, { call: [yaml.item, node, 0] }] }]
+            - decl: [second, string, { call: [yaml.scalar, { call: [yaml.item, node, 1] }] }]
+            - if: [{ gt: [first.len, 0] }, true]
+              then:
+                - set: [base, { call: [first.parse_i32] }]
+            - if: [{ gt: [second.len, 0] }, true]
+              then:
+                - set: [every, { call: [second.parse_i32] }]
+            - call: [<.numbers.push, base]
+            - call: [<.numbers.push, { cast: [{ call: [math.max, 1, every] }, i32] }]
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - call: [<.numbers.clear]
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [part, ref<yaml_node>, { call: [yaml.get, { call: [yaml.get, root, "combat"] }, "hero_supplies"] }]
+            - if: [{ neq: [{ call: [yaml.kind, part] }, yaml.mapping] }, true]
+              then:
+                - set: [<.error, "${path}: section 'combat.hero_supplies' is missing"]
+            - call: [<.pair, { call: [yaml.get, part, "streaks"] }, 3, 1]
+            - call: [<.pair, { call: [yaml.get, part, "hit"] }, 2, 2]
+            - call: [<.pair, { call: [yaml.get, part, "critical"] }, 1, 3]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      # [streifer, treffer, kritisch] bei dieser Ausdauer.
+      - def:
+          name: maxima
+          access: public
+          args: [[stamina, i32]]
+          return: list<i32>
+          body:
+            - decl: [out, list<i32>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 3] }
+                body:
+                  - decl: [base, i32, { at: [<.numbers, { "*": [idx, 2] }] }]
+                  - decl: [every, i32, { at: [<.numbers, { +: [{ "*": [idx, 2] }, 1] }] }]
+                  - decl: [value, i32, { +: [base, { "/": [{ cast: [{ call: [math.max, 0, stamina] }, i32] }, every] }] }]
+                  - call: [out.push, { cast: [{ call: [math.max, 1, value] }, i32] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out

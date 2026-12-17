@@ -175,9 +175,29 @@
           - return: 1
       - set: [stats.experience, 85]
       - decl: [level, i32, { call: [heroes.grant_reward, stats, 2] }]
-      - if: [{ or: [{ neq: [level, 2] }, { neq: [stats.experience, 5] }, { neq: [stats.experience_next, 150] }, { neq: [stats.hit, 4] }, { neq: [stats.strength, 6] }, { neq: [stats.stamina, 7] }] }, true]
+      - if: [{ or: [{ neq: [level, 2] }, { neq: [stats.experience, 5] }, { neq: [stats.experience_next, 150] }, { neq: [stats.hit, 3] }, { neq: [stats.hit_max, 3] }, { neq: [stats.strength, 6] }, { neq: [stats.stamina, 7] }] }, true]
         then:
-          - print: ["FAIL level: ${level}, experience ${stats.experience}/${stats.experience_next}, hit ${stats.hit}, strength ${stats.strength} (levels give no attributes)"]
+          - print: ["FAIL level: ${level}, experience ${stats.experience}/${stats.experience_next}, hit ${stats.hit}/${stats.hit_max}, strength ${stats.strength} (levels give neither attributes nor supplies)"]
+          - return: 1
+      # Vorraete aus der Ausdauer (Weltbibel combat.hero_supplies: 3+A, 2+A/2, 1+A/3).
+      - if: [{ eq: [{ call: [heroes.supplies_follow, stats] }, false] }, true]
+        then:
+          - print: ["FAIL supplies do not follow stamina"]
+          - return: 1
+      - if: [{ or: [{ neq: [stats.streaks_max, 10] }, { neq: [stats.hit_max, 5] }, { neq: [stats.critical_max, 3] }, { neq: [stats.hit, 5] }] }, true]
+        then:
+          - print: ["FAIL supplies at stamina 7: ${stats.streaks_max}/${stats.hit_max}/${stats.critical_max}, hit ${stats.hit}"]
+          - return: 1
+      - if: [{ call: [heroes.supplies_follow, stats] }, true]
+        then:
+          - print: ["FAIL supplies change without a stamina change"]
+          - return: 1
+      - set: [stats.hit, 1]
+      - set: [stats.stamina, 3]
+      - call: [heroes.supplies_follow, stats]
+      - if: [{ or: [{ neq: [stats.hit_max, 3] }, { neq: [stats.hit, 1] }, { neq: [stats.streaks_max, 6] }] }, true]
+        then:
+          - print: ["FAIL supplies after less stamina: hit ${stats.hit}/${stats.hit_max}"]
           - return: 1
       - print: ["PASS combat_field"]
       - return: 0

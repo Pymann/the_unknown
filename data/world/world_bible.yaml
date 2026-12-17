@@ -172,6 +172,13 @@ combat:
     - [bone_lord,    bone]
     - [giant_spider, spider_silk]
     - [highwayman,   stolen_coin]
+  # The hero's supplies (HeroSupplies) come from stamina, not from the level:
+  # per supply [base, every]: supply = base + stamina / every (at least 1).
+  # A level up only refills them.
+  hero_supplies:
+    streaks:  [3, 1]
+    hit:      [2, 2]
+    critical: [1, 3]
   # Open world (EnemyScaling): on the map every enemy stands at the hero's
   # level, give or take `spread` (fixed per enemy), a boss `boss_above` levels
   # above it.  `level` in enemy_stats is the level the values above are written
