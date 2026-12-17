@@ -1,7 +1,8 @@
 # Agentisches MMORPG – Architektur und Datenflüsse
 
-**Stand:** 17.12.2026 · Konzeptentwurf v0.1  
-**Grundlage:** Konsolidierung des bisherigen Designgesprächs. Keine Implementierung, keine Python-Prototypen und keine festgelegte Engine oder Datenbanktechnologie.
+**Konzept v0.2 vom 17.12.2026** · [Risiken und offene Entscheidungen](#20-risiken-und-offene-entscheidungen) · [AIML-Entwurf mit Quelltextprüfung](agentic_mmorpg_aiml_implementation.md)
+
+Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen gemeinsamen Zonenvertrag, Fokusregeln, Rätsel und die AIML Asset Engine. Eine atomare Vergabe, durchgängige Serverautorität und die hier beschriebenen Agentenrollen sind Ziele. Der technische Entwurf trennt den geprüften Bestand von den Erweiterungen.
 
 > **Leitidee:** Ein persistentes, gemeinsames MMORPG, in dem jeder Spieler seine eigene Episode erlebt, die Spieler aber gemeinsam eine erweiterbare Welt, ihre Geschichte, ihre Techniken und ihre Entdeckungen gestalten.
 
@@ -23,7 +24,7 @@
 - Kampf basiert auf Trefferarten und Trefferpools, nicht auf einer klassischen Lebenspunkteleiste. Modell A ist der aktuelle Standard, Modell B wird erwogen.
 - Assets werden primär aus einer Datenbank wiederverwendet; fehlende Assets und VFX sollen über PixelLab ergänzt werden.
 - Die KI pflegt die Asset-Datenbank einschließlich räumlicher Regeln, Anschlussmöglichkeiten und Kompatibilitäten mit.
-- RAG sichert narrative und thematische Konsistenz. LLM- und Tokenverbrauch sollen möglichst gering bleiben.
+- RAG liefert relevante Fakten für eine konsistente Erzählung. Der Server prüft Widersprüche und Rechte. LLM- und Tokenverbrauch sollen möglichst gering bleiben.
 
 ### 1.2 Architekturprinzipien (Vorschläge)
 
@@ -52,31 +53,18 @@ Der hybride Ansatz ist der bisherige Vorschlag; die Grundentscheidung über Vora
 ```mermaid
 flowchart TD
     GD["Game Design und Regelwerke"] --> WO["World Orchestrator"]
-    P["Spieler"] --> GS["Autoritativer Game Server"]
-    GS --> EV[("Event Log")]
-    GS --> WS[("Shared World State")]
-    GS --> PS[("Player State")]
+    P["Spieler"] --> GS["Autoritativer Game Server"] --> EV[("Event Log")]
+    GS --> WS[("Shared World State")] & PS[("Player State")]
     GS --> OS[("Organization State")]
-    EV --> MB["Memory Builder"]
-    MB --> WM[("World Memory")]
-    MB --> PM[("Player Memory")]
-    MB --> OM[("Clan und Guild Memory")]
-    WM --> CB["Context Builder / RAG"]
-    PM --> CB
-    OM --> CB
-    WS --> CB
-    PS --> CB
-    OS --> CB
-    GD --> CB
-    WO --> TP["Task Planner"]
-    TP --> CB
-    CB --> CG["Spezialisierte Content Agents"]
+    EV --> MB["Memory Builder"] --> WM[("World Memory")]
+    MB --> PM[("Player Memory")] & OM[("Clan und Guild Memory")]
+    WM & PM & OM & WS & PS --> CB["Context Builder / RAG"]
+    OS & GD --> CB
+    WO --> TP["Task Planner"] --> CB --> CG["Spezialisierte Content Agents"]
     CG --> CR["Content Resolution und Assembly"]
     REG[("Content Registry")] <--> CR
-    CR --> VL["Validation Layer"]
-    VL --> GOV["World und Multiverse Governance"]
-    GOV --> CM["Conflict Manager / Transaktion"]
-    CM --> GS
+    CR --> VL["Validation Layer"] --> GOV["World und Multiverse Governance"]
+    GOV --> CM["Conflict Manager / Transaktion"] --> GS
     CM --> REG
     GS --> WO
 ```
@@ -109,28 +97,14 @@ Nicht jede Rolle benötigt ein eigenes Modell oder einen eigenständigen Agenten
 
 ```mermaid
 flowchart TD
-    CAN[("Canon und Spielregeln")] --> L["Orte"]
-    CAN --> N["NPCs und Fraktionen"]
-    CAN --> S["Skills"]
-    CAN --> M["Monster und Bosse"]
-    L --> N
-    L --> M
-    L --> P["Rätsel"]
-    S --> M
-    S --> P
-    S --> I["Items"]
+    CAN[("Canon und Spielregeln")] --> L["Orte"] & N["NPCs und Fraktionen"]
+    CAN --> S["Skills"] & M["Monster und Bosse"]
+    L --> N & M & P["Rätsel"]
+    S --> M & P & I["Items"]
     M --> I
-    N --> Q["Quests"]
-    L --> Q
-    M --> Q
-    I --> Q
-    P --> Q
+    N & L & M & I & P --> Q["Quests"]
     Q --> E["Episode"]
-    S --> V["VFX und Assets"]
-    M --> V
-    L --> V
-    N --> V
-    I --> V
+    S & M & L & N & I --> V["VFX und Assets"]
     P --> V
 ```
 
@@ -143,23 +117,19 @@ Der gleiche logische Ablauf gilt für Assets, Skills, Monster, Items, NPCs, Orte
 ```mermaid
 flowchart TD
     T["Content Requirement"] --> R["Resolver: Suche in Registry"]
-    DB[("Vorhandene Definitionen")] --> R
-    R --> D{"Passender Inhalt vorhanden?"}
+    DB[("Vorhandene Definitionen")] --> R --> D{"Passender Inhalt vorhanden?"}
     D -->|Ja| N{"Bewusst neue Variante gewünscht?"}
     D -->|Nein| G["Creator Agent"]
     N -->|Nein| W["Wiederverwenden"]
     N -->|Ja| G
-    G --> B["Strukturierter Blueprint"]
-    B --> DEP["Abhängigkeiten auflösen"]
-    DEP --> A["Assembly"]
-    A --> CU["Curator: Metadaten und Regel-Delta"]
-    CU --> V["Fachliche Validierung"]
-    V --> OK{"Gültig?"}
-    OK -->|Nein| REV["Gezielte Revision oder Fallback"]
-    REV --> G
+    G --> B["Strukturierter Blueprint"] --> DEP["Abhängigkeiten auflösen"]
+    DEP --> A["Assembly"] --> CU["Curator: Metadaten und Regel-Delta"]
+    CU --> V["Fachliche Validierung"] --> OK{"Gültig?"}
+    OK -->|Nein| REV{"Revision sinnvoll und im Budget?"}
+    REV -->|Ja| G
+    REV -->|Nein| FB["Geprüfte Alternative oder Aufschub"]
     OK -->|Ja| ST["Staging und Commit"]
-    ST --> DB
-    ST --> INT["Freigegebener Inhalt"]
+    ST --> DB & INT["Freigegebener Inhalt"]
     W --> INT
 ```
 
@@ -178,24 +148,14 @@ Bei einer absichtlich einzigartigen Quest wird der Resolver für vorhandene Baus
 
 ```mermaid
 flowchart TD
-    E[("Event Log")] --> MB["Memory Builder"]
-    MB --> WM[("World Memory und Timeline")]
-    MB --> PM[("Player Memory")]
-    MB --> GM[("Guild und Clan Memory")]
+    E[("Event Log")] --> MB["Memory Builder"] --> WM[("World Memory und Timeline")]
+    MB --> PM[("Player Memory")] & GM[("Guild und Clan Memory")]
     MB --> GR[("Relationship Graph")]
     MC[("Multiverse Canon")] --> WC[("World Canon")]
     WC --> RL[("Regional und Local Lore")]
-    CIV[("Civilization Registry")] --> CB["Context Builder"]
-    MC --> CB
-    WC --> CB
-    RL --> CB
-    WM --> CB
-    PM --> CB
-    GM --> CB
-    GR --> CB
-    DB[("Strukturierte Content Registry")] --> CB
-    WS[("Autoritativer State")] --> CB
-    CB --> AG["Aufgabenspezifischer Agent Context"]
+    CIV[("Civilization Registry")] & MC & WC & RL & WM --> CB["Context Builder"]
+    PM & GM & GR & DB[("Strukturierte Content Registry")] --> CB
+    WS[("Autoritativer State")] --> CB --> AG["Aufgabenspezifischer Agent Context"]
 ```
 
 ### 4.1 Wissensspeicher
@@ -212,7 +172,7 @@ flowchart TD
 | Content Registry | Versionierte Definitionen, Graphen, IDs, Referenzen, Validierungsstatus |
 | Visual Canon | Stilregeln, Referenzassets, Paletten und Perspektiven |
 
-Die Speicher sind logische Verantwortungsbereiche; es sind noch keine konkreten Datenbanksysteme beschlossen. Semantisches RAG wird mit exakten strukturierten Abfragen und Graph-Retrieval kombiniert. Vektorsuche allein ist keine zuverlässige Quelle für verbindliche Zustände.
+Im Spiel liegen bereits strukturierte Daten in AionDB. Für den ersten Ausbau kommen verbindliche Fakten, IDs, Tags und begrenzte Abfragen über Beziehungen zuerst. Eine zusätzliche Ähnlichkeitssuche muss ihren Nutzen gegenüber diesem Verfahren zeigen. Der Server entscheidet anhand des aktuellen Zustands und der Berechtigung, welche Aussagen gelten.
 
 ### 4.2 Retrieval und Token-Budget
 
@@ -220,15 +180,13 @@ Die Speicher sind logische Verantwortungsbereiche; es sind noch keine konkreten 
 flowchart TD
     T["Task mit Scope und Pflichtinformationen"] --> F["Metadatenfilter und Zugriffsprüfung"]
     F --> X["Exakte ID und State Abfragen"]
-    F --> S["Semantisches Retrieval"]
+    F -. optional .-> S["Semantisches Retrieval"]
     F --> G["Graphnachbarschaft"]
-    X --> R["Relevanzranking"]
-    S --> R
-    G --> R
-    R --> DD["Deduplizierung"]
-    DD --> C["Hierarchische Verdichtung"]
+    X & S & G --> R["Relevanzranking"]
+    R --> DD["Deduplizierung"] --> C["Hierarchische Verdichtung"]
     C --> B["Token Budget und Pflichtkontext prüfen"]
-    B --> A["Agent Context"]
+    B -->|vollständig| A["Agent Context"]
+    B -->|Pflichtfakt fehlt| W["Quelle nachladen oder Generierung vertagen"]
     A --> O["Strukturierter Output mit Referenzen und Deltas"]
 ```
 
@@ -239,7 +197,7 @@ Token- und Kostensparstrategien:
 - Metadatenfilter (World-ID, Region, Kultur, Domäne, Auftrag, Sichtbarkeit) vor Vektorsuche.
 - Eindeutige IDs statt wiederholter Vollbeschreibungen; notwendige Fakten werden gezielt dereferenziert.
 - Kompakte aggregierte Ereignisprofile statt vollständiger Historien oder Kampfprotokolle.
-- Embeddings und visuelle Metadaten einmalig bei Ingestion erstellen, bei Änderungen aktualisieren.
+- Visuelle Metadaten je Asset-Version einmalig erfassen. Optionale Embeddings nur bei Änderung von Inhalt oder Encoder neu berechnen.
 - Kontext-Caching gemeinsamer Regeln, inkrementelle Zusammenfassungen und Delta-Updates.
 - Deterministische Suche, Filter, Deduplizierung, Tokenzählung, Statistik und Simulation.
 - Modellrouting; aufwendige semantische oder multimodale Analyse nur bei Bedarf.
@@ -252,18 +210,14 @@ Illustratives Budget von 4.000 Tokens inklusive Output: Systemregeln 600, Auftra
 
 ```mermaid
 flowchart TD
-    WC[("Verbindlicher Canon")] --> R["RAG Retrieval"]
-    R --> A["Content Agent"]
-    A --> P["Neue oder referenzierte Fakten"]
-    P --> V["Canon Validator"]
-    WC --> V
-    V --> D{"Kompatibel?"}
+    WC[("Verbindlicher Canon")] --> R["RAG Retrieval"] --> A["Content Agent"]
+    A --> P["Neue oder referenzierte Fakten"] --> V["Canon Validator"]
+    WC --> V --> D{"Kompatibel?"}
     D -->|Bekannt| U["Bestehende IDs referenzieren"]
     D -->|Neu und konsistent| N["Canon Delta vorschlagen"]
     D -->|Widerspruch| C["Gezielte Revision"]
     C --> A
-    U --> I["Integration"]
-    N --> I
+    U & N --> I["Integration"]
     I --> WC
 ```
 
@@ -275,18 +229,14 @@ Fakten, Gerüchte, Überzeugungen von NPCs und tatsächliche Spielereignisse sol
 
 ```mermaid
 flowchart TD
-    M["Multiversum"] --> W1["Welt A"]
-    M --> W2["Welt B"]
-    M --> W3["Welt C"]
+    M["Multiversum"] --> W1["Welt A"] & W2["Welt B"] & W3["Welt C"]
     W1 <-->|Portal| W2
     W2 <-->|Portal| W3
-    W1 --> K1["Königreich A"]
-    W1 --> K2["Königreich B"]
+    W1 --> K1["Königreich A"] & K2["Königreich B"]
     K1 --> R["Regionen"] --> L["Orte und Dungeons"]
     P1["Spieler A"] --> E1["Episode A"]
     P2["Spieler B"] --> E2["Episode B"]
-    E1 --> L
-    E2 --> L
+    E1 & E2 --> L
 ```
 
 | Scope | Beispiele |
@@ -304,19 +254,14 @@ Eine Welt ist endlich. Neue Welten können über Portale erschlossen werden, sof
 ```mermaid
 flowchart TD
     E["Episode Director / World Orchestrator"] --> R["Content Request"]
-    R --> G["World Governor"]
-    C[("World Canon und State")] --> G
-    B[("World Capacity Budget")] --> G
-    G --> D{"Realisierbar?"}
+    R & C[("World Canon und State")] --> G["World Governor"]
+    B[("World Capacity Budget")] --> G --> D{"Realisierbar?"}
     D -->|Vorhandenes geeignet| U["Existierenden Ort nutzen"]
     D -->|Freie Kapazität| N["Neuen Ort reservieren"]
     D -->|Keine Kapazität| A["Episode anpassen"]
     D -->|Andere Welt sinnvoll| M["Multiverse Governor"]
-    M --> P[("Portal Registry")]
-    M --> W["Bestehende oder neue Zielwelt prüfen"]
-    W --> I["Kontrollierte Freigabe"]
-    U --> I
-    N --> I
+    M --> P[("Portal Registry")] & W["Bestehende oder neue Zielwelt prüfen"]
+    W & U & N --> I["Kontrollierte Freigabe"]
     A --> E
     I --> S[("Shared World State")]
 ```
@@ -356,17 +301,11 @@ flowchart TD
     W[("World Canon und Shared World State")] --> CB["Episode Context"]
     P[("Player Memory und Player State")] --> CB
     S[("Skill-Prioritäten und verfügbare Capabilities")] --> CB
-    C[("Civilization und Kultur")] --> CB
-    O[("Clan, Gilde, Fraktionen")] --> CB
-    R[("Episode und Quest Registry")] --> CB
-    CB --> ED["Episode Director"]
-    ED --> EB["Episode Blueprint"]
-    EB --> Q1["Einführung und Entscheidungen"]
-    Q1 --> Q2["Entdeckung"]
-    Q2 --> Q3["Konflikt und Rätsel"]
-    Q3 --> Q4["Entscheidung"]
-    Q4 --> Q5["Konsequenz"]
-    Q5 --> V["Narrative, Progressions- und Konfliktprüfung"]
+    C[("Civilization und Kultur")] & O[("Clan, Gilde, Fraktionen")] --> CB
+    R[("Episode und Quest Registry")] --> CB --> ED["Episode Director"]
+    ED --> EB["Episode Blueprint"] --> Q1["Einführung und Entscheidungen"]
+    Q1 --> Q2["Entdeckung"] --> Q3["Konflikt und Rätsel"] --> Q4["Entscheidung"]
+    Q4 --> Q5["Konsequenz"] --> V["Narrative, Progressions- und Konfliktprüfung"]
     V --> PP["Persönliche Episode registrieren"]
     V --> WP["Öffentliche Weltänderungen vorschlagen"]
 ```
@@ -378,23 +317,18 @@ Der Episode Director kennt Entscheidungen, Beziehungen, bisherige Episoden, rele
 ```mermaid
 flowchart TD
     Q["Quest-Kandidat"] --> F["Fingerprint"]
-    F --> N["Narrative Motivation und Struktur"]
-    F --> M["Ziele und Mechaniken"]
-    F --> E["Entitäten und Orte"]
-    F --> D["Entscheidungen und Konsequenzen"]
-    N --> U["Uniqueness Validator"]
-    M --> U
-    E --> U
-    D --> U
-    DB[("Global Quest Registry")] --> U
+    F --> N["Narrative Motivation und Struktur"] & M["Ziele und Mechaniken"]
+    F --> E["Entitäten und Orte"] & D["Entscheidungen und Konsequenzen"]
+    N & M & E & D & DB[("Global Quest Registry")] --> U["Uniqueness Validator"]
     U --> K{"Ausreichend anders?"}
-    K -->|Nein| R["Gezielte Überarbeitung"]
-    R --> Q
+    K -->|Nein| R{"Budget für neue Variante?"}
+    R -->|Ja| Q
+    R -->|Nein| Fallback["Angebot vertagen oder Standardquest anbieten"]
     K -->|Ja| A["Atomare Reservierung und Vergabe"]
     A --> DB
 ```
 
-Identische Vergaben werden verhindert (eindeutige IDs, atomare Reservierung, normalisierte Fingerprints). Semantische Ähnlichkeit wird zusätzlich strukturell und per Embedding bewertet. Absolute narrative Einzigartigkeit ist nicht beweisbar, insbesondere bei gemeinsamer Wiederverwendung von Mechaniken; die Qualitätsgrenze und Ähnlichkeitsschwelle bleiben zu definieren.
+**Ziel der Vergabe.** Der Server soll pro normalisierter Queststruktur je eine individuelle Episode vergeben. Der Fingerprint erfasst Motivation, Rollen, geordnete Ziele, wesentliche Entscheidungen und Folgen. Neue Namen oder eine andere Sprache allein erzeugen keine neue Geschichte. Verzweigungen und Konsequenzen dürfen sich hingegen sinnvoll unterscheiden. Ein exakter Fingerprint schützt nur vor definierten Gleichheiten. Für ähnliche Episoden braucht es menschlich bewertete Beispiele. Die dauerhafte Vergabe ist eine technische Voraussetzung aus [Abschnitt 10.5 des AIML-Entwurfs](agentic_mmorpg_aiml_implementation.md#105-transaktionen-und-wiederanlauf).
 
 | Questtyp | Wiederholbarkeit |
 |---|---|
@@ -408,23 +342,18 @@ Identische Vergaben werden verhindert (eindeutige IDs, atomare Reservierung, nor
 
 ```mermaid
 flowchart TD
-    A["Episode A"] --> P["World Change Proposal"]
-    B["Episode B"] --> P
-    C["Episode C"] --> P
-    P --> M["Conflict Manager"]
-    WS[("Live State mit Versionen")] --> M
-    R[("Entity Reservations")] --> M
-    E[("Aktive Episoden und Abhängigkeiten")] --> M
+    A["Episode A"] & B["Episode B"] & C["Episode C"] --> P["World Change Proposal"]
+    P & WS[("Live State mit Versionen")] --> M["Conflict Manager"]
+    R[("Entity Reservations")] & E[("Aktive Episoden und Abhängigkeiten")] --> M
     M --> D{"Konflikt?"}
     D -->|Ja| REV["Episode revidieren oder reservieren"]
     REV --> P
     D -->|Nein| T["Atomare Servertransaktion"]
-    T --> WS
-    T --> EL[("World Event Log")]
+    T --> WS & EL[("World Event Log")]
     EL --> N["Betroffene Episoden aktualisieren"]
 ```
 
-Beispiel: Zwei Episoden planen widersprüchliche Ereignisse rund um denselben König. Die Agenten dürfen keine konkurrierenden Änderungen direkt committen. Versionsprüfung, Reservierungen und Abhängigkeitsprüfung verhindern widersprüchliche Fakten. Öffentliche Weltänderungen müssen mit laufenden Episoden vereinbar sein.
+**Beispiel mit einem König.** A hat den Auftrag, den König zu befragen. B setzt ihn vor der Rückkehr von A ab. Bei jedem Ziel hält der Server fest, ob eine konkrete Person oder eine Rolle erforderlich ist und welche Alternativen zulässig sind. Für ein amtliches Siegel kann die Nachfolgerin zuständig sein. Nur der frühere König kennt dagegen sein persönliches Geheimnis. In diesem Fall braucht A einen Besuch im Exil, ein bereits begründetes Dokument oder einen anderen gültigen Lösungsweg. Gibt es keinen, bleibt die öffentliche Änderung zunächst gesperrt. Eine freie Erfindung der Antwort im RAG-Kontext würde den bisherigen Verlauf entwerten.
 
 Dynamik der Welt (offen): statische Kernwelt, dynamische Städte/Herrscher/Fraktionen oder vollständig emergente Welt mit Untergang und Gründung von Reichen. Bisheriger Vorschlag: dynamische Welt mit geschützten strukturellen Grenzen.
 
@@ -432,19 +361,12 @@ Dynamik der Welt (offen): statische Kernwelt, dynamische Städte/Herrscher/Frakt
 
 ```mermaid
 flowchart TD
-    M["Multiversum"] --> V["Völker"]
-    M --> W["Welten"]
-    V --> B["Biologische Profile"]
-    V --> C["Kulturen und Traditionen"]
-    W --> K["Königreiche"]
-    K --> F["Fraktionen und Organisationen"]
-    V --> POP["Bevölkerung"]
-    C --> POP
-    K --> POP
-    POP --> N["NPCs"]
-    POP --> P["Spieler mit gewähltem Volk"]
-    B --> VFX["Grafische und räumliche Kompatibilität"]
-    C --> VFX
+    M["Multiversum"] --> V["Völker"] & W["Welten"]
+    V --> B["Biologische Profile"] & C["Kulturen und Traditionen"]
+    W --> K["Königreiche"] --> F["Fraktionen und Organisationen"]
+    V & C & K --> POP["Bevölkerung"]
+    POP --> N["NPCs"] & P["Spieler mit gewähltem Volk"]
+    B & C --> VFX["Grafische und räumliche Kompatibilität"]
     C --> E["Storytelling und Rätsel"]
 ```
 
@@ -467,10 +389,8 @@ Volk, Kultur und Königreich sind getrennte Konzepte. Ein Volk kann in mehreren 
 
 ```mermaid
 flowchart TD
-    C[("Civilization Registry")] --> CB["Context Builder"]
-    W[("World Canon")] --> CB
-    L[("Regional Style")] --> CB
-    V[("Visual Canon")] --> CB
+    C[("Civilization Registry")] & W[("World Canon")] --> CB["Context Builder"]
+    L[("Regional Style")] & V[("Visual Canon")] --> CB
     P[("Player und Organization Memory")] --> CB
     CB --> S["Story Context: Geschichte, Konflikte, Kultur"]
     CB --> A["Asset Context: Proportionen, Stil, Referenzen"]
@@ -492,24 +412,14 @@ Der Spieler wählt das Volk und priorisiert Skill-Domänen. Die Entwicklungsrich
 
 ```mermaid
 flowchart TD
-    A["Charaktererstellung"] --> V["Gewähltes Volk"]
-    A --> S["Skill-Prioritäten"]
-    V --> PS[("Player State")]
-    S --> PS
-    PS --> G["Gameplay"]
-    G --> Q["Quests annehmen und entscheiden"]
-    G --> U["Skills anwenden und entdecken"]
-    G --> O["Clan und Gilde"]
+    A["Charaktererstellung"] --> V["Gewähltes Volk"] & S["Skill-Prioritäten"]
+    V & S --> PS[("Player State")]
+    PS --> G["Gameplay"] --> Q["Quests annehmen und entscheiden"]
+    G --> U["Skills anwenden und entdecken"] & O["Clan und Gilde"]
     G --> X["Erkunden, Crafting, Harvesting"]
-    Q --> EL[("Player Event Log")]
-    U --> EL
-    O --> EL
-    X --> EL
-    EL --> PR["Profile Builder"]
-    PR --> CI["Emergente Charakteridentität"]
-    CI --> PM[("Player Memory")]
-    PM --> ED["Episode Director"]
-    ED --> G
+    Q & U & O & X --> EL[("Player Event Log")]
+    EL --> PR["Profile Builder"] --> CI["Emergente Charakteridentität"]
+    CI --> PM[("Player Memory")] --> ED["Episode Director"] --> G
 ```
 
 Ausdrückliche Skill-Prioritäten und tatsächlich beobachtetes Verhalten werden separat erfasst. Vergangene Handlungen beeinflussen weitere Angebote, sollen aber keine unausweichliche Charakterklasse oder Gesinnung erzeugen.
@@ -529,23 +439,13 @@ Die genaue Unterscheidung zwischen spielergegründeten Clans und Gilden bzw. NPC
 
 ```mermaid
 flowchart TD
-    P["Spieler"] --> C["Clan"]
-    P --> G["Gilde"]
-    P --> F["Fraktion"]
-    P --> K["Königreich"]
+    P["Spieler"] --> C["Clan"] & G["Gilde"] & F["Fraktion"] & K["Königreich"]
     P --> V["Volk"]
-    C --> OR[("Organization Registry")]
-    G --> OR
-    F --> OR
-    OR --> RG[("Social Relationship Graph")]
-    OR --> OM[("Organization Memory")]
-    OM --> CB["Episode Context"]
-    RG --> CB
-    PM[("Player Memory")] --> CB
-    WC[("World Memory")] --> CB
-    CB --> ED["Episode Director"]
-    ED --> E1["Persönliche Episode"]
-    ED --> E2["Clan oder Gildenepisode"]
+    C & G & F --> OR[("Organization Registry")]
+    OR --> RG[("Social Relationship Graph")] & OM[("Organization Memory")]
+    OM & RG & PM[("Player Memory")] --> CB["Episode Context"]
+    WC[("World Memory")] --> CB --> ED["Episode Director"]
+    ED --> E1["Persönliche Episode"] & E2["Clan oder Gildenepisode"]
     ED --> E3["Globales Ereignis"]
 ```
 
@@ -562,24 +462,21 @@ Organisation Registry: ID, Gründung, Mitglieder, Rollen, Zugriffsrechte, Besitz
 
 ## 9. Asset-Datenbank und visuelles Gedächtnis
 
-Assets sind nicht bloß Bilder, sondern räumlich und semantisch beschriebene Spielbausteine.
+Die AIML Asset Engine lädt Texturen und verwaltet sie über ihren Stem. Der fachliche Katalog verknüpft freigegebene Versionen mit Spielregeln für Statik, Überdeckung, Stil und Animation. Die bestehenden Pfade für mitgelieferte und zur Laufzeit erzeugte Bilder stehen in [Kapitel 8 des AIML-Entwurfs](agentic_mmorpg_aiml_implementation.md#8-aiml-asset-engine-fachliche-asset-registry-und-3d-platzierungsregeln-in-2d-pixelwelt).
 
 ### 9.1 Asset-Ingestion und Datenmodell
 
 ```mermaid
 flowchart TD
-    I["Importierte Assets"] --> IN["Asset Ingestion"]
-    PG["PixelLab Resultate"] --> IN
-    IN --> S[("Asset Storage: Bilddateien und Animationen")]
-    IN --> M["Metadaten und Klassifikation"]
-    IN --> G["Geometrie, Masken und Sockets"]
-    M --> E["Embedding erstellen"]
-    G --> V["Technische Validierung"]
-    M --> V
-    E --> IDX[("Asset Index")]
-    V --> IDX
-    IDX --> AR["Asset Resolver"]
-    S --> AR
+    I["Importierte Assets"] & PG["PixelLab Resultate"] --> IN["Asset Ingestion"]
+    IN --> S[("Staging für Bilder und Animationen")]
+    IN --> M["Metadaten und Klassifikation"] & G["Geometrie, Masken und Sockets"]
+    S & G & M --> V["Bild, Geometrie und Metadaten gemeinsam prüfen"]
+    V -->|gültig| P["Version mit Hash freigeben"]
+    V -->|unsicher| Q["Quarantäne"]
+    P -. optional .-> E["Embedding erstellen"]
+    E & P --> IDX[("Asset Index")]
+    IDX & P --> AR["Asset Resolver"]
 ```
 
 | Feldgruppe | Inhalt |
@@ -601,21 +498,12 @@ Ein gemeinsamer Visual Canon bzw. eine Style Registry enthält Referenzassets, F
 ```mermaid
 flowchart TD
     A["Asset Entity"] --> S["Sprite Bounds: sichtbare Ausdehnung"]
-    A --> F["Footprint: Bodenbelegung"]
-    A --> C["Collision Mask"]
-    A --> O["Occlusion Mask"]
-    A --> U["Overlap Mask"]
-    A --> P["Support Mask"]
-    A --> Z["Physisches Z-Intervall"]
+    A --> F["Footprint: Bodenbelegung"] & C["Collision Mask"] & O["Occlusion Mask"]
+    A --> U["Overlap Mask"] & P["Support Mask"] & Z["Physisches Z-Intervall"]
     A --> D["Render Depth / Sortieranker"]
     A --> K["Ankerpunkt und erlaubte Transformationen"]
-    F --> V["Spatial Validator"]
-    C --> V
-    U --> V
-    P --> V
-    Z --> V
-    O --> R["Renderer"]
-    D --> R
+    F & C & U & P & Z --> V["Spatial Validator"]
+    O & D --> R["Renderer"]
 ```
 
 X/Y ist die Weltposition, Z die physische Höhe, Render Depth die Zeichenreihenfolge (z. B. Sortierung am Fußpunkt). Diese Konzepte sind nicht gleichzusetzen. Bei einem Baum kann der sichtbare Sprite größer sein als sein tatsächlicher Boden-Footprint.
@@ -671,17 +559,12 @@ Klassenregeln werden vererbt; individuelle Geometrie und Ausnahmen werden pro As
 ```mermaid
 flowchart TD
     R["Narratives und kulturelles RAG"] --> LC["Location Creator"]
-    LC --> LB["Location Blueprint"]
-    LB --> SP["Spatial Planner"]
+    LC --> LB["Location Blueprint"] --> SP["Spatial Planner"]
     SP --> ML["Layout: Zonen, Wege, Höhen, Grenzen"]
-    LB --> AP["Asset Planner"]
-    ML --> AP
-    AP --> CR["Asset Candidate Retrieval"]
-    AD[("Asset Database")] --> CR
-    CG[("Compatibility Graph")] --> CR
-    CR --> CS["Spatial Constraint Solver"]
-    ML --> CS
-    OM[("Occupancy and Height Map")] --> CS
+    LB & ML --> AP["Asset Planner"]
+    AP & AD[("Asset Database")] --> CR["Asset Candidate Retrieval"]
+    CG[("Compatibility Graph")] --> CR --> CS["Spatial Constraint Solver"]
+    ML & OM[("Occupancy and Height Map")] --> CS
     CS --> D{"Gültige Platzierung?"}
     D -->|Ja| AM["Map Assembler"]
     D -->|Nein| B["Alternativen und lokales Backtracking"]
@@ -691,8 +574,7 @@ flowchart TD
     X -->|Layoutproblem| SP
     X -->|Asset fehlt| AR["Asset Generation Request"]
     AR --> AD
-    AM --> GP["Gameplay Placement"]
-    WS[("World State")] --> GP
+    AM & WS[("World State")] --> GP["Gameplay Placement"]
     GP --> LV["Navigation, Kollision, Erreichbarkeit, Gameplay prüfen"]
     LV --> L["Finale Location"]
 ```
@@ -715,9 +597,7 @@ flowchart LR
     S --> F["Zaunumrandung: gerade, Ecke, Tor"]
     S --> G["Gräber auf geeigneter Bodenfläche"]
     S --> T["Bäume mit Überdeckungsregeln"]
-    F --> V["Spatial und Navigation Validator"]
-    G --> V
-    T --> V
+    F & G & T --> V["Spatial und Navigation Validator"]
     V --> M["Spielbare Location"]
 ```
 
@@ -729,8 +609,7 @@ Der Zaun wird entlang der geplanten Umrandung aus Sockets zusammengesetzt, Gräb
 flowchart TD
     A["Map mit möglichen Tiles je Zelle"] --> B["Zelle mit geringer Entropie wählen"]
     DB[("Lokale Nachbarschaftsregeln")] --> B
-    B --> C["Kompatiblen Kandidaten auswählen"]
-    C --> D["Constraints propagieren"]
+    B --> C["Kompatiblen Kandidaten auswählen"] --> D["Constraints propagieren"]
     D --> E{"Widerspruch?"}
     E -->|Ja| R["Backtracking oder Neustart"]
     R --> B
@@ -746,8 +625,7 @@ WFC ist ein möglicher Baustein für lokale Tile-Nachbarschaftsregeln. Allein ge
 ```mermaid
 flowchart TD
     R["Asset Requirements"] --> F["Filter: Stil, Kultur, Typ, Größe, Geometrie"]
-    AD[("Asset Database")] --> F
-    F --> S["Semantisches Retrieval und Ranking"]
+    AD[("Asset Database")] --> F --> S["Semantisches Retrieval und Ranking"]
     S --> D{"Geeignetes Asset vorhanden?"}
     D -->|Ja| U["Asset-ID wiederverwenden"]
     D -->|Anpassbar| T["Zulässige Transformation / Komposition"]
@@ -756,21 +634,17 @@ flowchart TD
     C --> B{"Generierungsbudget verfügbar?"}
     B -->|Nein| FB["Fallback oder Aufschub"]
     B -->|Ja| PA["PixelLab Adapter"]
-    VC[("Visual Canon und Referenzassets")] --> PA
-    PA --> PL["PixelLab API"]
-    PL --> J["Async Job Queue / Result Retrieval"]
-    J --> CU["Asset Curator"]
-    Q --> CU
-    AD --> CU
+    VC[("Visual Canon und Referenzassets")] --> PA --> PL["PixelLab API"]
+    PL --> J["Async Job Queue / Result Retrieval"] --> CU["Asset Curator"]
+    Q & AD --> CU
     CU --> V["Asset und Metadaten validieren"]
     V -->|Bestanden| DB["Versioniert registrieren und indexieren"]
     V -->|Fehler| RV["Begrenzte Revision / Quarantäne"]
-    DB --> AD
-    DB --> U
+    DB --> AD & U
     T --> U
 ```
 
-PixelLab ist als externer austauschbarer Asset Provider vorgesehen. Die genaue API, Endpunkte, VFX-Animationsmöglichkeiten, Stilreferenzen, Job-Mechanik, Limits und Qualität müssen vor Implementierung überprüft werden. Die Architektur sieht eine asynchrone Schnittstelle vor und behauptet nicht, dass PixelLab alle Anforderungsarten direkt unterstützt.
+[PixelLabGateway](../src/server/pixellab/pixellab_gateway.aiml) verarbeitet bereits asynchrone Tileset-Aufträge. [TileTextures](../src/client/world/tile_textures.aiml) registriert die Bilder im AIML-Cache. Die automatische Bestellung weiterer Typen wie Fluganimationen oder Bossphasen bleibt ein Vorschlag. Vor Freigabe prüfen, ob alle benötigten Frames, Stilvorgaben, Kosten und Rechte abgedeckt sind.
 
 ### 11.1 Asset Curator Agent
 
@@ -781,15 +655,13 @@ flowchart TD
     D -->|Ja| I["Klassenregeln erben"]
     I --> E["Individuelle Geometrie und Abweichungen analysieren"]
     D -->|Nein| N["Neue Klasse und Regelvorschläge"]
-    E --> M["Metadaten, Masken, Sockets, Relationen"]
-    N --> M
-    M --> V["Deterministische Validatoren"]
-    V --> U{"Semantische Unsicherheit?"}
+    E & N --> M["Metadaten, Masken, Sockets, Relationen"]
+    M --> V["Deterministische Validatoren"] --> U{"Semantische Unsicherheit?"}
     U -->|Ja| L["Gezielte multimodale Prüfung"]
-    L --> V
+    L -->|Nachprüfung möglich| V
+    L -->|Budget erschöpft| Q
     U -->|Nein| P["Database Change Proposal"]
-    P --> S["Staging, Impact-Analyse und Regressionstests"]
-    S --> OK{"Freigabe?"}
+    P --> S["Staging, Impact-Analyse und Regressionstests"] --> OK{"Freigabe?"}
     OK -->|Ja| DB[("Versionierte Asset Registry")]
     OK -->|Nein| Q["Quarantäne oder gezielte Korrektur"]
 ```
@@ -808,17 +680,11 @@ Bei globalen Regeländerungen auf bestehende Maps/Assets betroffene Inhalte iden
 
 ```mermaid
 flowchart LR
-    A["Narrative Creator"] --> B["Canon Validation"]
-    B --> WC[("World Canon")]
-    WC --> R["Narratives RAG"]
-    R --> A
-    A --> P["Location, Skill oder Monster Blueprint"]
-    P --> AS["Asset Resolver und Solver"]
-    AS --> PL["PixelLab bei Bedarf"]
-    PL --> CU["Asset Curator"]
-    CU --> V["Räumliche und visuelle Validation"]
-    V --> AD[("Asset Database und Spatial Grammar")]
-    AD --> AS
+    A["Narrative Creator"] --> B["Canon Validation"] --> WC[("World Canon")]
+    WC --> R["Narratives RAG"] --> A --> P["Location, Skill oder Monster Blueprint"]
+    P --> AS["Asset Resolver und Solver"] --> PL["PixelLab bei Bedarf"]
+    PL --> CU["Asset Curator"] --> V["Räumliche und visuelle Validation"]
+    V --> AD[("Asset Database und Spatial Grammar")] --> AS
     AS --> W["Freigegebener Weltinhalt"]
 ```
 
@@ -834,7 +700,9 @@ Ein Gegner besitzt drei Treffergrenzen:
 - Y kritische Treffer bis zur Niederlage.
 - Z Streiftreffer bis zur Flucht.
 
-Die Schwellen werden im Modell A getrennt betrachtet. Beispiel: X=5, Y=2, Z=4. Nach vier normalen und einem kritischen Treffer ist der Gegner noch nicht besiegt. Er flieht beim Erreichen der separaten Streiftreffergrenze, sofern er nicht bereits besiegt ist. Die Priorität gleichzeitiger Ereignisse und Sonderfälle sind noch festzulegen.
+[CombatSupplies.apply](../src/shared/combat/combat_state.aiml) verwaltet getrennte Zähler und hat eine besondere Abschlussregel. War der kritische Startwert größer als 1 und steht er jetzt auf 1, besiegt der nächste Treffer den Gegner. Das gilt auch für einen Streiftreffer, selbst wenn er sonst Flucht auslösen würde. Ein Fehlschlag bleibt ohne Wirkung. Bei einem kritischen Startwert von 1 greift diese Zusatzregel nicht.
+
+**Die Reihenfolge zählt.** Bei X = 5, Y = 2 und Z = 4 kann der Gegner nach vier normalen Treffern und anschließend einem kritischen Treffer weiterkämpfen. Trifft der kritische Treffer zuerst, beendet bereits der nächste normale Treffer den Kampf. Das ist durch den [Kampftest](../test/unit/test_combat_state.aiml) abgedeckt und bei der Auslegung von Brand und Mehrfachtreffern zu berücksichtigen.
 
 ### 12.2 Alternative: Modell B mit kombinierter Belastung
 
@@ -848,30 +716,22 @@ Beispiel mit denselben Grenzwerten: 4/5 + 1/2 = 1,3. Der Gegner wäre besiegt. F
 
 ```mermaid
 flowchart TD
-    A["Skill oder Angriff"] --> T["Target Resolution"]
-    T --> H["Hit Resolution"]
-    H --> MI["Miss"]
-    H --> G["Streiftreffer"]
-    H --> N["Normaler Treffer"]
-    H --> C["Kritischer Treffer"]
-    N --> CM{"Combat Profile"}
-    C --> CM
-    CM -->|A| A1["Unabhängige Schwellen"]
-    CM -->|B| B1["Kombinierte Belastung"]
-    G --> F1["Fluchtpool"]
-    A1 --> E["Outcome Evaluation"]
-    B1 --> E
-    F1 --> E
-    E --> X["Kampfbereit"]
-    E --> Y["Flucht"]
-    E --> Z["Niederlage"]
-    MI --> EV["Combat Events"]
-    G --> EV
-    N --> EV
-    C --> EV
-    E --> EV
-    EV --> SE["Conditional Skill Effects"]
-    SE --> ST["Buffs, Debuffs, Status, Folgeereignisse"]
+    A["Angriff auf aktives Ziel"] --> H{"Treffer?"}
+    H -->|Nein| M["Fehlschlag protokollieren"]
+    H -->|Ja| P{"Kampfprofil"}
+    P -->|A| F{"Kritisch anfangs über 1 und jetzt genau 1?"}
+    F -->|Ja| Z["Niederlage"]
+    F -->|Nein| K{"Trefferklasse"}
+    K -->|Normal oder kritisch| D["Passenden Vorrat um eins senken"]
+    K -->|Streiftreffer| G["Fluchtvorrat um eins senken"]
+    D -->|leer| Z
+    G -->|leer| Y["Flucht"]
+    G -->|Rest| X["Kampf geht weiter"]
+    D -->|Rest| X
+    P -->|B als Entwurf| B["Gemeinsame Belastung oder separater Fluchtvorrat"]
+    B --> E["Ergebnis gemäß Versuchsregeln"]
+    X & Y --> V["Ergebnis einmal protokollieren und erlaubte Folgeeffekte prüfen"]
+    Z & E --> V
 ```
 
 ### 12.3 Combat Grammar und eventbasierte Skill-Mechanik
@@ -891,18 +751,13 @@ Der Agent erzeugt keine beliebigen klassischen HP-Schäden. Er arbeitet mit Tref
 
 ```mermaid
 flowchart TD
-    F["Feuerskill"] --> H["Treffer"]
-    H --> B["Status: Brennen"]
-    B --> T["Status-Tick"]
+    F["Feuerskill"] --> H["Treffer"] --> B["Status: Brennen"] --> T["Status-Tick"]
     T --> R["Regelbasierte Brandwirkung"]
     R --> P["Option: zusätzliche Trefferereignisse"]
     R --> M["Option: Fluchtdruck erhöhen"]
     R --> V["Option: Trefferanfälligkeit ändern"]
     R --> C["Option: Konzentrationsverlust"]
-    P --> S["Combat State"]
-    M --> S
-    V --> S
-    C --> S
+    P & M & V & C --> S["Combat State"]
     T --> D{"Dauer beendet?"}
     D -->|Nein| T
     D -->|Ja| E["Status entfernen"]
@@ -933,48 +788,37 @@ Sinnvolle Kombinationen: Flammenparade (Kampfskill + Elementares), eine Schutzte
 
 ```mermaid
 flowchart TD
-    A["Skill Learning Event"] --> D["Distribution Resolver"]
+    A["Tat, Fund oder vorgegebene Quelle"] --> D["Lernregel der Quelle anwenden"]
     P[("Persönliche Prioritäten")] --> D
-    B[("Basisverteilung der sechs Domänen")] --> D
-    PR[("Progressionsregeln")] --> D
-    D --> C["Domäne gewichtet auswählen"]
+    B[("Praxis, Einsichten und Fundgewichte")] & PR[("Progressionsregeln")] --> D
+    D --> C["Vorgegebene Schule behalten oder gemäß Quelle wählen"]
     C --> N{"Bewusst neue Fähigkeit?"}
     N -->|Nein| L["Geeignete vorhandene Skills filtern"]
-    SD[("Skill Registry")] --> L
-    L --> S["Gewichtete Zufallsauswahl"]
+    SD[("Skill Registry")] --> L --> S["Gewichtete Zufallsauswahl"]
     N -->|Ja| G["Skill Creator"]
     S --> I["Spieler lernt Skill"]
-    G --> V["Validation und VFX Pipeline"]
-    V --> R["Skill registrieren"]
-    R --> SD
+    G --> V["Validation und VFX Pipeline"] --> R["Skill registrieren"] --> SD
     R --> I
 ```
 
 Die Auswahl des Bereichs muss von der Poolgröße entkoppelt sein; andernfalls würden neue Skills einer Domäne die ursprüngliche Verteilung ungewollt verändern. Bei Bedarf hierarchisch erst Domäne, dann Seltenheit und dann konkreten geeigneten Skill auswählen. Fallback für leere Pools vorab definieren.
 
-Die sechs Basiswahrscheinlichkeiten und deren genaue bisherige Modellierung sind noch zu übernehmen. Eine zusätzliche Novelty Probability ermöglicht gezielt neue Skills, auch wenn bereits passende vorhanden sind. Sie könnte pro Domäne, Progressionsstufe oder Situation variieren. Illustration: Bei 15 % Neugenerierung und 100 Events wären unter vereinfachten Bedingungen 15 Neuentdeckungen zu erwarten, nicht garantiert. Konkrete Werte sind nicht entschieden.
+Die [Weltbibel](../data/world/world_bible.yaml) legt sechs Fokuswerte und Parameter für Praxis und Funde zugrunde. Eine passende Tat erhöht Praxis, während die Schule eines Fundstücks gewichtet gewählt wird. Die Regeln mit Zahlenbeispiel stehen in [Kapitel 7 des AIML-Entwurfs](agentic_mmorpg_aiml_implementation.md#7-skills-persönliche-entwicklung-und-lehrer). Eine separate Neuheitsrate pro Schule, Quelle oder Meilenstein ist offen. Sie entscheidet erst nach der Schulwahl über eine neue Variante. Auch bei verbrauchtem Generierungsbudget bleibt die erworbene Einsicht erhalten.
 
 ### 13.3 Skill Creator und Skills als strukturierte Entitäten
 
 ```mermaid
 flowchart TD
     T["Generation Request und Domäne"] --> CB["Context Builder"]
-    D[("Domain Registry")] --> CB
-    S[("Ähnliche Skills und Skill Grammar")] --> CB
+    D[("Domain Registry")] & S[("Ähnliche Skills und Skill Grammar")] --> CB
     C[("Combat Grammar und Balance Rules")] --> CB
     L[("World Canon und kulturelle Tradition")] --> CB
-    P[("Player Memory und Präferenzen")] --> CB
-    CB --> SC["Skill Creator"]
-    SC --> BP["Skill Blueprint"]
-    BP --> SV["Semantic Validator"]
+    P[("Player Memory und Präferenzen")] --> CB --> SC["Skill Creator"]
+    SC --> BP["Skill Blueprint"] --> SV["Semantic Validator"]
     SV --> MV["Engine Capability und Mechanik prüfen"]
-    MV --> BV["Combat Simulation und Balance"]
-    BV --> VP["VFX Planner"]
-    VP --> AR["Asset Resolver"]
-    AR --> A["Skill Assembly"]
-    A --> CU["Skill Curator"]
-    CU --> FV["Final Validation"]
-    FV --> DB[("Versionierte Skill Registry")]
+    MV --> BV["Combat Simulation und Balance"] --> VP["VFX Planner"]
+    VP --> AR["Asset Resolver"] --> A["Skill Assembly"] --> CU["Skill Curator"]
+    CU --> FV["Final Validation"] --> DB[("Versionierte Skill Registry")]
 ```
 
 | Feld | Inhalt |
@@ -1005,8 +849,7 @@ flowchart TD
     E -->|Nicht unterstützt| R["Alternative oder zurückstellen"]
     E -->|Unterstützt| V["Mechanik validieren"]
     V --> G[("Skill Grammar")]
-    C --> F["Skill Validation"]
-    V --> F
+    C & V --> F["Skill Validation"]
 ```
 
 Drei Kreativitätsebenen: Variation einer bestehenden Mechanik, sinnvolle Komposition bestehender Bausteine und echter Vorschlag neuer mechanischer Ausdrucksmittel. Eine vollkommen neue Mechanik ist erst nutzbar, wenn die Engine sie ausdrücken kann. Kreativagenten sollen nicht eigenmächtig neuen ausführbaren Code in den MMO-Server einbringen.
@@ -1017,22 +860,15 @@ Thematische Zuordnung (Beispiele): Feuer → Brand/Wärme/Panik; Eis → Verlang
 
 ```mermaid
 flowchart TD
-    B["Validierter Skill Blueprint"] --> P["VFX Manifest"]
-    P --> A["Asset Resolver"]
-    DB[("Asset Database")] --> A
-    A --> D{"Grafische Anforderungen erfüllt?"}
+    B["Validierter Skill Blueprint"] --> P["VFX Manifest"] --> A["Asset Resolver"]
+    DB[("Asset Database")] --> A --> D{"Grafische Anforderungen erfüllt?"}
     D -->|Exakter Treffer| U["Asset referenzieren"]
     D -->|Anpassbar| C["Recolor, Skalierung oder Komposition"]
     D -->|Nein| PL["PixelLab Provider"]
-    VC[("Visual und Cultural Canon")] --> PL
-    PL --> AC["Asset Curator"]
-    AC --> V["VFX und technische Validation"]
-    V --> DB
-    V --> S["Skill Assembly"]
-    U --> S
-    C --> S
-    S --> T["Gameplay Timeline Synchronisierung"]
-    T --> SV["Finale Skill Validation"]
+    VC[("Visual und Cultural Canon")] --> PL --> AC["Asset Curator"]
+    AC --> V["VFX und technische Validation"] --> DB
+    V & U & C --> S["Skill Assembly"]
+    S --> T["Gameplay Timeline Synchronisierung"] --> SV["Finale Skill Validation"]
 ```
 
 VFX-Klassen: Cast, Projektil, Impact, Area, persistenter Effekt, Status-Effekt, Icon und ggf. Endeffekt. Metadaten: Ursprung/Ankerpunkt, Frames, Frame-Dauer, Loop-Modus, Richtung, Skalierungsbereich, Render Layer, Blend-Modus, Attachment (Actor oder Weltposition), Tags, Animationsereignisse.
@@ -1048,15 +884,12 @@ flowchart LR
     subgraph BG["Hintergrundgenerierung"]
         M["Pool Monitor"] --> SC["Skill Creator"]
         SC --> V["Mechanik und VFX Validation"]
-        V --> U[("Freigegebener unentdeckter Skill-Pool")]
-        U --> M
+        V --> U[("Freigegebener unentdeckter Skill-Pool")] --> M
     end
     subgraph GAME["Gameplay"]
         E["Learning Event"] --> S["Statistische Auswahl"]
-        K[("Bekannte Skills")] --> S
-        U --> S
-        S --> I["Skill-Entdeckung"]
-        I --> K
+        K[("Bekannte Skills")] & U --> S
+        S --> I["Skill-Entdeckung"] --> K
     end
 ```
 
@@ -1082,25 +915,16 @@ Monster folgen einer vererbbaren Taxonomie: Basisklasse → Familie → Spezies/
 
 ```mermaid
 flowchart TD
-    E["Encounter Requirement"] --> R["Monster Resolver"]
-    MD[("Monster Registry")] --> R
+    E["Encounter Requirement"] & MD[("Monster Registry")] --> R["Monster Resolver"]
     R --> D{"Geeignetes Monster?"}
     D -->|Ja| I["Monster-Instanz"]
     D -->|Nein| MC["Monster / Boss Creator"]
-    WC[("World Canon und Ökologie")] --> MC
-    MC --> B["Monster Blueprint"]
-    B --> SR["Skill Resolver"]
-    B --> AR["Asset Resolver"]
-    B --> IR["Item und Loot Resolver"]
-    B --> BR["Behavior Resolver"]
-    SR --> A["Monster Assembly"]
-    AR --> A
-    IR --> A
-    BR --> A
-    A --> CU["Monster Curator"]
-    CU --> V["Combat, Ökologie und Spatial Validation"]
-    V --> MD
-    V --> I
+    WC[("World Canon und Ökologie")] --> MC --> B["Monster Blueprint"]
+    B --> SR["Skill Resolver"] & AR["Asset Resolver"]
+    B --> IR["Item und Loot Resolver"] & BR["Behavior Resolver"]
+    SR & AR & IR & BR --> A["Monster Assembly"]
+    A --> CU["Monster Curator"] --> V["Combat, Ökologie und Spatial Validation"]
+    V --> MD & I
 ```
 
 Boss-Blueprints erweitern den Ablauf um Phasen, Auslöser, Mechaniken, arenaabhängige Interaktionen, Rewards und besondere Zustände. Die Regeln für Flucht oder Niederlage können bei Bossen explizit abweichen; dies muss in der Combat Grammar zulässig sein.
@@ -1111,15 +935,10 @@ Boss-Blueprints erweitern den Ablauf um Phasen, Auslöser, Mechaniken, arenaabh�
 flowchart TD
     LB["Location Blueprint"] --> EP["Encounter Planner"]
     W[("Regional Lore und World State")] --> EP
-    E[("Ecology und Difficulty Profiles")] --> EP
-    EP --> SP["Spawn Profile"]
-    SP --> MR["Monster Resolver"]
-    MR --> G["Gruppenzusammensetzung und Spawnplätze"]
-    G --> SV["Räumliche und Erreichbarkeitsprüfung"]
-    SV --> CV["Combat Simulation"]
-    CV --> S["Spawn-Konfiguration"]
-    S --> GS["Game Server"]
-    GS --> W
+    E[("Ecology und Difficulty Profiles")] --> EP --> SP["Spawn Profile"]
+    SP --> MR["Monster Resolver"] --> G["Gruppenzusammensetzung und Spawnplätze"]
+    G --> SV["Räumliche und Erreichbarkeitsprüfung"] --> CV["Combat Simulation"]
+    CV --> S["Spawn-Konfiguration"] --> GS["Game Server"] --> W
 ```
 
 Definition ≠ Instanz. Ein Monster kann mehrfach vorkommen, sofern Habitat, Spawn-Regeln und Population passen. Spawn-Häufigkeit, Monsterfamilie, Seltenheit und Gruppengröße können statistisch gesteuert werden. Weltzustand und mögliche Ressourcenverknappung werden nicht durch freies LLM-Raten bestimmt.
@@ -1136,14 +955,11 @@ flowchart TD
     C --> I["Item-Anforderung"]
     N --> NR["NPC Resolver / Creator"]
     I --> IR["Item Resolver / Creator"]
-    CIV[("Civilization Registry")] --> NR
-    CIV --> IR
+    CIV[("Civilization Registry")] --> NR & IR
     W[("World Canon und Beziehungen")] --> NR
     MAT[("Material und Recipe Registry")] --> IR
-    NR --> A["Asset und Skill Resolver"]
-    IR --> A
-    A --> V["Fachliche Validierung und Curator"]
-    V --> DB[("NPC und Item Registry")]
+    NR & IR --> A["Asset und Skill Resolver"]
+    A --> V["Fachliche Validierung und Curator"] --> DB[("NPC und Item Registry")]
     V --> C
 ```
 
@@ -1164,42 +980,25 @@ Ziel sind originale, in die Spielwelt eingebettete Umgebungsrätsel nach dem Gen
 ```mermaid
 flowchart TD
     C[("World Canon und Kultur")] --> PC["Puzzle Creator"]
-    P[("Player Fähigkeiten und Wissen")] --> PC
-    PG[("Puzzle Grammar")] --> PC
-    CG[("Capability Graph")] --> PC
-    AD[("Asset, Item und Skill Registry")] --> PC
-    PC --> B["Puzzle Blueprint"]
-    B --> L["Ort und Spielobjekte"]
-    B --> S["Initialzustand und Übergänge"]
-    B --> R["Erforderliche Capabilities"]
-    B --> H["Hinweise und narrative Bedingungen"]
-    B --> E["Zielzustand und Belohnung"]
-    L --> A["Puzzle Assembly"]
-    S --> A
-    R --> A
-    H --> A
-    E --> A
-    A --> V["Puzzle Solver und Validator"]
-    V --> CU["Puzzle Curator"]
-    CU --> DB[("Puzzle Registry")]
-    CU --> WI["World Integration"]
+    P[("Player Fähigkeiten und Wissen")] & PG[("Puzzle Grammar")] --> PC
+    CG[("Capability Graph")] & AD[("Asset, Item und Skill Registry")] --> PC
+    PC --> B["Puzzle Blueprint"] --> L["Ort und Spielobjekte"]
+    B --> S["Initialzustand und Übergänge"] & R["Erforderliche Capabilities"]
+    B --> H["Hinweise und narrative Bedingungen"] & E["Zielzustand und Belohnung"]
+    L & S & R & H & E --> A["Puzzle Assembly"]
+    A --> V["Puzzle Solver und Validator"] --> CU["Puzzle Curator"]
+    CU --> DB[("Puzzle Registry")] & WI["World Integration"]
 ```
 
 ### 15.2 Capabilities statt konkreter Skill-ID
 
 ```mermaid
 flowchart LR
-    F["Feuerball"] --> I["IGNITE"]
-    G["Glutimpuls"] --> I
-    T["Fackel"] --> I
-    S["Schwert"] --> C["CUT"]
-    W["Windklinge"] --> C
+    F["Feuerball"] & G["Glutimpuls"] & T["Fackel"] --> I["IGNITE"]
+    S["Schwert"] & W["Windklinge"] --> C["CUT"]
     N["Naturtechnik"] --> P["CONTROL_VEGETATION"]
-    I --> R["Rankenhindernis"]
-    C --> R
-    P --> R
-    A["Alternativer geheimer Zugang"] --> O["Ort erreichen"]
-    R --> O
+    I & C & P --> R["Rankenhindernis"]
+    A["Alternativer geheimer Zugang"] & R --> O["Ort erreichen"]
 ```
 
 Weitere Capability-Beispiele: FREEZE, PUSH, PULL, ILLUMINATE, CONDUCT, REVEAL, GROW, BREAK. Die Capabilities sind definierte semantisch-mechanische Eigenschaften; sie müssen z. B. durch Reichweite, Material, Zieltyp und Stärke präzisiert werden. Nicht jeder Skill benötigt Umweltinteraktionen. Ein Rätsel sollte nicht auf einen konkreten zufällig erlernten Skill angewiesen sein, sofern es nicht bewusst einen später erreichbaren Progressionspfad definiert.
@@ -1228,10 +1027,8 @@ Die Grafik verlangt Fackeln, Statue und Tor mit Zustandsvarianten. Der Mechanism
 flowchart TD
     B["Puzzle Blueprint"] --> S["Initial State"]
     P[("Erreichbare Spielerfähigkeiten, Items und Wissen")] --> A["Verfügbare Aktionen"]
-    C[("Capability Graph und Spatial Grammar")] --> A
-    A --> V["State Space Solver"]
-    S --> V
-    V --> D{"Gültiger Lösungsweg?"}
+    C[("Capability Graph und Spatial Grammar")] --> A --> V["State Space Solver"]
+    S --> V --> D{"Gültiger Lösungsweg?"}
     D -->|Nein| R["Puzzle Revision"]
     D -->|Ja| L{"Softlock oder unfaire Voraussetzung?"}
     L -->|Ja| R
@@ -1268,29 +1065,22 @@ Ein Skill wird durch Anwendung stärker. Die Entwicklung kann sowohl Stärke, Tr
 
 ```mermaid
 flowchart TD
-    A["Skill wird verwendet"] --> GS["Autoritative Ausführung"]
-    GS --> E["Usage Event"]
-    E --> U["Validierter Usage Tracker"]
-    U --> M["Mastery Progression"]
+    A["Skill wird verwendet"] --> GS["Autoritative Ausführung"] --> E["Usage Event"]
+    E --> U["Validierter Usage Tracker"] --> M["Mastery Progression"]
     M --> P[("Persönlicher Skill-Zustand")]
     U --> H[("Skill Usage Profile")]
     M --> D{"Evolution-Meilenstein erreicht?"}
     D -->|Nein| A
     D -->|Ja| R["Evolution Request"]
-    H --> CB["Evolution Context Builder"]
-    R --> CB
+    H & R --> CB["Evolution Context Builder"]
     PM[("Player Memory und akzeptierte Lehren")] --> CB
     GR[("Skill und Evolution Grammar")] --> CB
     WC[("World Canon und kultureller Kontext")] --> CB
-    CB --> EA["Skill Evolution Agent"]
-    EA --> EB["Mechanical und Visual Delta"]
+    CB --> EA["Skill Evolution Agent"] --> EB["Mechanical und Visual Delta"]
     EB --> V["Semantic, Combat und Balance Validation"]
-    V --> AU["VFX und Asset Resolver"]
-    AU --> CU["Skill Curator"]
+    V --> AU["VFX und Asset Resolver"] --> CU["Skill Curator"]
     CU --> DB[("Global Skill Registry")]
-    CU --> I["Neue persönliche Skill-Variante freigeben"]
-    I --> P
-    P --> A
+    CU --> I["Neue persönliche Skill-Variante freigeben"] --> P --> A
 ```
 
 Der Nutzungs-Tracker kann relevante Einsätze von absichtlichem Farming unterscheiden (z. B. folgenlose Wiederholungen gegen eine Wand). Die konkreten Anti-Farming-Regeln, Mastery-Grenzen, Meilensteine und Häufigkeiten sind offen.
@@ -1313,12 +1103,9 @@ Erfahrung beeinflusst die Entwicklung, legt sie aber nicht vollständig fest. Le
 
 ```mermaid
 flowchart TD
-    F["Feuerball"] --> T["Trainierter Feuerball"]
-    T --> M["Gemeisterter Feuerball"]
-    M --> E["Explosiver Feuerball"]
-    M --> P["Durchdringender Feuerball"]
-    M --> B["Glutfeuerball"]
-    M --> W["Flammenkern"]
+    F["Feuerball"] --> T["Trainierter Feuerball"] --> M["Gemeisterter Feuerball"]
+    M --> E["Explosiver Feuerball"] & P["Durchdringender Feuerball"]
+    M --> B["Glutfeuerball"] & W["Flammenkern"]
     E --> E1["Area: Explosion beim Aufprall"]
     P --> P1["Ziele entlang der Flugbahn"]
     B --> B1["Nachwirkender Brandbereich"]
@@ -1333,19 +1120,14 @@ Weitere Beispiele: Schwerthieb → Rundumtechnik; Wolfsbeschwörung → Begleite
 
 ```mermaid
 flowchart TD
-    E["Evolution Blueprint"] --> M["Mechanical Delta"]
-    E --> V["Visual Delta"]
+    E["Evolution Blueprint"] --> M["Mechanical Delta"] & V["Visual Delta"]
     M --> A["Targeting, Area, Projektil, Trigger, Status, Capability"]
-    A --> C["Engine Capability Check"]
-    C --> S["Kampf- und Synergiesimulation"]
-    V --> R["Bestehende Assets und VFX vergleichen"]
-    R --> D{"Neue Grafik nötig?"}
+    A --> C["Engine Capability Check"] --> S["Kampf- und Synergiesimulation"]
+    V --> R["Bestehende Assets und VFX vergleichen"] --> D{"Neue Grafik nötig?"}
     D -->|Nein| U["Referenz, zulässige Skalierung oder Komposition"]
     D -->|Ja| P["Asset Resolver / PixelLab"]
     P --> CU["Asset Curator"]
-    U --> ASM["Assembly"]
-    CU --> ASM
-    S --> ASM
+    U & CU & S --> ASM["Assembly"]
     ASM --> B["Finale Validierung und Registrierung"]
 ```
 
@@ -1358,18 +1140,13 @@ Ein Power Budget und Simulationen prüfen Einzelziel, Gegnergruppen, Bosse, Buff
 ```mermaid
 flowchart TD
     DB[("Globale Basisdefinition: Feuerball")] --> A["Spieler A: eigene Mastery"]
-    DB --> B["Spieler B: eigene Mastery"]
-    DB --> C["Spieler C: eigene Mastery"]
+    DB --> B["Spieler B: eigene Mastery"] & C["Spieler C: eigene Mastery"]
     A --> EA["Explosiver Feuerball"]
     B --> EB["Glutfeuerball"]
     C --> EC["Durchdringender Feuerball"]
     EA --> VA["Weitere Variante A"]
     EB --> VB["Weitere Variante B"]
-    EA --> R[("Versionierte Skill Registry")]
-    EB --> R
-    EC --> R
-    VA --> R
-    VB --> R
+    EA & EB & EC & VA & VB --> R[("Versionierte Skill Registry")]
 ```
 
 Abstammungsdaten: Skill-ID, Root-ID, Parent-ID, Evolutionsgeneration, Entdecker-ID, relevante Erfahrungen und Lehren, Mechanical Delta, Visual Delta, Asset-Referenzen, Validierungsprofil und Versionsstatus. Spieler ändern nicht die globale Definition eines Skills aller anderen Spieler.
@@ -1385,21 +1162,15 @@ Das Wissen wird über Skills, Crafting und Harvesting gemeinsam modelliert. Selt
 ```mermaid
 flowchart TD
     N["NPC-Lehrer"] --> L["Teaching Profile"]
-    P["Spieler bietet eigenen Evolutionsweg an"] --> TC["Teaching Curator"]
-    TC --> L
-    L --> V["Teaching Validation"]
-    V --> TR[("Teaching Registry")]
+    P["Spieler bietet eigenen Evolutionsweg an"] --> TC["Teaching Curator"] --> L
+    L --> V["Teaching Validation"] --> TR[("Teaching Registry")]
     TR --> S["Schüler entdeckt / akzeptiert Lehre"]
     S --> W["Persönliche Gewichtung und Einwilligung"]
-    W --> PT[("Persönlich akzeptierte Lehren")]
-    PT --> R["Personal Development RAG"]
+    W --> PT[("Persönlich akzeptierte Lehren")] --> R["Personal Development RAG"]
     X[("Usage, Crafting und Harvesting Experience")] --> R
-    Q[("Quest Experience")] --> R
-    R --> CB["Evolution Context Builder"]
-    CB --> EA["Passender Evolution Agent"]
-    EA --> E["Neue individuelle Entwicklung"]
-    E --> X
-    E --> P
+    Q[("Quest Experience")] --> R --> CB["Evolution Context Builder"]
+    CB --> EA["Passender Evolution Agent"] --> E["Neue individuelle Entwicklung"]
+    E --> X & P
 ```
 
 Teaching Profile: Teaching-ID, Begründer, Ursprungs-/Elternlehre, Domäne/Tätigkeit, Spezialisierung, Entwicklungsphilosophie, bevorzugte mechanische und visuelle Eigenschaften, Grenzen, Voraussetzungen, Referenzentwicklungen, Lore und kultureller Ursprung, Zugangsregeln, Version und Freigabe.
@@ -1411,15 +1182,11 @@ Eine Lehre beschreibt den tatsächlichen Evolutionsweg beziehungsweise Ansatz. S
 ```mermaid
 flowchart TD
     A["NPC-Lehre: Explosion"] --> R["Teaching Influence Resolver"]
-    B["Spielerlehre: nachwirkender Brand"] --> R
-    C["Spielerlehre: Durchdringung"] --> R
-    W[("Explizite persönliche Gewichtungen")] --> R
-    U[("Nutzungserfahrung")] --> R
-    Q[("Relevante Quest-Erfahrungen")] --> R
-    Z["Optionaler Zufallsanteil"] --> R
+    B["Spielerlehre: nachwirkender Brand"] & C["Spielerlehre: Durchdringung"] --> R
+    W[("Explizite persönliche Gewichtungen")] & U[("Nutzungserfahrung")] --> R
+    Q[("Relevante Quest-Erfahrungen")] & Z["Optionaler Zufallsanteil"] --> R
     R --> EC["Kontext mit relevanten kompatiblen Lehreinflüssen"]
-    EC --> EA["Evolution Agent"]
-    EA --> V["Themen- und Mechanikvalidierung"]
+    EC --> EA["Evolution Agent"] --> V["Themen- und Mechanikvalidierung"]
     V --> S["Eigenständige Entwicklung"]
 ```
 
@@ -1433,11 +1200,9 @@ Die Gewichtung der Lehren, Wechselmöglichkeiten, Kosten, Verfügbarkeit, Voraus
 flowchart TD
     A["NPC: ursprüngliche Feuerlehre"] --> B["Spieler A: Explosionslehre"]
     A --> C["Spieler B: Präzisionslehre"]
-    B --> D["Spieler C: Vulkanische Lehre"]
-    B --> E["Spieler D: Glutexplosion"]
+    B --> D["Spieler C: Vulkanische Lehre"] & E["Spieler D: Glutexplosion"]
     C --> F["Spieler E: Flammenlanze"]
-    E --> G["Spieler F: Flammenfeld"]
-    F --> G
+    E & F --> G["Spieler F: Flammenfeld"]
 ```
 
 Der Teaching Lineage Graph ist mit Skill-, Crafting- und Harvesting-Lineages verknüpft. So lassen sich Schulen, Wissensweitergabe, Entdecker und individuelle Weiterentwicklungen über die Lebensdauer des Spiels nachvollziehen.
@@ -1447,18 +1212,12 @@ Der Teaching Lineage Graph ist mit Skill-, Crafting- und Harvesting-Lineages ver
 ```mermaid
 flowchart TD
     M["Gildenmitglieder"] --> S["Skills und technische Entdeckungen"]
-    M --> C["Crafting-Techniken"]
-    M --> H["Harvesting-Techniken"]
-    M --> N["NPC-Lehren"]
-    S --> G[("Guild Knowledge Repository")]
-    C --> G
-    H --> G
-    N --> G
+    M --> C["Crafting-Techniken"] & H["Harvesting-Techniken"] & N["NPC-Lehren"]
+    S & C & H & N --> G[("Guild Knowledge Repository")]
     G --> T["Guild Teaching Profiles"]
     T -->|Mitglieder| P["Schüler"]
     T -->|Falls freigegeben extern| P
-    P --> E["Eigene Entwicklungen"]
-    E --> G
+    P --> E["Eigene Entwicklungen"] --> G
 ```
 
 Gilden können Schulen und eine Wissensidentität entwickeln. Wissen kann öffentlich, nur für Mitglieder oder unter vereinbarten Bedingungen weitergegeben werden, sofern diese Zugangs- bzw. Handelsregeln später beschlossen werden. Die Registry muss zwischen zugänglicher Lehre und bloßer Existenz einer privaten Lehre unterscheiden.
@@ -1471,25 +1230,18 @@ Unterscheide Rezept, Material, Herstellungstechnik, persönliche Mastery und kon
 
 ```mermaid
 flowchart TD
-    Q["Crafting Request"] --> RR["Recipe Resolver"]
-    RD[("Recipe Registry")] --> RR
-    MD[("Material Registry")] --> RR
-    RR --> EX["Autoritative Crafting Execution"]
+    Q["Crafting Request"] & RD[("Recipe Registry")] --> RR["Recipe Resolver"]
+    MD[("Material Registry")] --> RR --> EX["Autoritative Crafting Execution"]
     PM[("Personal Crafting Mastery")] --> EX
-    T[("Erlernte Techniken und Lehren")] --> EX
-    EX --> I["Gefertigte Item-Instanz"]
-    EX --> U["Crafting Usage Event"]
-    U --> H[("Crafting Experience")]
+    T[("Erlernte Techniken und Lehren")] --> EX --> I["Gefertigte Item-Instanz"]
+    EX --> U["Crafting Usage Event"] --> H[("Crafting Experience")]
     H --> E{"Evolution-Meilenstein?"}
     E -->|Ja| CB["Development Context Builder"]
-    TR[("Teaching Registry")] --> CB
-    H --> CB
+    TR[("Teaching Registry")] & H --> CB
     CB --> EA["Crafting Evolution Agent"]
     EA --> V["Crafting Grammar, Ökonomie und Balance prüfen"]
-    V --> NT["Neue Herstellungstechnik"]
-    NT --> PM
-    NT --> CU["Technique und Teaching Curator"]
-    CU --> TR
+    V --> NT["Neue Herstellungstechnik"] --> PM
+    NT --> CU["Technique und Teaching Curator"] --> TR
     CU --> CR[("Crafting Technique Registry")]
 ```
 
@@ -1502,25 +1254,16 @@ Zwei Spieler können aus demselben Rezept und denselben Materialien aufgrund unt
 ```mermaid
 flowchart TD
     A["Ressource entdecken"] --> EX["Autoritative Harvesting Action"]
-    R[("Resource und Material Registry")] --> EX
-    E[("Ecology und World State")] --> EX
-    PM[("Personal Harvesting Mastery")] --> EX
-    T[("Erlernte Sammeltechniken")] --> EX
-    EX --> H["Harvest Result"]
-    EX --> U["Harvesting Usage Event"]
-    U --> P[("Harvesting Experience")]
-    P --> M{"Evolution-Meilenstein?"}
+    R[("Resource und Material Registry")] & E[("Ecology und World State")] --> EX
+    PM[("Personal Harvesting Mastery")] & T[("Erlernte Sammeltechniken")] --> EX
+    EX --> H["Harvest Result"] & U["Harvesting Usage Event"]
+    U --> P[("Harvesting Experience")] --> M{"Evolution-Meilenstein?"}
     M -->|Ja| CB["Development Context Builder"]
-    T --> CB
-    TR[("Teaching Registry")] --> CB
-    E --> CB
+    T & TR[("Teaching Registry")] & E --> CB
     CB --> EA["Harvesting Evolution Agent"]
-    EA --> V["Ökologie, Ressourcen und Balance prüfen"]
-    V --> N["Neue Sammeltechnik"]
-    N --> PM
-    N --> CU["Technique und Teaching Curator"]
-    CU --> TR
-    CU --> HTR[("Harvesting Technique Registry")]
+    EA --> V["Ökologie, Ressourcen und Balance prüfen"] --> N["Neue Sammeltechnik"]
+    N --> PM & CU["Technique und Teaching Curator"]
+    CU --> TR & HTR[("Harvesting Technique Registry")]
 ```
 
 Beispiele: Bergbau → seltene Einschlüsse erkennen; Kräutersammeln → empfindliche Wirkstoffe erhalten; Holzfällerei → besondere Strukturen gewinnen; Angeln → ungewöhnliche Arten gezielt finden; Kristallabbau → Kristalle ohne Strukturverlust extrahieren; Monsterverwertung → seltene Bestandteile unbeschädigt gewinnen.
@@ -1533,15 +1276,10 @@ Ob Materialien selbst dynamisch generierte Eigenschaften erhalten, ist offen. Re
 flowchart LR
     S["Skillevolution"] --> H["Harvesting Capabilities"]
     S --> C["Crafting Capabilities"]
-    H --> M["Besondere Materialien"]
-    M --> C
-    C --> I["Individuelle Items"]
-    I --> S
-    S --> T[("Teaching Registry")]
-    H --> T
-    C --> T
-    T --> P["Andere Spieler und Gilden"]
-    P --> S
+    H --> M["Besondere Materialien"] --> C --> I["Individuelle Items"]
+    I --> S --> T[("Teaching Registry")]
+    H & C --> T
+    T --> P["Andere Spieler und Gilden"] --> S
 ```
 
 Beispiel: Ein Elementarmagier entwickelt kontrollierte Hitze. Ein Bergarbeiter nutzt sie zum Abbau empfindlicher Kristalle. Ein Schmied entwickelt eine Methode, diese Kristalle in Waffen einzuarbeiten. Eine solche Waffe beeinflusst die Entwicklung eines Kampfskills, sofern die Regeln dies erlauben. Die Gilde dokumentiert die Techniken und lehrt sie. Daraus entsteht eine Wissenswirtschaft zusätzlich zur Material- und Gegenstandswirtschaft.
@@ -1550,23 +1288,14 @@ Beispiel: Ein Elementarmagier entwickelt kontrollierte Hitze. Ein Bergarbeiter n
 
 ```mermaid
 flowchart TD
-    E[("Player Event Log")] --> MB["Memory Builder"]
-    MB --> S[("Skill Usage Profile")]
-    MB --> C[("Crafting Experience")]
-    MB --> H[("Harvesting Experience")]
+    E[("Player Event Log")] --> MB["Memory Builder"] --> S[("Skill Usage Profile")]
+    MB --> C[("Crafting Experience")] & H[("Harvesting Experience")]
     MB --> Q[("Quest Experience")]
     TR[("Teaching Registry")] --> P[("Akzeptierte persönliche Lehren und Gewichte")]
-    S --> CB["Development Context Builder"]
-    C --> CB
-    H --> CB
-    Q --> CB
-    P --> CB
-    G[("Freigegebenes Guild Knowledge")] --> CB
-    W[("World und Cultural Canon")] --> CB
-    CB --> EA["Skill Evolution"]
-    CB --> CE["Crafting Evolution"]
-    CB --> HE["Harvesting Evolution"]
-    CB --> ED["Episode Director"]
+    S & C & H & Q & P --> CB["Development Context Builder"]
+    G[("Freigegebenes Guild Knowledge")] & W[("World und Cultural Canon")] --> CB
+    CB --> EA["Skill Evolution"] & CE["Crafting Evolution"]
+    CB --> HE["Harvesting Evolution"] & ED["Episode Director"]
 ```
 
 Alle drei Systeme teilen Grundmechanik: **Entdecken → Lernen → Anwenden → Meistern → Weiterentwickeln → Lehren → Andere entwickeln sich weiter.** Sie nutzen aber unterschiedliche Grammars, Simulatoren und Registry-Entitäten. Nur relevante, zugängliche Lehren und kompakte Erfahrung werden in den RAG-Kontext geladen.
@@ -1578,22 +1307,16 @@ Alle drei Systeme teilen Grundmechanik: **Entdecken → Lernen → Anwenden → 
 ```mermaid
 flowchart TD
     G["Global Content Registry"] --> A["Asset und Visual Registry"]
-    G --> S["Skill und Domain Registry"]
-    G --> M["Monster und Boss Registry"]
+    G --> S["Skill und Domain Registry"] & M["Monster und Boss Registry"]
     G --> I["Item, Material und Recipe Registry"]
-    G --> L["Location und Portal Registry"]
-    G --> N["NPC und Civilization Registry"]
+    G --> L["Location und Portal Registry"] & N["NPC und Civilization Registry"]
     G --> Q["Quest, Episode und Puzzle Registry"]
     G --> O["Clan, Gilde und Fraktion Registry"]
-    G --> T["Teaching und Technique Registry"]
-    G --> B["Behavior Registry"]
+    G --> T["Teaching und Technique Registry"] & B["Behavior Registry"]
     W[("Shared World State")] --> R["Resolver und Context Builder"]
     P[("Player State plus Memory")] --> R
-    K[("World, Organization und Development Memory")] --> R
-    G --> R
-    R --> AG["Content und Evolution Agents"]
-    AG --> CU["Curators und Validation"]
-    CU --> G
+    K[("World, Organization und Development Memory")] & G --> R
+    R --> AG["Content und Evolution Agents"] --> CU["Curators und Validation"] --> G
 ```
 
 Globaler Scope bedeutet nicht automatisch öffentlichen Zugriff. Definitionen, persönliche Entdeckungen, vertrauliches Gildenwissen und öffentlich freigegebene Lehren besitzen getrennte Sichtbarkeitsregeln. Gemeinsame Definitionen werden durch Instanzen referenziert.
@@ -1627,25 +1350,17 @@ Globaler Scope bedeutet nicht automatisch öffentlichen Zugriff. Definitionen, p
 ```mermaid
 flowchart TD
     A["Creator oder Evolution Agent"] --> P["Vorschlag mit IDs, Abhängigkeiten und Deltas"]
-    P --> S["Staging"]
-    S --> V1["Schema, Referenzen, Enginefähigkeiten"]
+    P --> S["Staging"] --> V1["Schema, Referenzen, Enginefähigkeiten"]
     S --> V2["Narrative und semantische Prüfung"]
-    S --> V3["Spatial und Navigation Solver"]
-    S --> V4["Combat, Balance und Ökonomie"]
+    S --> V3["Spatial und Navigation Solver"] & V4["Combat, Balance und Ökonomie"]
     S --> V5["Quest-Einzigartigkeit, Puzzle-Lösbarkeit"]
     S --> V6["Visueller und kultureller Kontext"]
-    V1 --> G["Freigabegate: alle einschlägigen Prüfungen"]
-    V2 --> G
-    V3 --> G
-    V4 --> G
-    V5 --> G
-    V6 --> G
-    G --> D{"Bestanden?"}
+    V1 & V2 & V3 & V4 & V5 --> G["Freigabegate: alle einschlägigen Prüfungen"]
+    V6 --> G --> D{"Bestanden?"}
     D -->|Nein| X["Gezielte Revision, Fallback oder Quarantäne"]
     D -->|Ja| R["Reservierung und Live-Version prüfen"]
     R --> CM["Atomarer Commit über Game Server"]
-    CM --> DB[("Versionierte Registry und State")]
-    CM --> EV[("Event Log")]
+    CM --> DB[("Versionierte Registry und State")] & EV[("Event Log")]
     EV --> MB["Memory Builder / RAG-Index aktualisieren"]
 ```
 
@@ -1657,16 +1372,13 @@ Ein Validator darf keine Freigabe erteilen, wenn ein erforderlicher Validator fe
 flowchart LR
     subgraph FAST["Game Loop: deterministisch"]
         E["Spieleraktion"] --> GS["Server: Ausführen und validieren"]
-        GS --> R["Resultat und Zustandsänderung"]
-        GS --> EV["Kompaktes Ereignis"]
+        GS --> R["Resultat und Zustandsänderung"] & EV["Kompaktes Ereignis"]
     end
     subgraph SLOW["Hintergrund: agentische Generierung"]
         EV --> Q["Bedarf, Poolgrenzen oder Meilenstein"]
-        Q --> TP["Job Queue und Budget Controller"]
-        TP --> CB["Gezieltes RAG"]
+        Q --> TP["Job Queue und Budget Controller"] --> CB["Gezieltes RAG"]
         CB --> AG["Creator / Evolution Agent"]
-        AG --> A["Assets und Abhängigkeiten"]
-        A --> V["Validation / Curators"]
+        AG --> A["Assets und Abhängigkeiten"] --> V["Validation / Curators"]
         V --> ST["Freigabefähiger Inhalt"]
     end
     ST --> GS
@@ -1674,38 +1386,61 @@ flowchart LR
 
 Keine LLM-Aufrufe pro Tile, Schlag, normalem Skill-Einsatz, Crafting-Aktion, Loot-Wurf oder Harvesting-Interaktion. Ausnahmen sind bewusst ausgelöste narrative oder kreative Generierungsaufgaben; komplexe externe Generierung kann asynchron vorbereitet werden.
 
-## 20. Offene Architekturentscheidungen und nächste Planungsschritte
+## 20. Risiken und offene Entscheidungen
 
-| Thema | Aktueller Stand / offene Entscheidung |
-|---|---|
-| Welterstellung | Hybrid vorgeschlagen; Anteil Vorab- vs. Hintergrund-/Laufzeitgenerierung, Weltgrößen und Kapazitäten festlegen |
-| Weltveränderungen | Reichweite dauerhafter Veränderungen, geschützte Kernentitäten, verpasste Inhalte und öffentliche Freigabe |
-| Portale | Maximale Weltanzahl, Zugangsregeln, Wiederbesuch, Persistenz und Wechsel |
-| Quests | Konkreter Fingerprint, Ähnlichkeitsschwelle, reservierte vs. abgeschlossene Vergabe, Gruppenepisoden |
-| Völker | Konkrete Liste, anatomische und mechanische Unterschiede, Kultur-/Magietraditionen |
-| Clans und Gilden | Wer darf gründen, Mitgliedschaften, NPC-vorgegebene oder spielergesteuerte Organisationen, Zugang zu Lehren |
-| Kampf | Modell A aktuell, Modell B als Option; Fluchtlogik, gemischte Schwellen, Brand, Buffs und Trefferwahrscheinlichkeiten |
-| Skill-Statistik | Vorhandene Verteilungen und Priorisierungsregeln für sechs Domänen übernehmen; Neuheitsrate und Fallback definieren |
-| Skill-Evolution | Meilensteine, quantitative Mastery, Budget, Anti-Farming, Entscheidung über Evolutionszweig |
-| Lehrer | Einflussgewichte, Kombinationen, Wechsel, Zugänge, Lehrkosten, Voraussetzungen, direkte Skill-Weitergabe |
-| Crafting/Harvesting | Konkrete Tätigkeiten, Rezepte und Ressourcensystem, dynamische Materialeigenschaften |
-| Rätsel | Capability-Typisierung, Scope, Schwierigkeitsprofil, Reset- und Mehrspielerregeln |
-| Grafik | Ob Top-down, isometrisch oder frei platziert; Rastergröße, Z-Semantik, Render- und Kollisionsmodell |
-| PixelLab | Reale API-Funktionen, Job-Handling, Referenzbilder, VFX/Animationen, Kosten, Nutzungsrechte, Qualitätsprüfung |
-| Asset Curator | Genauigkeit automatischer Masken und Sockets, Klassentaxonomie, Unsicherheits- und Freigabeprozess |
-| MMO | PvP-Regeln (falls vorgesehen), Fairness, Wirtschaft, Parallelität und Servergrenzen |
-| Technische Umsetzung | Keine Engine, Frameworks, Programmiersprache, Datenbank oder konkrete Agenten-API beschlossen |
+**Was zuerst geklärt werden sollte.** Eine Weltänderung kann gleichzeitig eine persönliche Geschichte, ein Rätsel, den Zugang zu einer Ressource und eine Lehre betreffen. Die teuersten Fehler werden erst sichtbar, wenn eine zweite Person handelt oder der Server zwischen zwei Schritten ausfällt. Alle Regeln in diesem Abschnitt sind Vorschläge zur Diskussion. Sie lassen sich an einer einzigen Mine testen.
 
-Vorgeschlagene weitere reine Designarbeit:
+### 20.1 Die Mine am Nordausgang
 
-1. Terminologie und Scope-/ID-Modell festlegen.
-2. Bestehende Kampf- und Skill-Statistik exakt dokumentieren und ihre Ereignisgrammatik definieren.
-3. Semantisches Datenmodell der wichtigen Registries und deren Referenzen entwickeln.
-4. Spatial Grammar mit konkreten Masken, Socket-Typen und Testfällen (Zaun, Baum, Grabstein, Brücke) präzisieren.
-5. Blueprint-Verträge für Location, Quest/Episode, Skill, Monster, Puzzle und Evolution ausarbeiten.
-6. RAG-Kontextverträge, Token-Budgets und Freigabezustände festlegen.
-7. MMO-Transaktions-, Reservierungs- und Sichtbarkeitsmodell definieren.
-8. Erst nach dieser konzeptionellen Phase technische Prototypen und API-Integration planen.
+A erhält eine persönliche Episode über eine verschwundene Schichtleiterin, B soll die Herkunft des Erzes klären. Beide betreten dieselbe Mine. B öffnet das Tor, während A noch den Schlüssel sucht. Wer jetzt nur das Ziel „Tor öffnen“ prüft, blockiert A. Wer stattdessen jeder Person ein eigenes Tor zeigt, schwächt die gemeinsame Welt.
+
+**Vorschlag.** Den offenen Zugang als öffentliche Tatsache speichern. A kann den Schlüssel als Hinweis auf die Schichtleiterin nutzen und der Spur im Stollen folgen. Die persönliche Entscheidung über die Rettung bleibt bei A. Wenn die Handlung selbst wesentlich war, liefert die Episode eine gleichwertige Aufgabe. Den Zugang durch ein offenes Tor erhält jeder Berechtigte. Die Belohnung für das Öffnen gibt es nur nach der vorher festgelegten Beteiligungsregel.
+
+```mermaid
+flowchart TD
+    E["Öffentliche Änderung beantragt"] --> D["Betroffene aktive Ziele über Referenzen finden"]
+    D --> V{"Bleibt jedes Ziel erreichbar?"}
+    V -->|Ja| R["Version und Rechte erneut prüfen"]
+    V -->|Nein| A{"Geprüfter Ersatzweg vorhanden?"}
+    A -->|Ja| P["Anpassung je betroffener Episode vorbereiten"]
+    P --> R
+    A -->|Nein| H["Änderung aufschieben oder auf persönliche Folge begrenzen"]
+    R -->|Stand geändert| D
+    R -->|Stand aktuell| C["Entscheidung und betroffene Zielversionen gemeinsam sichern"]
+    C --> O["Öffentlichen Zustand und private Folgen getrennt ausliefern"]
+```
+
+Für wiederholte Konflikte gilt eine feste Zahl von Versuchen. Danach bleibt der letzte gültige Zustand bestehen. Eine öffentliche Änderung kann im Hintergrund vorbereitet werden. Vor Veröffentlichung müssen Rechte, betroffene Abhängigkeiten und Versionen noch stimmen.
+
+### 20.2 Entscheidungen vor dem ersten Mehrspielertest
+
+| Offene Frage | Vorschlag für den Test | Was der Test sichtbar machen soll |
+|---|---|---|
+| Wann gilt eine persönliche Quest als vergeben? | Beim ersten sichtbaren Angebot. Unsichtbare Entwürfe dürfen verfallen. Ablehnen und späteres Fortsetzen bleiben an dieselbe ID gebunden. | Verhindert Neuwürfeln durch Abbruch, verbraucht aber auch ungespielte Geschichten. Anteil abgelehnter Angebote und ähnliche Wiederholungen prüfen. |
+| Was muss an zwei Episoden verschieden sein? | Motiv, Entscheidung oder Konsequenz muss sich wesentlich unterscheiden. Namen, Reihenfolge bedeutungsloser Aufgaben und bloße Textvarianten zählen nicht. | Paare anonymisiert bewerten lassen. „Ersetze Eisen durch Kupfer“ bleibt dieselbe Aufgabe. „Melde den Fund oder schütze die illegale Siedlung“ verändert die Entscheidung. |
+| Wie weit darf ein Spieler die Welt verändern? | Entdeckungen, geöffnete Wege und sichtbare Spuren teilen. Für Tod, Absetzung, Zerstörung und irreversible Sperren zuerst alle aktiven Abhängigkeiten prüfen. | Kann ein einzelner inaktiver Spieler die Welt dauerhaft blockieren? Bei geschützten Kernrollen vorab Nachfolge oder einen begründeten Ersatzweg definieren. |
+| Wem gehört der Fortschritt in einer Gruppe? | Öffentliches Ergebnis einmal pro Welt festhalten. Persönlichen Beitrag und Belohnung je berechtigter Person genau einmal verbuchen. | Wer später beitritt, kann helfen, ohne die individuelle Episode des Entdeckers zu übernehmen. Verhalten für Abbruch, Wiederbeitritt und offline befindliche Mitglieder festlegen. |
+| Wer bezahlt neue Inhalte, die danach alle sehen? | Persönlichen Schlüssel nur für den vorher genehmigten Auftrag samt begrenzten Unteraufträgen nutzen. Bestehende Inhalte ohne erneuten Aufruf teilen. | A verliert nach Auftragserteilung die Verbindung. B betritt die Zone ohne Schlüssel. Bleiben Kosten begrenzt und beide spielberechtigt? Ein gemeinsames Serverbudget ist eine gesonderte Entscheidung. |
+| Was passiert bei knappem Budget oder Provider-Ausfall? | Freigegebene Bausteine und einen spielbaren Ersatzweg vorhalten. Eine offene Einsicht oder persönliche Episode bleibt bestehen. | Kein Zwang zur Zahlung für stärkere Skills. Ein bekanntes Asset erneut zu nutzen muss ohne externen Aufruf möglich sein. |
+
+### 20.3 Entscheidungen zu Balance, Erzählung und Betrieb
+
+| Schwierigkeit | Gefahr im Spiel | Vorschlag und Prüfkriterium |
+|---|---|---|
+| Modell A oder B, Brand und Flächenwirkung | Ein Brandtick könnte nach einem kritischen Treffer sofort den Kampf entscheiden. | A als Vergleich behalten. Brand zunächst als zeitweiligen Zustand ohne eigenen Treffer testen. Für B dieselben Begegnungen mit beiden Profilen auswerten, etwa Kampfdauer, Fluchtanteil und Einfluss der Trefferreihenfolge. Erst danach Pools ändern. |
+| Lernen durch Benutzung | Flächenangriffe mit zehn Zielen liefern zehnmal so viel Übung. Die stärkste Variante wird auch am schnellsten stärker. | Meisterschaft zunächst einmal pro sinnvoller Anwendung begrenzen. Fortschritt pro Spielstunde und Schule mit Einzelziel und Fläche vergleichen. |
+| Lehrer, Clans und Gilden | Eine verbreitete Lehre verdrängt andere Wege. Ein Gildenaustritt könnte rückwirkend den Charakter entwerten. | Einfluss freiwillig und begrenzt. Bereits Erlerntes bleibt erhalten, Zugriff auf neue geschützte Lektionen endet. Verfügbare Spezialisierungen, Gebühren und Weitergabe durch Schüler bleiben zu klären. |
+| Crafting und Harvesting | Kombinationen aus Ertragsbonus, Zerlegen und Wiederherstellen erzeugen unbegrenzt Material. | Vollständige Produktionsketten samt Nebenprodukten, Verschleiß und Erntezeiten prüfen. Zwei gleichzeitige Nutzer des letzten Vorkommens dürfen die verfügbare Menge zusammen nicht überschreiten. |
+| Rätsel, Zufalls-Skills und Kooperation | Es gibt einen theoretischen Lösungsweg, aber nach Verbrauch eines Gegenstands oder Ausstieg des Partners ist er versperrt. | Von jedem erreichbaren Zustand aus Lösung oder fairen Reset nachweisen. Den Verlust eines Gruppenmitglieds, fehlende Schule und erschöpfte Ressourcen mitprüfen. Bei überschrittenem Suchbudget vereinfachen. |
+| Völker, Kultur und RAG | Ein Gerücht wird Weltgeschichte. Private Gildeninformationen landen in öffentlicher Grafik. Kulturelle Vorlagen machen alle NPCs gleich. | Bei jeder relevanten Aussage Quelle, Zeitpunkt und Sichtbarkeit speichern. Persönliche Ausnahmen von kulturellen Konventionen erlauben. An PixelLab nur freigegebene visuelle Merkmale senden. |
+| Grafik und räumliche Regeln | Ein Bild wirkt korrekt, versperrt aber eine Tür, verdeckt einen Hinweis oder zeigt die falsche Angriffsfläche. | Pro Asset-Version Anschluss, Tragfläche und Erreichbarkeit prüfen. Dieselbe Szene mit Ersatzgrafik testen. Eine Feuerfläche muss mit ihrer tatsächlichen Ausdehnung erkennbar bleiben. |
+| Viele neue Bilder | Der Grafikspeicher wächst mit jeder Reise. Automatische Verdrängung aus dem AIML-Cache ist im geprüften Stand offen. | Texturen nach finalem Inhalt wiederverwenden. Bei langen Reisen die Zahl der Registrierungen und den Speicher messen, bei erreichtem Budget auf bestehende Bilder ausweichen. |
+| Neue Welten und Portale | Ein abgebrochener Wechsel verdoppelt Inventar oder lässt eine Figur in zwei Welten aktiv. | Heimatwelt, Aufenthaltswelt, Kartenebene und physische Höhe auseinanderhalten. Übergabe mit eindeutiger ID und genau einer zuständigen Welt. Kapazitäten für Königreiche, Einwohner und gleichzeitige Besucher getrennt festlegen. |
+| Korrekturen an veröffentlichten Inhalten | Ein fehlerhaftes Rezept, eine zu starke Fähigkeit oder ein unpassendes Bild verbreitet sich über Gilden und Welten. | Herkunft und Verwendungen je Version ermitteln. Neue Vergaben sperren, Ersatz prüfen, aktive Episoden migrieren und Änderungen nachvollziehbar machen. Über Ausgleich für bereits investierte Spielzeit entscheiden. |
+
+**Was zuerst gebaut werden sollte, bleibt eine Empfehlung.** Die bestehende Asset Engine, Fokusregeln und Zonenanbindung reichen als Ausgangspunkt für die Mine. Die wichtigsten technischen Risiken sind fehlende Speichersammlungen, ungesicherte Mehrfachschreibvorgänge und die noch lokale Zuordnung von KI-Aufträgen. Der [technische Testablauf](agentic_mmorpg_aiml_implementation.md#122-erster-gemeinsamer-spieltest) beschreibt zwei Clients, Neustart, verlorene Bestätigungen, fehlende Bilder und Rechtewechsel.
+
+Für spätere Entscheidungen bleiben die konkrete Liste der Völker und ihrer Traditionen, Gründungsrechte für Clans, PvP, die Zahl der Königreiche und Welten, Stil- und Nutzungsrechte neuer Assets sowie die Verteilung der Generierungskosten offen.
 
 ## 21. End-to-End: Spieler als Mitgestalter
 
@@ -1715,18 +1450,14 @@ flowchart TD
     E --> L["Neuen Ort oder verborgenes Portal entdecken"]
     L --> W["Gemeinsame Welt freischalten"]
     E --> R["Rätsel, Monster, Items, Ressourcen"]
-    R --> S["Neue Skills und Capabilities"]
-    S --> M["Trainieren und meistern"]
+    R --> S["Neue Skills und Capabilities"] --> M["Trainieren und meistern"]
     M --> V["Persönliche Skill Evolution"]
     V --> C["Crafting und Harvesting Innovation"]
-    C --> T["Spieler bietet eigene Lehren an"]
-    V --> T
+    C & V --> T["Spieler bietet eigene Lehren an"]
     T --> G["Schüler, Clans und Gilden entwickeln Wissen"]
-    G --> P["Weitere individuelle Episoden"]
-    W --> P
+    G & W --> P["Weitere individuelle Episoden"]
     P --> E
-    W --> CAN[("Weltgeschichte und öffentliche Registries")]
-    G --> CAN
+    W & G --> CAN[("Weltgeschichte und öffentliche Registries")]
     CAN --> E
 ```
 

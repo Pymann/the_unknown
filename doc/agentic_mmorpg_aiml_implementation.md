@@ -1,7 +1,16 @@
 # Agentisches MMORPG in AIML – technischer Umsetzungsentwurf
 
 **Begleitdokument** zu [Agentic MMORPG Architecture](agentic_mmorpg_architecture.md).  
-**Status:** Architekturvorschlag, keine Implementierung. Ergänzung: native AIML Asset Engine (spec/44.7 Asset Registry und spec/74 Asset-use) auf Basis von `Pymann/aiml@masterv2` und die bestehende Integration in the_unknown berücksichtigt. Die AIML-Beispiele orientieren sich an der Sprachspezifikation und vorhandenen Tests; sie wurden hier nicht kompiliert. Bestehende Spielregeln bleiben maßgeblich. Alle neu benannten Gruppen, Models, Collections und APIs sind Vorschläge, sofern nicht ausdrücklich als vorhanden bezeichnet.
+**Stand der Quelltextprüfung** · [the_unknown 7546578](https://github.com/Pymann/the_unknown/tree/75465784f33d566cb6c9b1bb8ba59562190d4277) und [AIML da1a2c8](https://github.com/Pymann/aiml/tree/da1a2c88596b25deb9de69a4579de506672dd8fe) am 17.12.2026. Die AIML-Ausschnitte sind unkompilierte Entwürfe. Neue Models, Operationen und APIs beschreiben Vorschläge. Der installierte Compiler kann vom geprüften Quellstand abweichen.
+
+**Für die erste spielbare Mehrspielerfassung** haben vier Aufgaben Vorrang. [Kapitel 10](#10-datenbanken-und-haltbarkeit) erklärt die Speichergrenzen und [Kapitel 12](#12-migration-projektstruktur-tests) beschreibt den Abnahmetest.
+
+| Reihenfolge | Risiko | Vor der Freigabe zeigen |
+|---|---|---|
+| 1 | Verlust alter Fakten sowie unvollständige Chronik und Gildenstände | Alle elf unten ermittelten Sammlungen über einen Prozessneustart lesen. Fehlgeschlagene Migrationen lassen das Original intakt. |
+| 2 | Halbe Weltänderung, doppelte Vergabe oder Belohnung | Ein Abbruch an jeder Schreibgrenze lässt sich eindeutig auflösen. Derselbe Auftrag hat nach Wiederholung dieselbe Wirkung. |
+| 3 | Spieler erhalten fremde Ergebnisse oder bezahlen für fremde Aufträge | Zwei Verbindungen, getrennte Charaktere und Berechtigungen. Abbruch, Neuverbindung und Gildenaustritt gezielt prüfen. |
+| 4 | Weltänderungen blockieren laufende Episoden, falsche Grafik signalisiert die Wirkung | Zwei Charaktere besuchen denselben Ort, sehen unterschiedliche Ziele und können sie trotz veränderter Welt abschließen. |
 
 ## 1. Leitentscheidung
 
@@ -12,7 +21,7 @@ AIML ist hier die Programmiersprache aus [Pymann/aiml](https://github.com/Pymann
 - **Interfaces** für Provider und austauschbare Serverdienste.
 - **Classgroups** für die Zusammensetzung und Abhängigkeiten der Serverkomponenten.
 - **Cascades und Function Cascades** für fest typisierte, zusammensetzbare Spielregeln sowie dafür abgeleitete Darstellungen.
-- **AionDB** für persistente und indexierte Daten; optional VecStore für Ähnlichkeitssuche und Store für ECS.
+- **AionDB** für Kataloge und vorhandene Spielstände. Der Nachweis dauerhafter, gemeinsamer Änderungen an mehreren Datensätzen ist offen. Die untersuchte Implementierung von `db.begin`, `db.commit` und `db.rollback` liefert jeweils nur 0.
 - **LLMs** für kreative Entscheidungen und neue Datenentwürfe, niemals für die direkte Ausführung beliebigen Codes.
 - **PixelLab** für gezielte Grafikaufträge, nicht als Autorität über Kollision, Raster, Verbindungen und Spielbalance.
 - **AIML Asset Engine** für Stem-Lookup, Build-Bundles und dynamische Texturen; vorhandene Engine-APIs statt eigener Lade-/GPU-Registry nutzen. AionDB erweitert diese um dauerhafte fachliche Metadaten und Versionen (Kapitel 8).
@@ -25,7 +34,7 @@ AIML ist hier die Programmiersprache aus [Pymann/aiml](https://github.com/Pymann
 | Persönliche Episoden und Entwicklung | Individuelle Entscheidungen ohne Kopieren der gesamten Welt |
 | Structured RAG zuerst | Bestehende Fakten, IDs, Indizes und kleine Kontexte |
 | Generierung asynchron | Keine LLM-/Bild-API-Aufrufe im Spieltick |
-| AIML-internes DB-Backend zuerst | Bestehende Infrastruktur nutzen; externe Datenbanken nur bei nachgewiesenem Bedarf |
+| Speicher nach Verlustfolgen wählen | AionDB trägt wiederaufbaubare Kataloge. Questvergabe, Besitzwechsel und Belohnungen brauchen eine belastbare Entscheidung über die gemeinsame Speicherung. |
 
 ```mermaid
 flowchart LR
@@ -43,8 +52,10 @@ flowchart LR
     Stage --> Validate["Validatoren und Simulatoren"]
     Validate -->|gültig| Commit["Commit Coordinator"]
     Validate -->|korrigierbar| Jobs
-    Commit --> DB[("AionDB")]
-    Commit --> Binary[("Asset-Dateien / Manifest")]
+    Commit --> DB[("Verbindlicher Speicher nach Abschnitt 10.5")]
+    Stage --> Binary[("Geprüfte Asset-Dateien")]
+    Binary -->|Hash und Verfügbarkeit| Validate
+    Commit -->|Manifest| Client
     DB --> Recall
     DB --> Runtime
     Binary --> Client
@@ -117,7 +128,7 @@ erDiagram
 
 ## 4. ServerCore mit Classgroups erweitern
 
-Das bestehende ServerCore ist bereits eine Classgroup. Er bleibt Composition Root. Die Gruppen unten sind vorgeschlagene fachliche Grenzen, keine einzelnen LLMs. Gruppierung verhindert Importzyklen und erlaubt deterministische Unit-Tests mit Fake-Providern.
+Die vorhandene Classgroup ServerCore verdrahtet die Dienste des Servers. Die Gruppen unten sind vorgeschlagene fachliche Grenzen, keine einzelnen LLMs. Gruppierung verhindert Importzyklen und erlaubt deterministische Unit-Tests mit Fake-Providern.
 
 | Gruppe | Komponenten | Zuständigkeit |
 |---|---|---|
@@ -185,7 +196,7 @@ GenerationHost illustriert den Mechanismus und wird nicht zusätzlich zur Server
 
 ### 4.2 Interface-Vertrag statt direkter Provider-Kopplung
 
-AIML-Interfaces verwenden die Methodentupel [Name, Rückgabetyp, Argumentliste], siehe test_classgroup_match_poc.aiml. Das folgende Beispiel ist ein synchroner **lokaler** Registry-Lookup. Für Provider gelten start/poll/cancel bzw. der vorhandene AiService-Ablauf, keine blockierende Anfrage.
+Dieses Beispiel folgt der Reihenfolge `[Name, Argumentliste, Rückgabetyp]` im vorhandenen [GameApi](../src/shared/api/game_api.aiml) und in [spec/19](https://github.com/Pymann/aiml/blob/masterv2/spec/19_inheritance.md). Das folgende Beispiel ist ein synchroner **lokaler** Registry-Lookup. Für Provider gelten start/poll/cancel bzw. der vorhandene AiService-Ablauf, keine blockierende Anfrage.
 
 ```yaml
 - model:
@@ -205,7 +216,7 @@ AIML-Interfaces verwenden die Methodentupel [Name, Rückgabetyp, Argumentliste],
 - interface:
     name: AssetLookup
     methods:
-      - [resolve, AssetLookupResult, [[req, AssetLookupRequest]]]
+      - [resolve, [[req, AssetLookupRequest]], AssetLookupResult]
 ```
 
 Eine Resolver-Klasse implementiert AssetLookup; ein Fake liefert Testfixtures. Weitere Verträge: ContextReader, ProposalValidator, CommitWriter, ArtJobGateway, EvolutionEvaluator. Kein Interface erlaubt ungeprüftes Publizieren. Fehlerergebnis muss explizit sein, nicht leere Default-Struktur als Erfolg. Bestehenden KvBackend nicht durch dieses Interface ersetzen.
@@ -267,6 +278,13 @@ stateDiagram-v2
     Validating --> Committing: gültig
     Committing --> Published: sichtbarer Commit
     Committing --> Retryable: Versionskonflikt
+    WaitingDependencies --> Rejected: Voraussetzung endgültig gescheitert
+    Running --> Reconciling: Antwort oder Lease unklar
+    Committing --> Reconciling: Bestätigung fehlt
+    Reconciling --> Published: verbindliches Ergebnis gefunden
+    Reconciling --> Staged: Providerergebnis wiedergefunden
+    Reconciling --> Retryable: sicher ohne Wirkung und Budget frei
+    Reconciling --> Rejected: Auftrag nach Klärung aufgegeben
     Queued --> Cancelled
     Rejected --> [*]
     Published --> [*]
@@ -282,7 +300,7 @@ Vorschlag: vom bestehenden AiJob/Wire-Contract getrennt halten; der Scheduler be
     name: GenerationState
     values: [queued, awaiting_credentials, running, waiting_dependencies,
              staged, validating, committing, published, retryable, rejected,
-             cancelled]
+             cancelled, reconciling]
 
 - model:
     name: GenerationJob
@@ -303,9 +321,29 @@ Vorschlag: vom bestehenden AiJob/Wire-Contract getrennt halten; der Scheduler be
       - [output_token_cap, i32, 0]
       - [art_job_cap, i32, 0]
       - [result_ref, string, ""]
+      - [owner_id, string, ""]
+      - [root_job_id, string, ""]
+      - [lease_epoch, i64, 0]
+      - [worker_id, string, ""]
+      - [provider_job_id, string, ""]
+      - [commit_id, string, ""]
 ```
 
-Regeln: Lease mit Worker-ID/Epoche, deduplizierte Anfrage-ID, bounded fan-out/depth und gemeinsame Budgets je Root-Job. Externe Calls außerhalb der kurzen Commit-Transaktion; ein verlorener Timeout kann trotzdem Providerkosten erzeugen – Providerjob-ID persistieren, sofern unterstützt, nicht blind doppelt bestellen. Nach Crash werden Staging, Leases und Commitmarker geprüft. BYOK: keine persönlichen Keys speichern oder loggen; keine Hintergrundaufträge ohne vorhandene autorisierte Session und ausdrücklich freigegebenes Budget. Nach Neustart AwaitCredentials, wenn Schlüssel fehlt. Der aktuell einzelne mutable AiService darf nicht gleichzeitig mehrere Spieler-Credentials vermischen. Zunächst serialisieren; später isolierte Request-/Session-Kontexte bzw. Worker. API-Berechtigung für persönlichen Kontext prüfen, Player-Text nur als Daten behandeln. Kein Remote-Toolzugriff auf DB durch das LLM.
+### 5.2 Vom lokalen ServerLink zum gemeinsamen Server
+
+**Ist-Stand.** [GameApi](../src/shared/api/game_api.aiml) beschreibt 26 Methoden. [GameServer.distribute](../src/server/game_server.aiml) transportiert über mirror derzeit `join`, `zone_get` und `fragment_submit`. Die übrigen Methoden werden im lokalen Modell über [ServerLink](../src/client/net/server_link.aiml) verwendet. Die folgende Bewertung beschreibt Risiken bei der Erweiterung auf mehrere Benutzer. Sie behauptet keine heute über das Netz erreichbaren privaten Methoden.
+
+| Übergang | Was beim direkten Übertragen schiefgehen kann | Vorgeschlagene Regel |
+|---|---|---|
+| Verbindung → Figur | `join` erzeugt mit dem Zähler `next_id` pro Prozess Werte wie `c1`. [CharacterRepository.fresh_id](../src/server/store/character_repository.aiml) erzeugt separat Speicherplatz-IDs wie `tu_s1_`. Keiner dieser Werte allein belegt Eigentum. | Dauerhafte Charakter-ID mit Konto verknüpfen. Die Verbindung dem berechtigten Charakter zuordnen. Auch nach Neustart, Neuverbindung und Gildenwechsel prüfen. |
+| Speichern → Spielfortschritt | `character_save` nimmt einen Save entgegen. `quests_save` prüft u. a. gleich lange Listen. Das beweist keinen erspielten Fortschritt. | Der Client meldet die Aktion. Der Server prüft Voraussetzungen und Version und berechnet Belohnung, Inventar, Meisterschaft und Weltänderung. Alte Saves nur über einen separaten Import übernehmen. |
+| Auftrag → Ergebnis | [AiPollReq](../src/shared/api/ai_api.aiml) enthält nur `take`. [ai_status / ai_poll](../src/server/api/game_api_server.aiml#L502-L544) greifen auf einen gemeinsamen Dienst zu. Ein fremder Abruf könnte ein fertiges Ergebnis lesen oder verbrauchen. | Status pro `job_id` mit Eigentümer prüfen. Wiederholtes Lesen liefert dasselbe Ergebnis. Die Bestätigung erfolgt getrennt und wiederholbar. Auch ein zweiter Submit bei belegtem Dienst darf kein fremdes Resultat im Status liefern. |
+| Spieler → kostenpflichtiger Auftrag | AiService und PixelLabGateway halten jeweils veränderlichen Auftragszustand. Ein Verbindungsabbruch kann ein Ergebnis oder einen Schlüssel länger als gewollt liegen lassen. | Zunächst je Dienst seriell ausführen. Schlüssel pro autorisiertem Auftrag nur vorübergehend im Speicher halten und bei Abschluss, Ablauf oder Abbruch entfernen. Für die spätere Fernübertragung einen geschützten Kanal vorsehen. |
+| Prüfung → Fakten | `quest_check` übernimmt erfolgreiche Claims. `ai_poll(take)` kann Dialog- und Profilfakten übernehmen. Eine reine Vorschau könnte so bereits die spätere Geschichte verändern. | Validierung gibt ein geprüftes Faktendelta zurück. Erst die bestätigte fachliche Handlung schreibt Fakten. Wiederholte Vorschau und verworfene Entwürfe müssen den Zustand unverändert lassen. |
+
+**Wiederholungen und Kosten.** Die Berechtigung wird aus der Sitzung abgeleitet. Jeder Auftrag trägt einen stabilen Schlüssel je logischer Anfrage. Unteraufträge teilen sich die Grenzen des Hauptauftrags für Tiefe, Anzahl, Zeit, Text und Bilder. Bei Übernahme durch einen neuen Worker steigt `lease_epoch`. Verspätete Ergebnisse einer älteren Epoche dürfen nichts veröffentlichen. Externe Aufrufe laufen außerhalb der Schreibphase.
+
+Geht eine Bestätigung verloren, zuerst gespeicherte Entscheidung bzw. Providerauftrag nachschlagen. Ein Timeout allein erlaubt keinen weiteren kostenpflichtigen Auftrag. Bei ungeklärtem Ergebnis bleibt `reconciling` aktiv, bis Kosten und Ausgang geklärt sind. Nach Neustart ohne autorisierten Schlüssel wartet ein noch benötigter Provideraufruf auf `awaiting_credentials`. Ein anderer Besucher der Zone kann den Auftrag nicht automatisch auf sein Budget übernehmen. Ohne Schlüssel bleibt ein geprüfter lokaler Weg spielbar.
 
 ## 6. Function Cascades für die Spielmechanik
 
@@ -344,11 +382,11 @@ Die vorhandenen Enums EffectTarget und SkillSchool bleiben bestehen. Die folgend
 
 Beispielzeilen (interner numerischer Datensatz): [1, 200] = Radius 2 Tiles; [2, 1, 1, 4] = Status burning auf enemy, 4 Sekunden; [3, 1, 0, 3] = Fokus-Buff auf self, 3 Sekunden. EffectTarget-Ordinals entsprechen dem aktuellen Enum. Diese Zeilen beschreiben keine Lebenspunkte und keinen freien Schaden. Impact wendet das vorhandene Trefferverfahren auf gültige Ziele an; die Anzahl der möglichen Treffer pro Wirkung, Status-Ticks, Reichweite usw. werden streng begrenzt.
 
-Der Server validiert jede einzelne Zeile mit cascade.validate("SkillEffectRow", row). Rückgabe -1 bedeutet gültige Struktur; -2 unbekannter Cascade-Name; ein nichtnegativer Wert zeigt die fehlerhafte Feldposition. Zusätzlich prüft SkillRules Reichweite, Dauer, erlaubte Schule/Element-Kombination, cooldown, Auslösung, Ressourcen und Mehrfachtreffer. i32 allein prüft keine Wertebereiche. On-hit-Procs werden höchstens einmal pro berechtigtem Trefferereignis mit Guard ausgelöst; Proc-Effekte dürfen keine unbeschränkte rekursive Kaskade erzeugen. Das KI-Wire-Format verwendet lesbare Namen und wird mit einem Codec auf die numerischen Zeilen abgebildet; kein blindes Parsen frei formulierter Effekte.
+Der Server validiert jede einzelne Zeile mit cascade.validate("SkillEffectRow", row). Rückgabe -1 bedeutet gültige Struktur; -2 unbekannter Cascade-Name; ein nichtnegativer Wert zeigt die fehlerhafte Feldposition. Ein zusätzlicher Validator soll Reichweite, Dauer, Schule und Element, Cooldown, Auslösung, Ressourcen und Mehrfachtreffer absichern. Heute prüft [SkillValidator](../src/shared/skill/skill_validator.aiml) unter anderem Kanäle, Beträge, Dauer und Tierbudget. [SkillEffects](../src/shared/skill/skill_effects.aiml) begrenzt Summen je Kanal. Die vorgeschlagenen Cascade-Zeilen sind Erweiterungen. Pro Versions-ID genau einen ausführbaren Regelsatz auswählen, damit Legacy-Effekt und Cascade denselben Treffer nicht zweimal anwenden. i32 allein prüft keine Wertebereiche. On-hit-Procs werden höchstens einmal pro berechtigtem Trefferereignis mit Guard ausgelöst; Proc-Effekte dürfen keine unbeschränkte rekursive Kaskade erzeugen. Das KI-Wire-Format verwendet lesbare Namen und wird mit einem Codec auf die numerischen Zeilen abgebildet; kein blindes Parsen frei formulierter Effekte.
 
 ### 6.2 Function Cascade in AIML: Beschreibung und Vorschau
 
-AIML-Test test_cascade_class_render.aiml belegt die Handler-Dispatch- und field()-Mechanik; test_cascade_class_ability_text.aiml belegt verschachtelte Auflösung. Der folgende Ausschnitt illustriert eine Text-Variante mit homogenem list<string>-Carrier. Weitere Handler für StatusKind, EffectTarget, BuffKind und Dauer sind zu ergänzen; hier ausschließlich Opcode-Labels, keine vollständige lokalisierte Skillbeschreibung.
+AIML-Test test_cascade_class_render.aiml belegt die Handler-Dispatch- und field()-Mechanik; test_cascade_class_ability_text.aiml belegt verschachtelte Auflösung. Der folgende Ausschnitt illustriert eine Text-Variante mit homogenem `list<string>`-Carrier. Weitere Handler für StatusKind, EffectTarget, BuffKind und Dauer sind zu ergänzen; hier ausschließlich Opcode-Labels, keine vollständige lokalisierte Skillbeschreibung.
 
 ```yaml
 - class:
@@ -405,7 +443,7 @@ Triggers, Bedingungscodes und Operations sind Engine-Enums; Knoten können vorde
 
 ### 6.4 Kampf ohne HP-Leiste
 
-CombatSupplies und HitRoll sind die Autorität. In der aktuellen Implementierung gibt es MISS, GRAZE, NORMAL, CRITICAL (0–3); getrennte Vorräte für normale, kritische und Streiftreffer entscheiden, wann ein Gegner besiegt ist bzw. flieht. **Besonderheit vorhandener Code:** War critical_max größer als 1 und ist critical auf genau 1 abgesunken, führt der nächste Treffer (einschließlich Graze) zur Niederlage. Diese besondere Finisher-Regel darf ein Modell-A-Refactor nicht versehentlich entfernen. Bestehende Tests und aktuelle Implementierung bei Änderung verbindlich; im ursprünglichen Konzept ist die Regel vereinfacht dargestellt.
+CombatSupplies und HitRoll sind die Autorität. In der aktuellen Implementierung gibt es MISS, GRAZE, NORMAL, CRITICAL (0–3); getrennte Vorräte für normale, kritische und Streiftreffer entscheiden, wann ein Gegner besiegt ist bzw. flieht. **Besonderheit vorhandener Code:** War critical_max größer als 1 und ist critical auf genau 1 abgesunken, führt der nächste Treffer (einschließlich Graze) zur Niederlage. Diese besondere Finisher-Regel darf ein Modell-A-Refactor nicht versehentlich entfernen. Der [Regressionstest](../test/unit/test_combat_state.aiml) unterscheidet den heruntergespielten kritischen Pool vom Startwert 1. Ein Fehlschlag verbraucht in beiden Fällen nichts.
 
 | Profil | Bedeutung |
 |---|---|
@@ -420,12 +458,12 @@ flowchart LR
     Rules --> Dispatch["EffectInterpreter"]
     Dispatch --> Roll["HitRoll"]
     Roll --> Kind{"Trefferklasse"}
-    Kind -->|miss| End["Event / kein Treffer"]
+    Kind -->|miss| End["Kampfergebnis protokollieren"]
     Kind -->|graze| Pools["CombatSupplies.apply"]
     Kind -->|normal| Pools
     Kind -->|critical| Pools
     Pools --> Outcome["Unverändert / besiegt / geflohen"]
-    Pools --> Proc["Zulässige Procs mit Guard"]
+    Outcome -->|erlaubter Auslöser| Proc["Einmal je Auslöser und Ziel prüfen"]
     Proc --> Status["Buff / Brand / Status"]
     Status --> End
     Outcome --> End
@@ -447,6 +485,15 @@ Vorhandenen Skill und CharacterSkills beibehalten; nicht sechs neue Skillschulen
 | 5 | occult | Okkultes |
 
 SkillCatalog/SkillWireCodec bleiben Quelle für Labels und Wire-Konvertierung. Skill enthält bereits school, use, role, element, tier, cooldown, Effekte, Form/Kreatur, Quelle, Story und origin. Erweiterung mit separaten versionierten SkillVariant/SkillRule-Daten. Für veröffentlichte Skill-Definitionen ist eine Variante ein eigenständiges, unveränderbares Ergebnis; der persönliche Mastery-Datensatz verweist darauf. Derselbe Basis-Skill kann unterschiedliche Evolutionspfade nehmen, andere Spieler können eine entwickelte Technik lernen, ohne die individuelle Charakterhistorie zu kopieren.
+
+**Wie schnell lernt man heute?** [SkillRules.deed](../src/shared/skill/skill_rules.aiml) und [LoreRules](../src/shared/skill/lore_rules.aiml) wenden den Fokus unterschiedlich an. Die aktuellen Zahlen stehen in der [Weltbibel](../data/world/world_bible.yaml).
+
+| Lernquelle | Aktuelle Regel | Beispiel bei 60 Fokus |
+|---|---|---|
+| Tat | Nur die zugeordneten Schulen erhalten je `2 × (Fokus + 10)` Hundertstel Praxis. Die Schwelle beträgt `60000 × (1 + bekannte Skills und wartende Einsichten dieser Schule)` Hundertstel. | 140 Hundertstel pro passender Tat, also 429 Taten bis zur ersten Einsicht bei null Startpraxis und leerer Schule. |
+| Fundstück | Die Auswahl gewichtet Schulen mit `Fokus + 10`. Bei sechs Schulen mit Summe 100 ergeben sich 160 Gewichtspunkte. Die Fundchance für die gewählte Schule beträgt `4 + floor(Fokus × 30 / 100)` Promille. | 70/160 Auswahlgewicht und danach 22 ‰ bedingte Fundchance. |
+
+Die bestehenden Gewichte bei der KI-Auswahl beibehalten. Ein gültiger Treffer kann Praxis beitragen, zehn Treffer eines Flächenzaubers dürfen den Lernfortschritt nur nach einer bewusst festgelegten Regel vervielfachen. Für den ersten Vergleich je bestätigter Anwendung höchstens einmal persönliche Meisterschaft gutschreiben. Die getrennte Frage, ob aus dieser Einsicht eine neue Variante entsteht, ändert die Schule nicht.
 
 ### 7.1 Beispiel einer gemeinsamen Progression-Datenform
 
@@ -490,7 +537,7 @@ TeachingAcceptance separat: learner_id, path_id/version, Gewicht in festem Berei
 Pseudocode (keine neue AIML-Syntax):
 
 1. Ein gültiges serverseitiges PracticeEvent aktualisiert persistente aggregierte Mastery (nicht jeden Frame). Missbrauch: Wiederholung ohne Herausforderung, AFK-Farming oder eigene Trigger-Ketten liefern keinen unendlichen Fortschritt.
-2. Bestehende Statistik wählt eine angebotene Schule bzw. Skillquelle mit Fokusgewichten, Charaktergeschichte, Umständen und Pity-/Seltenheitsregeln. Normalisierung nach gesperrten/unzulässigen Optionen; no-op bei leerer Menge.
+2. Lernquelle auswerten. Tat, Fundstück, Lehrer und Quest können unterschiedliche Vorgaben für die Schule haben. Eine bereits bestimmte Schule bleibt erhalten. Der Anteil kreativer Neugenerierungen wird erst innerhalb der gültigen Möglichkeiten entschieden.
 3. Bei erreichtem Meilenstein Kandidaten aus Katalog und Lehre suchen. Standard-Variante verwenden, wenn sinnvoll; für besonders individuelle Weggabelung reservierten AI-Job anlegen.
 4. ContextAssembler liefert nur Basisversion, relevante Regeln, Nutzungsmuster (aggregiert), akzeptierte Lehrer-Richtung, Kultur, freigegebene Facts und erlaubte Weiterentwicklungsoptionen.
 5. KI schlägt SkillDelta vor (z.B. 2-Tile-Flächenimpact als Fireball-Evolution, Brand-Proc oder Fokus-Buff nach Treffer). BalanceValidator prüft School/Element, SkillRule, Cooldown, Anzahl potentieller Treffer, die nachhaltige Wirkung auf getrennte Pools und den Lehrweg.
@@ -498,7 +545,7 @@ Pseudocode (keine neue AIML-Syntax):
 7. Spieler erhält nachvollziehbare Wahl; beim Akzeptieren persönliche Version aktualisieren, lineage-Fakt und Lernereignis schreiben. Andere Mastery-Daten unverändert.
 8. Spieler kann seinen Evolutionsweg als neue TeachingPath-Version anbieten. Verfügbarkeit, Voraussetzungen und Gildenrechte prüfen.
 
-Skill-Fokus ist eine Wahrscheinlichkeitsverteilung und kein unveränderliches Klassensystem. Ein Volk wirkt auf Hintergrund und Zugang, nicht automatisch auf freie Mechanik. Questentscheidungen und akzeptierte Lehre sind relevante Gewichte; keine versteckte Zwangszuordnung. Crafting: Werkzeug/Material/Technik und Kosten-/Qualitätsgrenzen, Rezeptgraph ohne profitable unendliche Schleifen. Harvesting: Ressourcenvorkommen, Standort, Saison, Werkzeug, Respawn/Depletion, Ertrag; kein bloßes Erfinden von Rohstoffen. Beide verwenden das gleiche Mastery-/Lehrpfadmodell, eigene Validierung und visuelle Entwicklung.
+Das gewählte Volk gibt kulturellen Kontext. Questentscheidungen und freiwillige Lehre beeinflussen die Richtung. Crafting prüft Rezept, Werkzeug, Materialverbrauch und Ertrag. Harvesting prüft Vorkommen, Standort und Nachwachsen. Beide verwenden das gemeinsame Mastery-Modell mit eigenen fachlichen Regeln.
 
 ```mermaid
 flowchart TD
@@ -518,7 +565,7 @@ flowchart TD
     Choose -->|ablehnen| End
     Choose -->|annehmen| Commit["Version + persönliche Mastery + Facts"]
     Commit --> Share["Optional: neuen Lehrpfad publizieren"]
-    Share --> Retrieve
+    Share -->|freiwillig angenommen| Future["Einfluss beim nächsten passenden Meilenstein"]
 ```
 
 ## 8. AIML Asset Engine, fachliche Asset Registry und 3D-Platzierungsregeln in 2D-Pixelwelt
@@ -594,7 +641,7 @@ flowchart TD
 
 ### 8.3 Ist-Stand der nativen AIML Asset Engine
 
-Gelesene Quellen: [spec/44_7_asset_registry.md](https://github.com/Pymann/aiml/blob/masterv2/spec/44_7_asset_registry.md), [spec/74_asset_use.md](https://github.com/Pymann/aiml/blob/masterv2/spec/74_asset_use.md), [asset_runtime.h](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.h), [asset_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.cpp), [art_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/art_runtime.cpp). Die Default-Branch des Sprachrepos ist masterv2.
+Gelesene Quellen: [spec/44_7_asset_registry.md](https://github.com/Pymann/aiml/blob/masterv2/spec/44_7_asset_registry.md), [spec/74_asset_use.md](https://github.com/Pymann/aiml/blob/masterv2/spec/74_asset_use.md), [asset_runtime.h](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.h), [asset_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.cpp), [art_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/art_runtime.cpp). Der Standardbranch des Sprachrepos ist `masterv2`.
 
 | Zuständigkeit | In AIML bereits vorhanden | Im Spiel zu ergänzen |
 |---|---|---|
@@ -608,7 +655,7 @@ Gelesene Quellen: [spec/44_7_asset_registry.md](https://github.com/Pymann/aiml/b
 | Asset-use (spec/74) | parameterisierter uses_assets-Decorator, Folder-/Manifest-Auflösung und fehlende Assets als Buildfehler | deklarieren, welche ausgelieferten Assets über dynamische Stems adressiert werden; noch kein automatisches Tree-Shaking oder Depfile voraussetzen |
 | Lifetime | gl.register_texture und gl.tex übergeben Textur in Besitz des Runtime-Caches (disown); keine unabhängigen GPU-Owner | Registry speichert ausschließlich Daten, Monitoring und Budget für GPU/RAM; Cache-Eviction/Hot-Reload nicht als fertig voraussetzen |
 
-Für Bundle-Stems: lowercase/sichere Namen, keine Pfade, keine Dateiendung. Gleichnamige Texturen aus zwei unterschiedlichen Verzeichnissen sind ein Buildfehler; überlappende Roots mit derselben Datei werden dedupliziert. Die Registry von AIML ist **kein** Dienst für serverseitige Suchabfragen zu Baumkronen, Kollisionsregeln oder Lore. Sie beantwortet die technische Frage „Wie löse ich dieses Asset auf und verwende es?“. AionDB beantwortet „Welches Asset ist für diese Spielentscheidung zulässig, und in welcher Version?“.
+Für Bundle-Stems: lowercase/sichere Namen, keine Pfade, keine Dateiendung. Gleichnamige Texturen aus zwei unterschiedlichen Verzeichnissen sind ein Buildfehler; überlappende Roots mit derselben Datei werden dedupliziert. Suchabfragen zu Baumkronen, Kollisionsregeln und Lore übernimmt der fachliche Katalog. Sie beantwortet die technische Frage „Wie löse ich dieses Asset auf und verwende es?“. AionDB beantwortet „Welches Asset ist für diese Spielentscheidung zulässig, und in welcher Version?“.
 
 Das Build-Asset-System in the_unknown ist bereits aktiviert: [exodus-client.json](../exodus-client.json) und [exodus-web.json](../exodus-web.json) deklarieren beide asset_directories: ["assets"]. Der Web-Build verwendet WASM/ASYNCIFY. Der vorhandene AIML Asset-Scanner registriert die Bundle-Stems und prüft statische Aufrufe; Live-Texturen verwenden später denselben technischen Lookup.
 
@@ -634,7 +681,7 @@ flowchart LR
 | Code / Modell | Ist-Verhalten | Erweiterung |
 |---|---|---|
 | [PixelLabGateway](../src/server/pixellab/pixellab_gateway.aiml) | Wang-Tileset-Auftrag, 16 Kombinationen bei 32px, POST und Poll; TileSentence je Terrain in tilesets; BYOK-Key nur während Auftrag | vorhandenen Pfad beibehalten, versionierte AssetRequests für weitere Typen, strengere Prüfungen/Staging vor Publikation; kein GL auf Server |
-| [TileSentence / save_state](../src/shared/player/save_state.aiml) | masks: list<i32>, images: list<string> (PNG Base64) | vorhandener kompatibler Transfer; perspektivisch pro Maske eine immutable FrameRef und separater Blob-Transport |
+| [TileSentence / save_state](../src/shared/player/save_state.aiml) | masks: list<i32>, images: `list<string>` (PNG Base64) | vorhandener kompatibler Transfer; perspektivisch pro Maske eine immutable FrameRef und separater Blob-Transport |
 | [Tileset API](../src/shared/api/tileset_api.aiml) | tileset_get / tileset_order / tileset_poll | keine zweite Tileset-API; generischer Manifest-/Blobzugriff für weitere Assettypen |
 | [TileTextures.login](../src/client/world/tile_textures.aiml) | base64.decode → gl.decode_texture → NEAREST → gl.register_texture(trunk_mask, tex) | gleiche Engine-Schnittstelle für NPCs, Objekte, VFX, Ausrüstung; aus immutable Frame-Mapping laden, Cache-Hit vor Decode |
 | [MapGraphics](../src/client/world/map_graphics.aiml) | ImageGraphics oder PlaceholderGraphics; Methoden liefern Stem, Maße, Richtungs-/Animationsbild; generierte Boden-Sätze werden durch painted_ground gesteuert | RegistryGraphics/Resolver adaptieren; vorhandenes Interface erweitern/kompatibel halten; Stil-Gate statt unkontrolliertem Mix |
@@ -646,7 +693,9 @@ flowchart LR
 
 **Konkrete Ist-Grenzen:** PixelLabGateway.tile_load akzeptiert im gelesenen Code einen TileSentence mit wenigstens einem Bild und speichert per Terrain; für Veröffentlichung eines vollständigen Wang-Satzes zusätzlich Masken 0–15 auf Einmaligkeit/Vollständigkeit, gleiche Bildmaße 32×32, Alpha-/Seam- und Stil-Fit prüfen. Bestehende Maske NW=8, NE=4, SW=2, SE=1 bleibt identisch. TileTextures.login erzeugt jede Textur neu und meldet sie unter trunk_mask an; künftig vor Decoder-Aufruf Cache-Hit nutzen und Stamm/Manifest mit Version binden. MapGraphics.ImageGraphics.painted_ground ist im Code initial 0, da bisher generierte helle Grassätze nicht zur dunklen Haut passten. Die Freigabe darf also nicht nur die Dateidimension bestätigen, sondern auch den konkreten Stil/Referenzsatz. MapView.texture ruft nach gl.tex direkt set_filter auf: für fehlende dynamische Stems vor Verwendung sichere Fallback-Prüfung ergänzen. Dies sind Quelltextbefunde, keine ausgeführten Laufzeittests.
 
-**AssetPrep ist nicht neu zu bauen.** Das vorhandene [Asset-Werkzeug](spec/asset_prep.md) und die Klassen unter [src/shared/assetprep](../src/shared/assetprep) bereiten Sheets, Bodentiles und Einzel-/Animationsbilder bereits auf. PrepOptions (objects/tiles/single, 32er Raster, Palette, Padding, Frames/Boxes) steuert AssetPrep.run. PixelGrid und Downscaler, BackgroundCutter/FringeCleaner, ObjectFinder und PaletteFit übernehmen messbare Bildaufbereitung; PrepItem und PrepReport liefern u.a. Name, Datei, Breite, Höhe, tiles_wide/high, art_width/height, seam und Rastererkennung, dazu manifest.json und Vorschau. Der Curator erhält kompaktes Report/Preview plus AssetNeed, schlägt nur fehlende fachliche Metadaten vor. Das gegenwärtig dateibasierte Tool kann auf dem Server in Staging ausgeführt oder mit einem geprüftem Buffer-Adapter verwendet werden. Keine doppelte Freistellungs-/Downscaling-Pipeline; bereits exakte PixelLab-32px-Tiles nicht unnötig zerschneiden oder umfärben. Animationsframes auf identischem Fuß-/Kontaktpunkt ausrichten (frames/boxes). Fehlende oder zweifelhafte Prep-Ergebnisse nicht als Canon übernehmen.
+**Lückenhafter Kachelsatz als Fehlertest.** `ZoneTravel.new_build` nutzt die einzelne Maske 15 als Hinweis auf einen vorhandenen Satz. Ein dekodiertes Bild mit dieser Maske reicht dafür heute aus. Für das neue Manifest den Satz erst dann aktiv schalten, wenn alle erforderlichen Masken und ihre Versionen verfügbar sind. Bei fehlender Maske 3 den vollständigen kompatiblen Ersatzsatz beibehalten, selbst wenn Maske 15 bereits im Cache liegt. Anschließend den fehlenden Frame gezielt nachladen und erst an einer Bildgrenze umschalten.
+
+**AssetPrep ist nicht neu zu bauen.** Das vorhandene [Asset-Werkzeug](spec/asset_prep.md) und die Klassen unter [src/shared/assetprep](../src/shared/assetprep) bereiten Sheets, Bodentiles und Einzel-/Animationsbilder bereits auf. PrepOptions (objects/tiles/single, 32er Raster, Palette, Padding, Frames/Boxes) steuert AssetPrep.run. PixelGrid und Downscaler, BackgroundCutter/FringeCleaner, ObjectFinder und PaletteFit übernehmen messbare Bildaufbereitung; PrepItem und PrepReport liefern u.a. Name, Datei, Breite, Höhe, tiles_wide/high, art_width/height, seam und Rastererkennung, dazu manifest.json und Vorschau. Der Curator erhält kompaktes Report/Preview plus AssetNeed, schlägt nur fehlende fachliche Metadaten vor. Das gegenwärtig dateibasierte Tool kann auf dem Server in Staging ausgeführt oder mit einem geprüften Buffer-Adapter verwendet werden. Keine doppelte Freistellungs-/Downscaling-Pipeline; bereits exakte PixelLab-32px-Tiles nicht unnötig zerschneiden oder umfärben. Animationsframes auf identischem Fuß-/Kontaktpunkt ausrichten (frames/boxes). Fehlende oder zweifelhafte Prep-Ergebnisse nicht als Canon übernehmen.
 
 ```mermaid
 flowchart TD
@@ -732,6 +781,8 @@ Für dynamisch ausgewählte **mitgelieferte** Texturen kann die bestehende Asset
 
 Der Rückgabestem wird an bestehende MapGraphics/SkillFx weitergegeben; z.B. gl.tex(stem) erst nach erfolgreicher Registrierung. Bei fehlendem Frame einen kompatiblen Bundle-/Placeholder-Stem ausgeben, nicht einen erfundenen oder ungeprüften @art-Stem. Das Cache-Hit-API bedeutet „bereits gecacht“, nicht „Bundle-Datei existiert“. Bundle-Stems auflösen über vorhandene Asset Registry, nicht aus gl.has_texture==0 auf Nichtexistenz schließen. Vermeide paralleles Decode/Overwrite desselben Hash-Stems: asset_runtime.cpp schreibt bei register_texture in g_tex_cache und disown-t die Textur, aber ersetzt keinen persistierten Blob und implementiert keine sichere Eviction alter Einträge. Keine wiederholte Registrierung mit neuem Handle, keine manuelle Freigabe registrierter Shared-Handles, keine Überschreibung von Bundle-/Placeholder-Stems. Der vorgeschlagene Single-Flight-Adapter schützt vor redundanten Dekodierungen/Registrierungen; er ist kein weiterer GPU-Cache. Null-/Decode-Fehler, Kontextverlust/Neustart und native/WASM-Lasttest separat prüfen.
 
+**Wichtiger Grafiktest für den Feuerball.** [SkillVisual.kind_of](../src/client/world/skill_fx.aiml) wählt nach Heilung und Verlangsamung für `area` oder `group` pauschal `FxKind.acid`. Erst danach wird elementarer Schaden zum Feuerball. Ein Feuerball mit Flächenziel kann deshalb Säure zeigen. Das betrifft die Anzeige und beweist keinen Giftschaden. [test_skill_fx](../test/unit/test_skill_fx.aiml) enthält bereits Gift auf Fläche und Feuer auf Einzelziel. Ergänzen sollte man Feuer auf Fläche, Frost auf Einzelziel und Feuer ohne passendes Bild. Zuerst eine bestätigte VFX-Referenz der Skill-Version auswerten, sonst Element und Wirkung gemeinsam mit der Zielform prüfen. Als Ersatz einen neutralen, räumlich korrekten Gefahrenbereich anzeigen. Eine größere Reichweite oder Fläche kommt ausschließlich aus der bestätigten Spielregel.
+
 ### 8.6 Asset-Manifest, Transport und Animation im MMO
 
 - **Server/Import:** AionDB speichert versionsgebundene AssetFrameRefs, fachliche AssetRecord-/Spatial-/Socket-Daten, BinaryManifest und status; Dateien/Blobs hashadressiert (bestehende tilesets Base64 als kompatibler Übergang). Nach validierter Staging-Ausgabe persistieren, atomar Metadaten/Manifest zugänglich machen. Headless Server validiert Bilddaten mit AssetPrep/Image-Operationen, nie GPU-Texturen.
@@ -753,18 +804,25 @@ sequenceDiagram
     participant V as MapView / SkillFxView
     S->>D: Version + FrameRef + Hash veröffentlichen
     S-->>C: Zone/Skill und Manifest-Referenz
+    C->>C: Version und Zugriffsrecht prüfen
     C->>E: gl.has_texture(art-stem)
     alt Runtime-Stem bereits geladen
         E-->>C: Cache-Hit
     else Runtime-Textur fehlt
-        C->>D: Autorisierte geprüfte Blob-Bytes abrufen
-        D-->>C: Kodierte Bytes
-        C->>C: Hash/Länge/Format/Version prüfen
-        C->>E: gl.decode_texture + NEAREST
-        C->>E: gl.register_texture(stem, tex)
+        C->>S: Blob per Frame-Referenz anfordern
+        S->>D: Nach Autorisierung Bytes lesen
+        D-->>S: Kodierte Bytes
+        S-->>C: Kodierte Bytes
+        C->>C: Hash, Länge, Format und Version prüfen
+        opt Prüfung erfolgreich
+            C->>E: gl.decode_texture
+            opt Textur gültig
+                C->>E: NEAREST und gl.register_texture
+            end
+        end
     end
     C-->>V: Gültiger Stem oder kompatibler Fallback
-    V->>E: gl.tex(stem)
+    V->>E: gl.tex mit aufgelöstem Stem
     E-->>V: Gemeinsamer Texturhandle
 ```
 
@@ -772,7 +830,11 @@ sequenceDiagram
 
 WorldFragment/ZonePlan bleiben Eingabegrenze der Weltgeneration; der Generator erhält semantische Orte/Bedarfe, nicht LLM-Tile-Koordinaten. RegionPlanner kennt Biome, Völker, Königreiche und deren Kapazitätsgrenzen. Königreiche sind begrenzte, zusammenhängende Gebiete mit politischen Beziehungen, nicht pro Spieler neue Reiche. Eine Welt hat versionierte Regionen und Portal-Endpunkte; ein Portal verknüpft freigegebene Welt/Zonen-IDs. Beidseitige bzw. gerichtete Übergänge, Spawn-Punktvalidierung und Berechtigungen prüfen; kein willkürliches Teleportieren.
 
-Eine noch nicht existierende Zielzone wird über einen deterministischen Schlüssel (world_id + grid coordinate / realm ID) reserviert. Bei gleichzeitiger Erkundung nur ein GenerationJob; andere Spieler warten oder nutzen den bestehenden Ort. Publizierte Weltinhalte sind grundsätzlich für alle berechtigten Spieler sichtbar, persönliche Questschritte und Entscheidungen sind nur für den jeweiligen Charakter wirksam. Konflikte um einmalige Weltzustände werden vom Server seriell entschieden und den persönlichen Episoden als aktueller Canon übergeben. Persönliches Rätsel kann in gemeinsamem Raum über individuelle Interaktionsflags oder klar abgegrenzte Instanz laufen; gemeinsame Rätsel haben atomaren gemeinsamen Zustand.
+**Zwei vorhandene Wege müssen zusammengeführt werden.** [ZoneTravel.new_build](../src/client/world/zone_travel.aiml) erzeugt ein Fragment lokal, setzt den Ausgang und kann die neue Zone direkt betreten. Im getrennten RPC-Pfad prüft [GameApiServer.fragment_submit](../src/server/api/game_api_server.aiml) zuerst, ob der Ausgang bereits vergeben ist. In diesem Fall liefert er die bereits bestehende Ziel-ID zurück. Ein lokaler Entwurf darf im MMO erst nach dem Abgleich spielwirksam werden. Auch der zweite Client lädt über `zone_get` die bestätigte Zone einschließlich Rückweg und verwirft widersprechende lokale Vorschläge. Fortschritt und Loot gehören zur bestätigten Version. Den Auftrag für teure Varianten erst nach der Reservierung auslösen.
+
+Im aktuellen [Layers-Modell](../src/shared/world/layers.aiml) verbinden Portale Zonen derselben Ebene, Tore führen in eine andere Ebene. [Welten und Portale](spec/world_and_portals.md) entwirft zusätzlich Reisen zwischen Realms. Die Übergangsdaten sollten kenntlich machen, ob sich nur Zone, Ebene oder die zuständige Welt ändert. Eine andere Ebene im selben Realm braucht keine Übergabe des Inventars an einen zweiten Server.
+
+Als Reservierung für einen offenen Ausgang bietet sich `(realm_id, from_zone_id, direction)` an. Der vorhandene [Zonenvertrag](../src/shared/world/zone.aiml) verwendet `realm_id`. Die Bezeichnung `world_id` in den vorgeschlagenen Tabellen meint denselben Weltbezug. Falls später mehrere Zugänge dieselbe Zielkoordinate erschließen, zusätzlich deren kanonische Ziel-ID gemeinsam prüfen. Bei gleichzeitiger Erkundung nur ein GenerationJob; andere Spieler warten oder nutzen den bestehenden Ort. Publizierte Weltinhalte sind grundsätzlich für alle berechtigten Spieler sichtbar, persönliche Questschritte und Entscheidungen sind nur für den jeweiligen Charakter wirksam. Konflikte um einmalige Weltzustände werden vom Server seriell entschieden und den persönlichen Episoden als aktueller Canon übergeben. Persönliches Rätsel kann in gemeinsamem Raum über individuelle Interaktionsflags oder klar abgegrenzte Instanz laufen; gemeinsame Rätsel haben atomaren gemeinsamen Zustand.
 
 | Definitionsmodell (Vorschlag) | Inhalt | Verweise |
 |---|---|---|
@@ -801,7 +863,9 @@ Eindeutige Episode bedeutet mehr als neue Namen oder zufällige IDs. Aktualisier
 1. Exaktes, kanonisches Struktur-Fingerprint über geordnete Ziele/Schritte, entscheidende Beziehungen, Voraussetzungen, Verzweigung, Konflikt, Kontextklassen; volatile generierte IDs/Prosa werden entfernt bzw. auf Rollen normalisiert. Reihenfolge von Schritten erhalten, nur tatsächlich ungeordnete Mengen sortieren. Hash algorithm_version + canonical encoding.
 2. Ähnlichkeitssignatur (z.B. normalisierte Ziel-/Beziehungs-/Mechanik-Tags, später optional semantischer Vektor) erkennt minimale Umformulierungen trotz abweichendem Hash. Schwellwerte anhand Fixture-Korpus bestimmen, keine absolute semantische Garantie versprechen.
 
-Globale Ledger-Schlüssel für einmalige Nicht-Standardquests, unabhängig von Realm/Spieler, sofern Einmaligkeit spielweit gilt. Wiederholbare Standardquest-Typen erhalten explizite Markierung und eigene Cooldown-/Reward-Regeln. Einzigartige Quest reservieren, nochmals gegen aktuellen Canon und Ledger prüfen, zusammen mit persönlichem Episode-Datensatz veröffentlichen. Andere Spieler dürfen den entstandenen Ort, Gegner oder freigeschaltete Handlungsoptionen erleben, aber nicht denselben individuellen Questablauf erhalten. Vorhandene NPC-/Asset-/Monster-Definitionen zu reuse ist ausdrücklich erlaubt und erwünscht. Persönlicher Questverlauf privat; globale Einmaligkeitsabfrage verwendet abstrahierte Fingerprints, keine privaten Prosa-/Merkmalsdaten.
+**Vorschlag für die Vergabe.** Die Einmaligkeit individueller Episoden gilt über alle Welten. Die verbindliche Entscheidung fällt beim ersten sichtbaren Angebot. Bis dahin kann eine kurzlebige Reservierung ungenutzter Entwürfe auslaufen. Ein sichtbares Angebot behält seine Episoden-ID auch nach Ablehnung oder Abbruch. Wiederaufnahme und Gruppenbeitritt wenden dieselbe Episode an. Bei Wechsel des Fingerprint-Verfahrens historische Abdrücke neu berechnen oder während der Umstellung beide Versionen vergleichen. Ein anderer Versionspräfix allein würde alte Quests erneut zulassen.
+
+Wiederholbare Standardquest-Typen erhalten explizite Markierung und eigene Cooldown-/Reward-Regeln. Einzigartige Quest reservieren, nochmals gegen aktuellen Canon und Ledger prüfen, zusammen mit persönlichem Episode-Datensatz veröffentlichen. Andere Spieler dürfen den entstandenen Ort, Gegner oder freigeschaltete Handlungsoptionen erleben, aber nicht denselben individuellen Questablauf erhalten. Orte, Figuren und Gegner können wiederkehren. Die globale Prüfung erhält abstrahierte Fingerprints. Den persönlichen Verlauf sieht nur der berechtigte Spieler.
 
 ```mermaid
 flowchart TD
@@ -816,43 +880,61 @@ flowchart TD
     Can --> Standard{"Standardquest?"}
     Standard -->|ja| Rules["Wiederholungsregeln"]
     Standard -->|nein| Finger["Globaler Fingerprint + Ähnlichkeitscheck"]
-    Finger -->|Duplikat| E
+    Finger -->|Duplikat| Budget{"Weitere Variante im Budget?"}
+    Budget -->|ja| E
+    Budget -->|nein| Defer["Angebot vertagen oder explizite Standardquest"]
     Finger -->|neu| Reserve["Fingerprint reservieren"]
     Reserve --> Commit["Atomar Episode publizieren"]
-    Rules --> Commit
+    Rules -->|zulässig| Commit
     Commit --> Personal["QuestState pro Charakter"]
-    Personal --> WorldEvent["Freigegebene Weltänderung"]
+    Personal -->|öffentliche Folge separat geprüft| WorldEvent["Freigegebene Weltänderung"]
     WorldEvent --> Shared
 ```
 
-## 10. Datenbanken: Was Pymann/aiml bereits bietet
+## 10. Datenbanken und Haltbarkeit
 
-**Empfehlung: AionDB v1 als primäre Datenbank, keine zusätzliche Datenbank im MVP.** Die Sprachspezifikation enthält bereits native typisierte Speicher, sekundäre Indizes, Vektorsuche und zeitbasierte Daten. the_unknown nutzt AionDB heute bereits für JSON-KV; zuerst konsolidieren statt ersetzen.
+**Empfehlung für die erste Fassung.** Die vorhandenen JSON-KV-Sammlungen und typisierten Indizes eignen sich als Startpunkt für Kataloge und Suchdaten. Für dauerhafte gemeinsame Änderungen an Inventar, Questvergabe, Weltverbindungen oder Belohnungen ist die Speicherentscheidung offen. Schon ein einzelner Serverprozess kann zwischen zwei Schreibvorgängen abbrechen. Die bisherige Empfehlung, erst bei mehreren Servern einen transaktionalen Speicher zu prüfen, greift deshalb zu kurz.
 
 | Bedarf | AIML-/Speicher-Technik | Einsatzentscheidung |
 |---|---|---|
-| Existierende Persistenz | Kv<string:string> im AionBackend | Beibehalten, kompatible API |
-| Neue registrierte Definitionen | Kv<string:Model> + db_indexed | Schrittweise nutzen, bevorzugt native Server |
+| Existierende Persistenz | `Kv<string:string>` im AionBackend | Beibehalten, kompatible API |
+| Neue registrierte Definitionen | `Kv<string:Model>` + db_indexed | Schrittweise nutzen, bevorzugt native Server |
 | Welt-/Beziehungsgraph | Indexed RelationRecord + begrenzte Adjazenzabfragen | Kein separates Neo4j erforderlich |
 | Keyword-/Tag-RAG | KV, Indexfelder, vorhandener KeywordSieve | Standard |
-| Semantische Ähnlichkeit | VecStore (HNSW, spec/31) | Optional nach Messung, mit Embedding-Provider |
-| Positions-/Kampfkomponenten | Store<T>, column/row, db.run_system | Optional für Hot Loop/ECS; Benchmark zuerst |
-| Telemetrie/Replays | TimeSeries<T> | Optional, nicht Autorität für fachliche Commits |
+| Semantische Ähnlichkeit | VecStore mit linearer Kosinussuche im geprüften Stand | Optional nach Messung, mit Embedding-Provider |
+| Positions-/Kampfkomponenten | `Store<T>`, column/row, db.run_system | Optional für Hot Loop/ECS; Benchmark zuerst |
+| Telemetrie/Replays | `TimeSeries<T>` | Optional, nicht Autorität für fachliche Commits |
 | Grafiken | Bestehende AIML Asset Registry/Runtime für Bundles und GPU-Cache; content-addressed Bilddatei, Manifest in KV; später Objektstore/CDN | Bestehende tilesets Base64 kompatibel lassen; neue Binärdaten nicht in Prompts, GL-Handles nie in DB |
 | Cache | Bestehende ai_cache + begrenzte In-Memory-Caches | Keine zusätzliche Redis-Instanz im MVP |
-| Multi-Host / Sharding | Später PostgreSQL oder anderer getesteter transaktionaler Host-Store | Nur bei messbarem Bedarf an mehreren unabhängigen Schreibern bzw. Remote-Durability |
+| Verbindliche Änderungen über mehrere Schlüssel | Transaktionsfähiger Speicher, z. B. PostgreSQL über einen noch zu prüfenden Adapter, oder nachweislich haltbares Journal mit Wiederanlauf | Vor Freigabe von dauerhafter Questvergabe und Besitzwechsel entscheiden, auch bei nur einem Server |
 
-AionDB2 ist laut spec/31 §11 eine separate, explizit opt-in Engine-Linie; nicht als bereits produktionsreif oder notwendiger Ersatz voraussetzen. Kein externer Graph- oder Vektor-Server nur aus Architekturmode. db.reload_kv ist kein Replikationsprotokoll. Kein natives Text-Embedding aus VecStore ableiten; Encoder separat. Bei mehreren Realm-Prozessen entweder klar partitionierte Einzelautorität je Realm plus zentraler Episode-/Identitätsautorität, oder explizit getesteter verteilter Speicherdienst. Nicht mehrere Prozesse unkoordiniert auf denselben Dateipfad schreiben lassen.
+AionDB2 wird in spec/31 §11 separat beschrieben. Die Planung stützt sich auf das bestehende Backend. `db.reload_kv` kann persistierte Daten neu lesen. Für mehrere Realm-Prozesse bleiben die Schreibzuständigkeiten und der Konfliktschutz gesondert zu lösen. Jeder Realm braucht eine eindeutige Schreibzuständigkeit und spielweit eindeutige Episoden brauchen eine gemeinsame Vergabestelle.
 
 ### 10.1 Ist-Situation und Persistenzlücke
 
-In [AionBackend](../src/server/store/aion_backend.aiml) sind im eingesehenen Stand sieben native Collections fest verdrahtet: characters, character_zones, quest_books, character_index, tilesets, ai_cache, world_zones. Die [Storage-Spezifikation](spec/server_storage.md) beschreibt darüber hinaus u.a. chronicles, character_facts, ai_usage. Diese Diskrepanz ist ein Prüfpunkt: vor Erweiterung durch Native-Server-Integrationstest feststellen, dass alle genutzten Collection-Namen akzeptiert und nach Neustart korrekt geladen werden; Slot-Mapping/Backend entsprechend vervollständigen. Unbekannte Collection wird derzeit geloggt und nicht stillschweigend geöffnet. MemoryBackend / DeviceBackend können das Verhalten verdecken. Dies ist eine Feststellung am Quelltext, kein bereits reproduzierter Laufzeitfehler.
+Der feste Verteiler in [AionBackend](../src/server/store/aion_backend.aiml) kennt sieben Namen. Das sind `characters`, `character_zones`, `quest_books`, `character_index`, `tilesets`, `ai_cache` und `world_zones`. Für einen unbekannten Namen liefert `slot` nach einer Fehlermeldung −1, `read` liefert einen leeren String und `write` sowie `remove` erreichen keinen Store. Vier weitere Namen werden im Spielcode tatsächlich verwendet.
+
+| Fehlender Name | Aufrufer | Wirkung bei Nutzung dieses Adapters |
+|---|---|---|
+| `character_facts` | [CharacterRepository](../src/server/store/character_repository.aiml) | Fakten fehlen beim nächsten Lesen. Eine Migration aus einem alten Save kann die einzige Kopie entfernen. |
+| `chronicles` | [ChronicleKeeper](../src/server/ai/chronicle_keeper.aiml) | Der RAG-Kontext verliert die bisherige Chronik. |
+| `guilds` | [GuildKeeper](../src/server/guild/guild_keeper.aiml) | Änderungen am gemeinsamen Gildenstand überleben im betroffenen Speicherpfad keinen Neustart. |
+| `ai_usage` | [TokenLedger](../src/server/ai/token_ledger.aiml) | Der Verbrauch je Auftragsart lässt sich über diesen Adapter nicht fortschreiben. |
+
+**Kritischer Migrationspfad.** [GameApiServer.facts_move](../src/server/api/game_api_server.aiml#L165-L183) kann das ursprüngliche `state.facts` leeren und den Save schreiben, selbst wenn das Ziel fehlt, die Validierung fehlschlägt oder bereits abweichende Fakten existieren. Auch `character_save` leert die Liste. `facts_for` kann eine erfolgreiche Übergabe melden, obwohl der Adapter keine Speicherung bestätigt. Das ist ein Befund aus dem Quellcode. Welche Spielstände diesen Pfad bereits durchlaufen haben, ist unbekannt. Die aktuelle Remote-API stellt die meisten dieser Funktionen noch gar nicht bereit.
+
+**Reihenfolge der Reparatur als Vorschlag**
+
+1. Vor dem ersten migrierenden Laden eine wiederherstellbare Kopie anlegen. Alle elf Namen zentral erfassen und beim Start mit den Fähigkeiten des Backends vergleichen. Fehler, fehlender Schlüssel und leere Liste brauchen unterscheidbare Ergebnisse.
+2. Quellversion mitführen, Eingabe prüfen und nur in ein leeres oder bereits inhaltsgleiches Ziel übernehmen. Bei Konflikt beide Fassungen behalten. Fehler über Repository und API an den Aufrufer weitergeben.
+3. Am Ziel Inhalt und Version nach dauerhaft bestätigtem Schreiben überprüfen. Erst dann darf die alte Kopie in einem getrennten, wiederholbaren Schritt entfernt werden. Bis dahin gilt die alte Version, auch auf allen Save-Pfaden. Ein Read direkt nach Write im selben Prozess reicht als Haltbarkeitsnachweis nicht aus.
+4. [test_server_storage](../test/unit/test_server_storage.aiml) prüft u. a. Tilesets und zwei ServerCore-Instanzen im selben Prozess. Ergänzend Prozess A schreiben und beenden, Prozess B auf demselben Datenpfad lesen lassen. Für jeden Namen Schreiben, Ändern, Löschen, Neustart sowie gescheiterte Übernahme prüfen. Der [Server-Smoke-Test](../src/server/server_main.aiml) mit positivem `TU_TICKS` benutzt den Arbeitsspeicher.
 
 AionBackend bleibt nativer Host-Import; Client/WASM darf nicht davon abhängen. DataStore/KvBackend behalten ihren öffentlichen Vertrag. Ein RegistryStore als vorgeschlagener Fachadapter hält neue typisierte Handles, mit gleicher fachlicher Semantik im Memory-/Testadapter. Browser-/DeviceBackend dient lokalem/offline Prototyp, nicht als MMO-Serverautorität.
 
 ### 10.2 Collection-Schema (Zielbild)
 
-Alle Namen unten sind neue physische Namensvorschläge mit Präfix tu_v2_, keine Aufforderung, vorhandene Stores unter gleichem Namen mit anderem Typ neu zu öffnen. K = string; V = Model. Tabelle bezeichnet logische Entities (ein MVP kann mehrere fachliche Records zunächst im bestehenden JSON-Adapter führen, später typisieren). Schlüssel deterministisch und delimiter-sicher kodieren. Sekundärindex nur für tatsächlich häufige Abfragen; enum key bei Bedarf als validiertes i32/string-Feld materialisieren. Version-IDs referenzieren immutable Inhalte.
+Die Tabelle ist ein Katalog möglicher Datenmodelle für spätere Ausbaustufen. Zunächst nur die Daten für einen spielbaren Durchlauf anlegen. Das Präfix `tu_v2_` ist ein Vorschlag für neue AionDB-Sammlungen. Bestehende Namen und Typen zusammenhalten. Welche Daten nur eine wiederherstellbare Sicht sind, hängt von der Wahl des verbindlichen Speichers in Abschnitt 10.5 ab. Die Indexspalte nennt geplante Suchfelder. Erst nach Ergänzung eines Feldes und seiner `db_indexed`-Markierung im jeweiligen Model ist die Abfrage verfügbar. Schlüssel eindeutig kodieren.
 
 | Suffix | KV-Key | Value | Wichtige sekundäre Indizes / Scope |
 |---|---|---|---|
@@ -908,8 +990,9 @@ flowchart LR
     Vec[("optional VecStore")] -. Kandidaten-IDs .-> RAG
     Typed --> Manifest[("Asset Manifest")]
     Manifest --> Files[("Asset-Binaries")]
-    Events["Commit / Event / Outbox"] --> Typed
-    R --> ECS[("optional Store<T> transient")]
+    Writer["Entscheidung aus 10.5"] --> Events["Bestätigte Ereignisse und Outbox"]
+    Events -->|aktualisieren| Typed
+    R --> ECS[("optionaler ECS-Speicher")]
     R --> TS[("optional TimeSeries Telemetrie")]
 ```
 
@@ -944,18 +1027,20 @@ Spec/31 §6 und spec/45 beschreiben genau diesen Ansatz. Illustrativer Ausschnit
             - return: { call: [<.asset_versions.findings_by, "tags", tag] }
 ```
 
-Query-Beispiel: Kandidatenlisten für kind_key = "fence", style_id = "forest_village", tags = "socket_x" schneiden, visibile/published prüfen, danach exakt räumliche Kompatibilität, Ranking und Top-K. Indexfeldnamen müssen Literale sein. db_indexed auf string, i32, i64, list<string> (letzteres Mitgliedschaft), lower-Modus für Suchbegriffe. Keine range-/complex-join-Annahme. Möglichst früh kleine Key-Listen bilden, dann nur benötigte Records abrufen, Borrow-Lebensdauer/Handle-Eigentum (spec/31, spec/61) beachten, keine Ref über Löschung/Reload/await. Get-copy nur für benötigte unabhängige Kopien. Für eine 1:1-Zuordnung steht finding_by mit unique:true zur Verfügung, aber der Index ist last-writer-wins: **kein Ersatz für Unique-Constraint oder atomare Reservierung**.
+Query-Beispiel: Kandidatenlisten für kind_key = "fence", style_id = "forest_village", tags = "socket_x" schneiden, Sichtbarkeit und Freigabe prüfen, danach exakt räumliche Kompatibilität, Ranking und Top-K. Indexfeldnamen müssen Literale sein. db_indexed auf string, i32, i64, `list<string>` (letzteres Mitgliedschaft), lower-Modus für Suchbegriffe. Keine range-/complex-join-Annahme. Möglichst früh kleine Key-Listen bilden, dann nur benötigte Records abrufen, Borrow-Lebensdauer/Handle-Eigentum (spec/31, spec/61) beachten, keine Ref über Löschung/Reload/await. Get-copy nur für benötigte unabhängige Kopien. Für eine 1:1-Zuordnung steht finding_by mit unique:true zur Verfügung, aber der Index ist last-writer-wins: **kein Ersatz für Unique-Constraint oder atomare Reservierung**.
 
 Beziehungen (Graph-RAG): RelationRecord enthält from_id/to_id, predicate_key, scope_key, Gültigkeitsintervall, Fact-ID, Provenienz und Version; Index by from_id und to_id. Für z.B. "dieser NPC ist Lehrer einer Gilde in Königreich X" zwei bis drei begrenzte Hops, filtriert nach Sichtbarkeit und Gültigkeit. Erreichbarkeit von Portalen und Rätseln über eigene deterministische Graphalgorithmen.
 
 ### 10.4 VecStore optional ohne externe Vektordatenbank
 
-Erst aktivieren, wenn die strukturierte Suche bei Lore-/Quest-Ähnlichkeit oder semantischer Assetsuche zu viele relevante Kandidaten verfehlt. VecStore ist als native HNSW-Suche dokumentiert. Ein Text- oder Bild-Encoder erzeugt list<f32>; Encoder-ID und Dimensionszahl fixieren, Änderungen erzeugen einen neuen Index und Backfill. Das folgende Beispiel nutzt bewusst die 128-Dimensionen aus der AIML-Spezifikation, nicht eine behauptete Eigenschaft eines bestimmten Embedding-Modells.
+Die [Spezifikation zu AionDB](https://github.com/Pymann/aiml/blob/masterv2/spec/31_db_integration.md) beschreibt HNSW. In der geprüften [Runtime-Funktion aiml_db_vec_search](https://github.com/Pymann/aiml/blob/da1a2c88596b25deb9de69a4579de506672dd8fe/src/sys/db_runtime.cpp#L3247-L3271) hält die Suche den Mutex des Stores, berechnet für jeden Vektor eine Kosinusähnlichkeit und sortiert die besten Treffer mit `partial_sort`. Ein kleineres K reduziert die Ausgabe, der Aufwand für die Vergleiche wächst weiter mit Anzahl und Dimension aller Vektoren im Store. Separate, zugelassene Suchräume klein halten. Für die Spielwelt zunächst IDs, Tags, Fakten und begrenzte Beziehungsabfragen verwenden.
+
+**Entscheidung anhand eines Vergleichs.** Für denselben Satz bekannter Quest-Dubletten und Lore-Fragen die Treffer unter den ersten K, fälschlich abgelehnte neue Episoden, Wartezeit am 95. Perzentil unter gleichzeitiger Last, Speicher und zusätzliche Kosten je veröffentlichter Episode messen. Nur bei nachweisbarem Mehrwert aktivieren. Vektoren aus verschiedenen Encodern und privaten Sichtbereichen trennen. Die folgende Dimensionszahl ist ein Beispiel. Die [Compilerregistrierung](https://github.com/Pymann/aiml/blob/da1a2c88596b25deb9de69a4579de506672dd8fe/src/core/builtin_registry.cpp#L6743-L6768) erwartet die Dimension als zweites Argument.
 
 ```yaml
 # innerhalb einer nativen, zentralen Öffnungsmethode
 - decl: [lore_index, VecStore]
-- set: [lore_index, { call: [db.open_vec, "tu_lore_example_v1", {dims: 128}] }]
+- set: [lore_index, { call: [db.open_vec, "tu_lore_example_v1", 128] }]
 # embed und query_vec: geprüfte list<f32> desselben Encoders
 - call: [lore_index.set, "fact_42_v1", embed]
 - decl: [candidates, list<VecResult>, { call: [lore_index.search, query_vec, 8] }]
@@ -963,35 +1048,41 @@ Erst aktivieren, wenn die strukturierte Suche bei Lore-/Quest-Ähnlichkeit oder 
 
 Nur Kandidaten-IDs verwenden; danach Canon-Record laden, Autorisierung, Version und Relevanz prüfen. Öffentliche und private Indizes logisch oder physisch getrennt; keine globale unautorisierte Einbettung persönlicher Chronik, nicht auf Postfilter allein verlassen. Bei Löschung/Ablösung Index nachführen (Outbox/Rebuild), Embedding-Budget gesondert, Persistenz/Recovery und unterstützte APIs konkret testen. Kein semantischer Index als alleinige Faktenautorität oder absolute Duplikatsperre.
 
-### 10.5 Transaktionen und Crash-Konsistenz
+### 10.5 Transaktionen und Wiederanlauf
 
-AionDB spec/31 §5 beschreibt db.begin, db.commit, db.rollback. Bevor auf atomare Multi-Store-Transaktionen über typisierte KV, sekundäre Indizes und Event-Daten vertraut wird, diese Semantik mit genau der genutzten Runtime und unterschiedlichen Crash-Punkten beweisen. Spec/31 §10 unterscheidet atomare Einzeloperation von nichtatomaren Folgen (has/set). Deshalb eine serverseitige Single-Writer-CommitQueue bzw. geeigneter kurzer Lock für Reservierung und Recheck. Keine Netzwerk-API unter Lock. Kein Vertrauen in unique:true als Integritätsregel.
+**Entscheidende Abweichung von spec/31 §5.** Im [Compiler auf da1a2c8](https://github.com/Pymann/aiml/blob/da1a2c88596b25deb9de69a4579de506672dd8fe/src/core/builtin_registry.cpp#L6810-L6826) zeigen `db.begin`, `db.commit` und `db.rollback` auf dieselbe Funktion, die lediglich 0 zurückgibt. `db.checkpoint` hat eine eigene Implementierung. Eine erfolgreiche Rückgabe der drei Platzhalter belegt keinerlei Rücknahme oder gemeinsame Haltbarkeit. Auch ein einzelner Schreiber, ein Lock oder `unique: true` allein schützt nicht vor einem Abbruch zwischen Schreibvorgängen.
 
-CommitProposal enthält erwartete Versionsstände, Reserve-Keys, neue Versionen, Facts/Relations, persönliches State-Delta, BinaryManifest und Outbox-Ereignisse. Exakte Canon-/Ledger-Prüfung erneut unmittelbar vor Commit; Folgejobs erst nach Commit-Erfolg. Asset-Dateien zuvor vollständig und hashgeprüft an dauerhaften Ort verschieben, dann Manifest sichtbar machen. Unreferenzierte staged Blobs später geregelter Garbage Collector.
+**Konkretes Beispiel.** [WorldService.fragment_attach](../src/server/world_service.aiml) setzt beide Zonen im Speicher und ruft `persist` für das neue Ziel und danach für den Ursprung auf. `persist` pflegt zudem `world_zones/_index` separat. Nach einem Abbruch sind eine unsichtbare Zone oder eine Verbindung mit nur einem Ende denkbar. Der maßgebliche Schlüssel für den aktuellen Übergang ist die Ausgangskante aus `realm_id`, `from_zone_id` und `direction`. Zwei Anfragen können verschiedene neue Zonen-IDs vorschlagen und trotzdem um denselben Ausgang konkurrieren.
 
-Wenn zusammengesetzte Transaktionen nicht nachgewiesen sind: versionierte staged immutable Daten + durable CommitManifest (pending/committed), Leser sehen nur committed-Versionen; Reservations-Ownership und Idempotency-Recovery eindeutig, Sichtbarkeitszeiger / state updates müssen denselben geprüften Veröffentlichungsmechanismus nutzen. Alle beteiligten Lesewege müssen diesen Marker beachten, auch sekundäre Indizes. Bei unklarer Recovery Schreiben anhalten, nicht zwei Episoden anlegen. Outbox für Event-Verteilung nach Persistenz; Consumer deduplizieren Event-ID. Event-Log geordnete Sequenz je Scope, keine unbeschränkte Rohtelemetrie. TimeSeries optional fürs Debugging, nicht verpflichtend für die fachliche Transaktion.
+| Option | Eignung und verbleibende Arbeit |
+|---|---|
+| Ein Schreiber je Welt mit dauerhafter Folge geprüfter Entscheidungen | Jeder Eintrag enthält Vorgangs-ID, Sequenz, erwartete Versionen, Ergebnis und betroffene Änderungen. Bestätigung erst nach nachweislich haltbarem Eintrag. Inhalte und Indizes müssen sich daraus wiederherstellen lassen. Reihenfolge, unterbrochene Schreibvorgänge, Prüfsummen, Speicherfehler, Sicherung und Wiederanlauf sind Entwicklungsaufwand. Für globale Fingerprints und Transfers braucht es zusätzlich eine eindeutige Zuständigkeit über Weltgrenzen. |
+| Transaktionsfähiger Speicher für verbindliche Änderungen | Zonenpaar, Versionen, Vergabe oder einzelne Belohnung sowie zugehörige ausstehende Ereignisse je Vorgang in einer Transaktion sichern. Integration, Rücknahme, Konkurrenz und Betrieb testen. AionDB kann abgeleitete Kataloge weiter bedienen. Eine zweite unabhängig beschreibbare Kopie derselben Fakten vermeiden. |
+
+**Vorschlag für die Entscheidung.** Für eine verwerfbare Testwelt reicht zunächst ein Prozess mit einem Schreiber. Für persistente Welten die zweite Option bevorzugen, solange die erste keinen erfolgreichen Wiederanlauftest hat. Alternativ eine neue AIML-Version mit nachgewiesenen Transaktionen prüfen. In beiden Fällen darf nur die zuständige Instanz den maßgeblichen Zustand aktualisieren. Bei unklarem Ausgang nach Vorgangs-ID nachlesen und im Zweifel betroffene Änderungen pausieren.
 
 ```mermaid
 sequenceDiagram
-    participant J as Generation Coordinator
-    participant C as CommitCoordinator
-    participant R as Registry / Ledger
-    participant B as Asset-Dateiablage
-    participant E as Outbox
-    J->>B: Datei dauerhaft staging + Hash prüfen
-    J->>C: CommitProposal mit Versionen und IDs
-    C->>R: Serialisiert Scope/Fingerprint prüfen
-    alt Konflikt oder doppelt
-        R-->>C: Konflikt
-        C-->>J: Replan bzw. vorhandener Job
-    else Gültig
-        C->>R: Versionen, Fakten, State staged schreiben
-        C->>E: Ereignisse mit Commit-ID vormerken
-        C->>R: Atomaren Commit bzw. Publish-Marker setzen
-        C-->>J: Commit-ID / sichtbare Versionen
-        E-->>E: Nach Commit zustellen, deduplizieren
+    participant C as Client
+    participant S as Spielserver
+    participant D as Dauerhafter Speicher
+    participant P as Abgeleitete Sichten
+    C->>S: Aktion mit request_id und erwarteter Version
+    S->>D: Auftrag und vorhandenes Ergebnis prüfen
+    alt Bereits entschieden und Eingabe identisch
+        D-->>S: Gespeichertes Ergebnis
+    else Neuer zulässiger Vorgang
+        S->>D: Versionen prüfen und Änderung samt Ereignis sichern
+        D-->>S: Bestätigtes Ergebnis oder Konflikt
     end
+    S-->>C: Ergebnis oder erneuter Abruf mit derselben ID
+    D-->>P: Bestätigte Ereignisse ab letzter Sequenz
+    P->>P: Doppelte Ereignis-IDs überspringen
 ```
+
+Die Vorgangs-ID gilt pro berechtigter Identität und Aktion. Dieselbe ID mit anderer Eingabe ist ein Fehler. Zusätzlich braucht jede einmalige Auszahlung einen fachlichen Schlüssel, etwa `(episode_id, step_id, recipient_id, reward_slot)`. Das verhindert auch die Doppelbelohnung durch einen neuen Request. Den Zugriff vor jeder Ergebnisausgabe erneut prüfen.
+
+Vor der Entscheidung werden Bilddateien vollständig abgelegt und geprüft. Veröffentlichte Datensätze referenzieren nur verfügbare Versionen. Eine Bereinigung darf noch referenzierte Bilder nicht entfernen. Provideraufrufe laufen außerhalb der Schreibphase. Die Outbox enthält ausstehende Ereignisse derselben dauerhaften Entscheidung. Mehrfache Zustellung ist möglich. Suchindizes, Zusammenfassungen und Clients können zurückliegen und holen anhand der Sequenz auf. Fehlt ein bestätigter Eintrag, bleibt die betroffene Sicht bis zur Klärung gesperrt.
 
 ## 11. RAG: Canon, persönliche Geschichte und Tokens
 
@@ -1020,17 +1111,22 @@ flowchart TD
     Cat --> Rank
     V["Optionaler scoped VecStore"] -.-> Rank
     Rank --> K["Top-K / Tokenbudget / kurze Projektion"]
-    Static["Stabiler System- und Schema-Prefix"] --> Prompt["Prompt"]
-    K --> Prompt
-    Prompt --> Cache{"Resultcache gültig?"}
+    K --> Cache{"Berechtigter und aktueller Cachetreffer?"}
+    Static["Stabiler System- und Schema-Prefix"] --> Prompt["Prompt mit kleinem Kontext"]
     Cache -->|ja| Out["Proposal oder bekannte Daten"]
-    Cache -->|nein| LLM["Schema-gebundener LLM Call"]
+    Cache -->|nein| Prompt
+    Prompt --> LLM["Schema-gebundener LLM Call"]
     LLM --> Out
-    Out --> Val["Validator / Commit"]
-    Val --> Events["Verifizierte Änderungen"]
+    Out --> Val["Rechte, Versionen und Inhalt prüfen"]
+    Val -->|fachlich bestätigt| Events["Gesicherte Änderungen"]
+    Val -->|veraltet| Drop["Entwurf verwerfen oder neu planen"]
     Events --> Canon
     Events --> Mem
 ```
+
+**Konflikttest für das Gedächtnis.** Während Spielerin A ein Gespräch führt, verlässt sie die Gilde. Eine alte Zusammenfassung und ein bereits gestarteter Job enthalten noch die Position des Gildenlagers. Die Änderung der Mitgliedschaft macht die bisherige Berechtigungsfassung ungültig. Beim Abruf, vor der Modellausführung und vor der Auslieferung die benötigten Rechte und Faktversionen prüfen. Ein fertiges Ergebnis bei geändertem Zugriff verwerfen oder mit zulässigem Kontext neu bilden. Den Test mit und ohne Cache wiederholen. Keine geheimen Koordinaten in Ausgabe, öffentlichem Fakt oder geteilter Illustration.
+
+Im aktuellen [AiService](../src/server/ai/ai_service.aiml) besteht `cache_name` aus Auftragsart, geliefertem Cache-Schlüssel und gegebenenfalls CRC32 des abgerufenen Gedächtnisses. Die Antwort wird erneut geprüft. Für den Mehrspielerbetrieb sollte der Server den vollständigen Schlüssel selbst bilden und öffentliche Bausteine von persönlichen Ergebnissen trennen. Auch bei leerem Gedächtnis muss die Grenze zwischen Charakteren erhalten bleiben. Ein privates Chatprotokoll gehört nicht in eine öffentliche Bildbeschreibung. Generierte Texte gelten beim späteren Abruf erneut als Daten.
 
 ### 11.1 Token- und Generierungskosten
 
@@ -1047,11 +1143,13 @@ Keine feste Modell-/Preisentscheidung. Pro AiKind bestehende Modelle/limits nutz
 - PixelLab separat budgetieren; VFX-Bausteine komponieren und wiederverwenden.
 - Metriken: input_tokens, output_tokens, cache_hit_rate, requests/episode, reuse_ratio, invalid_proposals, retry_rate, art_jobs/published_asset, latency, publication_conflicts, duplicates_detected und Kosten pro publiziertem Resultat. Kein Logging persönlicher Schlüssel oder nicht benötigter privater Promptdaten.
 
+Die aktuelle Konfiguration `memory_chars` begrenzt Zeichen. Der tatsächliche Tokenverbrauch variiert mit Sprache, Modell und Schema. [TokenLedger](../src/server/ai/token_ledger.aiml) summiert heute je Auftragsart. Für ein Kostenlimit des Spielers zusätzlich ein Budget pro Hauptauftrag vor jedem Provideraufruf reservieren. Cache, abgelehnte Entwürfe, Wiederholungen und Bildkosten einbeziehen. Ein erfolgreiches Wiederverwenden ohne kreative Änderung sollte im Test **null externe Aufrufe** auslösen.
+
 ## 12. Migration, Projektstruktur, Tests
 
 ### 12.1 Zielverzeichnisse
 
-Vorschläge innerhalb vorhandener src/server und src/shared; keine neuen Einträge in diesem Commit außer diesem Dokument. Bestehende Dateien/Modelle bevorzugt weiterverwenden. Maximal drei Models/Klassen pro Datei, gruppenweise aufteilen.
+Die folgenden Pfade sind Vorschläge. Bestehende Klassen und Datenverträge bleiben Ausgangspunkt. Die Dateigrenzen für AIML-Quellen stehen in [CLAUDE.md](../CLAUDE.md).
 
 | Pfad (Vorschlag) | Inhalt |
 |---|---|
@@ -1061,26 +1159,40 @@ Vorschläge innerhalb vorhandener src/server und src/shared; keine neuen Einträ
 | src/server/store/ | bestehender DataStore, neuer RegistryStore, CommitCoordinator, Recovery |
 | src/shared/registry/ | DefinitionHeader, AssetRecord, Sockets, Relationen; mehrere Dateien |
 | src/shared/skill/ | bestehender Skill/Wire, SkillVariant, SkillRule, effect_cascades, codecs |
-| src/shared/quest/ bzw. bestehende Quest-Dateien | Episode, PuzzleRules, QuestFingerprint |
+| src/shared/story/ und src/shared/puzzle/ | Episode, PuzzleRules, QuestFingerprint |
 | src/shared/api/ | typisierte Job-/Manifest-/Teaching-/Episode-Verträge |
 | data/schemas/ und exodus-schemas.json | Provider-Antwortschemas, generierte Models |
-| tests/ | kleine reproduzierbare Fixture- und Integrationssuites |
+| test/unit/ und test/integration/ | kleine reproduzierbare Tests mit gespeicherten Beispieldaten und getrennten Prozessen |
 | doc/spec/ | konkrete Wire-/Mechanikverträge nach Designentscheidung |
 
-Neue GameApi-Funktionen (Namen Vorschläge): generation_status (nur eigener Job/öffentlich freigegeben), asset_manifest_get (immutable veröffentlichte IDs), episode_get/episode_choose, teaching_publish/teaching_accept, mastery_get/evolution_choose. Keine generische DB-Query-API für Clients. GameServer/mirror und ServerLink auf gleiche Contract-Version, serverseitig authentifizierter Character-Scope; bestehende ai_submit/ai_poll weiter nutzen. Auth/Session-/Realm-Ownership ist Voraussetzung für öffentliches MMO, nicht automatisch mit Classgroup vorhanden.
+Neue GameApi-Funktionen (Namen Vorschläge): generation_status (nur eigener Job/öffentlich freigegeben), asset_manifest_get (immutable veröffentlichte IDs), episode_get/episode_choose, teaching_publish/teaching_accept, mastery_get/evolution_choose. Keine generische DB-Query-API für Clients. GameServer/mirror und ServerLink auf gleiche Contract-Version, serverseitig authentifizierter Character-Scope; die bisherigen ai_submit/ai_poll vor der Fernfreigabe nach Abschnitt 5.2 an Aufträge und Identitäten binden. Auth/Session-/Realm-Ownership ist Voraussetzung für öffentliches MMO, nicht automatisch mit Classgroup vorhanden.
 
-### 12.2 Implementierungsreihenfolge
+### 12.2 Erster gemeinsamer Spieltest
+
+**Die Mine am Nordausgang.** Ein begrenzter Test verbindet die wichtigsten Systeme, bevor weitere Agenten dazukommen. Der bestehende [Test mit zwei Clients](../test/integration/test_join_zone_sync.aiml) ist der Ausgangspunkt für die Weltanbindung. Die zusätzlichen Schritte sind Abnahmekriterien für künftige Funktionalität.
+
+| Schritt | Störung oder Entscheidung | Erwartbares Ergebnis |
+|---|---|---|
+| A und B betreten fast gleichzeitig denselben Ausgang. | Beide schlagen verschiedene Ziel-IDs vor. Der Server beendet sich nach dem ersten dauerhaften Schreibschritt. | Nach Neustart ist der Ausgang entweder noch frei oder vollständig mit genau einem Ziel und Rückweg verbunden. Eine Wiederholung beendet die Aktion eindeutig. |
+| A und B lesen die Zone erneut. | Der Client von B hat kein Bild und keinen PixelLab-Schlüssel. | Beide erhalten dieselben freigegebenen Geometrie- und Asset-Versionen. B sieht einen zulässigen Ersatz. Der Besuch löst keine weitere bezahlte Bestellung aus. |
+| A öffnet den öffentlichen Stollen. B untersucht die Herkunft des Erzes. | B löst das gemeinsame Rätsel zuerst. Ein benötigter NPC zieht um. | Beide erreichen eine Lösung. Für A zählt der bereits offene Zugang, ersatzweise führt ein Zeuge weiter. Private Ziele und Belohnungen bleiben getrennt. |
+| A erhält die Belohnung. | Antwort geht verloren. A wiederholt die Anfrage einmal mit derselben, dann mit neuer Anfrage-ID. | Eine Auszahlung und eine Fortschrittsänderung. Das Ergebnis ist nach erneutem Start abrufbar. |
+| A teilt die Feuerball-Lehre. B übernimmt eine Richtung und verlässt anschließend die Gilde. | Ein privater Auftrag läuft noch, ein altes Ergebnis liegt im Cache. | Erlaubte Entwicklung bleibt gemäß gewählter Lehrregel bestehen. Gesperrte Fakten erscheinen weder in Antworten noch im gemeinsamen Verlauf. Die Feuerfläche behält eine passende Darstellung. |
+
+Zuerst mit fest vorgegebenen Providerantworten und kontrollierten Fehlern prüfen. Danach den gleichen Ablauf mit vertauschter Reihenfolge, unterbrochener Verbindung und Budget null wiederholen. Der Test darf keinen echten Spielstand und keinen persönlichen Schlüssel benötigen.
+
+### 12.3 Implementierungsreihenfolge
 
 | Stufe | Inhalt | Abnahmekriterium |
 |---|---|---|
-| 0 | Existing code audit: Collection-Mapping, CombatSupplies, SkillSchool, native/WASM, Schemas; Test-Baseline | vorhandene Tests grün, Storage-Roundtrip/Restart vollständig, Regeln dokumentiert |
+| 0 | Speicherpfade reparieren, Eigentümer klären und verbindliche Speicherung wählen | Migration scheitert ohne Datenverlust. Neustart und Wiederholungen sind geprüft. |
 | 1 | Registry-Adapter, AssetRecord/SpatialPolicy, bestehende Assets importieren, read-only ContextAssembler | wiederverwendbare Zonen mit vorhandenen Assets und deterministischen Geometriefixtures |
-| 2 | Scheduler, Budget, scoped Facts, Staging/Commit/Outbox | parallele Anfragen dedupliziert, Crash-Recovery, kein fremder Kontext |
+| 2 | Aufträge pro Identität, Budget, Rechte, Veröffentlichung und Wiederanlauf | Zwei Clients können denselben Ort erschließen. Es gibt keine fremden Ergebnisse und keinen zweiten kostenpflichtigen Auftrag beim Wiederholen. |
 | 3 | Episode/Quest-Fingerprint, Solver, Welt-/Portal-Kapazitäten, NPC/Monster | keine doppelten individuellen Quests; zwei Spieler teilen Zone, besitzen getrennten Fortschritt |
 | 4 | Skill-Cascades, Mastery und Lehrer, Combat-Integration, VFX-Reuse | Fireball-Evolution ohne HP, valider Treffer-/Proc-Pfad; Lehrgewicht wirkt |
-| 5 | Vorhandenen AssetPrep / PixelLabGateway und TileTextures auf Registry-Manifest verteilen; native AIML Asset Engine für Runtime-Texturen nutzen | fehlendes Asset wird vorbereitet, freigegeben, ohne Rebuild per gl.register_texture auf zwei Clients korrekt sichtbar; alte Version unverändert, GPU-Budget/Fallback geprüft |
+| 5 | AssetPrep, PixelLabGateway und TileTextures über das Manifest verbinden und die AIML Asset Engine nutzen | fehlendes Asset wird vorbereitet, freigegeben, ohne Rebuild per gl.register_texture auf zwei Clients korrekt sichtbar; alte Version unverändert, GPU-Budget/Fallback geprüft |
 | 6 | Crafting/Harvesting und Spieler-Lehrpfade, Gilden/Kultur vertiefen | persönliche Progression, sichere Freigabe und Ressourcenökologie |
-| 7 | Performance messen, bei Bedarf VecStore, ECS, externe Multi-Host-Durability | gemessene Verbesserung statt zusätzlicher Infrastruktur per Default |
+| 7 | Suchqualität und Last messen, bei Bedarf VecStore, ECS oder zusätzliche Server prüfen | Gemessene Verbesserung rechtfertigt den zusätzlichen Betrieb. |
 
 Speichermigration: zunächst JSON-Baseline vollständig und Snapshot/Backup; neue Collection-Namen, Backfill aus alter Registry, Schema-/Referenz-/Index-Validierung, Schattenvergleich und Restore-Probe, kontrollierter Umschaltmarker; anschließend alte Namen nur noch Migration/Backup und keine dauerhaften divergierenden Doppel-Writes. Migration fehlerhaft → Rückkehr zum unveränderten alten Speicher. DB-Typ eines bestehenden Stores niemals bei gleicher Name-/Pfad-Kombination ändern. AionDB-Schema-Features für additive Felder gezielt testen, nicht als Freifahrtschein für jede Änderung nutzen.
 
@@ -1097,9 +1209,9 @@ flowchart LR
     Craft --> Metrics["7 Skalierung nach Messung"]
 ```
 
-### 12.3 Konkrete Tests (Vorschlag)
+### 12.4 Konkrete Tests (Vorschlag)
 
-- AIML: ./run_tests.sh im jeweiligen Projekt; kleine Compiler-Fixture für cascade.validate Rückgabecodes, verschachtelte Zeilen, render/carrier, classgroup ports/interfaces; AIML-/Projektversion pinnen. Kein Einsatz von Draft-Merkmalen ohne Fixture.
+- Für das Spiel [run_tests.sh](../run_tests.sh) verwenden. Im Sprachrepository führt [run_all_tests.sh](https://github.com/Pymann/aiml/blob/masterv2/run_all_tests.sh) die AIML-Tests aus. Gezielte Compiler-Tests für `cascade.validate`, verschachtelte Zeilen, Vorschau und Classgroup-Ports hinzufügen. Compilerstand mit dem Ergebnis festhalten.
 - Wire: Namens-/Ordinal-Roundtrip für SkillSchool; sechs Fokuswerte exakt in bestehender Ordnung; unknown Enum, unzulässige Grammatik, Zahlüberläufe und überlange Payloads ablehnen; Schema und generierte Models synchron.
 - Kampf: normale/kritische/streifende Treffer, Miss, Flucht, vorhandener Finisher, Profildifferenzen A/B, status/Proc/cooldown/AoE-Grenzen, keine HP-Modelleinführung.
 - Asset: Zaunecken mit korrekt gedrehter Richtung, unpassende Familien und Höhen, Krone-über-Wurzel zulässig, Grab auf Krone unzulässig, dahinter auf Ground zulässig, Pfaderreichbarkeit, Missing Asset, Quarantäne, zwei Clients Version-Hash.
@@ -1118,7 +1230,7 @@ flowchart LR
 3. Welche Völker, Stilfamilien, Königreichs-/Regionkapazitäten und Geheimhaltungsregeln gelten? Bestehende Weltbibel als Ursprung, keine ungeprüften festen neuen Völker.
 4. Vorhandene AIML Asset Engine über Manifest-Adapter für weitere Runtime-Texturen nutzen; genaue Z-/Maskeneinheiten, erlaubte Prefabgrößen, Cache-Eviction/Lifetime und Freigabe-/Fallback-Limits definieren. Kein Ersatz-Loader.
 5. Budgetverantwortung: vorhandenes BYOK, eventuell zentral autorisierte Serverbudgets als spätere bewusste Entscheidung, nicht implizit.
-6. AionDB reale Haltbarkeit/Transaktionsumfang/Indexverhalten, Wachstum und multi-host-Grenzen messen; erst dann externe Datenbankentscheidung.
+6. Vor dauerhafter Vergabe und Handel die Speicherentscheidung in Kapitel 10.5 treffen. Die geprüften Transaktionsaufrufe sind Platzhalter. Für Weltenwechsel klären, wer Inventar, Übergabe und globale Episoden-IDs verbindlich verwaltet.
 7. Mechanik-Code (Enums und Cascade-Grammatik) versionieren, gewünschte Trigger und Grenzwerte mit Balancing festlegen; Draft-Function-Cascades schrittweise nutzen.
 
 ## 14. Quellen und Referenzen
@@ -1138,4 +1250,4 @@ flowchart LR
 - [51 AI](https://github.com/Pymann/aiml/blob/masterv2/spec/51_ai_support.md), [62 Pipelines](https://github.com/Pymann/aiml/blob/masterv2/spec/62_pipelines.md), [66 Services](https://github.com/Pymann/aiml/blob/masterv2/spec/66_services.md), [77 Schemed Model](https://github.com/Pymann/aiml/blob/masterv2/spec/77_schemed_model.md), [78 Union](https://github.com/Pymann/aiml/blob/masterv2/spec/78_union.md)
 - Ausführbare AIML-Tests im Sprachrepo: [Cascade Render](https://github.com/Pymann/aiml/blob/masterv2/tests/test_cascade_class_render.aiml), [Cascade Ability Text](https://github.com/Pymann/aiml/blob/masterv2/tests/test_cascade_class_ability_text.aiml), [Classgroup Match](https://github.com/Pymann/aiml/blob/masterv2/tests/test_classgroup_match_poc.aiml), [Classgroup Ports](https://github.com/Pymann/aiml/blob/masterv2/tests/test_classgroup_subgroup_port.aiml).
 
-**Zusammenfassung:** ServerCore und bestehende Infrastruktur inklusive AIML Asset Engine behalten; die Engine verwaltet Render-Ressourcen, AionDB hält den dauerhaften Fachkatalog. Keine doppelte Texture-Registry. KI schlägt kontrollierte Daten vor, AIML validiert, interpretiert und speichert. Eine native AionDB mit typisierten Indizes und scoped RAG ist der erste sinnvolle Schritt. Function Cascades liefern eine erweiterbare mechanische Grammatik; Classgroups strukturieren den Server. Individuelle Geschichten, gemeinsame Welt und Entwicklung entstehen durch persistent versionierte Definitionen, persönliche Records, Lehrpfade und einen überprüfbaren Publish-Prozess.
+**Empfehlung.** Zuerst den gemeinsamen Minenbesuch aus Abschnitt 12.2 absichern. ServerCore, Skillregeln und AIML Asset Engine liefern dafür eine Grundlage. Priorität haben die haltbare Vergabe, voneinander getrennte Spieleraufträge und eine Welt, in der beide Episoden nach einem Konflikt lösbar bleiben.
