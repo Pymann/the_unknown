@@ -648,3 +648,10 @@
           return: EpisodeStatus
           body:
             - return: { call: [<.episode_worker.poll, req] }
+
+      - def:
+          name: episode_accept
+          args: [[req, EpisodePollReq]]
+          return: EpisodeStatus
+          body:
+            - return: { call: [<.episode_worker.accept, req] }
