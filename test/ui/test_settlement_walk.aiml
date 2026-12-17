@@ -1,0 +1,162 @@
+# UI-Test (headless, xvfb): ein Hafen und eine Burg im Spiel (Bilddateien).
+# Hafen: Blick auf den Kai, der Held geht auf einen Steg.  Burg: vor dem
+# Torhaus, vor der Tuer des Bergfrieds, durch die Tuer in den Thronsaal.
+# Bildschirmfotos: logs/ui/settlement_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: SettlementTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+    methods:
+      # Erstes Objekt der Art `kind` in der aktuellen Karte, sonst -1.
+      - def:
+          name: find
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [map, TileMap, <.game.world.fragment.map]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ eq: [obj.kind, kind] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+- decl: [g_test, ptr<SettlementTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_test.game.tick]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_test, { new: SettlementTest }]
+      - set: [g_test.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_test.game.open, 1280, 720, "settlement_walk"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_test.game]
+      - call: [g_test.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_test.game]
+      - call: [game.story.link.open, "memory"]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.creation.panel, "name_field"]
+      - call: [drv.type, "Jorun"]
+      - call: [drv.click, game.creation.panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_dexterity"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - decl: [travel, ptr<ZoneTravel>, game.travel]
+      - if: [{ eq: [travel.generator, null] }, true]
+        then:
+          - set: [travel.generator, { new: ZoneGenerator }]
+
+      # Hafen (Ankunft von Westen: Meer im Sueden)
+      - set: [travel.generator.settlement_force, "harbor"]
+      - decl: [port, WorldFragment, { call: [travel.generator.generate, 7919, "start_town", "east"] }]
+      - if: [{ eq: [{ call: [port.zone.zone_tags.contains, "harbor"] }, false] }, true]
+        then:
+          - print: ["FAIL no harbor generated: ${travel.generator.last_error.len} errors"]
+          - return: 1
+      - decl: [note, string, { call: [travel.enter, game.world, port, "east"] }]
+      - call: [game.zone_follow]
+      - call: [game.hud.report, "${note}"]
+      - call: [drv.wait_frames, 2]
+      - decl: [pier, i32, { call: [g_test.find, "pier_short"] }]
+      - if: [{ lt: [pier, 0] }, true]
+        then:
+          - print: ["FAIL harbor without pier"]
+          - return: 1
+      - decl: [deck, MapObject, { at: [game.world.fragment.map.objects, pier] }]
+      - call: [game.world.spots, deck.pos_x, { -: [deck.pos_y, 4] }, "south"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/settlement_01_harbor_quay.png"]
+      - call: [game.world.spots, deck.pos_x, { +: [deck.pos_y, 1] }, "south"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/settlement_02_harbor_pier.png"]
+      - decl: [tip, i32, { call: [g_test.find, "pier_rail"] }]
+      - if: [{ ge: [tip, 0] }, true]
+        then:
+          - decl: [end, MapObject, { at: [game.world.fragment.map.objects, tip] }]
+          - call: [game.world.spots, end.pos_x, { +: [end.pos_y, 1] }, "south"]
+          - call: [drv.wait_frames, 3]
+          - call: [drv.screenshot, "logs/ui/settlement_02b_harbor_sea.png"]
+      - decl: [ship, i32, { call: [g_test.find, "lighthouse"] }]
+      - if: [{ ge: [ship, 0] }, true]
+        then:
+          - decl: [tower, MapObject, { at: [game.world.fragment.map.objects, ship] }]
+          - call: [game.world.spots, tower.pos_x, { -: [tower.pos_y, 2] }, "south"]
+          - call: [drv.wait_frames, 3]
+          - call: [drv.screenshot, "logs/ui/settlement_03_harbor_lighthouse.png"]
+
+      # Burg
+      - set: [travel.generator.settlement_force, "castle"]
+      - decl: [hold, WorldFragment, { call: [travel.generator.generate, 4243, "start_town", "north"] }]
+      - if: [{ eq: [{ call: [hold.zone.zone_tags.contains, "castle"] }, false] }, true]
+        then:
+          - print: ["FAIL no castle generated"]
+          - return: 1
+      - set: [note, { call: [travel.enter, game.world, hold, "north"] }]
+      - call: [game.zone_follow]
+      - call: [game.hud.report, "${note}"]
+      - call: [drv.wait_frames, 2]
+      - decl: [keep, i32, { call: [g_test.find, "castle_keep"] }]
+      - decl: [castle, MapObject, { at: [game.world.fragment.map.objects, keep] }]
+      - decl: [door_x, i32, { +: [castle.pos_x, castle.door_dx] }]
+      - decl: [front_y, i32, { +: [castle.pos_y, castle.height] }]
+      - call: [game.world.spots, door_x, { +: [front_y, 11] }, "north"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/settlement_04_castle_gate.png"]
+      - call: [game.world.spots, door_x, { +: [front_y, 3] }, "north"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/settlement_05_castle_yard.png"]
+      # Durch die Tuer in den Thronsaal.
+      - call: [game.world.spots, door_x, front_y, "north"]
+      - call: [drv.wait_frames, 2]
+      - call: [input.post_key_down, "Up"]
+      - decl: [image, i32, 0]
+      - while:
+          condition: { and: [{ lt: [image, 600] }, { eq: [{ call: [game.world.place_id] }, ""] }] }
+          body:
+            - call: [drv.wait_frames, 1]
+            - set: [image, { +: [image, 1] }]
+      - call: [input.post_key_up, "Up"]
+      - call: [drv.wait_frames, 3]
+      - decl: [inside, string, { call: [game.world.place_id] }]
+      - if: [{ eq: [inside.len, 0] }, true]
+        then:
+          - call: [drv.screenshot, "logs/ui/settlement_error_door.png"]
+          - print: ["FAIL not inside the great hall"]
+          - return: 1
+      - call: [drv.screenshot, "logs/ui/settlement_06_great_hall.png"]
+      - print: ["settlement walk ok (${inside})"]
+      - return: 0

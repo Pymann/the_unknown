@@ -1,0 +1,138 @@
+# Prefabs fuer die Burg-, Hafen- und Schiffsbilder (SettlementImages):
+# je Bildgroesse ein MapImage<b>x<h>, das MapView fuer ein Objekt erzeugt.
+
+- prefab:
+    name: MapImage64x32
+    width: 64
+    height: 32
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 32 }
+
+- prefab:
+    name: MapImage64x96
+    width: 64
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 96 }
+
+- prefab:
+    name: MapImage64x128
+    width: 64
+    height: 128
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 128 }
+
+- prefab:
+    name: MapImage64x160
+    width: 64
+    height: 160
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 160 }
+
+- prefab:
+    name: MapImage96x64
+    width: 96
+    height: 64
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 64 }
+
+- prefab:
+    name: MapImage96x96
+    width: 96
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 96 }
+
+- prefab:
+    name: MapImage96x128
+    width: 96
+    height: 128
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 128 }
+
+- prefab:
+    name: MapImage96x160
+    width: 96
+    height: 160
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 160 }
+
+- prefab:
+    name: MapImage128x64
+    width: 128
+    height: 64
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 64 }
+
+- prefab:
+    name: MapImage128x128
+    width: 128
+    height: 128
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 128 }
+
+- prefab:
+    name: MapImage160x96
+    width: 160
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 160, height: 96 }
+
+- prefab:
+    name: MapImage160x160
+    width: 160
+    height: 160
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 160, height: 160 }
+
+- prefab:
+    name: MapImage192x160
+    width: 192
+    height: 160
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 192, height: 160 }
+
+- prefab:
+    name: MapImage224x224
+    width: 224
+    height: 224
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 224, height: 224 }
+
+- prefab:
+    name: MapImage256x224
+    width: 256
+    height: 224
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 256, height: 224 }
+
+- prefab:
+    name: MapImage288x96
+    width: 288
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 288, height: 96 }
+
+- prefab:
+    name: MapImage288x256
+    width: 288
+    height: 256
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 288, height: 256 }

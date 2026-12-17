@@ -41,7 +41,7 @@
       # in CombatField.exit, GameUi shows it like the hero's own blow)
       - [struck, i32, 0, { access: public }]
       - [base_tempo, f32, 88.0, { access: public }]
-      - [walk_base,  string, ".=:_", { access: public }]
+      - [walk_base,  string, ".=:_+", { access: public }]
       # the form the hero has taken ("" = none); the map shows it
       - [form,       string, "", { access: public }]
     methods:

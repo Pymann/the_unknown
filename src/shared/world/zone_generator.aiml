@@ -16,10 +16,16 @@
 # 20x15, 32x24, 48x36 oder 64x48 Kacheln (`size_roll`).  Plant Claude eine
 # Siedlung (Haendler oder zwei Bewohner), wird sie mindestens 48x36 gross.
 # Flecken, Baeume und Gegner wachsen mit der Flaeche (`area`).
+#
+# Burgen und Haefen (17.12.2026): mit `castle_percent` bzw. `harbor_percent`
+# wird eine Zone eine Burg oder ein Hafen (mindestens 48x36); den Boden und
+# die Bauten legt der SettlementBuilder.  `settlement_force` erzwingt es fuer
+# genau ein `generate` (Tests, Screenshots).
 
 - import: "src/shared/world/map_validator.aiml"
 - import: "src/shared/combat/enemy_catalog.aiml"
 - import: "src/shared/world/zone_furnisher.aiml"
+- import: "src/shared/world/settlement_builder.aiml"
 
 - class:
     name: ZoneGenerator
@@ -41,7 +47,35 @@
       - [area,        i32, 1, { access: public }]
       # 1 = immer 20x15 (Tests mit fester Groesse)
       - [size_fixed,  i32, 0, { access: public }]
+      # "", "castle" oder "harbor" fuer die Zone, die gerade entsteht
+      - [settlement,  string, "", { access: public }]
+      - [settlement_force, string, "", { access: public }]
+      - [castle_percent, i32, 8, { access: public }]
+      - [harbor_percent, i32, 10, { access: public }]
+      - [builder,     ptr<SettlementBuilder>, null, { access: public }]
     methods:
+      # Burg, Hafen oder nichts, aus dem Seed (deterministisch).
+      - def:
+          name: settlement_roll
+          access: public
+          args: [[seed, i32]]
+          body:
+            - set: [<.settlement, ""]
+            - call: [<.sow, { +: [{ "*": [seed, 13] }, 5] }]
+            - decl: [roll, i32, { call: [<.chance, 100] }]
+            - if: [{ lt: [roll, <.castle_percent] }, true]
+              then:
+                - set: [<.settlement, "castle"]
+            - if: [{ and: [{ ge: [roll, <.castle_percent] }, { lt: [roll, { +: [<.castle_percent, <.harbor_percent] }] }] }, true]
+              then:
+                - set: [<.settlement, "harbor"]
+            - if: [{ gt: [<.settlement_force.len, 0] }, true]
+              then:
+                - set: [<.settlement, "${<.settlement_force}"]
+            - if: [{ eq: [<.size_fixed, 1] }, true]
+              then:
+                - set: [<.settlement, ""]
+
       # Groesse der naechsten Zone aus dem Seed (deterministisch).
       - def:
           name: size_roll
@@ -67,6 +101,9 @@
               then:
                 - set: [step, 3]
             - if: [{ and: [{ eq: [<.plan_ready, true] }, { or: [{ eq: [<.plan.merchant, true] }, { ge: [<.plan.npcs.len, 2] }] }, { lt: [step, 2] }] }, true]
+              then:
+                - set: [step, 2]
+            - if: [{ and: [{ gt: [<.settlement.len, 0] }, { lt: [step, 2] }] }, true]
               then:
                 - set: [step, 2]
             - decl: [widths, list<i32>, [20, 32, 48, 64]]
@@ -295,6 +332,7 @@
       - def:
           name: build
           access: public
+          static_off: ["str_cmp"]
           args: [[seed, i32], [back_zone, string], [arrival, string]]
           return: WorldFragment
           body:
@@ -320,6 +358,14 @@
             - set: [ask.zone.realm_id, "first_land"]
             - set: [ask.zone.terrain, { at: [kinds, choice] }]
             - set: [ask.zone.description, "A region that has only just stepped out of the mist."]
+            - if: [{ eq: [<.settlement, "harbor"] }, true]
+              then:
+                - set: [ask.zone.name, "${front_word}haven"]
+                - set: [ask.zone.description, "A harbor at the edge of the mist: piers, boats and ships that came from somewhere."]
+            - if: [{ eq: [<.settlement, "castle"] }, true]
+              then:
+                - set: [ask.zone.name, "${front_word}keep"]
+                - set: [ask.zone.description, "A castle rises out of the mist, banners on its towers and a throne hall behind its gate."]
             - if: [{ eq: [<.plan_ready, true] }, true]
               then:
                 - set: [ask.zone.name, "${<.plan.name}"]
@@ -367,13 +413,18 @@
             - decl: [directions, list<string>]
             - call: [directions.push, "${arrival}"]
             - decl: [all, list<string>, ["north", "east", "south", "west"]]
+            # Hafen: kein Ausgang auf der Meerseite.
+            - decl: [sea, string, ""]
+            - if: [{ eq: [<.settlement, "harbor"] }, true]
+              then:
+                - set: [sea, { call: [<.builder.sea_for, arrival] }]
             - decl: [further, i32, { +: [1, { call: [<.chance, 2] }] }]
             - decl: [attempt, i32, 0]
             - while:
                 condition: { and: [{ lt: [{ -: [directions.len, 1] }, further] }, { lt: [attempt, 12] }] }
                 body:
                   - decl: [candidate, string, { at: [all, { call: [<.chance, 4] }] }]
-                  - if: [{ eq: [{ call: [directions.contains, candidate] }, false] }, true]
+                  - if: [{ and: [{ eq: [{ call: [directions.contains, candidate] }, false] }, { neq: [candidate, sea] }] }, true]
                     then:
                       - call: [directions.push, candidate]
                   - set: [attempt, { +: [attempt, 1] }]
@@ -392,6 +443,12 @@
                       - set: [off.target_zone_id, "${back_zone}"]
                   - call: [ask.zone.exits.push, off]
                   - set: [a_idx, { +: [a_idx, 1] }]
+            - if: [{ gt: [<.settlement.len, 0] }, true]
+              then:
+                - set: [<.builder.width, <.width]
+                - set: [<.builder.height, <.height]
+                - call: [<.builder.sow, { +: [{ "*": [seed, 17] }, 3] }]
+                - call: [<.builder.lay, ask, lines, <.settlement, arrival]
             - call: [<.path_cut_out, lines]
             - decl: [round, i32, 0]
             - while:
@@ -422,15 +479,12 @@
                                   - set: [free, false]
                               - set: [u_x, { +: [u_x, 1] }]
                         - set: [u_y, { +: [u_y, 1] }]
-                  - decl: [o_idx, i32, 0]
-                  - while:
-                      condition: { lt: [o_idx, ask.map.objects.len] }
-                      body:
-                        - decl: [other, MapObject, { at: [ask.map.objects, o_idx] }]
-                        - if: [{ and: [{ eq: [other.pos_x, tree_x] }, { eq: [other.pos_y, tree_y] }] }, true]
-                          then:
-                            - set: [free, false]
-                        - set: [o_idx, { +: [o_idx, 1] }]
+                  - if: [{ call: [<.object_at, ask.map, tree_x, tree_y] }, true]
+                    then:
+                      - set: [free, false]
+                  - if: [{ and: [{ gt: [<.settlement.len, 0] }, { call: [<.builder.reserved_at, tree_x, tree_y] }] }, true]
+                    then:
+                      - set: [free, false]
                   - if: [{ eq: [free, true] }, true]
                     then:
                       - decl: [tree, MapObject]
@@ -471,6 +525,11 @@
             - decl: [arrival, string, { call: [<.opposite, out_direction] }]
             - decl: [checker, ptr<MapValidator>, { new: MapValidator }]
             - set: [checker.object_kinds, ["tree", "stall", "rock", "cave", "portal", "gate"]]
+            - if: [{ eq: [<.builder, null] }, true]
+              then:
+                - set: [<.builder, { new: SettlementBuilder }]
+            - decl: [parts, list<string>, { call: [<.builder.parts] }]
+            - call: [checker.object_kinds.extend, parts]
             - if: [{ eq: [<.enemy_catalog, null] }, true]
               then:
                 - set: [<.enemy_catalog, { new: EnemyCatalog }]
@@ -479,6 +538,7 @@
                 - set: [<.furnisher, { new: ZoneFurnisher }]
             - decl: [cat, ref<EnemyCatalog>, <.enemy_catalog]
             - decl: [with_enemies, bool, { gt: [cat.kinds.len, 0] }]
+            - call: [<.settlement_roll, seed]
             - call: [<.size_roll, seed]
             - decl: [attempt, i32, 0]
             - decl: [ask, WorldFragment]
@@ -511,6 +571,7 @@
             - call: [<.boss_set, ask]
             - set: [<.plan_ready, false]
             - set: [<.furnisher.portal_force, 0]
+            - set: [<.settlement_force, ""]
             - return: ask
 
       # Steht ein Kartenobjekt auf Kachel (spalte, reihe)?
