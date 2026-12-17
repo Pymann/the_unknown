@@ -20,10 +20,11 @@
 - import: "src/server/ai/ai_service.aiml"
 - import: "src/server/pixellab/pixellab_gateway.aiml"
 - import: "src/server/guild/guild_keeper.aiml"
+- import: "src/server/generation/episode_quest_service.aiml"
 
 - class:
     name: GameApiServer
-    implements: [GameApi]
+    implements: [GameApi, EpisodeApi]
     members:
       - [world,      ref<WorldService>,        null, { access: public }]
       - [characters, ref<CharacterRepository>, null, { access: public }]
@@ -36,6 +37,7 @@
       - [guilds,     ref<GuildKeeper>,         null, { access: public }]
       - [next_id,    i32, 1, { access: public }]
       - [now_ms,     i32, 0, { access: public }]
+      - [episode_worker, ref<EpisodeQuestService>, null, { access: public }]
     methods:
       # Nach der Wahl des Backends: gespeicherte Welt laden.
       - def:
@@ -56,6 +58,8 @@
             - call: [<.claude.tick, <.now_ms]
             - call: [<.tiles.tick, <.now_ms]
             - call: [<.guilds.tick, <.now_ms]
+            - if: [{ neq: [<.episode_worker, null] }, true]
+              then: [{ call: [<.episode_worker.tick, <.now_ms] }]
 
       # ── Welt ────────────────────────────────────────────────────────────
       - def:
@@ -629,3 +633,18 @@
             - decl: [resp, GuildResp, { call: [<.guilds.answer, req.character_id, req.zone_id] }]
             - set: [resp.error, error]
             - return: resp
+
+
+      - def:
+          name: episode_submit
+          args: [[req, EpisodeSubmitReq]]
+          return: EpisodeStatus
+          body:
+            - return: { call: [<.episode_worker.submit, req, <.now_ms] }
+
+      - def:
+          name: episode_poll
+          args: [[req, EpisodePollReq]]
+          return: EpisodeStatus
+          body:
+            - return: { call: [<.episode_worker.poll, req] }
