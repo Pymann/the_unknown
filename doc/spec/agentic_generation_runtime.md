@@ -52,3 +52,7 @@ The new unit tests use no provider keys, GPU or network.
 ## Provider transport seam
 
 `TextProvider` is the HTTP codec interface (endpoint, header_lines, request, evaluate). AiLine owns async fetch and receives a provider instead of the concrete ClaudeClient. ClaudeClient keeps its existing API and is the first adapter. ClaudeJob/ClaudeResult are retained as compatibility DTOs for now, including usage counters; other adapters will normalize their outputs to this shape. The current model/key selection and transport remain unchanged. No additional provider is enabled by this increment. A fixture verifies interface calls use the same request and normalized response without network.
+
+## Episode planning
+
+`GenerationPlanner.episode` builds a bounded graph based on resolved needs. Canon retrieval is a local prerequisite; NPC story, episode and quest always follow. Additional location, monster, puzzle and skill nodes depend on the episode. A missing asset adds art and metadata nodes, whereas an existing asset requires neither; these flags must ultimately come from the server registry, not LLM output. Quest depends on all needed nodes. The plan fails atomically if the requested graph does not fit the budget. A separate plan instance is returned per request. ServerCore owns the stateless planner; no new RPC or external calls until the executor and server-side needs resolution are connected. In this increment text_calls are reservations, not metered usage. Validated drafts are still not published.
