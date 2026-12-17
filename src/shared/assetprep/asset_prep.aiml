@@ -410,6 +410,14 @@
                     - set: [size, 4.0]
                     - call: [<.note, "kein Pixelraster erkannt, nehme 4 (mit --pixel vorgeben)"]
             - set: [<.report.pixel, size]
+            - if: [{ eq: [<.opts.ignore_alpha, 1] }, true]
+              then:
+                - decl: [cell, i32, 0]
+                - while:
+                    condition: { lt: [cell, { "*": [sheet.width, sheet.height] }] }
+                    body:
+                      - idx: [sheet.pixels, { +: [{ "*": [cell, 4] }, 3] }, 255]
+                      - set: [cell, { +: [cell, 1] }]
             - decl: [cutter, ptr<BackgroundCutter>, { new: BackgroundCutter }]
             - set: [cutter.tolerance, <.opts.tolerance]
             - set: [cutter.step, <.opts.step]

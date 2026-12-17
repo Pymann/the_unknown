@@ -55,6 +55,7 @@ flowchart LR
 | `--colors` | 64 | Groesse der Palette |
 | `--names` | – | Textdatei, ein Name je Zeile (`#` = Kommentar), Lesereihenfolge |
 | `--zoom` | 2 | Vergroesserung der Vorschau |
+| `--ignore-alpha` | 0 | 1 = Alphakanal der Quelle verwerfen, Hintergrund nur nach Farbe |
 
 Namen werden klein geschrieben, alles ausser `a-z 0-9 _ -` wird `_` (keine
 Pfade aus Namen).  Ohne Namensliste heissen die Teile `<stamm>_00`, `_01` …
@@ -96,7 +97,14 @@ Der Downscaler nimmt je Zielpixel den Block der Quelle und daraus den Medoid
 der inneren Blockhaelfte: eine Farbe, die wirklich vorkommt, kein Mittelwert.
 So entstehen keine Mischfarben und kein Verwischen.  Ein Zielpixel deckt, wenn
 mindestens `cover` % des Blocks Objekt sind; einzelne Loecher mit drei
-deckenden Nachbarn werden geschlossen.
+deckenden Nachbarn werden geschlossen (zwei Durchgaenge), und Durchsicht, die
+nicht mit dem Rand verbunden ist (Loch mitten im Objekt), bekommt die
+Objektfarbe ihres Blocks.
+
+Tipp: Sheets mit weicher, loechriger Freistellung (das Objekt-Sheet `1a9b…`,
+Alpha in Blaettern und Steinen nur 40–110) mit `--cover 15` verarbeiten; mit
+50 werden Baumkronen und Hoehlen fleckig.  So sind die Kartenobjekte in
+`assets/map/obj_*.png` entstanden (doppelt vergroessert, siehe unten).
 
 ## 4. Objekte (ObjectFinder)
 
@@ -158,3 +166,15 @@ Inneren, Objekte (getrennt / Fuss am Baum / Krume weg, Lesereihenfolge),
 Palette (helles Gras wird dunkles Gras), ganzer Lauf mit Namensliste
 (inklusive `../`), Auffuellen unten mittig, Protokoll, Vorschau, Naht-Wert
 und falsche Eingaben.
+
+## 9. Kartenobjekte im Spiel
+
+`assets/map/obj_{house,tree,well,rock,stall,cave,standing_stone,dead_tree,crystal,brazier,stele}.png`
+kommen aus dem Objekt-Sheet: `--pad 0 --cover 15 --palette assets/map`
+(Kristall und Feuerschale ohne Palette, damit sie leuchten), dann pixelgenau
+doppelt vergroessert.  `obj_brazier_cold.png` ist die Feuerschale ohne Flamme.
+Die Groessen stehen in `ObjectImages` (src/client/world/sprite_images.aiml),
+je Groesse gibt es ein Prefab `MapImage<b>x<h>` in map_view.aiml;
+`test_sprite_images` prueft Bildgroesse = Tabelle, Prefab vorhanden und dass
+die unterste Bildzeile gedeckt ist (nichts abgeschnitten, Beispiel: der
+Brunnen war unten abgeschnitten).

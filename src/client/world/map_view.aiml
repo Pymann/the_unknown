@@ -109,45 +109,47 @@
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 120, height: 120 }
 
+# Kartenobjekte aus dem Objekt-Sheet (Asset-Werkzeug, doc/spec/asset_prep.md):
+# je Groesse in ObjectImages ein Prefab.
 - prefab:
-    name: MapImage132x120
-    width: 132
-    height: 120
+    name: MapImage128x126
+    width: 128
+    height: 126
     input_transparent: true
     children:
-      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 132, height: 120 }
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 126 }
 
 - prefab:
-    name: MapImage92x96
-    width: 92
-    height: 96
+    name: MapImage90x94
+    width: 90
+    height: 94
     input_transparent: true
     children:
-      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 92, height: 96 }
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 90, height: 94 }
 
 - prefab:
-    name: MapImage64x80
-    width: 64
-    height: 80
+    name: MapImage62x76
+    width: 62
+    height: 76
     input_transparent: true
     children:
-      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 80 }
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 62, height: 76 }
 
 - prefab:
-    name: MapImage42x34
-    width: 42
-    height: 34
+    name: MapImage46x36
+    width: 46
+    height: 36
     input_transparent: true
     children:
-      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 42, height: 34 }
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 46, height: 36 }
 
 - prefab:
-    name: MapImage76x66
-    width: 76
+    name: MapImage74x66
+    width: 74
     height: 66
     input_transparent: true
     children:
-      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 76, height: 66 }
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 74, height: 66 }
 
 - prefab:
     name: MapImage100x92
@@ -156,6 +158,46 @@
     input_transparent: true
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 100, height: 92 }
+
+- prefab:
+    name: MapImage36x56
+    width: 36
+    height: 56
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 36, height: 56 }
+
+- prefab:
+    name: MapImage86x88
+    width: 86
+    height: 88
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 86, height: 88 }
+
+- prefab:
+    name: MapImage38x40
+    width: 38
+    height: 40
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 38, height: 40 }
+
+- prefab:
+    name: MapImage34x62
+    width: 34
+    height: 62
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 34, height: 62 }
+
+- prefab:
+    name: MapImage28x38
+    width: 28
+    height: 38
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 28, height: 38 }
 
 - prefab:
     name: MapHero
