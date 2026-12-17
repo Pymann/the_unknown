@@ -1,0 +1,84 @@
+- import: "src/server/generation/generation_plan.aiml"
+
+- model:
+    name: EpisodeNeed
+    fields:
+      - [owner, string]
+      - [text_cap, i32, 0]
+      - [art_cap, i32, 0]
+      - [needs_location, bool, false]
+      - [needs_monster, bool, false]
+      - [needs_puzzle, bool, false]
+      - [needs_skill, bool, false]
+      - [missing_art, bool, false]
+
+- class:
+    name: GenerationPlanner
+    methods:
+      - def:
+          name: node_add
+          args: [[plan, ref<GenerationPlan>], [job_id, string], [kind, GenerationKind], [deps, list<string>]]
+          return: bool
+          body:
+            - decl: [job, GenerationJob]
+            - set: [job.job_id, "${job_id}"]
+            - set: [job.kind, kind]
+            - set: [job.dependencies, deps]
+            - if: [{ eq: [kind, GenerationKind.art] }, true]
+              then: [{ set: [job.art_calls, 1] }]
+              else:
+                - if: [{ neq: [kind, GenerationKind.canon] }, true]
+                  then: [{ set: [job.text_calls, 1] }]
+            - return: { call: [plan.add, job] }
+
+      - def:
+          name: episode
+          access: public
+          args: [[need, EpisodeNeed]]
+          return: ptr<GenerationPlan>
+          body:
+            - decl: [plan, ptr<GenerationPlan>, { new: GenerationPlan }]
+            - if: [{ eq: [{ call: [plan.open, need.owner, need.text_cap, need.art_cap] }, false] }, true]
+              then: [{ return: null }]
+            - decl: [empty, list<string>]
+            - decl: [canon, list<string>, ["canon"]]
+            - decl: [npc, list<string>, ["npc"]]
+            - decl: [episode, list<string>, ["episode"]]
+            - decl: [requirements, list<string>, ["episode"]]
+            - if: [{ eq: [{ call: [<.node_add, plan, "canon", GenerationKind.canon, empty] }, false] }, true]
+              then: [{ return: null }]
+            - if: [{ eq: [{ call: [<.node_add, plan, "npc", GenerationKind.npc_story, canon] }, false] }, true]
+              then: [{ return: null }]
+            - if: [{ eq: [{ call: [<.node_add, plan, "episode", GenerationKind.episode, npc] }, false] }, true]
+              then: [{ return: null }]
+            - if: [{ eq: [need.needs_location, true] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.node_add, plan, "location", GenerationKind.location, episode] }, false] }, true]
+                  then: [{ return: null }]
+                - call: [requirements.push, "location"]
+            - if: [{ eq: [need.needs_monster, true] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.node_add, plan, "monster", GenerationKind.monster, episode] }, false] }, true]
+                  then: [{ return: null }]
+                - call: [requirements.push, "monster"]
+            - if: [{ eq: [need.needs_puzzle, true] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.node_add, plan, "puzzle", GenerationKind.puzzle, episode] }, false] }, true]
+                  then: [{ return: null }]
+                - call: [requirements.push, "puzzle"]
+            - if: [{ eq: [need.needs_skill, true] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.node_add, plan, "skill", GenerationKind.skill, episode] }, false] }, true]
+                  then: [{ return: null }]
+                - call: [requirements.push, "skill"]
+            - if: [{ eq: [need.missing_art, true] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.node_add, plan, "art", GenerationKind.art, requirements] }, false] }, true]
+                  then: [{ return: null }]
+                - decl: [art, list<string>, ["art"]]
+                - if: [{ eq: [{ call: [<.node_add, plan, "metadata", GenerationKind.asset_metadata, art] }, false] }, true]
+                  then: [{ return: null }]
+                - call: [requirements.push, "metadata"]
+            - if: [{ eq: [{ call: [<.node_add, plan, "quest", GenerationKind.quest, requirements] }, false] }, true]
+              then: [{ return: null }]
+            - return: plan
