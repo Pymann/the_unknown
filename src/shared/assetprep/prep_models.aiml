@@ -38,10 +38,12 @@
       - [ignore_alpha, i32, 0]
       # Eingeschlossene Taschen in Hintergrundfarbe ab so vielen Pixeln der
       # Quelle freistellen (0 = aus).
-      - [pocket, i32, 64]
+      - [pocket, i32, 8]
       # Textdatei mit Rahmen statt Objektsuche: je Zeile `name x y breite hoehe`
       # in Pixeln der Quelle (gemischte Sheets, deren Teile sich beruehren).
       - [boxes, string, ""]
+      # Saum an weichen Kanten entfernen: so viele Ringe (0 = aus).
+      - [fringe, i32, 3]
 
 - model:
     name: PrepItem
