@@ -64,3 +64,7 @@ A client-side ManagedAssetCatalog registers immutable version IDs for file-backe
 ## NPC episode context (structured RAG)
 
 NpcEpisodeContextReader retrieves an NPC from the already published WorldService zone, the selected local character's race, attributes and six skill-focus values from CharacterRepository, and scoped facts plus ChronicleKeeper history via the existing MemoryRecall ranking. It never uses another character's facts or profile. Unknown NPC, zone, or unsaved character returns an unsuccessful context. Missing stats/focus on older saves remain empty rather than invented. Memory is bounded to at most 4096 characters including headings; zero budget omits memory. No embeddings, LLM calls, fact mutations or new database collection. This is the server-side input for the future NPC story/quest executor; shared durable NPC story history and final uniqueness/acceptance ledger remain separate work. The embedded server owns this reader and does not expose a new RPC yet.
+
+## Implementation continuation
+
+The second increment is described in [agentic_episode_execution.md](agentic_episode_execution.md) and [episode_ledger.md](episode_ledger.md). The general executor and a real asynchronous text-only NPC episode offer route (with local mock tests), persisted dispatch intent and explicit reservation are now implemented. This does not yet update the player's legacy QuestBook or publish canon. The original GameApi and legacy dialog flow remain supported.
