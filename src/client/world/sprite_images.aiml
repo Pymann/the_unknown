@@ -26,7 +26,7 @@
           args: [[kind, string]]
           return: bool
           body:
-            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord", "giant_spider", "highwayman", "guild_spear", "guild_blade"]]
+            - decl: [kinds, list<string>, ["skeleton", "wolf", "bone_lord", "giant_spider", "highwayman", "guild_spear", "guild_blade", "goblin", "orc"]]
             - return: { call: [kinds.contains, kind] }
 
       # Gegner mit Bildern fuer alle vier Blickrichtungen.
@@ -36,7 +36,7 @@
           args: [[kind, string]]
           return: bool
           body:
-            - decl: [kinds, list<string>, ["giant_spider", "highwayman", "guild_spear", "guild_blade"]]
+            - decl: [kinds, list<string>, ["giant_spider", "highwayman", "guild_spear", "guild_blade", "goblin", "orc"]]
             - return: { call: [kinds.contains, kind] }
 
       # Texturname in Blickrichtung (south, east, north, west).
@@ -69,6 +69,9 @@
             - if: [{ eq: [kind, "bone_lord"] }, true]
               then:
                 - return: 128
+            - if: [{ call: [<.animated, kind] }, true]
+              then:
+                - return: { call: [<.animation_row, { "*": [{ call: [<.animated_index, kind] }, 5] }] }
             - if: [{ call: [kind.starts_with, "guild_"] }, true]
               then:
                 - return: 68
@@ -76,6 +79,73 @@
               then:
                 - return: 64
             - return: 68
+
+      # Gegner mit Animationsbildern (Laufen, Angriff, Tod):
+      # enemy_<art>_<walk|attack|death>_<blick>_<n>, mit dem Asset-Werkzeug aus
+      # Nikolais Sheets geschnitten (Rahmen: doc/assets/boxes/<art>.txt).
+      - def:
+          name: animated
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - return: { ge: [{ call: [<.animated_index, kind] }, 0] }
+
+      - def:
+          name: animated_index
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [kinds, list<string>, ["giant_spider", "goblin", "orc"]]
+            - return: { call: [kinds.index_of, kind] }
+
+      # Je animierter Art (Reihenfolge wie animated_index): Kantenlaenge,
+      # Fusszeile, Bilder fuer Laufen, Angriff und Tod.
+      - def:
+          name: animation_table
+          access: public
+          return: list<i32>
+          body:
+            - return: [96, 84, 4, 4, 4, 74, 68, 6, 3, 2, 90, 82, 6, 3, 3]
+
+      - def:
+          name: animation_row
+          access: private
+          args: [[slot, i32]]
+          return: i32
+          body:
+            - decl: [table, list<i32>, { call: [<.animation_table] }]
+            - return: { at: [table, slot] }
+
+      # Bilder der Bewegung (walk, attack, death) einer animierten Art.
+      - def:
+          name: frames
+          access: public
+          args: [[kind, string], [motion, string]]
+          return: i32
+          body:
+            - decl: [motions, list<string>, ["walk", "attack", "death"]]
+            - decl: [which, i32, { call: [motions.index_of, motion] }]
+            - decl: [slot, i32, { call: [<.animated_index, kind] }]
+            - if: [{ or: [{ lt: [which, 0] }, { lt: [slot, 0] }] }, true]
+              then:
+                - return: 1
+            - return: { call: [<.animation_row, { +: [{ "*": [slot, 5] }, { +: [2, which] }] }] }
+
+      # Fusspunkt (Zeile im Bild): Animationsbilder laut animation_table,
+      # sonst kurz ueber dem unteren Rand.
+      - def:
+          name: foot
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [side, i32, { call: [<.extent, kind] }]
+            - if: [{ call: [<.animated, kind] }, true]
+              then:
+                - return: { call: [<.animation_row, { +: [{ "*": [{ call: [<.animated_index, kind] }, 5] }, 1] }] }
+            - return: { -: [side, { "/": [side, 32] }] }
 
 - class:
     name: ObjectImages

@@ -1,0 +1,209 @@
+# Unit-Test fuer EnemyAnimation (Laufen, Angriff, Tod: Riesenspinne, Goblin,
+# Ork), die
+# Bildnamen der Kartengrafiken und die Animationsbilder in assets/map:
+# jedes Bild da, quadratisch, Fuesse an der Grundlinie, Prefabs vorhanden.  Kein Fenster, kein GL.
+
+- import: "src/client/world/enemy_animation.aiml"
+- import: "src/client/world/map_graphics.aiml"
+- import: "src/shared/assetprep/picture.aiml"
+
+- def:
+    name: check
+    args: [[what, string], [actual, i32], [wanted, i32]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: ${actual} instead of ${wanted}"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: check_text
+    args: [[what, string], [actual, string], [wanted, string]]
+    return: i32
+    body:
+      - if: [{ neq: [actual, wanted] }, true]
+        then:
+          - print: ["FAIL ${what}: '${actual}' instead of '${wanted}'"]
+          - return: 1
+      - return: 0
+
+- def:
+    name: motions
+    return: i32
+    body:
+      - decl: [anim, ptr<EnemyAnimation>, { new: EnemyAnimation }]
+      - decl: [error, i32, 0]
+      # Steht: Bild 0.
+      - set: [error, { +: [error, { call: [check, "first call", { call: [anim.advance, 100.0, 100.0, 0.05] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check, "standing", { call: [anim.advance, 100.0, 100.0, 0.5] }, 0] }] }]
+      # Laeuft: alle 0,12 s ein Bild weiter, nach 4 Bildern wieder 0.
+      - set: [error, { +: [error, { call: [check, "walk 1", { call: [anim.advance, 101.0, 100.0, 0.13] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "walk 3", { call: [anim.advance, 102.0, 100.0, 0.24] }, 3] }] }]
+      - set: [error, { +: [error, { call: [check, "walk wraps", { call: [anim.advance, 103.0, 100.0, 0.12] }, 0] }] }]
+      - set: [error, { +: [error, { call: [check_text, "walk motion", anim.motion, "walk"] }] }]
+      # Sprung ueber eine Kachel (Kartenwechsel) ist kein Schritt.
+      - set: [error, { +: [error, { call: [check, "jump stands", { call: [anim.advance, 300.0, 100.0, 0.12] }, 0] }] }]
+      # Angriff: von vorn, einmal durch, dann wieder Laufen.
+      - call: [anim.strike]
+      - set: [error, { +: [error, { call: [check_text, "attack motion", anim.motion, "attack"] }] }]
+      - set: [error, { +: [error, { call: [check, "attack 2", { call: [anim.advance, 300.0, 100.0, 0.25] }, 2] }] }]
+      - set: [error, { +: [error, { call: [check, "attack 3", { call: [anim.advance, 300.0, 100.0, 0.12] }, 3] }] }]
+      - call: [anim.advance, 300.0, 100.0, 0.12]
+      - set: [error, { +: [error, { call: [check_text, "attack ends", anim.motion, "walk"] }] }]
+      # Tod: bis Bild 3, das bleibt; nach `linger` fertig.  Ein Schlag
+      # unterbricht den Tod nicht.
+      - call: [anim.fall]
+      - call: [anim.strike]
+      - set: [error, { +: [error, { call: [check_text, "death stays", anim.motion, "death"] }] }]
+      - set: [error, { +: [error, { call: [check, "death 3", { call: [anim.advance, 300.0, 100.0, 0.5] }, 3] }] }]
+      - set: [error, { +: [error, { call: [check, "death holds", { call: [anim.advance, 300.0, 100.0, 0.3] }, 3] }] }]
+      - set: [error, { +: [error, { call: [check, "not done yet", anim.done, 0] }] }]
+      - call: [anim.advance, 300.0, 100.0, 0.8]
+      - set: [error, { +: [error, { call: [check, "done", anim.done, 1] }] }]
+      - return: error
+
+- def:
+    name: names
+    return: i32
+    body:
+      - decl: [error, i32, 0]
+      - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
+      - call: [images.setup]
+      - set: [error, { +: [error, { call: [check_text, "spider frame", { call: [images.enemy_frame, "giant_spider", "attack", "east", 2] }, "enemy_giant_spider_attack_east_2"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "wolf has none", { call: [images.enemy_frame, "wolf", "walk", "east", 0] }, ""] }] }]
+      - decl: [looks, ptr<EnemyImages>, { new: EnemyImages }]
+      - set: [error, { +: [error, { call: [check, "spider extent", { call: [looks.extent, "giant_spider"] }, 96] }] }]
+      - set: [error, { +: [error, { call: [check, "spider foot", { call: [looks.foot, "giant_spider"] }, 84] }] }]
+      - set: [error, { +: [error, { call: [check, "wolf foot", { call: [looks.foot, "wolf"] }, 62] }] }]
+      - set: [error, { +: [error, { call: [check, "boss foot", { call: [looks.foot, "bone_lord"] }, 124] }] }]
+      - decl: [view_file, file_handle, { call: [io.open, "src/client/world/map_view.aiml", "r"] }]
+      - decl: [view_text, string, { call: [io.read_all, view_file] }]
+      - call: [io.close, view_file]
+      - decl: [sizes, list<string>, ["96", "74", "90"]]
+      - decl: [s_idx, i32, 0]
+      - while:
+          condition: { lt: [s_idx, sizes.len] }
+          body:
+            - decl: [size, string, { at: [sizes, s_idx] }]
+            - if: [{ eq: [{ call: [view_text.contains, "name: MapEnemy${size}\n"] }, false] }, true]
+              then:
+                - print: ["FAIL prefab MapEnemy${size} fehlt"]
+                - set: [error, { +: [error, 1] }]
+            - set: [s_idx, { +: [s_idx, 1] }]
+      - set: [error, { +: [error, { call: [check, "goblin extent", { call: [looks.extent, "goblin"] }, 74] }] }]
+      - set: [error, { +: [error, { call: [check, "orc foot", { call: [looks.foot, "orc"] }, 82] }] }]
+      - return: error
+
+# Jedes Animationsbild jeder animierten Art: da, quadratisch in der
+# Kantenlaenge der Art, unterste deckende Zeile nahe dem Fusspunkt.
+- def:
+    name: frames_on_disk
+    return: i32
+    body:
+      - decl: [error, i32, 0]
+      - decl: [looks, ptr<EnemyImages>, { new: EnemyImages }]
+      - decl: [kinds, list<string>, ["giant_spider", "goblin", "orc"]]
+      - decl: [k_idx, i32, 0]
+      - while:
+          condition: { lt: [k_idx, kinds.len] }
+          body:
+            - decl: [kind, string, { at: [kinds, k_idx] }]
+            - set: [error, { +: [error, { call: [frames_of, kind] }] }]
+            - set: [k_idx, { +: [k_idx, 1] }]
+      - set: [error, { +: [error, { call: [check, "goblin walk", { call: [looks.frames, "goblin", "walk"] }, 6] }] }]
+      - set: [error, { +: [error, { call: [check, "orc death", { call: [looks.frames, "orc", "death"] }, 3] }] }]
+      - set: [error, { +: [error, { call: [check, "wolf frames", { call: [looks.frames, "wolf", "walk"] }, 1] }] }]
+      - return: error
+
+- def:
+    name: frames_of
+    args: [[kind, string]]
+    return: i32
+    body:
+      - decl: [error, i32, 0]
+      - decl: [looks, ptr<EnemyImages>, { new: EnemyImages }]
+      - decl: [side, i32, { call: [looks.extent, kind] }]
+      - decl: [foot, i32, { call: [looks.foot, kind] }]
+      - decl: [motions, list<string>, ["walk", "attack", "death"]]
+      - decl: [facings, list<string>, ["south", "east", "north", "west"]]
+      - decl: [root, string, "assets"]
+      - decl: [m_idx, i32, 0]
+      - while:
+          condition: { lt: [m_idx, motions.len] }
+          body:
+            - decl: [motion, string, { at: [motions, m_idx] }]
+            - decl: [count, i32, { call: [looks.frames, kind, motion] }]
+            - decl: [f_idx, i32, 0]
+            - while:
+                condition: { lt: [f_idx, facings.len] }
+                body:
+                  - decl: [facing, string, { at: [facings, f_idx] }]
+                  - decl: [frame, i32, 0]
+                  - while:
+                      condition: { lt: [frame, count] }
+                      body:
+                        - decl: [trunk, string, "enemy_${kind}_${motion}_${facing}_${frame}"]
+                        - decl: [pic, ptr<Picture>, { new: Picture }]
+                        - if: [{ neq: [{ call: [pic.load, "${root}/map/${trunk}.png"] }, 0] }, true]
+                          then:
+                            - print: ["FAIL ${trunk}.png fehlt"]
+                            - set: [error, { +: [error, 1] }]
+                          else:
+                            - set: [error, { +: [error, { call: [check, "${trunk} width", pic.width, side] }] }]
+                            - set: [error, { +: [error, { call: [check, "${trunk} height", pic.height, side] }] }]
+                            - decl: [low, i32, { call: [lowest_row, pic] }]
+                            - if: [{ or: [{ lt: [low, { -: [foot, 20] }] }, { gt: [low, { -: [side, 1] }] }] }, true]
+                              then:
+                                - print: ["FAIL ${trunk}: unterste Zeile ${low}, Fuss ${foot}"]
+                                - set: [error, { +: [error, 1] }]
+                        - set: [frame, { +: [frame, 1] }]
+                  - set: [f_idx, { +: [f_idx, 1] }]
+            - set: [m_idx, { +: [m_idx, 1] }]
+      # Standbild je Blickrichtung (EnemyImages.image)
+      - decl: [turn, i32, 0]
+      - while:
+          condition: { lt: [turn, facings.len] }
+          body:
+            - decl: [still, string, { call: [looks.image, kind, { at: [facings, turn] }] }]
+            - if: [{ eq: [{ call: [io.exists, "${root}/map/${still}.png"] }, false] }, true]
+              then:
+                - print: ["FAIL ${still}.png fehlt"]
+                - set: [error, { +: [error, 1] }]
+            - set: [turn, { +: [turn, 1] }]
+      - return: error
+
+- def:
+    name: lowest_row
+    args: [[pic, ref<Picture>]]
+    return: i32
+    body:
+      - decl: [row, i32, { -: [pic.height, 1] }]
+      - while:
+          condition: { ge: [row, 0] }
+          body:
+            - decl: [col, i32, 0]
+            - while:
+                condition: { lt: [col, pic.width] }
+                body:
+                  - if: [{ gt: [{ band: [{ call: [pic.color, col, row] }, 255] }, 0] }, true]
+                    then:
+                      - return: row
+                  - set: [col, { +: [col, 1] }]
+            - set: [row, { -: [row, 1] }]
+      - return: -1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [error, i32, { call: [motions] }]
+      - set: [error, { +: [error, { call: [names] }] }]
+      - set: [error, { +: [error, { call: [frames_on_disk] }] }]
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - print: ["test_enemy_animation: ${error} Fehler"]
+          - return: 1
+      - print: ["enemy animation ok"]
+      - return: 0

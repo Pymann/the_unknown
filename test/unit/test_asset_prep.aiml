@@ -467,6 +467,66 @@
       - set: [error, { +: [error, { call: [check, { eq: [grid.found, 0] }, "Raster gefunden: ${grid.period}"] }] }]
       - return: error
 
+# --frames 1: jeder Rahmen wird ganz abgelegt (gleich gross, gleicher
+# Fusspunkt); --soft 128 laesst halb durchsichtige duenne Beine in
+# Hintergrundfarbe stehen, die mit dem Standard 250 wegfallen.
+- def:
+    name: frames_and_soft
+    return: i32
+    body:
+      - decl: [dir, string, "logs/test_asset_prep"]
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 80, 40]
+      - decl: [body, list<i32>, [5, 10, 10, 20]]
+      - call: [ink.rect, pic, body, 1, { call: [ink.rgb, 100, 80, 60] }]
+      - decl: [other, list<i32>, [50, 15, 10, 20]]
+      - call: [ink.rect, pic, other, 1, { call: [ink.rgb, 100, 80, 60] }]
+      # Bein: schwarz (wie das RGB unter dem durchsichtigen Grund), Alpha 200
+      - decl: [row, i32, 30]
+      - while:
+          condition: { lt: [row, 36] }
+          body:
+            - call: [pic.put, 10, row, 200]
+            - set: [row, { +: [row, 1] }]
+      - decl: [error, i32, { call: [check, { eq: [{ call: [pic.save, "${dir}/frames.png"] }, 0] }, "frames.png speichern"] }]
+      - decl: [list_file, file_handle, { call: [io.open, "${dir}/frames.txt", "w"] }]
+      - call: [io.write, list_file, "bild_a 0 0 40 40\nbild_b 40 0 40 40\n"]
+      - call: [io.close, list_file]
+      - decl: [lap, i32, 0]
+      - while:
+          condition: { lt: [lap, 2] }
+          body:
+            - decl: [opts, PrepOptions]
+            - call: [opts.positional.push, "${dir}/frames.png"]
+            - set: [opts.out, "${dir}/out_frames_${lap}"]
+            - set: [opts.pixel, 1.0]
+            - set: [opts.pad, 0]
+            - set: [opts.frames, 1]
+            - set: [opts.boxes, "${dir}/frames.txt"]
+            - if: [{ eq: [lap, 0] }, true]
+              then:
+                - set: [opts.soft, 128]
+            - decl: [prep, ptr<AssetPrep>, { new: AssetPrep }]
+            - set: [prep.loud, 0]
+            - set: [error, { +: [error, { call: [check, { eq: [{ call: [prep.run, opts] }, 0] }, "Lauf mit --frames: ${prep.error}"] }] }]
+            - set: [error, { +: [error, { call: [check, { eq: [prep.report.items.len, 2] }, "Bilder: ${prep.report.items.len}"] }] }]
+            - if: [{ eq: [prep.report.items.len, 2] }, true]
+              then:
+                - decl: [second, PrepItem, { at: [prep.report.items, 1] }]
+                - set: [error, { +: [error, { call: [check, { and: [{ eq: [second.art_width, 40] }, { eq: [second.art_height, 40] }, { eq: [second.left, 40] }] }, "Rahmen ${second.art_width}x${second.art_height} bei ${second.left}"] }] }]
+            - decl: [frame, ptr<Picture>, { new: Picture }]
+            - call: [frame.load, "${dir}/out_frames_${lap}/frames/bild_a.png"]
+            - decl: [leg, i32, { call: [alpha_of, frame, 10, 33] }]
+            - if: [{ eq: [lap, 0] }, true]
+              then:
+                - set: [error, { +: [error, { call: [check, { gt: [leg, 0] }, "soft 128: Bein weg"] }] }]
+                - set: [error, { +: [error, { call: [check, { and: [{ eq: [frame.width, 40] }, { eq: [frame.height, 40] }] }, "Bild ${frame.width}x${frame.height}"] }] }]
+              else:
+                - set: [error, { +: [error, { call: [check, { eq: [leg, 0] }, "soft 250: Bein bleibt"] }] }]
+            - set: [lap, { +: [lap, 1] }]
+      - return: error
+
 - def:
     name: main
     return: i32
@@ -485,6 +545,7 @@
       - set: [error, { +: [error, { call: [boxes_run] }] }]
       - set: [error, { +: [error, { call: [cut_white_fringe] }] }]
       - set: [error, { +: [error, { call: [no_grid] }] }]
+      - set: [error, { +: [error, { call: [frames_and_soft] }] }]
       - if: [{ gt: [error, 0] }, true]
         then:
           - print: ["test_asset_prep: ${error} Fehler"]

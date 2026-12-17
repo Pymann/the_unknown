@@ -39,6 +39,8 @@
       # Bild in Blickrichtung (south, east, north, west).
       - [npc_turn,         string, [[role, string], [facing, string]]]
       - [enemy_turn,       string, [[kind, string], [facing, string]]]
+      # Animationsbild (motion walk|attack|death, Bild 0..3), "" = keins.
+      - [enemy_frame,      string, [[kind, string], [motion, string], [facing, string], [frame, i32]]]
 
 # Bilddateien (bisheriges Aussehen).
 - class:
@@ -238,3 +240,15 @@
               then:
                 - return: { call: [own.image, kind, facing] }
             - return: { call: [<.enemy, kind] }
+
+      - def:
+          name: enemy_frame
+          access: public
+          args: [[kind, string], [motion, string], [facing, string], [frame, i32]]
+          return: string
+          body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - if: [{ call: [own.animated, kind] }, true]
+              then:
+                - return: "enemy_${kind}_${motion}_${facing}_${frame}"
+            - return: ""

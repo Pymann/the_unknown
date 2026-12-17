@@ -59,6 +59,8 @@ flowchart LR
 | `--pocket` | 8 | eingeschlossene Flaechen in Hintergrundfarbe ab so vielen Quellpixeln freistellen (nur heller Grund oder Schluesselfarbe); 0 = aus |
 | `--boxes` | – | Textdatei mit Rahmen `name x y breite hoehe` (Quellpixel) statt Objektsuche |
 | `--fringe` | 3 | Ringe Saum an weichen Kanten entfernen bzw. entmischen (flood-Fall); 0 = aus |
+| `--soft` | 250 | Alpha-Quellen: halb durchsichtige Pixel in Hintergrundfarbe unter diesem Alpha zaehlen mit (weiche Schatten); 128 = nur Alpha, haelt duenne Beine |
+| `--frames` | 0 | 1 = mit `--boxes` jeden Rahmen ganz ablegen (Animationsbilder mit gleichem Fusspunkt) |
 
 Namen werden klein geschrieben, alles ausser `a-z 0-9 _ -` wird `_` (keine
 Pfade aus Namen).  Ohne Namensliste heissen die Teile `<stamm>_00`, `_01` …
@@ -196,3 +198,23 @@ je Groesse gibt es ein Prefab `MapImage<b>x<h>` in map_view.aiml;
 `test_sprite_images` prueft Bildgroesse = Tabelle, Prefab vorhanden und dass
 die unterste Bildzeile gedeckt ist (nichts abgeschnitten, Beispiel: der
 Brunnen war unten abgeschnitten).
+
+## 10. Animierte Gegner
+
+Spritesheets mit Animationen (Riesenspinne, Goblin, Ork) werden mit einer
+Rahmenliste geschnitten, ein Rahmen je Bild, alle gleich gross und so gesetzt,
+dass die Fuesse jeder Reihe auf derselben Zeile stehen:
+
+    aiml src/tools/asset_prep_main.aiml -- spinne.png --pixel 2 --soft 128 --frames 1 --boxes doc/assets/boxes/giant_spider.txt
+    aiml src/tools/asset_prep_main.aiml -- goblin.png --pixel 5 --soft 128 --frames 1 --boxes doc/assets/boxes/goblin.txt
+    aiml src/tools/asset_prep_main.aiml -- ork.png    --pixel 4 --soft 128 --frames 1 --boxes doc/assets/boxes/orc.txt
+
+Danach doppelt vergroessert (naechster Nachbar) nach
+`assets/map/enemy_<art>_<walk|attack|death>_<blick>_<n>.png`; das Standbild
+`enemy_<art>_<blick>.png` ist Laufbild 0.  Kantenlaenge, Fusszeile und
+Bildzahlen stehen in `EnemyImages.animation_table`
+(Spinne 96/84, 4/4/4; Goblin 74/68, 6/3/2; Ork 90/82, 6/3/3), die Prefabs
+`MapEnemy<kante>` in `map_view.aiml`.  `EnemyAnimation` spielt Laufen (beim
+Bewegen), Angriff (bei jedem Schlag) und Tod (`CombatField.fall`, das Bild
+bleibt kurz liegen).  Tests: `test_enemy_animation.aiml`,
+`test/ui/test_enemy_anim.aiml`.

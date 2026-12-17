@@ -179,3 +179,16 @@
               then:
                 - return: { call: [own.image, kind, facing] }
             - return: { call: [<.enemy, kind] }
+
+      # Animationsbilder nur mit den Sprites (hero_image 1).
+      - def:
+          name: enemy_frame
+          access: public
+          args: [[kind, string], [motion, string], [facing, string], [frame, i32]]
+          return: string
+          body:
+            - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
+            - if: [{ and: [{ eq: [<.hero_image, 1] }, { call: [own.animated, kind] }] }, true]
+              then:
+                - return: "enemy_${kind}_${motion}_${facing}_${frame}"
+            - return: ""

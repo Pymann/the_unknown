@@ -22,6 +22,7 @@
 - import: "src/shared/combat/hero_supplies.aiml"
 - import: "src/shared/story/quest.aiml"
 - import: "src/client/world/march_route.aiml"
+- import: "src/client/world/enemy_animation.aiml"
 
 - class:
     name: EnemyFigure
@@ -59,6 +60,9 @@
       - [tint,      i32, 0xFFFFFFFF, { access: public }]
       # Weg um Waende herum (MarchRoute), angelegt beim ersten Marschschritt
       - [route,     ptr<MarchRoute>, null, { access: public }]
+      # Animationsbilder (EnemyImages.animated): Zustand und gezeigtes Bild
+      - [anim,      ptr<EnemyAnimation>, null, { access: public }]
+      - [shown_image, string, "", { access: public }]
     methods:
       - def:
           name: side
@@ -118,6 +122,8 @@
       - [gear_ward,  i32, 0, { access: public }]
       # the side (faction) the hero last provoked by striking a peaceful one
       - [provoked,   string, "", { access: public }]
+      # Besiegte, die noch ihre Todesbilder zeigen (FallenEnemy)
+      - [fallen,     list<ptr<FallenEnemy>>, null, { access: public }]
     methods:
       - def:
           name: clear
@@ -133,6 +139,7 @@
                       - call: [engine.destroy, fig.image]
                   - set: [idx, { +: [idx, 1] }]
             - call: [<.figures.clear]
+            - call: [<.fallen_clear]
 
       # Kennung der betretenen Karte: Zone und Place.  Aendert sie sich, wird
       # neu aufgestellt.
@@ -207,6 +214,7 @@
             - decl: [foe, Enemy, { call: [<.scaling.scaled, given, <.hero_level] }]
             - decl: [fig, ptr<EnemyFigure>, { new: EnemyFigure }]
             - set: [fig.data, foe]
+            - set: [fig.anim, { call: [<.animation_for, foe.kind] }]
             - set: [fig.movement, { new: HeroMovement }]
             - decl: [slot, list<i32>, { call: [scene.free_near, foe.column, foe.row] }]
             - call: [fig.movement.up_tile, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
@@ -223,7 +231,8 @@
                   then:
                     - set: [prefab, "MapEnemy${extent}"]
                     - set: [fig.image_half, { cast: [{ "/": [extent, 2] }, f32] }]
-                    - set: [fig.image_foot, { cast: [{ -: [extent, { "/": [extent, 32] }] }, f32] }]
+                    - decl: [looks, ptr<EnemyImages>, { new: EnemyImages }]
+                    - set: [fig.image_foot, { cast: [{ call: [looks.foot, foe.kind] }, f32] }]
                 - set: [fig.image, { call: [engine.instantiate, prefab] }]
                 - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, { call: [scene.view.graphics.enemy, foe.kind] }] }]
                 - call: [fig.image.set_z, 3]
@@ -287,6 +296,107 @@
                       - call: [scene.fragment.enemy.remove, idx]
                       - return: null
                   - set: [idx, { +: [idx, 1] }]
+
+      # Animationszustand mit den Bildzahlen der Art (EnemyImages.frames).
+      - def:
+          name: animation_for
+          access: public
+          args: [[kind, string]]
+          return: ptr<EnemyAnimation>
+          body:
+            - decl: [anim, ptr<EnemyAnimation>, { new: EnemyAnimation }]
+            - decl: [looks, ptr<EnemyImages>, { new: EnemyImages }]
+            - call: [anim.counts, { call: [looks.frames, kind, "walk"] }, { call: [looks.frames, kind, "attack"] }, { call: [looks.frames, kind, "death"] }]
+            - return: anim
+
+      # Bildname der Figur: Animationsbild, sonst Bild in Blickrichtung.
+      - def:
+          name: look_of
+          access: public
+          args: [[scene, ref<WorldScene>], [fig, ref<EnemyFigure>]]
+          return: string
+          body:
+            - if: [{ neq: [fig.anim, null] }, true]
+              then:
+                - decl: [frame, string, { call: [scene.view.graphics.enemy_frame, fig.data.kind, fig.anim.motion, fig.shown_facing, fig.anim.frame] }]
+                - if: [{ neq: [frame, ""] }, true]
+                  then:
+                    - return: frame
+            - return: { call: [scene.view.graphics.enemy_turn, fig.data.kind, fig.shown_facing] }
+
+      # Besiegter mit Todesbildern: sein Bild wandert nach `fallen` und
+      # bleibt dort, bis die Todesbilder gelaufen sind.
+      - def:
+          name: fall
+          access: public
+          args: [[scene, ref<WorldScene>], [spot, i32]]
+          body:
+            - decl: [fig, ref<EnemyFigure>, { at: [<.figures, spot] }]
+            - if: [{ or: [{ eq: [fig.image, null] }, { eq: [fig.anim, null] }] }, true]
+              then:
+                - return: null
+            - if: [{ eq: [{ call: [scene.view.graphics.enemy_frame, fig.data.kind, "death", fig.movement.facing, 0] }, ""] }, true]
+              then:
+                - return: null
+            - decl: [gone, ptr<FallenEnemy>, { new: FallenEnemy }]
+            - set: [gone.image, fig.image]
+            - set: [gone.kind, "${fig.data.kind}"]
+            - set: [gone.facing, "${fig.movement.facing}"]
+            - set: [gone.left, { -: [fig.movement.pos_x, fig.image_half] }]
+            - set: [gone.top, { -: [fig.movement.pos_y, fig.image_foot] }]
+            - set: [gone.anim, { call: [<.animation_for, gone.kind] }]
+            - call: [gone.anim.fall]
+            - call: [gone.image.set_color, "tile_image", fig.tint]
+            - set: [fig.image, null]
+            - if: [{ eq: [<.fallen, null] }, true]
+              then:
+                - set: [<.fallen, []]
+            - call: [<.fallen.push, gone]
+
+      # Todesbilder weiter; fertige verschwinden.
+      - def:
+          name: fallen_tick
+          access: public
+          args: [[scene, ref<WorldScene>], [delta, f32]]
+          body:
+            - if: [{ eq: [<.fallen, null] }, true]
+              then:
+                - return: null
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fallen.len] }
+                body:
+                  - decl: [gone, ref<FallenEnemy>, { at: [<.fallen, idx] }]
+                  - call: [gone.anim.advance, gone.left, gone.top, delta]
+                  - if: [{ eq: [gone.anim.done, 1] }, true]
+                    then:
+                      - call: [engine.destroy, gone.image]
+                      - call: [<.fallen.remove, idx]
+                    else:
+                      - decl: [look, string, { call: [scene.view.graphics.enemy_frame, gone.kind, "death", gone.facing, gone.anim.frame] }]
+                      - if: [{ neq: [look, gone.shown] }, true]
+                        then:
+                          - set: [gone.shown, look]
+                          - call: [gone.image.set_texture, "tile_image", { call: [scene.view.texture, look] }]
+                      - call: [gone.image.set_visible, scene.visible]
+                      - call: [gone.image.set_pos, { call: [math.floor, { -: [gone.left, scene.view.camera_x] }] }, { call: [math.floor, { -: [gone.top, scene.view.camera_y] }] }]
+                      - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: fallen_clear
+          access: public
+          body:
+            - if: [{ eq: [<.fallen, null] }, true]
+              then:
+                - return: null
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.fallen.len] }
+                body:
+                  - decl: [gone, ref<FallenEnemy>, { at: [<.fallen, idx] }]
+                  - call: [engine.destroy, gone.image]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.fallen.clear]
 
       - def:
           name: remove
@@ -421,6 +531,12 @@
                 body:
                   - decl: [fig, ref<EnemyFigure>, { at: [<.figures, idx] }]
                   - decl: [blow, i32, { call: [<.figure_tick, scene, fig, hero_full, pace] }]
+                  - if: [{ neq: [fig.anim, null] }, true]
+                    then:
+                      - if: [{ ge: [blow, 0] }, true]
+                        then:
+                          - call: [fig.anim.strike]
+                      - call: [fig.anim.advance, fig.movement.pos_x, fig.movement.pos_y, delta]
                   - if: [{ ge: [blow, 0] }, true]
                     then:
                       - call: [<.hit_hero.push, blow]
@@ -432,6 +548,7 @@
                       - call: [<.remove, scene, idx]
                     else:
                       - set: [idx, { +: [idx, 1] }]
+            - call: [<.fallen_tick, scene, delta]
             - call: [<.draw, scene]
 
       # Bilder an die Kamera setzen; vor oder hinter dem Helden je nach Fuss.
@@ -449,10 +566,12 @@
                   - if: [{ neq: [fig.image, null] }, true]
                     then:
                       - call: [fig.image.set_visible, scene.visible]
-                      - if: [{ neq: [fig.shown_facing, fig.movement.facing] }, true]
+                      - set: [fig.shown_facing, "${fig.movement.facing}"]
+                      - decl: [look, string, { call: [<.look_of, scene, fig] }]
+                      - if: [{ neq: [fig.shown_image, look] }, true]
                         then:
-                          - set: [fig.shown_facing, "${fig.movement.facing}"]
-                          - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, { call: [scene.view.graphics.enemy_turn, fig.data.kind, fig.shown_facing] }] }]
+                          - set: [fig.shown_image, look]
+                          - call: [fig.image.set_texture, "tile_image", { call: [scene.view.texture, look] }]
                       - call: [fig.image.set_pos, { call: [math.floor, { -: [{ -: [fig.movement.pos_x, fig.image_half] }, scene.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [fig.movement.pos_y, fig.image_foot] }, scene.view.camera_y] }] }]
                       - if: [{ gt: [fig.movement.pos_y, scene.hero.pos_y] }, true]
                         then:
@@ -631,6 +750,7 @@
                 - set: [fig.decay, { call: [math.max, fig.decay, 0.6] }]
             - if: [{ eq: [<.end, 1] }, true]
               then:
+                - call: [<.fall, scene, spot]
                 - call: [<.remove, scene, spot]
                 - return: null
             - if: [{ eq: [<.end, 2] }, true]
