@@ -22,6 +22,7 @@
 # entfernten Server gibt, der ServerLink im Client.
 
 - import: "src/server/api/game_api_server.aiml"
+- import: "src/server/generation/generation_planner.aiml"
 
 - classgroup:
     name: ServerCore
@@ -78,8 +79,11 @@
         constructor: [load_default]
         sees: [data, world]
 
+      - class: GenerationPlanner
+        instance: generation
+
       - class: GameApiServer
         instance: api
         sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation]
