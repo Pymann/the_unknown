@@ -130,6 +130,11 @@
       - set: [status, { call: [link.episode_submit, ask] }]
       - if: [{ neq: [status.state, EpisodeState.offered] }, true]
         then: [{ return: 6 }]
+      - set: [ask.npc_id, "start_town_guard"]
+      - set: [status, { call: [link.episode_submit, ask] }]
+      - if: [{ neq: [status.state, EpisodeState.conflict] }, true]
+        then: [{ return: 33 }]
+      - set: [ask.npc_id, "start_town_innkeeper"]
       - if: [{ neq: [{ call: [link.server.episodes.episode_ai.dispatch_count] }, 1] }, true]
         then: [{ return: 7 }]
       # A duplicate offer is allowed until one is explicitly reserved.
