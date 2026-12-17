@@ -19,6 +19,7 @@
 - import: "src/shared/combat/enemy_catalog.aiml"
 - import: "src/shared/combat/enemy_scaling.aiml"
 - import: "src/shared/player/gear_rules.aiml"
+- import: "src/shared/combat/hero_supplies.aiml"
 - import: "src/shared/story/quest.aiml"
 - import: "src/client/world/march_route.aiml"
 
@@ -768,6 +769,8 @@
       - [rest_tick, f32, 1.5, { access: public }]
       # worn gear [strength, dexterity, ward] (GearRules.worn, gear_set)
       - [gear, list<i32>, null, { access: public }]
+      # supply sizes from stamina (HeroSupplies, supplies_follow)
+      - [supply_rules, ptr<HeroSupplies>, null, { access: public }]
     methods:
       - def:
           name: side
@@ -779,6 +782,51 @@
               then:
                 - return: [stats.level, stats.strength, stats.dexterity]
             - return: [stats.level, { +: [stats.strength, { at: [<.gear, 0] }] }, { +: [stats.dexterity, { at: [<.gear, 1] }] }]
+
+      # Current supply when its size goes from old_max to new_max: grows by the
+      # same amount, or is cut down to the new size.
+      - def:
+          name: supply_to
+          access: public
+          args: [[current, i32], [old_max, i32], [new_max, i32]]
+          return: i32
+          body:
+            - if: [{ gt: [new_max, old_max] }, true]
+              then:
+                - return: { +: [current, { -: [new_max, old_max] }] }
+            - return: { cast: [{ call: [math.min, current, new_max] }, i32] }
+
+      # Supply sizes from stamina (HeroSupplies).  A bigger supply grows the
+      # current value by the same amount, a smaller one cuts it off.
+      # true = something changed (HUD refresh).
+      - def:
+          name: supplies_follow
+          access: public
+          args: [[stats, ref<CharacterStats>]]
+          return: bool
+          body:
+            - if: [{ eq: [<.supply_rules, null] }, true]
+              then:
+                - set: [<.supply_rules, { new: HeroSupplies }]
+                - call: [<.supply_rules.load_default]
+            - decl: [most, list<i32>, { call: [<.supply_rules.maxima, stats.stamina] }]
+            - decl: [changed, bool, false]
+            - if: [{ neq: [stats.streaks_max, { at: [most, 0] }] }, true]
+              then:
+                - set: [stats.streaks, { call: [<.supply_to, stats.streaks, stats.streaks_max, { at: [most, 0] }] }]
+                - set: [stats.streaks_max, { at: [most, 0] }]
+                - set: [changed, true]
+            - if: [{ neq: [stats.hit_max, { at: [most, 1] }] }, true]
+              then:
+                - set: [stats.hit, { call: [<.supply_to, stats.hit, stats.hit_max, { at: [most, 1] }] }]
+                - set: [stats.hit_max, { at: [most, 1] }]
+                - set: [changed, true]
+            - if: [{ neq: [stats.critical_max, { at: [most, 2] }] }, true]
+              then:
+                - set: [stats.critical, { call: [<.supply_to, stats.critical, stats.critical_max, { at: [most, 2] }] }]
+                - set: [stats.critical_max, { at: [most, 2] }]
+                - set: [changed, true]
+            - return: changed
 
       # What the worn items bring: strength and dexterity on the hero's side,
       # ward off the enemies' chance (CombatField.gear_ward).
@@ -859,9 +907,9 @@
             - return: false
 
       # Experience for a defeated enemy (10 per enemy level).  Returns the
-      # new level or 0.  Each level gives +1 on every supply, which are full
-      # afterwards; attributes do not grow with levels, only through deeds
-      # and quests (AttributeRules).
+      # new level or 0.  A level up refills the supplies; their size comes
+      # from stamina (supplies_follow), attributes do not grow with levels,
+      # only through deeds and quests (AttributeRules).
       - def:
           name: grant_reward
           access: public
@@ -883,9 +931,6 @@
                   - set: [stats.experience, { -: [stats.experience, stats.experience_next] }]
                   - set: [stats.experience_next, { "/": [{ "*": [stats.experience_next, 3] }, 2] }]
                   - set: [stats.level, { +: [stats.level, 1] }]
-                  - set: [stats.streaks_max, { +: [stats.streaks_max, 1] }]
-                  - set: [stats.hit_max, { +: [stats.hit_max, 1] }]
-                  - set: [stats.critical_max, { +: [stats.critical_max, 1] }]
                   - set: [new, stats.level]
             - if: [{ gt: [new, 0] }, true]
               then:

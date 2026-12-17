@@ -936,6 +936,9 @@
           body:
             - decl: [delta, f32, { call: [engine.dt] }]
             - call: [<.hero_combat.gear_set, <.inventory_window.gear, <.inventory, <.field]
+            - if: [{ call: [<.hero_combat.supplies_follow, <.stats] }, true]
+              then:
+                - call: [<.stat_show]
             - call: [<.field.tick, <.world, { call: [<.hero_combat.side, <.stats] }, delta]
             - decl: [head_x, f32, { call: [<.up_screen_x, <.world.hero.pos_x] }]
             - decl: [head_y, f32, { call: [<.up_screen_y, { -: [<.world.hero.pos_y, 52.0] }] }]
