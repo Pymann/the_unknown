@@ -147,3 +147,26 @@
               else: [{ set: [job.state, GenerationState.rejected] }]
             - call: [<.store_job, job]
             - return: true
+
+      - def:
+          name: job_ids
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [source, list<string>, <.ids]
+            - call: [out.extend, source]
+            - return: out
+
+      - def:
+          name: reject
+          access: public
+          args: [[job_id, string]]
+          return: bool
+          body:
+            - decl: [job, GenerationJob, { call: [<.get, job_id] }]
+            - if: [{ or: [{ eq: [job.job_id.len, 0] }, { neq: [job.state, GenerationState.running] }] }, true]
+              then: [{ return: false }]
+            - set: [job.state, GenerationState.rejected]
+            - call: [<.store_job, job]
+            - return: true
