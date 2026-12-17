@@ -549,6 +549,32 @@
       - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 20, 10] }, 255] }, "Figur weg"] }] }]
       - return: error
 
+# Magenta: eine kleine eingeschlossene Tasche in dunklerem Magenta (Loch im
+# Stab-Kringel) faellt weg, eine grosse lila Flaeche (Portal-Wirbel) bleibt.
+- def:
+    name: key_pockets
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 80, 40]
+      - call: [ink.fill, pic, { call: [ink.rgb, 255, 0, 255] }]
+      - decl: [staff, list<i32>, [5, 5, 10, 10]]
+      - call: [ink.rect, pic, staff, 1, { call: [ink.rgb, 110, 70, 40] }]
+      - decl: [hole, list<i32>, [9, 9, 2, 2]]
+      - call: [ink.rect, pic, hole, 1, { call: [ink.rgb, 150, 0, 150] }]
+      - decl: [frame, list<i32>, [30, 5, 30, 30]]
+      - call: [ink.rect, pic, frame, 1, { call: [ink.rgb, 80, 70, 80] }]
+      - decl: [swirl, list<i32>, [35, 10, 20, 20]]
+      - call: [ink.rect, pic, swirl, 1, { call: [ink.rgb, 150, 0, 150] }]
+      - decl: [cutter, ptr<BackgroundCutter>, { new: BackgroundCutter }]
+      - call: [cutter.cut, pic]
+      - decl: [error, i32, { call: [check, { eq: [cutter.keyed, 1] }, "nicht als Schluesselfarbe erkannt"] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 9, 9] }, 0] }, "Magenta-Loch bleibt"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 6, 6] }, 255] }, "Stab weg"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 45, 20] }, 255] }, "lila Wirbel weg"] }] }]
+      - return: error
+
 - def:
     name: main
     return: i32
@@ -569,6 +595,7 @@
       - set: [error, { +: [error, { call: [no_grid] }] }]
       - set: [error, { +: [error, { call: [frames_and_soft] }] }]
       - set: [error, { +: [error, { call: [frame_trim] }] }]
+      - set: [error, { +: [error, { call: [key_pockets] }] }]
       - if: [{ gt: [error, 0] }, true]
         then:
           - print: ["test_asset_prep: ${error} Fehler"]
