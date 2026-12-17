@@ -14,7 +14,8 @@
 #   (`spill` Ringe).
 #   Eingeschlossene Taschen in Hintergrundfarbe (weisser Grund zwischen
 #   Segeln und Takelage, im Bogen eines Tors) erreicht die Flutfuellung vom
-#   Rand nicht; ab `pocket` Pixeln werden sie trotzdem Hintergrund.
+#   Rand nicht; ab `pocket` Pixeln werden sie trotzdem Hintergrund (nur bei
+#   hellem Grund oder Schluesselfarbe, nicht bei dunklem Papier).
 
 - import: "src/shared/assetprep/picture.aiml"
 - import: "src/shared/assetprep/int_math.aiml"
@@ -157,7 +158,9 @@
                                     - idx: [back, next, 1]
                                     - call: [queue.push, next]
             - set: [<.pockets, 0]
-            - if: [{ and: [{ eq: [<.by_alpha, 0] }, { gt: [<.pocket, 0] }] }, true]
+            # Nur bei hellem Grund oder Schluesselfarbe: dunkle Hoehlen auf
+            # dunklem Grund bleiben stehen.
+            - if: [{ and: [{ eq: [<.by_alpha, 0] }, { gt: [<.pocket, 0] }, { or: [{ eq: [<.keyed, 1] }, { ge: [low, 200] }] }] }, true]
               then:
                 - call: [<.pockets_cut, pic, back, limit]
             # Saum aus Schluesselfarbe entfernen.
