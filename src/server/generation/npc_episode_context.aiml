@@ -1,0 +1,89 @@
+- import: "src/server/store/character_repository.aiml"
+- import: "src/server/ai/chronicle_keeper.aiml"
+- import: "src/server/ai/memory_recall.aiml"
+- import: "src/server/world_service.aiml"
+- import: "src/shared/player/attribute_table.aiml"
+
+- model:
+    name: NpcEpisodeQuery
+    fields:
+      - [character_id, string]
+      - [zone_id, string]
+      - [npc_id, string]
+      - [memory_chars, i32, 1024]
+
+- model:
+    name: NpcEpisodeContext
+    fields:
+      - [valid, bool, false]
+      - [npc, Npc]
+      - [race, string]
+      - [attributes, list<AttributeValue>]
+      - [skill_focus, list<i32>]
+      - [memory, string]
+
+- class:
+    name: NpcEpisodeContextReader
+    members:
+      - [characters, ref<CharacterRepository>, null, { access: public }]
+      - [chronicle, ref<ChronicleKeeper>, null, { access: public }]
+      - [world, ref<WorldService>, null, { access: public }]
+    methods:
+      - def:
+          name: read
+          access: public
+          args: [[query, NpcEpisodeQuery]]
+          return: NpcEpisodeContext
+          body:
+            - decl: [result, NpcEpisodeContext]
+            - if: [{ or: [{ eq: [query.character_id.len, 0] }, { gt: [query.character_id.len, 40] }, { eq: [query.zone_id.len, 0] }, { eq: [query.npc_id.len, 0] }] }, true]
+              then: [{ return: result }]
+            - decl: [state, SaveState, { call: [<.characters.state_read, query.character_id] }]
+            - if: [{ eq: [state.name.len, 0] }, true]
+              then: [{ return: result }]
+            - decl: [raw, string, { call: [<.world.zone_text, query.zone_id] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then: [{ return: result }]
+            - decl: [fragment, WorldFragment, { call: [sys.deserialize, raw, "WorldFragment"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [fragment.npcs, idx] }]
+                  - if: [{ eq: [npc.npc_id, query.npc_id] }, true]
+                    then:
+                      - set: [result.npc, npc]
+                      - set: [result.valid, true]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [result.valid, false] }, true]
+              then: [{ return: result }]
+            - set: [result.race, "${state.race}"]
+            - if: [{ eq: [state.has_stats, true] }, true]
+              then:
+                - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+                - decl: [fields, list<string>, { call: [table.fields] }]
+                - decl: [slot, i32, 0]
+                - while:
+                    condition: { lt: [slot, fields.len] }
+                    body:
+                      - decl: [attribute, AttributeValue]
+                      - set: [attribute.name, { at: [fields, slot] }]
+                      - set: [attribute.value, { call: [table.value, state.stats, attribute.name] }]
+                      - call: [result.attributes.push, attribute]
+                      - set: [slot, { +: [slot, 1] }]
+            - if: [{ eq: [state.skills.focus.len, 6] }, true]
+              then: [{ set: [result.skill_focus, state.skills.focus] }]
+            - decl: [cap, i32, { call: [math.min, query.memory_chars, 4096] }]
+            - if: [{ le: [cap, 180] }, true]
+              then: [{ return: result }]
+            - decl: [recall, ptr<MemoryRecall>, { new: MemoryRecall }]
+            - decl: [book, ChronicleBook, { call: [<.chronicle.load, query.character_id] }]
+            - decl: [facts, list<WorldFact>, { call: [<.characters.facts_read, query.character_id] }]
+            - decl: [ask, RecallQuery]
+            - set: [ask.zone_id, "${query.zone_id}"]
+            - call: [ask.focus.push, query.npc_id]
+            - set: [ask.budget, { -: [cap, 180] }]
+            - decl: [memory, string, { call: [recall.render, book, facts, ask] }]
+            - if: [{ le: [memory.len, cap] }, true]
+              then: [{ set: [result.memory, "${memory}"] }]
+            - return: result
