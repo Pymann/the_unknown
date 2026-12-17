@@ -217,7 +217,7 @@
             - while:
                 condition: { lt: [start, { "*": [wide, high] }] }
                 body:
-                  - if: [{ and: [{ eq: [{ cast: [{ at: [back, start] }, i32] }, 0] }, { le: [{ call: [<.distance, pic, start, <.key] }, { "/": [limit, 2] }] }] }, true]
+                  - if: [{ and: [{ eq: [{ cast: [{ at: [back, start] }, i32] }, 0] }, { call: [<.pocket_seed, pic, start, limit] }] }, true]
                     then:
                       - decl: [region, list<i32>, [start]]
                       - idx: [back, start, 2]
@@ -245,7 +245,15 @@
                                             then:
                                               - idx: [back, next, 2]
                                               - call: [region.push, next]
-                      - if: [{ ge: [region.len, <.pocket] }, true]
+                      # Nahe an der Schluesselfarbe: jede Groesse faellt weg; nur im
+                      # Farbton (dunkleres Magenta im Stab-Kringel) nur kleine
+                      # Taschen, damit lila Wirbel und Kristalle bleiben.
+                      - decl: [close, bool, { le: [{ call: [<.distance, pic, start, <.key] }, { "/": [limit, 2] }] }]
+                      - decl: [drop, bool, { ge: [region.len, <.pocket] }]
+                      - if: [{ eq: [<.keyed, 1] }, true]
+                        then:
+                          - set: [drop, { or: [close, { le: [region.len, { "*": [<.pocket, 8] }] }] }]
+                      - if: [{ eq: [drop, true] }, true]
                         then:
                           - set: [<.pockets, { +: [<.pockets, 1] }]
                           - decl: [pos, i32, 0]
@@ -255,6 +263,22 @@
                                 - idx: [back, { at: [region, pos] }, 1]
                                 - set: [pos, { +: [pos, 1] }]
                   - set: [start, { +: [start, 1] }]
+
+      # Keim einer Tasche: nahe an der Hintergrundfarbe, bei Schluesselfarbe
+      # auch derselbe Farbton (dunkleres Magenta in einem Stab-Kringel).
+      - def:
+          name: pocket_seed
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32], [limit, i32]]
+          return: bool
+          body:
+            - if: [{ le: [{ call: [<.distance, pic, cell, <.key] }, { "/": [limit, 2] }] }, true]
+              then:
+                - return: true
+            - if: [{ eq: [<.keyed, 1] }, true]
+              then:
+                - return: { call: [<.same_hue, pic, cell] }
+            - return: false
 
       # Darf die Fuellung von `cell` nach `next`?
       - def:

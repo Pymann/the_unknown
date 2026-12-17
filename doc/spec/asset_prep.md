@@ -218,3 +218,21 @@ Bildzahlen stehen in `EnemyImages.animation_table`
 Bewegen), Angriff (bei jedem Schlag) und Tod (`CombatField.fall`, das Bild
 bleibt kurz liegen).  Tests: `test_enemy_animation.aiml`,
 `test/ui/test_enemy_anim.aiml`.
+
+## 11. Alle Saetze neu (17.12.2026)
+
+Nach Saum- und Taschen-Fix sind alle Saetze im Spiel noch einmal durch das
+Werkzeug gelaufen:
+
+- **NPC-Figuren** (`npc_<rolle>_<blick>`, Magenta-Blatt `figuren`):
+  `--pad 0`, Pixel 4 gemessen, 1:1 unten mittig in 68 x 68 (Fuss Zeile 55).
+  Kein Magenta-Saum mehr; kleine eingeschlossene Taschen im Farbton der
+  Schluesselfarbe (Loch im Hexenstab) fallen weg (bis 8 x `pocket` Pixel,
+  groessere lila Flaechen bleiben).  Der Wegelagerer behaelt seine Groesse,
+  nur seine Magenta-Saumpixel sind entfernt.
+- **Runenportal** (`obj_portal`, `obj_gate`): `--mode single --pixel 10.15
+  --pocket 0` (der lila Wirbel ist eine grosse Flaeche im Magenta-Farbton),
+  unten mittig in 120 x 120.
+- **Objekt-Sheet** (`obj_*`): Quelle mit Alphakanal; Saum- und Taschen-Fix
+  greifen dort nicht, die Ausgabe ist bitgleich mit der vorigen.
+- **Bodenkacheln**: deckend, Modus `tiles` stellt nichts frei; unveraendert.
