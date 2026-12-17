@@ -1,6 +1,6 @@
 # Agentisches MMORPG – Architektur und Datenflüsse
 
-**Konzept v0.3 vom 17.12.2026** · [Zwölf Designfragen](#202-entscheidungen-vor-dem-ersten-mehrspielertest) · [Risiken und offene Entscheidungen](#20-risiken-und-offene-entscheidungen) · [AIML-Entwurf mit Quelltextprüfung](agentic_mmorpg_aiml_implementation.md)
+**Konzept v0.4 vom 17.12.2026** · [Zwölf Designfragen](#202-entscheidungen-vor-dem-ersten-mehrspielertest) · [Risiken und offene Entscheidungen](#20-risiken-und-offene-entscheidungen) · [AIML-Entwurf](agentic_mmorpg_aiml_implementation.md) · [Serverbedarf](agentic_mmorpg_server_resources.md) · [KI-Anbieter](agentic_mmorpg_ai_providers.md)
 
 Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen gemeinsamen Zonenvertrag, Fokusregeln, Rätsel und die AIML Asset Engine. Eine atomare Vergabe, durchgängige Serverautorität und die hier beschriebenen Agentenrollen sind Ziele. Der technische Entwurf trennt den geprüften Bestand von den Erweiterungen.
 
@@ -24,10 +24,9 @@ Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen 
 - Reguläre Skills haben maximal **vier Evolutionsstufen**. Pro Charakter können **bis zu drei Skills gleichzeitig** als Ultimate gewählt werden und sich bis **Stufe VI** entwickeln.
 - Die Ultimate-Auswahl lässt sich jederzeit ändern. Bei Abwahl fällt ein Skill von V oder VI auf seine bisherige Stufe IV zurück. **Stufe V und VI werden vergessen** und müssen bei erneuter Wahl neu erlernt werden.
 - NPC-Lehrer können eine Entwicklungsrichtung vorgeben. Spieler können ihre eigenen Evolutionswege lehren; Schüler entscheiden über die Stärke des Einflusses. Dasselbe Prinzip gilt für Crafting und Harvesting.
-- Kampf basiert auf Trefferarten und Trefferpools, nicht auf einer klassischen Lebenspunkteleiste. Modell A ist der aktuelle Standard, Modell B wird erwogen.
-- Assets werden primär aus einer Datenbank wiederverwendet; fehlende Assets und VFX sollen über PixelLab ergänzt werden.
+- Der Asset Resolver sucht zuerst im Katalog. Fehlende Assets und VFX kann PixelLab ergänzen. Die KI pflegt dazu räumliche Regeln, Anschlussmöglichkeiten und Kompatibilitäten in der Datenbank.
 - Die KI pflegt die Asset-Datenbank einschließlich räumlicher Regeln, Anschlussmöglichkeiten und Kompatibilitäten mit.
-- RAG liefert relevante Fakten für eine konsistente Erzählung. Der Server prüft Widersprüche und Rechte. LLM- und Tokenverbrauch sollen möglichst gering bleiben.
+- RAG erschließt die Geschichte eines NPCs. Derselbe NPC kann Spielern je nach Attributen, Skill-Fokus und bisherigen Begegnungen unterschiedliche Quests anbieten. Der Server prüft Rechte und Widersprüche und begrenzt den Tokenverbrauch.
 
 ### 1.2 Architekturprinzipien (Vorschläge)
 
@@ -193,21 +192,22 @@ flowchart TD
     A --> O["Strukturierter Output mit Referenzen und Deltas"]
 ```
 
-Hierarchie: Multiverse → Welt → Region → Ort → Entität. Zusammenfassungen sind Index und Kontextverdichtung, nicht Ersatz für verbindliche Fakten. Jeder Agent lädt nur seine relevante Ebene und benötigte Referenzen.
+Der Context Builder geht vom Multiversum über Welt, Region und Ort bis zur Entität. Er filtert zuerst nach Sichtbarkeit, Auftrag, Kultur und Domäne. Er lädt die verbindlichen Fakten über ihre IDs. Zusammenfassungen verdichten den Verlauf und verweisen auf die Quellen.
 
-Token- und Kostensparstrategien:
+**Token sparen.** Suche, Filter, Deduplizierung, Zählung und Simulation laufen lokal. Der Server hält häufige Regeln im Cache, aktualisiert Kurzfassungen um bestätigte Ereignisse und erfasst visuelle Metadaten einmal pro Asset-Version. Embeddings nur bei Änderung von Inhalt oder Encoder neu berechnen. Modell und Analyseaufwand nach Aufgabe wählen. Im Hintergrund Ergebnisse wiederverwenden, externe Anfragen bündeln und nur fehlerhafte Felder mit begrenzten Versuchen überarbeiten.
 
-- Metadatenfilter (World-ID, Region, Kultur, Domäne, Auftrag, Sichtbarkeit) vor Vektorsuche.
-- Eindeutige IDs statt wiederholter Vollbeschreibungen; notwendige Fakten werden gezielt dereferenziert.
-- Kompakte aggregierte Ereignisprofile statt vollständiger Historien oder Kampfprotokolle.
-- Visuelle Metadaten je Asset-Version einmalig erfassen. Optionale Embeddings nur bei Änderung von Inhalt oder Encoder neu berechnen.
-- Kontext-Caching gemeinsamer Regeln, inkrementelle Zusammenfassungen und Delta-Updates.
-- Deterministische Suche, Filter, Deduplizierung, Tokenzählung, Statistik und Simulation.
-- Modellrouting; aufwendige semantische oder multimodale Analyse nur bei Bedarf.
-- Begrenzte Revisionen und gezielte Korrektur fehlerhafter Felder.
-- Async-Queues, Hintergrundgenerierung, Wiederverwendung und Provider-Cache.
+Ein Beispielbudget von 4.000 Tokens umfasst 600 für Systemregeln, 400 für den Auftrag, 1.200 für RAG, 600 für strukturierte Fakten und 1.200 für die Antwort. Die tatsächliche Aufteilung hängt vom Auftrag ab.
 
-Illustratives Budget von 4.000 Tokens inklusive Output: Systemregeln 600, Auftrag 400, RAG-Kontext 1.200, strukturierte Fakten 600, Output 1.200. Dies ist ein Beispiel, kein gemessener Optimalwert.
+### 4.2.1 Eine Schichtleiterin, zwei persönliche Quests
+
+Die Schichtleiterin hat eine Warnung vor einem Einsturz ignoriert. Nun fehlt ein Bergmann. Die [NPC-Datenbank](agentic_mmorpg_aiml_implementation.md#112-npc-geschichte-und-persönliche-questangebote) hält die gemeinsame Geschichte, das belegte Wissen der Schichtleiterin, ihre offenen Ziele und die private Beziehung zum jeweiligen Charakter auseinander.
+
+| Persönlicher Kontext | Mögliches Angebot der Schichtleiterin | Mögliche Folge |
+|---|---|---|
+| A hat hohe Intuition und priorisiert Elementares. | „Hier ist der Grubenplan. Woher kommt der Luftzug hinter der Mauer?“ A sucht einen sicheren Rettungsweg. | A rettet den Bergmann. Sobald die Schichtleiterin es erfährt, kann sie darauf reagieren. |
+| B hat hohes Charisma und priorisiert Glaube. | „Der Zeuge hat im Tempel Schutz gesucht. Frag ihn, wem er die Warnung gegeben hat.“ B gewinnt sein Vertrauen und entscheidet über die Veröffentlichung. | Die Aussage bleibt privat, bis eine dazu berechtigte Handlung sie öffentlich macht. |
+
+Die KI entwickelt aus dem aktuellen Stand den nächsten Schritt. Nach der Rettung kann die Schichtleiterin etwa um Hilfe bei der Untersuchung bitten. Die Zeugensuche bleibt sinnvoll. Der Server prüft erreichbare Lösungen anhand tatsächlicher Fähigkeiten und Hilfsmittel. Erst die Annahme verbraucht eine individuelle Quest.
 
 ### 4.3 Canon-Freigabe
 
@@ -250,7 +250,7 @@ flowchart TD
 | Organisation | Gildenwissen, Mitgliedschaften, gemeinsame Entdeckungen |
 | Spieler | Persönliche Episode, Verständnis, Skill-Mastery, Lehren, Entscheidungen |
 
-Eine Welt ist endlich. Während ein Spieler abwesend ist, entwickelt sich die Welt nur durch das Mitwirken anderer Spieler weiter. Ohne Spielerhandlungen gibt es weder eigenständige Geschichtsfortschreibung noch nachgeholte Ereignisse beim Login. Altern ist vorerst ausgeschlossen. Bei der Rückkehr erhält der Spieler die seit seinem letzten Besuch bestätigten Änderungen.
+Eine Welt ist endlich. Während ein Spieler abwesend ist, entwickelt sich die Welt nur durch das Mitwirken anderer Spieler weiter. Ohne Spielerhandlungen gibt es weder eigenständige Geschichtsfortschreibung noch nachgeholte Ereignisse beim Login. Altern ist vorerst ausgeschlossen. Bei der Rückkehr erhält der Spieler die seit seinem letzten Besuch bestätigten Änderungen. Ohne Spieler darf der Server optional [Skills und Assets auf Vorrat vorbereiten](agentic_mmorpg_server_resources.md#6-vorrat-an-skills-und-assets). Entwürfe im Vorrat verändern weder den Weltzustand noch den Lernstand eines Charakters.
 
 ### 5.2 World Governor, Kapazitätsplanung und Portal-Governance
 
@@ -956,7 +956,7 @@ Definition ≠ Instanz. Ein Monster kann mehrfach vorkommen, sofern Habitat, Spa
 
 ### 14.3 NPCs und Items
 
-NPC Creator verwendet Volk, Kultur, Fraktion, aktuelle Position, Rolle, Beziehungen, Motive, Wissen, Fähigkeiten und Dialoge. NPCs können Lehrer sein, Hinweise geben, Questgeber oder Teil einer Episode sein. Eine öffentliche NPC-Identität darf nicht pro Spieler widersprüchlich neu definiert werden; persönliche Beziehungen sind separate Zustände.
+NPC Creator verwendet Volk, Kultur, Fraktion, aktuelle Position, Rolle, Beziehungen, Motive, Wissen, Fähigkeiten und Dialoge. NPCs können Lehrer sein, Hinweise geben, Questgeber oder Teil einer Episode sein. Eine gemeinsame Identität verbindet persönliche Episoden. Alle zum NPC gehörenden Informationen bleiben über seine ID auffindbar. Für das Gespräch erhält die KI eine kurze, berechtigte Auswahl mit Quellen. Bestätigte Handlungen aktualisieren die Geschichte und den nächsten Abruf.
 
 Item Creator erzeugt eine strukturierte Definition mit Kategorie, Seltenheit, Material, Rezept-/Herkunftsreferenzen, mechanischen Eigenschaften, Ausrüstungskompatibilität, Capabilities, Loot-Referenzen, visuellen Asset-IDs und Lore. Gegenstände greifen auf die Combat Grammar statt HP-Schäden zurück. Crafting-Varianten und seltene Ressourcen werden später als eigene Definitionen registriert.
 
@@ -1412,7 +1412,7 @@ flowchart LR
     ST --> GS
 ```
 
-Der Spieler, der die Generierung beauftragt, trägt die Kosten auch für später gemeinsam genutzte Inhalte. Die Zahlung erzeugt keinen persönlichen Fortschritt. Der Charakter muss alle Fähigkeiten, Belohnungen und Freischaltungen erspielen. Die Wiederverwendung freigegebener Inhalte erfordert keinen neuen Auftrag. Normale Aktionen wie Schläge, Sammeln oder Loot-Würfe laufen ohne LLM.
+Der Spieler, der die Generierung beauftragt, trägt die Kosten auch für später gemeinsam genutzte Inhalte. Die freiwillige Vorproduktion im Leerlauf nutzt nur ein separat freigegebenes Gratiskontingent oder lokale Bausteine. Die Zahlung erzeugt keinen persönlichen Fortschritt. Der Charakter muss alle Fähigkeiten, Belohnungen und Freischaltungen erspielen. Die Wiederverwendung freigegebener Inhalte erfordert keinen neuen Auftrag. Normale Aktionen wie Schläge, Sammeln oder Loot-Würfe laufen ohne LLM.
 
 ## 20. Risiken und offene Entscheidungen
 

@@ -1,6 +1,6 @@
 # Agentisches MMORPG in AIML – technischer Umsetzungsentwurf
 
-**Begleitdokument** zu [Agentic MMORPG Architecture](agentic_mmorpg_architecture.md) und den [zwölf Designfragen](agentic_mmorpg_architecture.md#202-entscheidungen-vor-dem-ersten-mehrspielertest).
+**Begleitdokument** zu [Agentic MMORPG Architecture](agentic_mmorpg_architecture.md) und den [zwölf Designfragen](agentic_mmorpg_architecture.md#202-entscheidungen-vor-dem-ersten-mehrspielertest). Ergänzend beschreiben [Serverbedarf und Vorrat](agentic_mmorpg_server_resources.md) sowie [Anbieterwahl und Kontingente](agentic_mmorpg_ai_providers.md) den geplanten Betrieb.
 
 **Stand der Quelltextprüfung** · [the_unknown 7546578](https://github.com/Pymann/the_unknown/tree/75465784f33d566cb6c9b1bb8ba59562190d4277) und [AIML da1a2c8](https://github.com/Pymann/aiml/tree/da1a2c88596b25deb9de69a4579de506672dd8fe) am 17.12.2026. Die AIML-Ausschnitte sind unkompilierte Entwürfe. Neue Models, Operationen und APIs beschreiben Vorschläge. Der installierte Compiler kann vom geprüften Quellstand abweichen.
 
@@ -229,6 +229,7 @@ Die Koordination ist ein endlicher gerichteter Abhängigkeitsgraph aus Jobs. Jed
 | Jobtyp (Vorschlag) | Output | Validierung |
 |---|---|---|
 | EpisodePlan | Figuren-/Orts-IDs, Motivation, Konflikt, Ziele, Bedarfe | Canon, Originalität, Kapazität |
+| NpcStoryProposal | Nächster Schritt eines NPCs, Quellen, Dialog und möglicher QuestPlan | Wissen der Figur, Adressat, Auslöser, aktuelle Handlungsstränge und Weltzustand |
 | ZonePlan | semantische Räume, Verbindungen, Kultur, Asset-Bedarf | Portal-/Regionsgraph, Durchgang, Platzierung |
 | QuestPlan | Schritte und Voraussetzungen, Rewards | Zustandsautomat, Lösungssuche, Eindeutigkeit |
 | MonsterProposal | Rolle, bestehende Typ-Referenz oder neue Parameter, Verhalten | Trefferpools, Stärke, Spawn, Assets |
@@ -1052,7 +1053,11 @@ Die Tabelle ist ein Katalog möglicher Datenmodelle für spätere Ausbaustufen. 
 | guilds | guild_id | GuildRecord | world_id, culture_id |
 | memberships | membership_id | Membership | character_id, guild_id |
 | relations | edge_id | RelationRecord | from_id, to_id, predicate_key, scope_key |
-| npcs | npc_id | NpcRecord | zone_id, culture_id, faction_id |
+| npcs | npc_id | NpcRecord | world_id, zone_id, culture_id, faction_id |
+| npc_knowledge | npc_id + scope_key + knowledge_id | NpcKnowledge | npc_id, scope_key, source_event_id |
+| npc_threads | npc_id + scope_key + thread_id | NpcThread | npc_id, scope_key, state_key |
+| npc_offers | offer_id | NpcOffer | character_id, npc_id, thread_id, state_key |
+| preparation_queue | need_key | PreparationNeed | kind_key, state_key, rules_version |
 | puzzles | puzzle_version_id | PuzzleDefinition | kind_key, tags |
 | puzzle_states | puzzle_id + instance_scope | PuzzleState | scope_key |
 | episodes | episode_id | Episode | character_id, zone_id |
@@ -1241,6 +1246,79 @@ Keine feste Modell-/Preisentscheidung. Pro AiKind bestehende Modelle/limits nutz
 - Metriken: input_tokens, output_tokens, cache_hit_rate, requests/episode, reuse_ratio, invalid_proposals, retry_rate, art_jobs/published_asset, latency, publication_conflicts, duplicates_detected und Kosten pro publiziertem Resultat. Kein Logging persönlicher Schlüssel oder nicht benötigter privater Promptdaten.
 
 Die aktuelle Konfiguration `memory_chars` begrenzt Zeichen. Der tatsächliche Tokenverbrauch variiert mit Sprache, Modell und Schema. [TokenLedger](../src/server/ai/token_ledger.aiml) summiert heute je Auftragsart. Für ein Kostenlimit des Spielers zusätzlich ein Budget pro Hauptauftrag vor jedem Provideraufruf reservieren. Cache, abgelehnte Entwürfe, Wiederholungen und Bildkosten einbeziehen. Ein erfolgreiches Wiederverwenden ohne kreative Änderung sollte im Test **null externe Aufrufe** auslösen.
+
+### 11.2 NPC-Geschichte und persönliche Questangebote
+
+**Ein NPC, viele Begegnungen.** Der Server soll zu einer `npc_id` die gesamte belegte Geschichte rekonstruieren können. Für ein konkretes Gespräch lädt er die aktuell gültigen Fakten, die Sicht des NPCs und nur die relevanten, freigegebenen Erinnerungen. Derselbe NPC kann dadurch verschiedenen Spielern unterschiedliche Aufgaben anbieten. Die gemeinsame Biografie entwickelt sich über bestätigte Ereignisse weiter.
+
+#### Vorhandene Bausteine und Lücken
+
+- [NpcProfile](../src/shared/story/npc_profile.aiml) speichert unter anderem Sprachstil, Wissen, Geheimnis, Ziel, Quest-IDs und mögliche Lügen. [StoryValidator.profile_check](../src/shared/story/story_validator.aiml#L258-L289) lässt höchstens fünf Wissenseinträge zu. Das Profil eignet sich als Ausgangspunkt. Längere Entwicklungen gehören in gesonderte Datensätze.
+- [Conversation.ai_profile_build](../src/client/story/conversation.aiml#L271-L316) filtert bekannte Quests aus der Vorlage und baut den Dialogkontext. [StoryValidator.action_check](../src/shared/story/story_validator.aiml#L291-L305) prüft `quest_offer` gegen `profile.quest_ids`. Für neue persönliche Quests benötigt jeder Dialog eine eigene geprüfte Liste erlaubter IDs. Ein Schreiben in das gemeinsame Profil würde anderen Spielern fremde Angebote zugänglich machen.
+- [AiService.remember](../src/server/ai/ai_service.aiml#L294-L311) lädt die Charakterchronik. [MemoryRecall](../src/server/ai/memory_recall.aiml#L109-L132) gewichtet Fakten unter anderem nach Fokus-IDs und Zone. Eine hohe Gewichtung garantiert weder vollständiges Wissen noch eine Berechtigung. Der bisherige Charakterverlauf allein kann die gemeinsame NPC-Geschichte nicht abbilden.
+
+#### Datenbankentwurf
+
+Die in Abschnitt 10.2 vorgeschlagenen Sammlungen ergänzen die bestehenden Spielstände. Die folgenden IDs sind Beispiele. `npc_id` wird im Entwurf weltübergreifend eindeutig vergeben. Bei lokalen IDs gehört `world_id` zusätzlich in jeden NPC-Schlüssel. Das Profil bleibt eine gemeinsame Basis. Für Spieler entstehen nur die individuellen Beziehungen, Erlebnisse und Angebote, die sie tatsächlich betreffen.
+
+```mermaid
+erDiagram
+    NPC ||--o{ NPC_KNOWLEDGE : kennt
+    NPC ||--o{ NPC_THREAD : verfolgt
+    NPC ||--o{ RELATION : hat
+    CHARACTER ||--o{ RELATION : erlebt
+    NPC_THREAD ||--o{ NPC_OFFER : begruendet
+    CHARACTER ||--o{ NPC_OFFER : empfaengt
+    NPC_OFFER ||--o| EPISODE : angenommen
+    DOMAIN_EVENT ||--o{ NPC_KNOWLEDGE : vermittelt
+    CANON_FACT o|--o{ NPC_KNOWLEDGE : betrifft
+```
+
+| Datensatz | Beispiel aus der Mine | Zweck beim Abruf |
+|---|---|---|
+| `npcs` | `N17` ist die Schichtleiterin, lebt, befindet sich am Schacht und trägt Profilversion 8. | Identität, Rolle, Volk, Motivation, aktueller Ort und Zustand exakt lesen. |
+| `events` und `canon` | `E41` bestätigt die Rettung des Bergmanns. Der Fakt „vermisst“ endet. | Was tatsächlich geschah, einschließlich früherer Zustände und ihrer Quellen. |
+| `npc_knowledge` | Erst `E42`, die Nachricht an `N17`, macht ihr die Rettung bekannt. | `knowledge_id`, optionaler `fact_id`, Quelle, Gültigkeit, Sichtbarkeit und Wissensart. Gerücht und Überzeugung dürfen von der Weltwahrheit abweichen. |
+| `relations` | `N17` vertraut Charakter B eine Spur an. | Gerichtete Beziehung mit privatem Geltungsbereich für B. Die Beziehung zu A bleibt eigenständig. |
+| `npc_threads` | `Rettung` ist erledigt. `Warnung untersuchen` ist noch offen. | Ziel, Zustand, beteiligte IDs, erlaubter Empfängerkreis, letzte Ereignis-ID und Revision. Ein gemeinsames Ziel kann mehrere unterschiedliche Episoden tragen. |
+| `npc_offers` | A erhält eine Suche nach einem sicheren Zugang. B soll einen Zeugen im Tempel gewinnen. | Angebot mit `npc_id`, `character_id`, `thread_id`, Entwurfsreferenz, Quellversionen, Fingerprint und Status. Die Episode entsteht erst bei Annahme. |
+| `memory_summary` | Stand je NPC und Sichtbarkeit bis zu einer bestimmten Ereignisfolge. | Kurzfassung und Quellen-IDs. Spätere Ereignisse ab dieser Folge ergänzen. Bei Lücken neu aufbauen. |
+
+Für eine vollständige Ansicht berechtigte Fakten über `subject_id`, Beziehungen in beiden Richtungen und Ereignisse über die beteiligten IDs verbinden. Dazu im Entwurf einen umgekehrten Index von `scope_key + npc_id` auf beteiligte Ereignisse vorsehen. Der einzelne Hauptakteur eines Ereignisses reicht bei mehreren Zeugen nicht aus. Ein Eintrag im Index belegt für sich noch keine Kenntnis des NPCs. Zugang je Datensatz prüfen. Eine chronologische Ansicht kann seitenweise geladen werden.
+
+#### Ablauf beim Gespräch
+
+```mermaid
+flowchart TD
+    A["Bestätigte Interaktion mit NPC"] --> B["Identität, Rechte, Lebensstatus und offene Ziele"]
+    B --> C["Wissen des NPCs und zulässige Chronik laden"]
+    B --> D["Beziehung, Attribute, Skill-Fokus und verfügbare Fähigkeiten"]
+    C & D --> E["Lösbare Varianten je Ziel prüfen und gewichten"]
+    E --> F{"Passender gültiger Entwurf vorhanden?"}
+    F -->|Ja| H["Quellen, Widersprüche, Empfänger und Eindeutigkeit prüfen"]
+    F -->|Nein| G["KI schlägt Dialog und nächsten Handlungsschritt vor"]
+    G --> H
+    H -->|veraltet| B
+    H -->|gültig| I["Persönliches Angebot anzeigen"]
+    I -->|abgelehnt| J["Angebot beenden, keine Vergabe"]
+    I -->|angenommen| K["Erneut prüfen und Episode einmalig vergeben"]
+    K --> L["Tatsächlich gespielte Handlung bestätigen"]
+    L --> M["Weltfakt, persönliche Folge und NPC-Wissen getrennt fortschreiben"]
+    M --> N["Betroffene Kurzfassungen und Indizes aktualisieren"]
+```
+
+1. **Pflichtdaten zuerst.** Serverseitig Lebensstatus, Ort, gültige Zusagen und offene Questabhängigkeiten prüfen. Ein verstorbener NPC kann keinen Dialog beginnen. Bei unbekanntem Pflichtfakt die Quelle nachladen. Überholte Erinnerungen überschreiben keinen jüngeren Fakt.
+2. **Drei Bedeutungen von Fokus unterscheiden.** [CharacterStats.focus](../src/shared/player/stats.aiml#L30-L44) ist ein einzelnes Attribut. [CharacterSkills.focus](../src/shared/skill/skill_state.aiml#L1-L22) enthält die sechs Schulgewichte. [AiJob.focus](../src/shared/api/ai_job.aiml#L34-L40) enthält Objekt-IDs für die Suche. Nur die Schulgewichte beschreiben die gewünschte Skillrichtung.
+3. **Varianten auswählen.** Erst unlösbare, unzulässige und bereits verbrauchte Varianten aussortieren. Dann die übrigen nach passenden Attributen, Schulgewichten, Beziehung und bisherigen Entscheidungen ordnen. Hohe Intuition und Elementares begünstigen die Spur durch den Schacht. Charisma und Glaube begünstigen die Zeugensuche. Die Gewichte verleihen keine Fähigkeit. Fehlt Windmagie, kann ein Rauchfaden als Werkzeug dienen. Eine spätere Änderung des Fokus würfelt angenommene Quests nicht neu.
+4. **Gezielt fortschreiben.** Der `ContextAssembler` gibt dem ausgewählten Modell eine kurze Rollenbeschreibung, aktuelle Ziele, freigegebene Quellen und zulässige Handlungsoptionen. Der Vorschlag enthält `thread_id`, `expected_revision`, `source_event_ids`, Dialog, optionalen Questentwurf und mögliche Folgen mit Auslösern. Ein Geheimnis gelangt nur in einen Auftrag, der es tatsächlich offenbaren darf. Der Server prüft auch vertrauliche Abhängigkeiten, die dem Modell fehlen. Ein offener Widerspruch beendet den Versuch nach dem vorgesehenen Budget.
+5. **Verbindlich machen.** Der Server bindet freigegebene Angebots-IDs an den konkreten Charakter und NPC. Beim Annehmen Rechte, Bedingungen, Lösbarkeit und Versionen erneut prüfen. Abschnitt 9.2 regelt die Vergabe. Erst bestätigte Handlungen erzeugen Zustandsänderungen. Ein erzählter Rettungsplan ist noch keine Rettung. `E41` beendet weitere Rettungsangebote, auch wenn sie in einer alten Zusammenfassung stehen. Vor `E42` darf die Schichtleiterin ihre Ungewissheit äußern. Nach `E42` kann sie sich bedanken und die Ursache untersuchen lassen.
+6. **Weiterverwenden.** Pro betroffener Sicht nur neue Ereignisse verarbeiten. Bei unveränderten Daten den geprüften Kontext wiederverwenden. Für einfache Zustandsfragen genügt lokales Nachschlagen. Die vollständige Historie bleibt gezielt abrufbar. Die Kurzfassung erhält getrennte Versionsstände für öffentliche, gildenbezogene und persönliche Daten.
+
+**Abnahmetest.** A und B sprechen denselben NPC parallel an. A rettet den Bergmann, während für B noch ein Vorschlag entsteht. Der Server verwirft veraltete Rettungsziele und erhält die unabhängige Zeugensuche. Nur B sieht die vertrauliche Aussage. Ohne Freigabe darf sie weder in As Dialog noch in einem gemeinsamen Cache, in der öffentlichen Chronik oder in einer Bildbeschreibung stehen. Nach einem Neustart und einem Wechsel des Textanbieters bleibt der Wissensstand identisch.
+
+### 11.3 Vorproduktion bei leerem Server
+
+Der [Betriebsentwurf](agentic_mmorpg_server_resources.md#6-vorrat-an-skills-und-assets) ergänzt die vorhandenen Auftragsarten. `preparation_queue` enthält nur den Bedarf mit Regelversion, Zielbestand und Verweis auf einen vorhandenen oder neuen `generation_job`. Vorschläge gehen nach `staging`. Der Scheduler prüft vor jeder Bestellung Spielerzahl, verfügbare Kontingente und bereits laufende Aufträge für denselben Bedarf. Bei Rückkehr eines Spielers haben laufende Spielsitzungen Vorrang. Ein vorbereiteter Skill erfordert weiterhin die Lernprüfung. Ein vorbereitetes Asset muss die räumlichen Regeln des konkreten Einsatzorts erfüllen.
 
 ## 12. Migration, Projektstruktur, Tests
 
