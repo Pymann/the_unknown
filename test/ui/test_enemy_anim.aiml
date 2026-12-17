@@ -150,7 +150,7 @@
       # Keine Dorfverteidigung waehrend des Tests.
       - set: [game.events.defense.first_after, 100000.0]
 
-      - decl: [kinds, list<string>, ["giant_spider", "goblin", "orc"]]
+      - decl: [kinds, list<string>, ["giant_spider", "goblin", "orc", "wolf"]]
       - decl: [k_idx, i32, 0]
       - while:
           condition: { lt: [k_idx, kinds.len] }
@@ -159,5 +159,5 @@
               then:
                 - return: 1
             - set: [k_idx, { +: [k_idx, 1] }]
-      - print: ["PASS enemy animations (spider, goblin, orc)"]
+      - print: ["PASS enemy animations (spider, goblin, orc, wolf)"]
       - return: 0
