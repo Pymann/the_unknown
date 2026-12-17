@@ -1,6 +1,7 @@
 # Agentisches MMORPG in AIML – technischer Umsetzungsentwurf
 
-**Begleitdokument** zu [Agentic MMORPG Architecture](agentic_mmorpg_architecture.md).  
+**Begleitdokument** zu [Agentic MMORPG Architecture](agentic_mmorpg_architecture.md) und den [zwölf Designfragen](agentic_mmorpg_architecture.md#202-entscheidungen-vor-dem-ersten-mehrspielertest).
+
 **Stand der Quelltextprüfung** · [the_unknown 7546578](https://github.com/Pymann/the_unknown/tree/75465784f33d566cb6c9b1bb8ba59562190d4277) und [AIML da1a2c8](https://github.com/Pymann/aiml/tree/da1a2c88596b25deb9de69a4579de506672dd8fe) am 17.12.2026. Die AIML-Ausschnitte sind unkompilierte Entwürfe. Neue Models, Operationen und APIs beschreiben Vorschläge. Der installierte Compiler kann vom geprüften Quellstand abweichen.
 
 **Für die erste spielbare Mehrspielerfassung** haben vier Aufgaben Vorrang. [Kapitel 10](#10-datenbanken-und-haltbarkeit) erklärt die Speichergrenzen und [Kapitel 12](#12-migration-projektstruktur-tests) beschreibt den Abnahmetest.
@@ -437,7 +438,7 @@ Konzeptionelle Grammatik; jede Regel hat einen festen Trigger, eine begrenzte Me
 | on_graze | Trefferart graze | explizit erlaubte Reaktion |
 | on_timeout | Timer abgelaufen | Status entfernen, Form beenden |
 | on_craft_complete | gültiges Rezept, Ressourcen verbraucht | Ergebnis und Mastery |
-| on_harvest | berechtigte Quelle und Tool | Ertrag, Depletion, Mastery |
+| on_harvest | berechtigte Quelle und Tool | Ertrag, vorübergehende Erschöpfung, Mastery |
 
 Triggers, Bedingungscodes und Operations sind Engine-Enums; Knoten können vordefinierte Bedingungen wie min_tier, has_status oder target_relation referenzieren. Für dynamische Referenzen eine geprüfte Seitentabelle mit Index → Versions-ID statt freie Strings in numerischen Cascade-Rows. Pro Regel versionierter Grammar-ID, maximale Row-Länge, Op-Limit, Zeitlimit und Actions-per-Tick. Kein Schadens-/Buff-Loop durch gegenseitige Trigger.
 
@@ -496,6 +497,12 @@ SkillCatalog/SkillWireCodec bleiben Quelle für Labels und Wire-Konvertierung. S
 Die bestehenden Gewichte bei der KI-Auswahl beibehalten. Ein gültiger Treffer kann Praxis beitragen, zehn Treffer eines Flächenzaubers dürfen den Lernfortschritt nur nach einer bewusst festgelegten Regel vervielfachen. Für den ersten Vergleich je bestätigter Anwendung höchstens einmal persönliche Meisterschaft gutschreiben. Die getrennte Frage, ob aus dieser Einsicht eine neue Variante entsteht, ändert die Schule nicht.
 
 **Pro Charakter lassen sich jederzeit bis zu drei Skills als Ultimate auswählen.** Die Grundform zählt im Entwurf als Stufe 0. Die reguläre Obergrenze ist IV, für ausgewählte Ultimates VI. Bei Abwahl eines Ultimates auf V oder VI kehrt der Skill zur eigenen Variante der Stufe IV zurück. Der Charakter vergisst V und VI. Eine erneute Wahl setzt neues Training für beide Stufen voraus. Das bestehende [`Skill.tier`](spec/skills.md) bestimmt weiterhin das Stärkebudget von 1 bis 5. Der persönliche `mastery_rank` beschreibt die Übung. Beide Werte sind unabhängig von der Evolutionsstufe.
+
+**Materie als feste Eigenschaft.** Im Entwurf bekommt jede Basisdefinition mit materieller Wirkung einen `matter_key`. Der Server liest ihn über `base_skill_id` aus der freigegebenen Definition und gibt ihn als unveränderliche Vorgabe an KI, Lehrpfad und VFX-Planung weiter. Ein Feuerball bleibt ein Projektil aus Feuer. Ein Komet aus brennendem Gestein kann denselben Elementwert haben, verletzt aber diese Vorgabe. Der Validator prüft deshalb zusätzlich Projektilkörper, Wirkungen und Grafikreferenzen gegen die erlaubten Formen des Basisskills. Er verwirft Säurebad, Gift und Komet bereits vor einem Bildauftrag. Ein Feuerball mit Explosion, Brandfläche oder Wärme-Buff ist zulässig.
+
+**Balance vor der Verbreitung.** Vor der Freigabe den vollständigen Skill samt geerbten Effekten, Flächentreffern und Triggerketten simulieren. Für bereits verbreitete Skills gibt es keine nachträgliche Balancekorrektur. Referenzierte Regeln und Wirkungen bleiben in ihrer veröffentlichten Version gültig, auch wenn sie sich später als zu stark erweisen.
+
+**Lerngrenze und Vergessen.** Pro Charakter zählen höchstens **25 gleichzeitig beherrschte kampfrelevante Skills** über alle Schulen hinweg. Für die Zählung passt [`SkillUse`](../src/shared/skill/skill_enums.aiml) gemäß [Skillspezifikation](spec/skills.md). `active` und `passive` belegen jeweils einen Platz pro erlernter Basis-ID. `mechanic` (etwa Angeln und Schwimmen) und Crafting sind unbegrenzt. `any` steht nur für die offene Auswahl. Auch Beschwörungen und Heilzauber können einen Platz belegen, unabhängig von der Schule `martial`. Eine erlernte Fähigkeit und ihre Ultimate-Variante teilen sich denselben Platz.
 
 ### 7.1 Beispiel einer gemeinsamen Progression-Datenform
 
@@ -558,12 +565,12 @@ Pseudocode (keine neue AIML-Syntax):
 2. Lernquelle auswerten. Tat, Fundstück, Lehrer und Quest können unterschiedliche Vorgaben für die Schule haben. Eine bereits bestimmte Schule bleibt erhalten. Der Anteil kreativer Neugenerierungen wird erst innerhalb der gültigen Möglichkeiten entschieden.
 3. Bei erreichtem Meilenstein zuerst die aktive Variante prüfen. Für Skills ermittelt der Server das Limit anhand der aktuellen `UltimateSelection`. Es beträgt 6 bei gewählter Basis-ID, sonst 4. Am Limit endet die Evolutionsroutine. Es entfallen RAG-Abfrage, KI-Auftrag und PixelLab-Aufruf für eine weitere Stufe. Für den Schritt auf V oder VI vor jeder Suche prüfen, ob der Charakter die nötige Übung seit der letzten Wahl und dem letzten Stufenaufstieg gesammelt hat.
 4. Kandidaten aus Katalog und Lehre suchen. Bei Bedarf einen KI-Auftrag für eine individuelle Variante anlegen. Angebote und Aufträge für V und VI an `selection_id` und Elternversion binden. ContextAssembler liefert nur Basisversion, relevante Regeln, Nutzungsmuster (aggregiert), akzeptierte Lehrer-Richtung, Kultur, freigegebene Facts und erlaubte Weiterentwicklungsoptionen.
-5. KI schlägt SkillDelta vor (z.B. 2-Tile-Flächenimpact als Fireball-Evolution, Brand-Proc oder Fokus-Buff nach Treffer). BalanceValidator prüft School/Element, SkillRule, Cooldown, Anzahl potentieller Treffer, die nachhaltige Wirkung auf getrennte Pools und den Lehrweg.
+5. KI schlägt SkillDelta vor (z.B. 2-Tile-Flächenimpact als Fireball-Evolution, Brand-Proc oder Fokus-Buff nach Treffer). Der Server prüft zuerst die Materie des Basisskills. BalanceValidator prüft School/Element, SkillRule, Cooldown, Anzahl potentieller Treffer, die nachhaltige Wirkung auf getrennte Pools und den Lehrweg.
 6. AssetResolver sucht vorhandene VFX (Projektil, Impact, Status); fehlender Baustein wird bei PixelLab beauftragt. Neue Grafik darf das mechanische Treffergebiet nicht falsch signalisieren. Veröffentliche erst mit passenden Assets oder vorab zulässigem Platzhalter.
 7. Beim Annehmen prüft der Server für Skills erneut, ob die angebotene Elternversion noch aktiv ist, die Basis-ID übereinstimmt und `Zielstufe = aktuelle Stufe + 1 ≤ aktuelles Limit` gilt. Für V und VI zusätzlich `selection_id` und Training erneut prüfen. Die persönliche Version nur bei unverändertem Ausgangsstand wechseln und das Lernereignis samt Abstammung genau einmal verbuchen (Abschnitt 10.5). Veraltete Angebote verwerfen.
 8. Spieler kann seinen Evolutionsweg als neue TeachingPath-Version anbieten. Verfügbarkeit, Voraussetzungen und Gildenrechte prüfen.
 
-Das gewählte Volk gibt kulturellen Kontext. Questentscheidungen und freiwillige Lehre beeinflussen die Richtung. Crafting prüft Rezept, Werkzeug, Materialverbrauch und Ertrag. Harvesting prüft Vorkommen, Standort und Nachwachsen. Beide verwenden das gemeinsame Mastery-Modell mit eigenen fachlichen Regeln.
+Das gewählte Volk gibt kulturellen Kontext. Questentscheidungen und freiwillige Lehre beeinflussen die Richtung. Crafting prüft Rezept, Werkzeug, Materialverbrauch und Ertrag. Harvesting prüft Vorkommen, Standort und Nachwachsen. `ResourceNode` braucht bei leerem Vorrat einen erreichbaren Rückweg zur Verfügbarkeit. Als Vorschlag läuft die Erholungsfrist nur während aktiver Spielzeit in dieser Welt. Die letzte Einheit kann genau einmal entnommen werden. Beide verwenden das gemeinsame Mastery-Modell mit eigenen fachlichen Regeln.
 
 ```mermaid
 flowchart TD
@@ -578,7 +585,7 @@ flowchart TD
     Retrieve --> Options{"Geeignete Evolution?"}
     Options -->|vorhanden| Offer["Optionen zusammenstellen"]
     Options -->|neue Idee sinnvoll| Propose["KI: erlaubter Skill-/Recipe-/Harvest-Delta"]
-    Propose --> Check["Balance + Grammar + Domainvalidator"]
+    Propose --> Check["Regeln, Materie bei Skills und Balance prüfen"]
     Check --> A["VFX/Asset Resolver"]
     A --> Offer
     Offer --> Choose{"Spieler wählt"}
@@ -609,6 +616,32 @@ flowchart TD
 - **Abwahl.** Bei V oder VI über `parent_version_id` bis zur eigenen IV zurückgehen und `current_version_id` darauf setzen. Bei 0 bis IV bleibt die aktive Variante erhalten. Den entfernten Slot samt Teilfortschritt, zugehörigen Einsichten und offenen Angeboten für V und VI verwerfen. Ein Wechsel darf keine zusätzliche Stufe verleihen.
 - **Wiederwahl.** Jede neue Belegung erhält eine frische `selection_id` und startet mit null Übung für die Zusatzstufen. Für V und VI zählt nur neue Praxis ab IV bzw. V innerhalb dieser Belegung. Nach Erreichen von V den Zähler für VI neu starten. Alte Mastery-Werte, Lehrpfade, RAG-Treffer und verspätete KI-Ergebnisse dürfen keine vergessene Stufe wiederherstellen.
 - **Speicherung.** Auswahländerung, erhöhte Revision und Rückstufungen als eine dauerhafte Entscheidung gemäß Abschnitt 10.5 sichern. Bei konkurrierender Evolution die betroffenen Skillversionen erneut prüfen. Wiederholte Vorgangs-IDs nur einmal anwenden. Nach Neustart gilt das bestätigte Ergebnis. Gemeinsame Varianten, Assets und der Lernstand anderer Charaktere bleiben erhalten. Für die Rückstufung genügen die bestehenden IV-Daten und VFX.
+
+### 7.4 Skills lernen und vergessen
+
+[SkillPlay.settle](../src/client/story/skill_play.aiml) prüft mit `SkillRules.twin`, ob eine vorhandene Fähigkeit aufgewertet wird. Neue lokale IDs verwenden unter anderem die Listenlänge. Nach dem Vergessen eines mittleren Eintrags kann dieselbe Länge erneut auftreten. Für den Serverentwurf daher stabile, niemals wiederverwendete Lern-IDs und eine Revision des persönlichen Skillbestands vorsehen.
+
+```mermaid
+flowchart TD
+    A["Lernangebot oder bestätigtes Vergessen"] --> B{"Vorgang?"}
+    B -->|Vergessen| F["Entfernung des eigenen Skills vorbereiten"]
+    B -->|Lernen| C{"Neuer kampfrelevanter Basisskill?"}
+    C -->|Nein| V["Lernbedingungen und Versionsstand prüfen"]
+    C -->|Ja| D{"Schon 25 gelernt?"}
+    D -->|Nein| V
+    D -->|Ja| E{"Spieler wählt einen Kampfskill zum Vergessen?"}
+    E -->|Nein| N["Bestand unverändert"]
+    E -->|Ja| R["Tausch vorbereiten"] --> V
+    V -->|ungültig| N
+    F --> W{"Revision aktuell und Grenzen im Zielbestand eingehalten?"}
+    V -->|gültig| W
+    W -->|Nein| N
+    W -->|Ja| H["Bestand, Auswahl und Lernereignis gemeinsam sichern"]
+```
+
+- **Platzbedarf.** Bei 25 belegten Plätzen kann der Charakter einen neuen aktiven oder passiven Skill erst nach dem Vergessen eines kampfrelevanten Skills erlernen. Tier-Upgrade, Evolution und Ultimate-Wahl desselben Skills brauchen keinen zusätzlichen Platz. Nach jeder Änderung zählt der Server den tatsächlichen Zielbestand. Bei einem Wechsel von einer mechanischen zu einer kampfrelevanten Wirkung muss die Grenze ebenfalls gelten.
+- **Vollständig vergessen.** `skill_forget` entfernt die persönliche Fähigkeit samt aktiven Verweisen aus der Auswahl und aus dem Kampf. Ein belegter Ultimate-Platz wird frei. Bereits ausgestellte Angebote für die frühere Lern-ID werden ungültig. RAG darf frühere Erlebnisse erwähnen. Für Kampf und Rätsel zählt ausschließlich der aktuelle Bestand. Wenn der einzige zum Entzünden geeignete Skill entfällt, eine alternative Lösung wie eine Fackel prüfen. Andere Charaktere und gemeinsam verwendete Definitionen bleiben unberührt. Die reine Abwahl in Abschnitt 7.3 lässt den Skill erlernt und gibt keinen Kampfplatz frei.
+- **Vorschlag für den Tausch.** Bei 25 besetzten Plätzen explizit wählen lassen. Vergessen und Neuerwerb in einem Vorgang sichern. Bei Ablehnung, Versionskonflikt oder ungültigem Angebot bleiben Bestand und Lernquelle unverändert. Wie viel Übung nach vollständigem Vergessen beim späteren Neuerlernen zählt, bleibt offen. Vergessene Ultimate-Stufen müssen stets neu erarbeitet werden.
 
 ## 8. AIML Asset Engine, fachliche Asset Registry und 3D-Platzierungsregeln in 2D-Pixelwelt
 
@@ -823,7 +856,7 @@ Für dynamisch ausgewählte **mitgelieferte** Texturen kann die bestehende Asset
 
 Der Rückgabestem wird an bestehende MapGraphics/SkillFx weitergegeben; z.B. gl.tex(stem) erst nach erfolgreicher Registrierung. Bei fehlendem Frame einen kompatiblen Bundle-/Placeholder-Stem ausgeben, nicht einen erfundenen oder ungeprüften @art-Stem. Das Cache-Hit-API bedeutet „bereits gecacht“, nicht „Bundle-Datei existiert“. Bundle-Stems auflösen über vorhandene Asset Registry, nicht aus gl.has_texture==0 auf Nichtexistenz schließen. Vermeide paralleles Decode/Overwrite desselben Hash-Stems: asset_runtime.cpp schreibt bei register_texture in g_tex_cache und disown-t die Textur, aber ersetzt keinen persistierten Blob und implementiert keine sichere Eviction alter Einträge. Keine wiederholte Registrierung mit neuem Handle, keine manuelle Freigabe registrierter Shared-Handles, keine Überschreibung von Bundle-/Placeholder-Stems. Der vorgeschlagene Single-Flight-Adapter schützt vor redundanten Dekodierungen/Registrierungen; er ist kein weiterer GPU-Cache. Null-/Decode-Fehler, Kontextverlust/Neustart und native/WASM-Lasttest separat prüfen.
 
-**Wichtiger Grafiktest für den Feuerball.** [SkillVisual.kind_of](../src/client/world/skill_fx.aiml) wählt nach Heilung und Verlangsamung für `area` oder `group` pauschal `FxKind.acid`. Erst danach wird elementarer Schaden zum Feuerball. Ein Feuerball mit Flächenziel kann deshalb Säure zeigen. Das betrifft die Anzeige und beweist keinen Giftschaden. [test_skill_fx](../test/unit/test_skill_fx.aiml) enthält bereits Gift auf Fläche und Feuer auf Einzelziel. Ergänzen sollte man Feuer auf Fläche, Frost auf Einzelziel und Feuer ohne passendes Bild. Zuerst eine bestätigte VFX-Referenz der Skill-Version auswerten, sonst Element und Wirkung gemeinsam mit der Zielform prüfen. Als Ersatz einen neutralen, räumlich korrekten Gefahrenbereich anzeigen. Eine größere Reichweite oder Fläche kommt ausschließlich aus der bestätigten Spielregel.
+**Wichtiger Grafiktest für den Feuerball.** [SkillVisual.kind_of](../src/client/world/skill_fx.aiml) wählt nach Heilung und Verlangsamung für `area` oder `group` pauschal `FxKind.acid`. Erst danach wird elementarer Schaden zum Feuerball. Ein Feuerball mit Flächenziel kann deshalb Säure zeigen. Das betrifft die Anzeige und beweist keinen Giftschaden. [test_skill_fx](../test/unit/test_skill_fx.aiml) enthält bereits Gift auf Fläche und Feuer auf Einzelziel. Ergänzen sollte man Feuer auf Fläche, Frost auf Einzelziel und Feuer ohne passendes Bild. Zuerst eine bestätigte VFX-Referenz der Skill-Version auswerten, sonst ursprüngliche Materie, Element und Wirkung gemeinsam mit der Zielform prüfen. Auch ein freigegebener Feuer-Effekt mit Gesteinsprojektil ist für diesen Skill unzulässig. Als Ersatz einen neutralen, räumlich korrekten Gefahrenbereich anzeigen. Eine größere Reichweite oder Fläche kommt ausschließlich aus der bestätigten Spielregel.
 
 ### 8.6 Asset-Manifest, Transport und Animation im MMO
 
@@ -881,6 +914,7 @@ Als Reservierung für einen offenen Ausgang bietet sich `(realm_id, from_zone_id
 | Definitionsmodell (Vorschlag) | Inhalt | Verweise |
 |---|---|---|
 | World / Region / Kingdom / Portal | Welt, Kapazität, Biome, Politik, Übergänge | Zone, Culture, Relation |
+| RealmTransfer | Vorgangs-ID, Charakter, Quelle, Ziel, Version, Übergabestatus | Inventar, Fähigkeiten, Guthaben |
 | PlaceDefinition / PlaceInstance | semantischer Ort, Layout, Interaktionspunkte | ZonePlan, AssetVersion, Sockets |
 | Culture / People | Volk, Ortsstil, Kleidung/Silhouetten, Sprache/Namen, Glaubens-/Geschichtsregeln | CanonFact, AssetStyle, Faction |
 | Faction / Guild / Clan | Mitgliedschaft, Rechte, Beziehungen, geteilte Ziele | Character, Culture, Region |
@@ -888,11 +922,20 @@ Als Reservierung für einen offenen Ausgang bietet sich `(realm_id, from_zone_id
 | MonsterDefinition / EnemyInstance | Grundtyp, Habitat, CombatSupplies, Behavior, Drop-Regeln | Enemy, AssetVersion, SkillVariant |
 | BossPhase | Trigger, Phase, Aktionen, Grenzen, Telegraphs | MonsterDefinition, Puzzle, SkillRule |
 | ItemDefinition / InventoryEntry | typisierte Eigenschaft, Wirkung, Herkunft, Menge | Recipe, Asset, Skill, Owner |
-| Recipe / ResourceNode | Werkzeuge, Materialien, Technik, Ertrag/Respawn | Progression, Place, Item |
+| Recipe / ResourceNode | Werkzeuge, Materialien, Technik, Bestand, Ertrag und Erneuerung | Progression, Place, Item |
 | PuzzleDefinition / PuzzleState | Instanz-/Scope-Regel, Knoten/Transitions, Hint-Level, Cleanup | Place, Item, Skill, QuestStep |
 | QuestDefinition / Episode / QuestState | Ziele, Prereqs, Verzweigungen, Rewards, persönlicher Fortschritt | Character, NPC, Place, allg. ContentNeed |
 
 Bestehende gleichartige Models erweitern oder referenzieren statt redundant definieren. Völker/Kulturen sind keine monolithischen Charaktereigenschaften: Canon liefert konsistente Herkunft, Fraktionen, Stil und lokale Normen, NPCs bleiben individuell. Clan/Gilde ist Mitgliedschaft plus Rechte und Historie, kein Zwang zur Personalentwicklung. Fraktionswechsel/Austritt aktualisiert Beziehungen und Zugang, überschreibt nicht den bisher erlebten Canon.
+
+**Verbindliche Weltregeln für den Server**
+
+| Vorgang | Prüfung und Ergebnis im Entwurf |
+|---|---|
+| Weltfortschritt | Änderungen der gemeinsamen Geschichte auf bestätigte Spielerhandlungen zurückführen. Bei Abwesenheit eines Charakters wirken die Handlungen der anderen weiter. Ohne Mitwirkung entstehen keine neuen Weltereignisse. Beim Login Änderungen seit der letzten bekannten Version lesen. Keine Alterung simulieren. |
+| Herrschaft und Gründung | Spieler dürfen nur Gilden gründen. Spieleraktionen zur Gründung von Religionen, Magieschulen, Clans und Königreichen oder zur dauerhaften Übernahme oder Zerstörung eines Reiches ablehnen. Auch indirekte Änderungen durch Agenten und Quests prüfen. Das Teilen eines Lehrpfads bleibt zulässig. |
+| Dauerhafter NPC-Tod | Lebensstatus und Ereignis für dieselbe `npc_id` festschreiben. Betroffene Quests erhalten eine erreichbare Folge, Lehrerangebote werden aktualisiert. Alte Dialoge und RAG-Treffer bleiben historische Quellen. Ein Nachfolger erhält eine eigene ID. |
+| Weltenwechsel | Alle Gegenstände samt Instanz-IDs und Mengen, alle Fähigkeiten mit Versionen, Übungsstand und Ultimate-Auswahl sowie sämtliche Währungen mit ihren Beträgen erhalten. Beim Wechsel der Zuständigkeit Quellstand gegen weitere Ausgaben sichern, Übergabe einmalig bestätigen und erst am Ziel wieder freigeben. Bei Verbindungsverlust denselben Vorgang fortsetzen. |
 
 ### 9.1 Rätsel als überprüfbare Grammatik
 
@@ -905,9 +948,11 @@ Eindeutige Episode bedeutet mehr als neue Namen oder zufällige IDs. Aktualisier
 1. Exaktes, kanonisches Struktur-Fingerprint über geordnete Ziele/Schritte, entscheidende Beziehungen, Voraussetzungen, Verzweigung, Konflikt, Kontextklassen; volatile generierte IDs/Prosa werden entfernt bzw. auf Rollen normalisiert. Reihenfolge von Schritten erhalten, nur tatsächlich ungeordnete Mengen sortieren. Hash algorithm_version + canonical encoding.
 2. Ähnlichkeitssignatur (z.B. normalisierte Ziel-/Beziehungs-/Mechanik-Tags, später optional semantischer Vektor) erkennt minimale Umformulierungen trotz abweichendem Hash. Schwellwerte anhand Fixture-Korpus bestimmen, keine absolute semantische Garantie versprechen.
 
-**Vorschlag für die Vergabe.** Die Einmaligkeit individueller Episoden gilt über alle Welten. Die verbindliche Entscheidung fällt beim ersten sichtbaren Angebot. Bis dahin kann eine kurzlebige Reservierung ungenutzter Entwürfe auslaufen. Ein sichtbares Angebot behält seine Episoden-ID auch nach Ablehnung oder Abbruch. Wiederaufnahme und Gruppenbeitritt wenden dieselbe Episode an. Bei Wechsel des Fingerprint-Verfahrens historische Abdrücke neu berechnen oder während der Umstellung beide Versionen vergleichen. Ein anderer Versionspräfix allein würde alte Quests erneut zulassen.
+**Verbindliche Vergabe bei Annahme.** Für eine individuelle Quest darf der Server bei der Vorschau einen kurzlebigen Eintrag `offered` anlegen. Ablehnen oder Ablauf gibt eine solche Reservierung frei. Erst bei Annahme prüft der Server Angebot, Voraussetzungen, Weltstand und Fingerprint erneut. Er sichert den Übergang zu `accepted`, die eindeutige Vergabe und den persönlichen Fortschritt in einer dauerhaften Entscheidung gemäß Abschnitt 10.5. Wiederholungen derselben Annahme liefern dieselbe Episode. Ein späterer Abbruch gibt ihren Fingerprint nicht wieder frei.
 
-Wiederholbare Standardquest-Typen erhalten explizite Markierung und eigene Cooldown-/Reward-Regeln. Einzigartige Quest reservieren, nochmals gegen aktuellen Canon und Ledger prüfen, zusammen mit persönlichem Episode-Datensatz veröffentlichen. Andere Spieler dürfen den entstandenen Ort, Gegner oder freigeschaltete Handlungsoptionen erleben, aber nicht denselben individuellen Questablauf erhalten. Orte, Figuren und Gegner können wiederkehren. Die globale Prüfung erhält abstrahierte Fingerprints. Den persönlichen Verlauf sieht nur der berechtigte Spieler.
+Für die weltenübergreifende Prüfung bei Wechsel des Fingerprint-Verfahrens historische Abdrücke neu berechnen oder während der Umstellung beide Versionen vergleichen. Ein anderer Versionspräfix allein würde alte Quests erneut zulassen.
+
+Wiederholbare Standardquest-Typen erhalten explizite Markierung und eigene Cooldown-/Reward-Regeln. Nur die bestätigte Annahme bindet die individuelle Episode dauerhaft. Andere Spieler dürfen den entstandenen Ort, Gegner oder freigeschaltete Handlungsoptionen erleben, aber nicht denselben individuellen Questablauf erhalten. Orte, Figuren und Gegner können wiederkehren. Die globale Prüfung erhält abstrahierte Fingerprints. Den persönlichen Verlauf sieht nur der berechtigte Spieler.
 
 ```mermaid
 flowchart TD
@@ -925,10 +970,14 @@ flowchart TD
     Finger -->|Duplikat| Budget{"Weitere Variante im Budget?"}
     Budget -->|ja| E
     Budget -->|nein| Defer["Angebot vertagen oder explizite Standardquest"]
-    Finger -->|neu| Reserve["Fingerprint reservieren"]
-    Reserve --> Commit["Atomar Episode publizieren"]
-    Rules -->|zulässig| Commit
-    Commit --> Personal["QuestState pro Charakter"]
+    Finger -->|neu| Offer["Unverbindliches Angebot"]
+    Offer --> Decide{"Spieler nimmt an?"}
+    Decide -->|Nein oder abgelaufen| Free["Etwaige Reservierung freigeben"]
+    Decide -->|Ja| Check{"Noch gültig und eindeutig?"}
+    Check -->|Nein| Budget
+    Check -->|Ja| Commit["Vergabe und Episode gemeinsam speichern"]
+    Rules -->|zulässig und angenommen| Personal["QuestState pro Charakter"]
+    Commit --> Personal
     Personal -->|öffentliche Folge separat geprüft| WorldEvent["Freigegebene Weltänderung"]
     WorldEvent --> Shared
 ```
@@ -1005,7 +1054,8 @@ Die Tabelle ist ein Katalog möglicher Datenmodelle für spätere Ausbaustufen. 
 | puzzles | puzzle_version_id | PuzzleDefinition | kind_key, tags |
 | puzzle_states | puzzle_id + instance_scope | PuzzleState | scope_key |
 | episodes | episode_id | Episode | character_id, zone_id |
-| quest_fingerprints | algorithm_version + hash | QuestReservation | state_key |
+| quest_fingerprints | algorithm_version + hash | QuestReservation | state_key, episode_id |
+| realm_transfers | transfer_id | RealmTransfer | character_id, state_key |
 | mastery | character_id + domain + base_id | MasteryRecord | character_id, base_definition_id |
 | ultimate_selection | character_id | UltimateSelection | character_id |
 | teaching_paths | path_id + version | TeachingPath | teacher_id, visibility_key |
@@ -1173,6 +1223,8 @@ Im aktuellen [AiService](../src/server/ai/ai_service.aiml) besteht `cache_name` 
 
 ### 11.1 Token- und Generierungskosten
 
+**Kostenträger ist der Spieler, der die Generierung beauftragt.** Der Server bindet den Hauptauftrag und seine Unteraufträge an die autorisierte Identität und deren Budget. Der persönliche API-Schlüssel bleibt flüchtig. Weitere Spieler nutzen den veröffentlichten Inhalt ohne erneute Generierung. Eine Zahlung oder ein fertiger KI-Auftrag gewährt weder Erfahrung noch Besitz, Belohnung oder eine erlernte Fähigkeit. Alle spielerischen Voraussetzungen prüft der Server unabhängig vom bezahlten Aufwand.
+
 Keine feste Modell-/Preisentscheidung. Pro AiKind bestehende Modelle/limits nutzen; root-job budget kapselt Input/Output-Tokens, Bild-Aufträge, Deadline, Retry und parallele Jobs. Beispiel **Startkonfiguration zur Messung, keine garantierten Werte**: 500–1500 dynamische Kontexttokens für kleine Skill-/Monster-Deltas, 1200–3000 für Episodenplanung; für komplexe Rätsel gezielt mehr nur bei validiertem Bedarf. Zusätzlich fixer Schema-/Systemanteil und Response-Budget. Messen statt pauschal Tokenzahlen anzunehmen.
 
 - Keine LLM-Anfrage pro Treffer, Craft oder Harvest; erst Meilenstein, Storyübergang oder fehlt ein kreativer Baustein.
@@ -1208,7 +1260,7 @@ Die folgenden Pfade sind Vorschläge. Bestehende Klassen und Datenverträge blei
 | test/unit/ und test/integration/ | kleine reproduzierbare Tests mit gespeicherten Beispieldaten und getrennten Prozessen |
 | doc/spec/ | konkrete Wire-/Mechanikverträge nach Designentscheidung |
 
-Neue GameApi-Funktionen (Namen Vorschläge): generation_status (nur eigener Job/öffentlich freigegeben), asset_manifest_get (immutable veröffentlichte IDs), episode_get/episode_choose, teaching_publish/teaching_accept, mastery_get/evolution_choose, ultimate_set. Keine generische DB-Query-API für Clients. GameServer/mirror und ServerLink auf gleiche Contract-Version, serverseitig authentifizierter Character-Scope; die bisherigen ai_submit/ai_poll vor der Fernfreigabe nach Abschnitt 5.2 an Aufträge und Identitäten binden. Auth/Session-/Realm-Ownership ist Voraussetzung für öffentliches MMO, nicht automatisch mit Classgroup vorhanden.
+Neue GameApi-Funktionen (Namen Vorschläge): generation_status (nur eigener Job/öffentlich freigegeben), asset_manifest_get (immutable veröffentlichte IDs), episode_get/episode_choose, teaching_publish/teaching_accept, mastery_get/evolution_choose, ultimate_set, skill_forget. Keine generische DB-Query-API für Clients. GameServer/mirror und ServerLink auf gleiche Contract-Version, serverseitig authentifizierter Character-Scope; die bisherigen ai_submit/ai_poll vor der Fernfreigabe nach Abschnitt 5.2 an Aufträge und Identitäten binden. Auth/Session-/Realm-Ownership ist Voraussetzung für öffentliches MMO, nicht automatisch mit Classgroup vorhanden.
 
 ### 12.2 Erster gemeinsamer Spieltest
 
@@ -1217,6 +1269,7 @@ Neue GameApi-Funktionen (Namen Vorschläge): generation_status (nur eigener Job/
 | Schritt | Störung oder Entscheidung | Erwartbares Ergebnis |
 |---|---|---|
 | A und B betreten fast gleichzeitig denselben Ausgang. | Beide schlagen verschiedene Ziel-IDs vor. Der Server beendet sich nach dem ersten dauerhaften Schreibschritt. | Nach Neustart ist der Ausgang entweder noch frei oder vollständig mit genau einem Ziel und Rückweg verbunden. Eine Wiederholung beendet die Aktion eindeutig. |
+| A liest ein Questangebot und lehnt ab. | Später treffen zwei Annahmen mit demselben Fingerprint ein. Der Gewinner verliert die Bestätigung. | Erst die Annahme verbraucht die Quest. Genau eine Vergabe überlebt den Neustart. Wiederholung liefert dieselbe Episode. |
 | A und B lesen die Zone erneut. | Der Client von B hat kein Bild und keinen PixelLab-Schlüssel. | Beide erhalten dieselben freigegebenen Geometrie- und Asset-Versionen. B sieht einen zulässigen Ersatz. Der Besuch löst keine weitere bezahlte Bestellung aus. |
 | A öffnet den öffentlichen Stollen. B untersucht die Herkunft des Erzes. | B löst das gemeinsame Rätsel zuerst. Ein benötigter NPC zieht um. | Beide erreichen eine Lösung. Für A zählt der bereits offene Zugang, ersatzweise führt ein Zeuge weiter. Private Ziele und Belohnungen bleiben getrennt. |
 | A erhält die Belohnung. | Antwort geht verloren. A wiederholt die Anfrage einmal mit derselben, dann mit neuer Anfrage-ID. | Eine Auszahlung und eine Fortschrittsänderung. Das Ergebnis ist nach erneutem Start abrufbar. |
@@ -1259,12 +1312,16 @@ flowchart LR
 - Kampf: normale/kritische/streifende Treffer, Miss, Flucht, vorhandener Finisher, Profildifferenzen A/B, status/Proc/cooldown/AoE-Grenzen, keine HP-Modelleinführung.
 - Asset: Zaunecken mit korrekt gedrehter Richtung, unpassende Familien und Höhen, Krone-über-Wurzel zulässig, Grab auf Krone unzulässig, dahinter auf Ground zulässig, Pfaderreichbarkeit, Missing Asset, Quarantäne, zwei Clients Version-Hash.
 - Native Asset Engine: vorhandene AIML-Tests test_asset_registry_basic/kinds/overlap, test_asset_register und uses_assets; eigene Fixtures für statische Stem-Auflösung, dynamische Registrierung, fehlendes oder kaputtes Bild, Bundle-Revision, echte Decode-Prüfung Native/WASM (vorhandener register-Test nutzt Fake-Handle, beweist keinen GPU-Decode), gleiche Blob-Hashes → ein registrierter Handle, parallele Downloads/Zone-Wechsel, kein Register-Overwrite, GL-Kontext-Recovery und langfristiges GPU-/RAM-Budget. Vollständiges Wang-Set (16 Masken, 32px), PrepReport-Import, Animationsanker, VFX-Mechanik und Fallback-Geometrie. Native und Web mit tatsächlichem GL-Kontext prüfen.
+- Bei 24 kampfrelevanten Skills konkurrieren zwei Lernvorgänge um den letzten Platz. Genau einer gelingt. Bei 25 bleiben Angeln, Schwimmen, Crafting und Evolution möglich. Ein neuer Kampfskill aus einer anderen Schule würde Platz 26 benötigen. Einen Ultimate nur abwählen, dann komplett vergessen. Die Kampfbelegung sinkt erst beim Vergessen auf 24. Anschließend den Platz mit einer neuen Lern-ID besetzen.
 - Skill-Evolution prüfen. Von III auf IV darf genau eine von zwei gleichzeitigen Entscheidungen wirksam werden. Ein erneuter Versuch mit derselben ID erzeugt kein zweites Lernereignis. Ohne Ultimate auf IV und mit Ultimate auf VI keine weitere Evolution anfordern. Stufensprünge ablehnen.
 - Ultimate-Auswahl mit null bis drei Skills testen. Einen vierten, doppelte IDs und fremde Skills ohne Teiländerung ablehnen. Bei drei belegten Plätzen einen Tausch zulassen. Die beiden anderen Plätze behalten ihren Fortschritt.
 - Abwahl auf V und VI führt zur bisherigen IV samt VFX. Auf III bleibt III erhalten. Nach sofortiger Wiederwahl und Neustart bleiben V und VI vergessen. Ein altes Angebot für V trotz identischer IV und ein verspätetes Ergebnis für VI bleiben wirkungslos. Beide Stufen müssen erneut einzeln erlernbar sein.
 - Progression: valide Praxis, kein AFK-/Loop-Mastery, Evolution individuell, vom NPC und Spieler geteilte Lehre nach freiwilligem Gewicht, Abwahl, Crafting-Ressourcenbilanz/Harvest-Respawn.
 - RAG: widersprechender/alter Canon, Facts mit Zugangsrechten, Gildenwechsel, privater Charakterkontext, Prompt-Injection als Daten, kompakte Context-Projektion, Kontext-/Versions-Cacheinvalidierung, optional VecStore-Rebuild.
 - Puzzle: alle Mechaniktypen lösbar, Hinweise verfügbar, alternative Fähigkeiten, Reset/Softlock, gleichzeitige Interaktionen.
+- Die Welt ohne Mitwirkung laden. Es gibt keine nachgeholte Geschichte und kein Altern. Danach löst B während der Abwesenheit von A den Tod eines wichtigen NPCs aus. A sieht die Folge und kann seine Quest fortsetzen. Das Königreich bleibt bestehen. Als Spieler nur eine Gilde gründen können.
+- Einen Weltenwechsel mit Inventar, 25 kampfrelevanten Skills, drei Ultimates, mechanischen Fähigkeiten, Crafting und mehreren Währungen unterbrechen. Nach Neustart Bestände und Stufen mit der Quelle vergleichen. Genau eine Welt darf den Charakter bedienen.
+- Die letzte Ressourceneinheit gleichzeitig abbauen. Einmal ernten, später erneut abbauen können. Vor einer Skill-Freigabe eine feurige Explosion zulassen und Säurebad sowie Komet abweisen. Verbreitete Varianten behalten ihre Wirkung. Ein erneuter KI-Auftrag verändert weder Lernstand noch Guthaben im Spiel.
 - MMO: zwei Spieler über dieselbe bislang unerkundete Grenze gleichzeitig; genau eine Zone, keine doppelte Nicht-Standardquest, Standardquest zulässige Wiederholung, Königreichsgrenze und Portalzugang.
 - Storage: alle Legacy-Collections in Memory/Device/AionBackend, typed KV Index Update/Delete/Restart, unique last-writer-wins nicht als Sperre, atomare Reservierung paralleler Jobs; Crash nach jedem Persistenzschritt, Wiederaufnahme/outbox, unreferenzierte Dateien, Snapshot/Restore, Reopen-Tests, keine DB-Imports in WASM.
 - Provider: deterministische Fake-LLM/PixelLab-Antworten, falsches JSON, Timeouts, doppelte Responses, Budgetlimit und fehlende Credentials, kein Speichern oder Durchreichen fremder Keys. Live-Calls separat und explizit budgetiert.
@@ -1275,8 +1332,8 @@ flowchart LR
 2. Was gilt spielweit als neue Quest? Fingerprint-Algorithmus und Ähnlichkeitsschwellen mit Beispielen aus der tatsächlichen Spielwelt kalibrieren. Keine absolute semantische Einmaligkeitsgarantie.
 3. Welche Völker, Stilfamilien, Königreichs-/Regionkapazitäten und Geheimhaltungsregeln gelten? Bestehende Weltbibel als Ursprung, keine ungeprüften festen neuen Völker.
 4. Vorhandene AIML Asset Engine über Manifest-Adapter für weitere Runtime-Texturen nutzen; genaue Z-/Maskeneinheiten, erlaubte Prefabgrößen, Cache-Eviction/Lifetime und Freigabe-/Fallback-Limits definieren. Kein Ersatz-Loader.
-5. Budgetverantwortung: vorhandenes BYOK, eventuell zentral autorisierte Serverbudgets als spätere bewusste Entscheidung, nicht implizit.
-6. Vor dauerhafter Vergabe und Handel die Speicherentscheidung in Kapitel 10.5 treffen. Die geprüften Transaktionsaufrufe sind Platzhalter. Für Weltenwechsel klären, wer Inventar, Übergabe und globale Episoden-IDs verbindlich verwaltet.
+5. Für den vom Spieler bezahlten Hauptauftrag die Anzeige und die Durchsetzung des genehmigten Budgets für Text, PixelLab und Wiederholungen festlegen.
+6. Vor dauerhafter Vergabe und Handel die Speicherentscheidung in Kapitel 10.5 treffen. Die geprüften Transaktionsaufrufe sind Platzhalter. Für Weltenwechsel klären, welcher Dienst die Übergabe aller Bestände und die globalen Episoden-IDs verbindlich verwaltet.
 7. Mechanik-Code (Enums und Cascade-Grammatik) versionieren, gewünschte Trigger und Grenzwerte mit Balancing festlegen; Draft-Function-Cascades schrittweise nutzen.
 
 ## 14. Quellen und Referenzen

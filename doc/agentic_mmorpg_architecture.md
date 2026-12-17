@@ -1,6 +1,6 @@
 # Agentisches MMORPG – Architektur und Datenflüsse
 
-**Konzept v0.2 vom 17.12.2026** · [Risiken und offene Entscheidungen](#20-risiken-und-offene-entscheidungen) · [AIML-Entwurf mit Quelltextprüfung](agentic_mmorpg_aiml_implementation.md)
+**Konzept v0.3 vom 17.12.2026** · [Zwölf Designfragen](#202-entscheidungen-vor-dem-ersten-mehrspielertest) · [Risiken und offene Entscheidungen](#20-risiken-und-offene-entscheidungen) · [AIML-Entwurf mit Quelltextprüfung](agentic_mmorpg_aiml_implementation.md)
 
 Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen gemeinsamen Zonenvertrag, Fokusregeln, Rätsel und die AIML Asset Engine. Eine atomare Vergabe, durchgängige Serverautorität und die hier beschriebenen Agentenrollen sind Ziele. Der technische Entwurf trennt den geprüften Bestand von den Erweiterungen.
 
@@ -12,14 +12,15 @@ Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen 
 
 - Die KI generiert Inhalte für Orte, NPCs, Quests, Gegenstände, Monster, Bosse, Skills und Rätsel.
 - Es gibt eine gemeinsame persistente MMORPG-Welt. Durch Spieler freigeschaltete öffentliche Inhalte können auch andere Spieler erleben oder betreten.
-- Individuelle Quests und Episoden sollen nicht doppelt vergeben oder als bloß umformulierte Wiederholung erzeugt werden. Standardquests dürfen wiederholbar sein.
-- Einzelne Welten haben endliche geografische und politische Kapazitäten; Portale verbinden verschiedene Welten.
+- Eine individuelle Quest ist **ab Annahme** einmalig vergeben. Anzeigen und Ablehnen verbrauchen sie nicht. Bloße Umformulierungen zählen als Wiederholungen. Standardquests dürfen wiederholbar sein.
+- Welten haben endliche geografische und politische Kapazitäten. Bei Portalreisen wechseln alle Gegenstände, Fähigkeiten und Währungen mit dem Charakter die Welt.
 - Spieler wählen ihr Volk. Kultur und Volk beeinflussen Storytelling und grafische Generierung.
-- Clans und Gilden sind soziale Strukturen, die bei der Generierung berücksichtigt werden.
+- Spieler können ausschließlich Gilden gründen. Bereits bestehende Clans, Fraktionen und Königreiche können die Geschichte beeinflussen.
 - Die Charakterentwicklung ergibt sich aus angenommenen Quests, persönlichen Entscheidungen, Erfahrungen und der Priorisierung der Skill-Domänen.
+- Ein Charakter kann gleichzeitig höchstens **25 kampfrelevante Skills** beherrschen und erlernte Skills wieder vergessen. Crafting und mechanische Fähigkeiten wie Angeln und Schwimmen sind zahlenmäßig unbegrenzt.
 - Sechs Skill-Domänen: **Kampfskills, Beschwörung, Elementares, Glaube, Okkultes, Verwandlung.**
 - Statistische Skill-Verteilungen bleiben erhalten; die KI soll darüber hinaus neue, thematisch sinnvolle Skills erfinden.
-- Skills werden durch Benutzung stärker und können sich mechanisch und grafisch weiterentwickeln (z. B. Feuerball erhält eine Explosion und eine veränderte Wirkungsfläche).
+- Skills werden durch Benutzung stärker. Bei jeder Evolution bleibt ihre Materie erhalten. Ein Feuerball kann beim Aufprall explodieren und eine größere Fläche erfassen.
 - Reguläre Skills haben maximal **vier Evolutionsstufen**. Pro Charakter können **bis zu drei Skills gleichzeitig** als Ultimate gewählt werden und sich bis **Stufe VI** entwickeln.
 - Die Ultimate-Auswahl lässt sich jederzeit ändern. Bei Abwahl fällt ein Skill von V oder VI auf seine bisherige Stufe IV zurück. **Stufe V und VI werden vergessen** und müssen bei erneuter Wahl neu erlernt werden.
 - NPC-Lehrer können eine Entwicklungsrichtung vorgeben. Spieler können ihre eigenen Evolutionswege lehren; Schüler entscheiden über die Stärke des Einflusses. Dasselbe Prinzip gilt für Crafting und Harvesting.
@@ -249,7 +250,7 @@ flowchart TD
 | Organisation | Gildenwissen, Mitgliedschaften, gemeinsame Entdeckungen |
 | Spieler | Persönliche Episode, Verständnis, Skill-Mastery, Lehren, Entscheidungen |
 
-Eine Welt ist endlich. Neue Welten können über Portale erschlossen werden, sofern das Gesamtsystem dies erlaubt. Globale Definitionen können wiederverwendbar sein, ohne dass jede Welt dieselbe Kultur oder Geschichte haben muss.
+Eine Welt ist endlich. Während ein Spieler abwesend ist, entwickelt sich die Welt nur durch das Mitwirken anderer Spieler weiter. Ohne Spielerhandlungen gibt es weder eigenständige Geschichtsfortschreibung noch nachgeholte Ereignisse beim Login. Altern ist vorerst ausgeschlossen. Bei der Rückkehr erhält der Spieler die seit seinem letzten Besuch bestätigten Änderungen.
 
 ### 5.2 World Governor, Kapazitätsplanung und Portal-Governance
 
@@ -270,7 +271,7 @@ flowchart TD
 
 Das Kapazitätsbudget kann u. a. geografische Kartengröße, Zahl von Königreichen, Großstädten, Regionen, Siedlungen, Dungeons und bedeutenden NPCs begrenzen. Keine konkreten Obergrenzen sind entschieden. Die früher beispielhaft genannten Werte (6 Königreiche, 18 Großstädte, 40 Regionen, 120 Dörfer, 250 Dungeons, 5.000 dauerhafte NPCs) sind ausdrücklich keine Vorgaben.
 
-Portalübergänge referenzieren gültige Quell- und Zielorte und Zugangsregeln. Der persistente Player State bleibt über Weltwechsel erhalten; die genaue Regelung von Fortschritt, Handel und Zugang ist offen.
+Portalübergänge referenzieren gültige Quell- und Zielorte und Zugangsregeln. Der Charakter behält das gesamte Inventar, alle Fähigkeiten samt erlernten Varianten und Ultimate-Auswahl sowie sämtliche Währungsbestände. Die Zielwelt übernimmt den aktuellen Stand genau einmal. Die Geschichte eines Ortes bleibt bei seiner Welt.
 
 ### 5.3 Vom persönlichen Abenteuer zur öffentlichen Entdeckung
 
@@ -308,7 +309,7 @@ flowchart TD
     ED --> EB["Episode Blueprint"] --> Q1["Einführung und Entscheidungen"]
     Q1 --> Q2["Entdeckung"] --> Q3["Konflikt und Rätsel"] --> Q4["Entscheidung"]
     Q4 --> Q5["Konsequenz"] --> V["Narrative, Progressions- und Konfliktprüfung"]
-    V --> PP["Persönliche Episode registrieren"]
+    V --> PP["Persönliche Episode zur Annahme anbieten"]
     V --> WP["Öffentliche Weltänderungen vorschlagen"]
 ```
 
@@ -326,16 +327,19 @@ flowchart TD
     K -->|Nein| R{"Budget für neue Variante?"}
     R -->|Ja| Q
     R -->|Nein| Fallback["Angebot vertagen oder Standardquest anbieten"]
-    K -->|Ja| A["Atomare Reservierung und Vergabe"]
-    A --> DB
+    K -->|Ja| A{"Spieler nimmt an?"}
+    A -->|Nein| X["Keine Vergabe"]
+    A -->|Ja| C{"Beim Speichern noch gültig und frei?"}
+    C -->|Ja| Z["Fingerprint und Episode gemeinsam festschreiben"] --> DB
+    C -->|Nein| R
 ```
 
-**Ziel der Vergabe.** Der Server soll pro normalisierter Queststruktur je eine individuelle Episode vergeben. Der Fingerprint erfasst Motivation, Rollen, geordnete Ziele, wesentliche Entscheidungen und Folgen. Neue Namen oder eine andere Sprache allein erzeugen keine neue Geschichte. Verzweigungen und Konsequenzen dürfen sich hingegen sinnvoll unterscheiden. Ein exakter Fingerprint schützt nur vor definierten Gleichheiten. Für ähnliche Episoden braucht es menschlich bewertete Beispiele. Die dauerhafte Vergabe ist eine technische Voraussetzung aus [Abschnitt 10.5 des AIML-Entwurfs](agentic_mmorpg_aiml_implementation.md#105-transaktionen-und-wiederanlauf).
+**Ziel der Vergabe.** Der Server vergibt jede individuelle Queststruktur einmalig bei Annahme. Bis dahin bindet eine Vorschau die Quest nicht dauerhaft. Der Fingerprint erfasst Motivation, Rollen, geordnete Ziele, wesentliche Entscheidungen und Folgen. Neue Namen oder eine andere Sprache allein erzeugen keine neue Geschichte. Verzweigungen und Konsequenzen dürfen sich hingegen sinnvoll unterscheiden. Ein exakter Fingerprint schützt nur vor definierten Gleichheiten. Für ähnliche Episoden braucht es menschlich bewertete Beispiele. Die dauerhafte Vergabe ist eine technische Voraussetzung aus [Abschnitt 10.5 des AIML-Entwurfs](agentic_mmorpg_aiml_implementation.md#105-transaktionen-und-wiederanlauf).
 
 | Questtyp | Wiederholbarkeit |
 |---|---|
 | Standardquest | Wiederholbar, explizit zulässig |
-| Individuelle Quest | Einmalig vergeben |
+| Individuelle Quest | Einmalig ab bestätigter Annahme. Späterer Abbruch gibt sie nicht erneut frei. |
 | Persönliche Episode | Einmalig und spielerbezogen |
 | Globale Weltquest | Vorschlag: einmaliges Ereignis mit mehreren Teilnehmern |
 | Gruppen-, Clan- oder Gildenquest | Vorschlag: einmalige Episode für eine definierte Gemeinschaft |
@@ -355,9 +359,9 @@ flowchart TD
     EL --> N["Betroffene Episoden aktualisieren"]
 ```
 
-**Beispiel mit einem König.** A hat den Auftrag, den König zu befragen. B setzt ihn vor der Rückkehr von A ab. Bei jedem Ziel hält der Server fest, ob eine konkrete Person oder eine Rolle erforderlich ist und welche Alternativen zulässig sind. Für ein amtliches Siegel kann die Nachfolgerin zuständig sein. Nur der frühere König kennt dagegen sein persönliches Geheimnis. In diesem Fall braucht A einen Besuch im Exil, ein bereits begründetes Dokument oder einen anderen gültigen Lösungsweg. Gibt es keinen, bleibt die öffentliche Änderung zunächst gesperrt. Eine freie Erfindung der Antwort im RAG-Kontext würde den bisherigen Verlauf entwerten.
+**Beispiel mit einem König.** A soll den König befragen. Während A abwesend ist, stirbt der König dauerhaft infolge einer Handlung von B. Das Königreich bleibt bestehen. Für ein amtliches Siegel kann die Nachfolgerin zuständig sein. Kannte nur der König ein Geheimnis, braucht A eine bereits begründete Spur oder ein anderes erreichbares Ziel. Der Server speichert den Tod und die betroffenen Queständerungen zusammen. RAG darf den Verstorbenen weder als lebenden Gesprächspartner zurückbringen noch sein Wissen ungeprüft vererben.
 
-Dynamik der Welt (offen): statische Kernwelt, dynamische Städte/Herrscher/Fraktionen oder vollständig emergente Welt mit Untergang und Gründung von Reichen. Bisheriger Vorschlag: dynamische Welt mit geschützten strukturellen Grenzen.
+Spieler dürfen Königreiche weder dauerhaft zerstören noch dauerhaft übernehmen. Eine solche Änderung lehnt der Server bereits als Vorschlag ab. Für wichtige NPCs ist der dauerhafte Tod zulässig. Der Episodenplaner berücksichtigt das bei Abhängigkeiten, etwa mit einer Nachfolge für eine Amtsrolle oder einem alternativen Questzweig.
 
 ## 7. Völker, Kulturen, Zivilisationen und visuelle Identität
 
@@ -430,14 +434,14 @@ Ausdrückliche Skill-Prioritäten und tatsächlich beobachtetes Verhalten werden
 
 | Struktur | Vorläufige Abgrenzung |
 |---|---|
-| Clan | Spieler-Gemeinschaft, Allianzen, Rivalitäten |
+| Clan | Bestehende Gemeinschaft mit eigenen Beziehungen und Rivalitäten |
 | Gilde | Gemeinsame Interessen, Spezialisierung und Wissensaustausch |
 | Fraktion | Politische, religiöse oder gesellschaftliche Organisation |
 | Königreich | Territoriale politische Herrschaft |
 | Volk | Herkunft / biologische Identität |
 | Kultur | Traditionen und historische Prägung |
 
-Die genaue Unterscheidung zwischen spielergegründeten Clans und Gilden bzw. NPC-geführten Organisationen ist offen.
+Nur Gilden können von Spielern gegründet werden. Für Clans, Religionen, Magieschulen und Königreiche gibt es keine Spielergründung. Ein selbst entwickelter Lehrpfad bleibt eine Technik, auch wenn ihn viele Gildenmitglieder weitergeben.
 
 ```mermaid
 flowchart TD
@@ -451,15 +455,14 @@ flowchart TD
     ED --> E3["Globales Ereignis"]
 ```
 
-Organisation Registry: ID, Gründung, Mitglieder, Rollen, Zugriffsrechte, Besitz, Territorien, Historie, Errungenschaften, Allianzen, Konflikte, visuelle Identität, Wissen und gemeinsame Episoden. Gilden können eine eigene Entwicklungsgeschichte und Schulen ausbilden. Wappen, Banner und Gildenhäuser folgen der normalen Asset-Pipeline.
+Organisation Registry: ID, Gründung, Mitglieder, Rollen, Zugriffsrechte, Besitz, Territorien, Historie, Errungenschaften, Allianzen, Konflikte, visuelle Identität, Wissen und gemeinsame Episoden. Gilden können eine eigene Geschichte und gemeinsam gepflegte Lehrpfade entwickeln. Wappen, Banner und Gildenhäuser folgen der normalen Asset-Pipeline.
 
 ### 8.2 Charakterfreiheit und Fairness
 
-- Keine fest erzwungene Entwicklungsklasse.
-- Prioritäten bleiben von bisherigen Fähigkeiten und Entscheidungen unterscheidbar.
+- Keine feste Entwicklungsklasse. Prioritäten bleiben von bisherigen Fähigkeiten und Entscheidungen unterscheidbar.
 - Kulturelle Freiheit; ein Volk legt nicht die gesamte Geschichte fest.
 - Persistente Konsequenzen, aber kein automatisches moralisches Urteil aus Einzelentscheidungen.
-- Einzigartige Fähigkeiten dürfen nicht automatisch überlegen sein.
+- Jede Fähigkeit muss erspielt werden. Ein bezahlter Generierungsauftrag erfüllt keine Lernbedingung.
 - Gildenwissen und private Player-Memory-Inhalte nur mit der vorgesehenen Zugriffsberechtigung abrufen.
 
 ## 9. Asset-Datenbank und visuelles Gedächtnis
@@ -767,7 +770,7 @@ flowchart TD
 
 Die tatsächliche Abbildung von Feuer/Brand auf das Trefferpoolsystem ist noch offen. Weitere illustrative Ideen: Glutimpuls gewährt bei einem Treffer einen Wärmebuff; Frostbruch erhöht unter definierten Bedingungen die Wahrscheinlichkeit eines kritischen Folgetreffers; Schreckenshall beeinflusst die Fluchtmechanik; Unbeugsam erzeugt nach einem erlittenen Streiftreffer einen defensiven Buff.
 
-Ein „Feuerball mit Giftschaden“ als zufälliger Effektmix passt ausdrücklich nicht zum gewünschten Kreativitätsprinzip. Effekte müssen sich aus Thema, Mechanik und gegebenenfalls Lore sinnvoll ergeben.
+**Die Materie eines Skills bleibt über alle Evolutionsstufen erhalten.** Ein Feuerball besteht aus Feuer. Er kann explodieren, eine Brandfläche hinterlassen oder bei einem Treffer einen Wärme-Buff auslösen. Säurebad, Giftschaden und Komet sind für diesen Pfad ausgeschlossen. Auch ein brennender Komet hätte einen anderen Projektilkörper. Die Regel gilt ebenso für Lehren, Ultimates und die zugehörigen Grafiken.
 
 ## 13. Skills, sechs Domänen und KI-Neuentdeckung
 
@@ -798,9 +801,11 @@ flowchart TD
     N -->|Nein| L["Geeignete vorhandene Skills filtern"]
     SD[("Skill Registry")] --> L --> S["Gewichtete Zufallsauswahl"]
     N -->|Ja| G["Skill Creator"]
-    S --> I["Spieler lernt Skill"]
+    S --> Q{"Lernbedingungen und 25er-Grenze erfüllt?"}
+    Q -->|Ja| I["Skill lernen oder gewählten Tausch abschließen"]
+    Q -->|Nein| H["Bestand behalten oder Tausch anbieten"]
     G --> V["Validation und VFX Pipeline"] --> R["Skill registrieren"] --> SD
-    R --> I
+    R --> Q
 ```
 
 Die Auswahl des Bereichs muss von der Poolgröße entkoppelt sein; andernfalls würden neue Skills einer Domäne die ursprüngliche Verteilung ungewollt verändern. Bei Bedarf hierarchisch erst Domäne, dann Seltenheit und dann konkreten geeigneten Skill auswählen. Fallback für leere Pools vorab definieren.
@@ -825,7 +830,7 @@ flowchart TD
 
 | Feld | Inhalt |
 |---|---|
-| Identität | Skill-ID, Name, Beschreibung, Herkunft, Version, Entdecker |
+| Identität | Skill-ID, Name, Beschreibung, Herkunft, Version, Entdecker, ursprüngliche Materie |
 | Domäne | Primäre/optionale zusätzliche Domänen, Seltenheit, Lernregeln |
 | Aktivierung | Trigger, Kosten, Cooldown, Ausführungsphasen |
 | Targeting | Zieltyp, Reichweite, Wirkungsfläche, Flugbahn, Kollisionsregeln |
@@ -838,6 +843,10 @@ flowchart TD
 | Entwicklung | Root-Skill-ID, Parent-ID, Evolutionsstufe, Evolution Delta, Abstammung |
 
 Spieler, Monster, NPCs und Bosse verwenden dieselbe mechanische Skill-Registry mit differenzierten Actor- und Lernregeln. Definition und persönliche Instanz bleiben getrennt.
+
+**Was zu den 25 zählt.** Aktive und passive Kampffähigkeiten aus allen sechs Schulen teilen sich die Grenze. Eine Beschwörung im Kampf, ein Schutzsegen und ein Feuerball belegen je einen Platz. Ein Skill belegt auch als Ultimate oder in einer höheren Stufe nur einen Platz. Bei 25 Kampffähigkeiten kann der Charakter weiterhin Angeln, Schwimmen und Handwerk erlernen.
+
+**Vergessen oder abwählen.** Wer einen kampfrelevanten Skill ganz vergisst, gibt dessen Platz und gegebenenfalls seinen Ultimate-Platz frei. Die reine Abwahl als Ultimate lässt den Kampfplatz belegt. Bei voller Belegung schlägt der [AIML-Entwurf](agentic_mmorpg_aiml_implementation.md#74-skills-lernen-und-vergessen) einen freiwilligen Tausch vor.
 
 ### 13.4 Kreativität innerhalb von Skill Grammar und Enginefähigkeiten
 
@@ -856,7 +865,7 @@ flowchart TD
 
 Drei Kreativitätsebenen: Variation einer bestehenden Mechanik, sinnvolle Komposition bestehender Bausteine und echter Vorschlag neuer mechanischer Ausdrucksmittel. Eine vollkommen neue Mechanik ist erst nutzbar, wenn die Engine sie ausdrücken kann. Kreativagenten sollen nicht eigenmächtig neuen ausführbaren Code in den MMO-Server einbringen.
 
-Thematische Zuordnung (Beispiele): Feuer → Brand/Wärme/Panik; Eis → Verlangsamung/Sprödigkeit; Blitz → Unterbrechung/Kette; Gift → verzögerte Schwächung; Schatten → Tarnung/Täuschung. Abweichungen brauchen eine nachvollziehbare Begründung.
+Thematische Zuordnung (Beispiele): Feuer → Brand/Wärme/Panik; Eis → Verlangsamung/Sprödigkeit; Blitz → Unterbrechung/Kette; Gift → verzögerte Schwächung; Schatten → Tarnung/Täuschung. Eine erzählerische Begründung darf die Materie des Basisskills nicht ändern.
 
 ### 13.5 VFX und Animationen
 
@@ -1003,7 +1012,7 @@ flowchart LR
     A["Alternativer geheimer Zugang"] & R --> O["Ort erreichen"]
 ```
 
-Weitere Capability-Beispiele: FREEZE, PUSH, PULL, ILLUMINATE, CONDUCT, REVEAL, GROW, BREAK. Die Capabilities sind definierte semantisch-mechanische Eigenschaften; sie müssen z. B. durch Reichweite, Material, Zieltyp und Stärke präzisiert werden. Nicht jeder Skill benötigt Umweltinteraktionen. Ein Rätsel sollte nicht auf einen konkreten zufällig erlernten Skill angewiesen sein, sofern es nicht bewusst einen später erreichbaren Progressionspfad definiert.
+Weitere Capability-Beispiele: FREEZE, PUSH, PULL, ILLUMINATE, CONDUCT, REVEAL, GROW, BREAK. Die Capabilities sind definierte semantisch-mechanische Eigenschaften; sie müssen z. B. durch Reichweite, Material, Zieltyp und Stärke präzisiert werden. Nicht jeder Skill benötigt Umweltinteraktionen. Vergisst ein Spieler den Feuerball während einer Quest, kann eine erreichbare Fackel das Entzünden weiterhin ermöglichen. Bei jeder Änderung der Fähigkeiten sollten die offenen Ziele auf solche Alternativen geprüft werden.
 
 Ein Spieler verbrennt Ranken, ein anderer durchtrennt sie und ein dritter findet einen alternativen Zugang. Das ermöglicht individuelle Erlebnisse in einer gemeinsamen Welt.
 
@@ -1085,7 +1094,7 @@ flowchart TD
     GR[("Skill und Evolution Grammar")] --> CB
     WC[("World Canon und kultureller Kontext")] --> CB
     CB --> EA["Skill Evolution Agent"] --> EB["Mechanical und Visual Delta"]
-    EB --> V["Semantic, Combat und Balance Validation"]
+    EB --> V["Materie des Basisskills, Mechanik und Balance prüfen"]
     V --> AU["VFX und Asset Resolver"] --> CU["Skill Curator"]
     CU --> DB[("Global Skill Registry")]
     CU --> W{"Wahl bestätigt, Stand aktuell und nächste Stufe noch erlaubt?"}
@@ -1148,7 +1157,7 @@ flowchart TD
 
 Mögliche evolutionäre Parameter: Area (Kreis/Kegel/Linie/Ring), Targeting, Projektilform und Flugbahn, Trefferart, Präzision, Dauer, Trigger, Cooldown, Buffs und Debuffs, Status, Weltinteraktion, Beschwörungs- und Verwandlungsform. Grafische Veränderungen sind nicht zwingend Neugenerierungen. Die sichtbare Fläche und das tatsächliche Gameplay müssen übereinstimmen.
 
-Ein Power Budget und Simulationen prüfen Einzelziel, Gegnergruppen, Bosse, Buff-Ketten, Synergien und gegebenenfalls PvP. Eine neue Area-Fähigkeit darf nicht unbegrenzt alle übrigen Eigenschaften erhöhen. Modell A und B sind separat zu balancieren.
+Vor der Freigabe prüfen Simulationen und ein Stärkebudget die Effekte gegen Einzelziele, Gruppen, Bosse und gegebenenfalls im PvP sowie Buff-Ketten und Synergien. Bereits verbreitete Skills werden auch bei später erkannter Überstärke nicht nachträglich abgeschwächt. Eine neue Area-Fähigkeit darf nicht unbegrenzt alle übrigen Eigenschaften erhöhen. Modell A und B sind separat zu balancieren.
 
 ### 16.5 Skill Lineage Graph und öffentliche Wissensweitergabe
 
@@ -1266,12 +1275,16 @@ Zwei Spieler können aus demselben Rezept und denselben Materialien aufgrund unt
 
 ### 18.2 Harvesting-Lifecycle
 
+Ressourcen können vorübergehend knapp werden. Jede abbaubare Quelle muss sich wieder erneuern können. Als Vorschlag zählt dafür aktive Spielzeit in der Welt. Die genaue Dauer bleibt offen.
+
 ```mermaid
 flowchart TD
     A["Ressource entdecken"] --> EX["Autoritative Harvesting Action"]
     R[("Resource und Material Registry")] & E[("Ecology und World State")] --> EX
     PM[("Personal Harvesting Mastery")] & T[("Erlernte Sammeltechniken")] --> EX
     EX --> H["Harvest Result"] & U["Harvesting Usage Event"]
+    H --> Z{"Vorkommen vorübergehend leer?"}
+    Z -->|Ja| NXT["Bei weiterer Spielaktivität erneuern"] --> E
     U --> P[("Harvesting Experience")] --> M{"Evolution-Meilenstein?"}
     M -->|Ja| CB["Development Context Builder"]
     T & TR[("Teaching Registry")] & E --> CB
@@ -1348,7 +1361,7 @@ Globaler Scope bedeutet nicht automatisch öffentlichen Zugriff. Definitionen, p
 | Combat Grammar | Trefferarten, Trefferpools, Flucht, Niederlage, Ereignisse |
 | Skill Grammar | Gültige Effektkomponenten und Kombinationen |
 | Semantic Grammar | Thematische Plausibilität |
-| Skill Evolution Grammar | Zulässige Weiterentwicklungen und Deltas |
+| Skill Evolution Grammar | Unveränderliche Materie, zulässige Folgestufen und Änderungen |
 | Puzzle Grammar | Interaktionen, Zustandsübergänge und Rätsellogik |
 | Capability Graph | Gemeinsame Interaktionseigenschaften von Skills, Items und Welt |
 | Ecology Rules | Monsterpopulationen, Habitate, Ressourcen |
@@ -1399,15 +1412,15 @@ flowchart LR
     ST --> GS
 ```
 
-Keine LLM-Aufrufe pro Tile, Schlag, normalem Skill-Einsatz, Crafting-Aktion, Loot-Wurf oder Harvesting-Interaktion. Ausnahmen sind bewusst ausgelöste narrative oder kreative Generierungsaufgaben; komplexe externe Generierung kann asynchron vorbereitet werden.
+Der Spieler, der die Generierung beauftragt, trägt die Kosten auch für später gemeinsam genutzte Inhalte. Die Zahlung erzeugt keinen persönlichen Fortschritt. Der Charakter muss alle Fähigkeiten, Belohnungen und Freischaltungen erspielen. Die Wiederverwendung freigegebener Inhalte erfordert keinen neuen Auftrag. Normale Aktionen wie Schläge, Sammeln oder Loot-Würfe laufen ohne LLM.
 
 ## 20. Risiken und offene Entscheidungen
 
-**Was zuerst geklärt werden sollte.** Eine Weltänderung kann gleichzeitig eine persönliche Geschichte, ein Rätsel, den Zugang zu einer Ressource und eine Lehre betreffen. Die teuersten Fehler werden erst sichtbar, wenn eine zweite Person handelt oder der Server zwischen zwei Schritten ausfällt. Alle Regeln in diesem Abschnitt sind Vorschläge zur Diskussion. Sie lassen sich an einer einzigen Mine testen.
+**Was zuerst geklärt werden sollte.** Eine Weltänderung kann gleichzeitig eine persönliche Geschichte, ein Rätsel, den Zugang zu einer Ressource und eine Lehre betreffen. Die teuersten Fehler werden erst sichtbar, wenn eine zweite Person handelt oder der Server zwischen zwei Schritten ausfällt. Abschnitt 20.2 hält die Spielregeln fest. Die Testfälle und technischen Lösungswege sind Vorschläge.
 
 ### 20.1 Die Mine am Nordausgang
 
-A erhält eine persönliche Episode über eine verschwundene Schichtleiterin, B soll die Herkunft des Erzes klären. Beide betreten dieselbe Mine. B öffnet das Tor, während A noch den Schlüssel sucht. Wer jetzt nur das Ziel „Tor öffnen“ prüft, blockiert A. Wer stattdessen jeder Person ein eigenes Tor zeigt, schwächt die gemeinsame Welt.
+A nimmt die Suche nach einer verschwundenen Schichtleiterin an. B übernimmt eine eigene Quest zur Herkunft des Erzes. Beide betreten dieselbe Mine. B öffnet das Tor, während A noch den Schlüssel sucht. Wer jetzt nur das Ziel „Tor öffnen“ prüft, blockiert A. Wer stattdessen jeder Person ein eigenes Tor zeigt, schwächt die gemeinsame Welt.
 
 **Vorschlag.** Den offenen Zugang als öffentliche Tatsache speichern. A kann den Schlüssel als Hinweis auf die Schichtleiterin nutzen und der Spur im Stollen folgen. Die persönliche Entscheidung über die Rettung bleibt bei A. Wenn die Handlung selbst wesentlich war, liefert die Episode eine gleichwertige Aufgabe. Den Zugang durch ein offenes Tor erhält jeder Berechtigte. Die Belohnung für das Öffnen gibt es nur nach der vorher festgelegten Beteiligungsregel.
 
@@ -1429,14 +1442,20 @@ Für wiederholte Konflikte gilt eine feste Zahl von Versuchen. Danach bleibt der
 
 ### 20.2 Entscheidungen vor dem ersten Mehrspielertest
 
-| Offene Frage | Vorschlag für den Test | Was der Test sichtbar machen soll |
-|---|---|---|
-| Wann gilt eine persönliche Quest als vergeben? | Beim ersten sichtbaren Angebot. Unsichtbare Entwürfe dürfen verfallen. Ablehnen und späteres Fortsetzen bleiben an dieselbe ID gebunden. | Verhindert Neuwürfeln durch Abbruch, verbraucht aber auch ungespielte Geschichten. Anteil abgelehnter Angebote und ähnliche Wiederholungen prüfen. |
-| Was muss an zwei Episoden verschieden sein? | Motiv, Entscheidung oder Konsequenz muss sich wesentlich unterscheiden. Namen, Reihenfolge bedeutungsloser Aufgaben und bloße Textvarianten zählen nicht. | Paare anonymisiert bewerten lassen. „Ersetze Eisen durch Kupfer“ bleibt dieselbe Aufgabe. „Melde den Fund oder schütze die illegale Siedlung“ verändert die Entscheidung. |
-| Wie weit darf ein Spieler die Welt verändern? | Entdeckungen, geöffnete Wege und sichtbare Spuren teilen. Für Tod, Absetzung, Zerstörung und irreversible Sperren zuerst alle aktiven Abhängigkeiten prüfen. | Kann ein einzelner inaktiver Spieler die Welt dauerhaft blockieren? Bei geschützten Kernrollen vorab Nachfolge oder einen begründeten Ersatzweg definieren. |
-| Wem gehört der Fortschritt in einer Gruppe? | Öffentliches Ergebnis einmal pro Welt festhalten. Persönlichen Beitrag und Belohnung je berechtigter Person genau einmal verbuchen. | Wer später beitritt, kann helfen, ohne die individuelle Episode des Entdeckers zu übernehmen. Verhalten für Abbruch, Wiederbeitritt und offline befindliche Mitglieder festlegen. |
-| Wer bezahlt neue Inhalte, die danach alle sehen? | Persönlichen Schlüssel nur für den vorher genehmigten Auftrag samt begrenzten Unteraufträgen nutzen. Bestehende Inhalte ohne erneuten Aufruf teilen. | A verliert nach Auftragserteilung die Verbindung. B betritt die Zone ohne Schlüssel. Bleiben Kosten begrenzt und beide spielberechtigt? Ein gemeinsames Serverbudget ist eine gesonderte Entscheidung. |
-| Was passiert bei knappem Budget oder Provider-Ausfall? | Freigegebene Bausteine und einen spielbaren Ersatzweg vorhalten. Eine offene Einsicht oder persönliche Episode bleibt bestehen. | Kein Zwang zur Zahlung für stärkere Skills. Ein bekanntes Asset erneut zu nutzen muss ohne externen Aufruf möglich sein. |
+| Nr. | Thema | Spielregel | Beispiel für einen Test |
+|---:|---|---|---|
+| 1 | Königreiche | Spieler dürfen kein Königreich dauerhaft zerstören oder übernehmen. | Eine siegreiche Gilde darf das Reich weder auflösen noch dauerhaft an sich reißen. |
+| 2 | Wichtige NPCs | Auch zentrale Figuren können endgültig sterben. | Der tote König bleibt tot. Eine laufende Quest behält einen Lösungsweg. |
+| 3 | Abwesenheit | Nur das Mitwirken anderer Spieler entwickelt die Welt weiter. Vorerst gibt es kein Altern. | Ohne Spielerhandlung bleibt die Welt unverändert. Öffnet B ein Tor, sieht A es bei der Rückkehr offen. |
+| 4 | Questvergabe | Erst die Annahme verbraucht eine individuelle Quest. | Ablehnung lässt sie frei. Bei zwei gleichzeitigen Annahmen gewinnt genau eine. |
+| 5 | Skill-Evolution | Die Materie des Basisskills bleibt erhalten. | Explosion erlauben, Säurebad und Komet auch auf VI ablehnen. |
+| 6 | Persönliche Entwicklung | Maximal 25 kampfrelevante Skills gleichzeitig. Skills lassen sich vergessen. Crafting und mechanische Skills sind unbegrenzt. | Bei 25 ist Schwimmen weiterhin erlernbar. Wer einen Kampfskill vergisst, kann einen anderen lernen. |
+| 7 | Gründungen | Spieler können ausschließlich Gilden gründen. | Gilde zulassen, Gründung einer Religion, Magieschule oder eines Königreichs ablehnen. Lehrpfade bleiben möglich. |
+| 8 | Rohstoffe | Ressourcen können sich nie dauerhaft erschöpfen. | Nach vollständigem Abbau wird die Quelle wieder nutzbar. |
+| 9 | Weltenwechsel | Alle Gegenstände, Fähigkeiten und Währungen reisen mit. | Nach einem Verbindungsabbruch fehlen weder Items noch Guthaben. Es gibt keine Kopien. |
+| 10 | Generierungskosten | Der beauftragende Spieler zahlt, auch wenn andere das Ergebnis nutzen. | A bezahlt die Generierung einer Mine. B betritt sie ohne weiteren Auftrag. |
+| 11 | Verbreitete Skills | Auch zu starke Skills bleiben nach der Verbreitung unverändert. | Vorab testen. Eine spätere Balancebewertung ändert die gelernte Variante nicht. |
+| 12 | Zahlung und Fortschritt | Alles muss erspielt werden. Weitere KI-Aufträge erfüllen keine Spielvoraussetzungen. | Die gleiche Aufgabe erfordert nach mehreren Generierungen weiterhin den gleichen Spielnachweis. |
 
 ### 20.3 Entscheidungen zu Balance, Erzählung und Betrieb
 
@@ -1452,11 +1471,11 @@ Für wiederholte Konflikte gilt eine feste Zahl von Versuchen. Danach bleibt der
 | Grafik und räumliche Regeln | Ein Bild wirkt korrekt, versperrt aber eine Tür, verdeckt einen Hinweis oder zeigt die falsche Angriffsfläche. | Pro Asset-Version Anschluss, Tragfläche und Erreichbarkeit prüfen. Dieselbe Szene mit Ersatzgrafik testen. Eine Feuerfläche muss mit ihrer tatsächlichen Ausdehnung erkennbar bleiben. |
 | Viele neue Bilder | Der Grafikspeicher wächst mit jeder Reise. Automatische Verdrängung aus dem AIML-Cache ist im geprüften Stand offen. | Texturen nach finalem Inhalt wiederverwenden. Bei langen Reisen die Zahl der Registrierungen und den Speicher messen, bei erreichtem Budget auf bestehende Bilder ausweichen. |
 | Neue Welten und Portale | Ein abgebrochener Wechsel verdoppelt Inventar oder lässt eine Figur in zwei Welten aktiv. | Heimatwelt, Aufenthaltswelt, Kartenebene und physische Höhe auseinanderhalten. Übergabe mit eindeutiger ID und genau einer zuständigen Welt. Kapazitäten für Königreiche, Einwohner und gleichzeitige Besucher getrennt festlegen. |
-| Korrekturen an veröffentlichten Inhalten | Ein fehlerhaftes Rezept, eine zu starke Fähigkeit oder ein unpassendes Bild verbreitet sich über Gilden und Welten. | Herkunft und Verwendungen je Version ermitteln. Neue Vergaben sperren, Ersatz prüfen, aktive Episoden migrieren und Änderungen nachvollziehbar machen. Über Ausgleich für bereits investierte Spielzeit entscheiden. |
+| Verbreitete Skills | Ein vorab übersehener Effekt bleibt nach Verbreitung bestehen. | Vor Freigabe alle Trefferarten, Folgeeffekte, Lehrpfade und Kombinationen mit anderen Ultimates testen. Bereits verbreitete Skills behalten ihre Wirkung. |
 
 **Was zuerst gebaut werden sollte, bleibt eine Empfehlung.** Die bestehende Asset Engine, Fokusregeln und Zonenanbindung reichen als Ausgangspunkt für die Mine. Die wichtigsten technischen Risiken sind fehlende Speichersammlungen, ungesicherte Mehrfachschreibvorgänge und die noch lokale Zuordnung von KI-Aufträgen. Der [technische Testablauf](agentic_mmorpg_aiml_implementation.md#122-erster-gemeinsamer-spieltest) beschreibt zwei Clients, Neustart, verlorene Bestätigungen, fehlende Bilder und Rechtewechsel.
 
-Für spätere Entscheidungen bleiben die konkrete Liste der Völker und ihrer Traditionen, Gründungsrechte für Clans, PvP, die Zahl der Königreiche und Welten, Stil- und Nutzungsrechte neuer Assets sowie die Verteilung der Generierungskosten offen.
+Offen bleiben unter anderem die genaue Abgrenzung ähnlicher Episoden, die Beteiligungsregel für Gruppenbelohnungen, die Liste der Völker und Traditionen, PvP, die Zahl der Königreiche und Welten sowie Stil- und Nutzungsrechte neuer Assets.
 
 ## 21. End-to-End: Spieler als Mitgestalter
 
