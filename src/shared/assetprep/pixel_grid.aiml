@@ -75,6 +75,11 @@
                     then:
                       - set: [best, value]
                   - set: [step, { +: [step, 1] }]
+            # Kein positiver Wert: kein Raster (sonst findet die Suche nichts).
+            - if: [{ le: [best, 0.0] }, true]
+              then:
+                - set: [<.score, { cast: [best, f32] }]
+                - return: <.period
             # Kleinste Periode, die fast so gut ist (sonst gewinnt ein Vielfaches).
             - decl: [pick, i32, -1]
             - set: [step, 0]

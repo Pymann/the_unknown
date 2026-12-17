@@ -410,6 +410,63 @@
       - set: [error, { +: [error, { call: [check, { gt: [complaint.len, 0] }, "kaputte Zeile ohne Fehler"] }] }]
       - return: error
 
+# Weicher Saum auf Weiss (FringeCleaner): ein Ring aus 25 % Objekt / 75 %
+# Hintergrund faellt weg, ein Randpixel aus 75 % Objekt bleibt und bekommt
+# die Objektfarbe zurueck; mit fringe 0 bleibt der Saum stehen.
+- def:
+    name: cut_white_fringe
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - decl: [error, i32, 0]
+      - decl: [lap, i32, 0]
+      - while:
+          condition: { lt: [lap, 2] }
+          body:
+            - call: [pic.blank, 60, 40]
+            - call: [ink.fill, pic, { call: [ink.rgb, 255, 255, 255] }]
+            - decl: [rim, list<i32>, [9, 9, 22, 22]]
+            - call: [ink.rect, pic, rim, 1, { call: [ink.rgb, 209, 204, 201] }]
+            - decl: [body, list<i32>, [10, 10, 20, 20]]
+            - call: [ink.rect, pic, body, 1, { call: [ink.rgb, 70, 50, 40] }]
+            - decl: [strong, list<i32>, [9, 20, 1, 1]]
+            - call: [ink.rect, pic, strong, 1, { call: [ink.rgb, 116, 101, 94] }]
+            - decl: [cutter, ptr<BackgroundCutter>, { new: BackgroundCutter }]
+            - if: [{ eq: [lap, 1] }, true]
+              then:
+                - set: [cutter.fringe, 0]
+            - call: [cutter.cut, pic]
+            - if: [{ eq: [lap, 0] }, true]
+              then:
+                - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 9, 9] }, 0] }, "Saum-Ecke bleibt"] }] }]
+                - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 9, 15] }, 0] }, "Saum links bleibt"] }] }]
+                - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 30, 15] }, 0] }, "Saum rechts bleibt"] }] }]
+                - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 10, 10] }, 255] }, "Objektrand weg"] }] }]
+                - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 9, 20] }, 255] }, "kraeftiges Randpixel weg"] }] }]
+                - decl: [shade, i64, { call: [pic.color, 9, 20] }]
+                - decl: [red, i32, { cast: [{ band: [{ shr: [shade, 24] }, 255] }, i32] }]
+                - decl: [green, i32, { cast: [{ band: [{ shr: [shade, 16] }, 255] }, i32] }]
+                - set: [error, { +: [error, { call: [check, { and: [{ le: [{ call: [int_abs, { -: [red, 70] }] }, 12] }, { le: [{ call: [int_abs, { -: [green, 50] }] }, 12] }] }, "nicht entmischt: ${red}/${green}"] }] }]
+                - set: [error, { +: [error, { call: [check, { gt: [cutter.fringe_removed, 0] }, "nichts entfernt"] }] }]
+              else:
+                - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 9, 15] }, 255] }, "fringe 0 entfernt trotzdem"] }] }]
+            - set: [lap, { +: [lap, 1] }]
+      - return: error
+
+# Sheet ohne Raster (weicher, fast durchsichtiger Bereich des Spinnen-Sheets):
+# alle Perioden bewerten negativ; frueher Absturz (Index -1).
+- def:
+    name: no_grid
+    return: i32
+    body:
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - decl: [error, i32, { call: [check, { eq: [{ call: [pic.load, "test/fixtures/asset_prep_no_grid.png"] }, 0] }, "Fixture laden"] }]
+      - decl: [grid, ptr<PixelGrid>, { new: PixelGrid }]
+      - call: [grid.detect, pic]
+      - set: [error, { +: [error, { call: [check, { eq: [grid.found, 0] }, "Raster gefunden: ${grid.period}"] }] }]
+      - return: error
+
 - def:
     name: main
     return: i32
@@ -426,6 +483,8 @@
       - set: [error, { +: [error, { call: [whole_run, dir] }] }]
       - set: [error, { +: [error, { call: [cut_white_pocket] }] }]
       - set: [error, { +: [error, { call: [boxes_run] }] }]
+      - set: [error, { +: [error, { call: [cut_white_fringe] }] }]
+      - set: [error, { +: [error, { call: [no_grid] }] }]
       - if: [{ gt: [error, 0] }, true]
         then:
           - print: ["test_asset_prep: ${error} Fehler"]

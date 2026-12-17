@@ -19,7 +19,7 @@
 
 - import: "src/shared/assetprep/picture.aiml"
 - import: "src/shared/assetprep/int_math.aiml"
-- import: "src/shared/assetprep/int_math.aiml"
+- import: "src/shared/assetprep/fringe_cleaner.aiml"
 
 - class:
     name: BackgroundCutter
@@ -36,8 +36,12 @@
       - [keyed,     i32, 0, { access: public }]
       - [by_alpha,  i32, 0, { access: public }]
       # Taschen ab so vielen Pixeln freistellen (0 = aus); Ergebnis: Anzahl.
-      - [pocket,    i32, 64, { access: public }]
+      - [pocket,    i32, 8, { access: public }]
       - [pockets,   i32, 0, { access: public }]
+      # Saum entfernen (FringeCleaner): so viele Ringe, 0 = aus; Ergebnis.
+      - [fringe,    i32, 3, { access: public }]
+      - [fringe_removed, i32, 0, { access: public }]
+      - [fringe_mixed,   i32, 0, { access: public }]
     methods:
       # Setzt Alpha im Bild: 0 = Hintergrund, 255 = Objekt.
       - def:
@@ -163,6 +167,17 @@
             - if: [{ and: [{ eq: [<.by_alpha, 0] }, { gt: [<.pocket, 0] }, { or: [{ eq: [<.keyed, 1] }, { ge: [low, 200] }] }] }, true]
               then:
                 - call: [<.pockets_cut, pic, back, limit]
+            # Weicher Saum an Kanten (heller Rand auf weissem Hintergrund).
+            - set: [<.fringe_removed, 0]
+            - set: [<.fringe_mixed, 0]
+            - if: [{ and: [{ eq: [<.by_alpha, 0] }, { eq: [<.keyed, 0] }, { gt: [<.fringe, 0] }] }, true]
+              then:
+                - decl: [cleaner, ptr<FringeCleaner>, { new: FringeCleaner }]
+                - set: [cleaner.rings, <.fringe]
+                - set: [cleaner.near, { "/": [{ "*": [limit, 5] }, 2] }]
+                - call: [cleaner.clean, pic, back, <.key]
+                - set: [<.fringe_removed, cleaner.removed]
+                - set: [<.fringe_mixed, cleaner.mixed]
             # Saum aus Schluesselfarbe entfernen.
             - if: [{ eq: [<.keyed, 1] }, true]
               then:

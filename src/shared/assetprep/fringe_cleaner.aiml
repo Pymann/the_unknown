@@ -1,0 +1,230 @@
+# FringeCleaner: entfernt den hellen (oder dunklen) Saum, den eine weiche
+# Kante zwischen Objekt und Hintergrund hinterlaesst (doc/spec/asset_prep.md §2).
+#
+#   Ein Randpixel (Objekt, das an Hintergrund grenzt) ist eine Mischung
+#   P = a * F + (1 - a) * K aus Objektfarbe F und Hintergrundfarbe K.
+#   F ist das Innenpixel im 5x5-Fenster, das am weitesten von K weg liegt;
+#   a ergibt sich aus der Projektion von P - K auf F - K.  Ist a < 1/2, ist
+#   das Pixel ueberwiegend Hintergrund und faellt weg; sonst wird es
+#   entmischt: P' = K + (P - K) / a.  Das wiederholt sich `rings` Mal, so
+#   wandert die Pruefung Ring um Ring nach innen.  Randpixel ohne Innenpixel
+#   in der Naehe (duenne Linien) fallen nur weg, wenn sie nahe an K liegen.
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+
+- class:
+    name: FringeCleaner
+    members:
+      - [rings,   i32, 3, { access: public }]
+      # Abstand zu K, unter dem ein Randpixel ohne Innenpixel wegfaellt.
+      - [near,    i32, 75, { access: public }]
+      # Ergebnis: entfernte und entmischte Pixel.
+      - [removed, i32, 0, { access: public }]
+      - [mixed,   i32, 0, { access: public }]
+    methods:
+      # `back`: 1 = Hintergrund, sonst Objekt.  Setzt entfernte Pixel auf 1
+      # und schreibt entmischte Farben ins Bild.
+      - def:
+          name: clean
+          access: public
+          args: [[pic, ref<Picture>], [back, buffer<u8>], [key, i64]]
+          body:
+            - set: [<.removed, 0]
+            - set: [<.mixed, 0]
+            - decl: [lap, i32, 0]
+            - while:
+                condition: { lt: [lap, <.rings] }
+                body:
+                  - decl: [gone, i32, { call: [<.one_ring, pic, back, key] }]
+                  - set: [<.removed, { +: [<.removed, gone] }]
+                  - set: [lap, { +: [lap, 1] }]
+
+      # Ein Ring.  Rueckgabe: entfernte Pixel.
+      - def:
+          name: one_ring
+          access: private
+          args: [[pic, ref<Picture>], [back, buffer<u8>], [key, i64]]
+          return: i32
+          body:
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - decl: [cells, i32, { "*": [wide, high] }]
+            - if: [{ lt: [cells, 1] }, true]
+              then:
+                - return: 0
+            # rim: 1 = Randpixel dieses Rings
+            - decl: [rim, buffer<u8>]
+            - call: [rim.alloc, cells]
+            - call: [rim.zero]
+            - decl: [edge, list<i32>, []]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - if: [{ neq: [{ cast: [{ at: [back, cell] }, i32] }, 1] }, true]
+                    then:
+                      - if: [{ call: [<.touches, back, cell, wide, high] }, true]
+                        then:
+                          - idx: [rim, cell, 1]
+                          - call: [edge.push, cell]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [kill, list<i32>, []]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, edge.len] }
+                body:
+                  - set: [cell, { at: [edge, pos] }]
+                  - set: [pos, { +: [pos, 1] }]
+                  - decl: [inner, i32, { call: [<.farthest, pic, back, rim, cell, key] }]
+                  - if: [{ lt: [inner, 0] }, true]
+                    then:
+                      - if: [{ le: [{ call: [<.distance, pic, cell, key] }, <.near] }, true]
+                        then:
+                          - call: [kill.push, cell]
+                    else:
+                      - decl: [share, f64, { call: [<.share, pic, cell, inner, key] }]
+                      - if: [{ lt: [share, 0.5] }, true]
+                        then:
+                          - call: [kill.push, cell]
+                        else:
+                          - if: [{ lt: [share, 0.98] }, true]
+                            then:
+                              - call: [<.unmix, pic, cell, share, key]
+                              - set: [<.mixed, { +: [<.mixed, 1] }]
+            - set: [pos, 0]
+            - while:
+                condition: { lt: [pos, kill.len] }
+                body:
+                  - idx: [back, { at: [kill, pos] }, 1]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: kill.len
+
+      # Innenpixel (Objekt, nicht Rand) im 5x5-Fenster um `cell`, das am
+      # weitesten von K liegt; -1 = keins.
+      - def:
+          name: farthest
+          access: private
+          args: [[pic, ref<Picture>], [back, buffer<u8>], [rim, buffer<u8>], [cell, i32], [key, i64]]
+          return: i32
+          body:
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - decl: [col, i32, { "%": [cell, wide] }]
+            - decl: [row, i32, { "/": [cell, wide] }]
+            - decl: [best, i32, -1]
+            - decl: [best_far, i32, -1]
+            - decl: [n_row, i32, { call: [int_max, 0, { -: [row, 2] }] }]
+            - while:
+                condition: { le: [n_row, { call: [int_min, { -: [high, 1] }, { +: [row, 2] }] }] }
+                body:
+                  - decl: [n_col, i32, { call: [int_max, 0, { -: [col, 2] }] }]
+                  - while:
+                      condition: { le: [n_col, { call: [int_min, { -: [wide, 1] }, { +: [col, 2] }] }] }
+                      body:
+                        - decl: [next, i32, { +: [{ "*": [n_row, wide] }, n_col] }]
+                        - if: [{ and: [{ neq: [{ cast: [{ at: [back, next] }, i32] }, 1] }, { eq: [{ cast: [{ at: [rim, next] }, i32] }, 0] }] }, true]
+                          then:
+                            - decl: [far, i32, { call: [<.distance, pic, next, key] }]
+                            - if: [{ gt: [far, best_far] }, true]
+                              then:
+                                - set: [best_far, far]
+                                - set: [best, next]
+                        - set: [n_col, { +: [n_col, 1] }]
+                  - set: [n_row, { +: [n_row, 1] }]
+            - return: best
+
+      # Anteil a der Objektfarbe (des Pixels `inner`) im Pixel `cell`.
+      - def:
+          name: share
+          access: public
+          args: [[pic, ref<Picture>], [cell, i32], [inner, i32], [key, i64]]
+          return: f64
+          body:
+            - decl: [dot, i64, 0]
+            - decl: [len, i64, 0]
+            - decl: [chan, i32, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - decl: [keyval, i32, { call: [<.key_channel, key, chan] }]
+                  - decl: [mine, i64, { cast: [{ -: [{ call: [<.channel, pic, cell, chan] }, keyval] }, i64] }]
+                  - decl: [theirs, i64, { cast: [{ -: [{ call: [<.channel, pic, inner, chan] }, keyval] }, i64] }]
+                  - set: [dot, { +: [dot, { "*": [mine, theirs] }] }]
+                  - set: [len, { +: [len, { "*": [theirs, theirs] }] }]
+                  - set: [chan, { +: [chan, 1] }]
+            - if: [{ le: [len, 0] }, true]
+              then:
+                - return: 1.0
+            - return: { "/": [{ cast: [dot, f64] }, { cast: [len, f64] }] }
+
+      # P' = K + (P - K) / a, je Kanal auf 0..255 begrenzt.
+      - def:
+          name: unmix
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32], [share, f64], [key, i64]]
+          body:
+            - decl: [chan, i32, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - decl: [keyval, i32, { call: [<.key_channel, key, chan] }]
+                  - decl: [diff, f64, { cast: [{ -: [{ call: [<.channel, pic, cell, chan] }, keyval] }, f64] }]
+                  - decl: [value, i32, { cast: [{ call: [math.round, { +: [{ cast: [keyval, f64] }, { "/": [diff, share] }] }] }, i32] }]
+                  - set: [value, { call: [int_max, 0, { call: [int_min, 255, value] }] }]
+                  - idx: [pic.pixels, { +: [{ "*": [cell, 4] }, chan] }, value]
+                  - set: [chan, { +: [chan, 1] }]
+
+      - def:
+          name: touches
+          access: private
+          args: [[back, buffer<u8>], [cell, i32], [wide, i32], [high, i32]]
+          return: bool
+          body:
+            - decl: [col, i32, { "%": [cell, wide] }]
+            - decl: [row, i32, { "/": [cell, wide] }]
+            - if: [{ and: [{ gt: [col, 0] }, { eq: [{ cast: [{ at: [back, { -: [cell, 1] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - if: [{ and: [{ lt: [col, { -: [wide, 1] }] }, { eq: [{ cast: [{ at: [back, { +: [cell, 1] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - if: [{ and: [{ gt: [row, 0] }, { eq: [{ cast: [{ at: [back, { -: [cell, wide] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - if: [{ and: [{ lt: [row, { -: [high, 1] }] }, { eq: [{ cast: [{ at: [back, { +: [cell, wide] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - return: false
+
+      - def:
+          name: channel
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32], [chan, i32]]
+          return: i32
+          body:
+            - return: { cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, chan] }] }, i32] }
+
+      - def:
+          name: key_channel
+          access: private
+          args: [[key, i64], [chan, i32]]
+          return: i32
+          body:
+            - return: { cast: [{ band: [{ shr: [key, { -: [24, { "*": [chan, 8] }] }] }, 255] }, i32] }
+
+      - def:
+          name: distance
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32], [key, i64]]
+          return: i32
+          body:
+            - decl: [sum, i32, 0]
+            - decl: [chan, i32, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - decl: [diff, i32, { -: [{ call: [<.channel, pic, cell, chan] }, { call: [<.key_channel, key, chan] }] }]
+                  - set: [sum, { +: [sum, { "*": [diff, diff] }] }]
+                  - set: [chan, { +: [chan, 1] }]
+            - return: { cast: [{ call: [math.sqrt, { cast: [sum, f64] }] }, i32] }

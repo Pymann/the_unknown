@@ -497,6 +497,7 @@
             - set: [cutter.step, <.opts.step]
             - set: [cutter.spill, <.opts.spill]
             - set: [cutter.pocket, <.opts.pocket]
+            - set: [cutter.fringe, <.opts.fringe]
             # Bodenkacheln sind randlos deckend: dort nichts freistellen.
             - if: [{ eq: [<.current_mode, PrepMode.tiles] }, true]
               then:
