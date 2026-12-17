@@ -90,7 +90,14 @@
         then:
           - print: ["FAIL after landing+mount phase ${drum.flight.phase}"]
           - set: [red, { +: [red, 1] }]
-      - set: [said, { call: [drum.advance, 1.7, scene, travel] }]
+      # halb aufgestiegen: zwischen Boden und Sattel
+      - decl: [half, list<f32>, { call: [drum.flight.rider_spot] }]
+      - decl: [seat, list<f32>, { call: [drum.flight.saddle] }]
+      - if: [{ or: [{ ge: [{ at: [half, 1] }, drum.flight.land_y] }, { le: [{ at: [half, 1] }, { at: [seat, 1] }] }] }, true]
+        then:
+          - print: ["FAIL mounting hero at y ${{ at: [half, 1] }}, ground ${drum.flight.land_y}, saddle ${{ at: [seat, 1] }}"]
+          - set: [red, { +: [red, 1] }]
+      - set: [said, { call: [drum.advance, 2.0, scene, travel] }]
       - if: [{ neq: [scene.fragment.zone.zone_id, far.zone.zone_id] }, true]
         then:
           - print: ["FAIL after the flight in '${scene.fragment.zone.zone_id}' (${said})"]

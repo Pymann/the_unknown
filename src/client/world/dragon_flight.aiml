@@ -4,11 +4,11 @@
 #
 # Ablauf (Phasen, Sekunden):
 #   1 approach  1.8  der Drache kommt von links oben und landet am Helden
-#   2 mount     0.5  der Held steigt auf (sein eigenes Bild sitzt im Sattel)
+#   2 mount     0.8  der Held klettert vom Boden in den Sattel (sein Bild)
 #   3 depart    1.4  der Drache steigt nach rechts oben aus dem Bild
 #                    -> FlightEvent.jump: SkyDrum laedt die Zielzone
 #   4 arrive    1.8  in der Zielzone: Anflug mit Reiter, Landung am Helden
-#   5 dismount  0.5  der Held steigt ab (Heldenbild wieder an)
+#   5 dismount  0.8  der Held klettert aus dem Sattel zurueck auf den Boden
 #   6 leave     1.4  der Drache fliegt davon -> FlightEvent.done
 #
 # Die Logik (Phase, Ort, Bildname) laeuft ohne GL und hat einen Unit-Test;
@@ -66,7 +66,7 @@
           args: [[phase, i32]]
           return: f32
           body:
-            - decl: [lengths, list<f32>, [0.0, 1.8, 0.5, 1.4, 1.8, 0.5, 1.4]]
+            - decl: [lengths, list<f32>, [0.0, 1.8, 0.8, 1.4, 1.8, 0.8, 1.4]]
             - if: [{ or: [{ lt: [phase, 0] }, { gt: [phase, 6] }] }, true]
               then:
                 - return: 0.0
@@ -140,22 +140,32 @@
                 - return: 0.0
             - return: { call: [math.min, 1.0, { "/": [<.time, whole] }] }
 
-      # Sitzt der Held gerade auf dem Drachen (Heldenbild im Sattel)?
+      # Fuehrt der Flug gerade das Heldenbild (Auf-, Absteigen, Reiten)?
       - def:
           name: rider_on
           access: public
           return: bool
           body:
-            - if: [{ and: [{ ge: [<.phase, 3] }, { le: [<.phase, 4] }] }, true]
-              then:
-                - return: true
+            - return: { and: [{ ge: [<.phase, 2] }, { le: [<.phase, 5] }] }
+
+      # Fusspunkt des Heldenbilds, Karten-Pixel: [x, y].  Beim Aufsteigen
+      # gleitet er vom Boden (Landeplatz) in den Sattel, beim Absteigen zurueck.
+      - def:
+          name: rider_spot
+          access: public
+          return: list<f32>
+          body:
+            - decl: [seat, list<f32>, { call: [<.saddle] }]
+            - decl: [share, f32, 1.0]
             - if: [{ eq: [<.phase, 2] }, true]
               then:
-                - return: { ge: [{ call: [<.part] }, 0.5] }
+                - set: [share, { call: [<.part] }]
             - if: [{ eq: [<.phase, 5] }, true]
               then:
-                - return: { lt: [{ call: [<.part] }, 0.5] }
-            - return: false
+                - set: [share, { -: [1.0, { call: [<.part] }] }]
+            - decl: [foot_x, f32, { +: [<.land_x, { "*": [{ -: [{ at: [seat, 0] }, <.land_x] }, share] }] }]
+            - decl: [foot_y, f32, { +: [<.land_y, { "*": [{ -: [{ at: [seat, 1] }, <.land_y] }, share] }] }]
+            - return: [foot_x, foot_y]
 
       # Ankerpunkt des Drachen in Karten-Pixeln: [x, y, Hoehe ueber Boden].
       - def:

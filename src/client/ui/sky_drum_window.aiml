@@ -327,7 +327,7 @@
                     - if: [{ call: [<.flight.rider_on] }, true]
                       then:
                         - set: [on_ground, 0]
-                        - decl: [seat, list<f32>, { call: [<.flight.saddle] }]
+                        - decl: [seat, list<f32>, { call: [<.flight.rider_spot] }]
                         - call: [world.view.hero.set_z, 8]
                         - call: [world.view.hero.set_pos, { call: [math.floor, { -: [{ -: [{ at: [seat, 0] }, 34.0] }, world.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [{ at: [seat, 1] }, 56.0] }, world.view.camera_y] }] }]
                     - if: [{ neq: [world.view.aura_back, null] }, true]
