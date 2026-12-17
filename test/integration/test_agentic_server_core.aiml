@@ -1,0 +1,20 @@
+# The planner belongs to the existing embedded ServerCore, not a second server.
+- import: "src/server/server_core.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [server, ptr<ServerCore>, { new: ServerCore }]
+      - decl: [need, EpisodeNeed]
+      - set: [need.owner, "local_character"]
+      - set: [need.text_cap, 3]
+      - decl: [plan, ptr<GenerationPlan>, { call: [server.generation.episode, need] }]
+      - if: [{ eq: [plan, null] }, true]
+        then: [{ return: 1 }]
+      - decl: [job, GenerationJob, { call: [plan.get, "quest"] }]
+      - if: [{ neq: [job.kind, GenerationKind.quest] }, true]
+        then: [{ return: 2 }]
+      - if: [{ neq: [server.claude.state, 0] }, true]
+        then: [{ return: 3 }]
+      - return: 0
