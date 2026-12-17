@@ -72,7 +72,8 @@
       - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
       - call: [images.setup]
       - set: [error, { +: [error, { call: [check_text, "spider frame", { call: [images.enemy_frame, "giant_spider", "attack", "east", 2] }, "enemy_giant_spider_attack_east_2"] }] }]
-      - set: [error, { +: [error, { call: [check_text, "wolf has none", { call: [images.enemy_frame, "wolf", "walk", "east", 0] }, ""] }] }]
+      - set: [error, { +: [error, { call: [check_text, "wolf frame", { call: [images.enemy_frame, "wolf", "walk", "east", 0] }, "enemy_wolf_walk_east_0"] }] }]
+      - set: [error, { +: [error, { call: [check_text, "skeleton has none", { call: [images.enemy_frame, "skeleton", "walk", "east", 0] }, ""] }] }]
       - decl: [looks, ptr<EnemyImages>, { new: EnemyImages }]
       - set: [error, { +: [error, { call: [check, "spider extent", { call: [looks.extent, "giant_spider"] }, 96] }] }]
       - set: [error, { +: [error, { call: [check, "spider foot", { call: [looks.foot, "giant_spider"] }, 84] }] }]
@@ -104,7 +105,7 @@
     body:
       - decl: [error, i32, 0]
       - decl: [looks, ptr<EnemyImages>, { new: EnemyImages }]
-      - decl: [kinds, list<string>, ["giant_spider", "goblin", "orc"]]
+      - decl: [kinds, list<string>, ["giant_spider", "goblin", "orc", "wolf"]]
       - decl: [k_idx, i32, 0]
       - while:
           condition: { lt: [k_idx, kinds.len] }
@@ -114,7 +115,9 @@
             - set: [k_idx, { +: [k_idx, 1] }]
       - set: [error, { +: [error, { call: [check, "goblin walk", { call: [looks.frames, "goblin", "walk"] }, 6] }] }]
       - set: [error, { +: [error, { call: [check, "orc death", { call: [looks.frames, "orc", "death"] }, 3] }] }]
-      - set: [error, { +: [error, { call: [check, "wolf frames", { call: [looks.frames, "wolf", "walk"] }, 1] }] }]
+      - set: [error, { +: [error, { call: [check, "wolf walk", { call: [looks.frames, "wolf", "walk"] }, 8] }] }]
+      - set: [error, { +: [error, { call: [check, "wolf attack", { call: [looks.frames, "wolf", "attack"] }, 8] }] }]
+      - set: [error, { +: [error, { call: [check, "skeleton frames", { call: [looks.frames, "skeleton", "walk"] }, 1] }] }]
       - return: error
 
 - def:
