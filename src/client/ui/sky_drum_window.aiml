@@ -4,7 +4,8 @@
 #
 # Im Beutel "USE" oeffnet dieses Fenster: die bekannten Zonen (ZoneTravel
 # fragments, ohne die aktuelle), je Zeile "FLY".  Dann holt der Drache den
-# Helden ab und fliegt ihn hin (DragonFlight); am Ziel landet der Held nahe
+# Helden ab (sein eigenes Bild sitzt im Sattel) und fliegt ihn hin
+# (DragonFlight); am Ziel landet der Held nahe
 # der Kartenmitte.  Drinnen (Haus, Hoehle) hoert der Drache die Trommel nicht.
 #
 # Quest-Haken: `quest_needed` ist die quest_id, die erledigt sein muss, bevor
@@ -318,15 +319,19 @@
               then:
                 - if: [{ and: [{ neq: [world.view, null] }, { neq: [world.view.hero, null] }] }, true]
                   then:
-                    - decl: [hero_shown, i32, 1]
+                    - call: [<.flight.draw, world.view.camera_x, world.view.camera_y]
+                    # Im Sattel: das Heldenbild reitet mit (ueber dem Drachen),
+                    # die Aura bleibt so lange aus.
+                    - decl: [on_ground, i32, 1]
+                    - call: [world.view.hero.set_z, 4]
                     - if: [{ call: [<.flight.rider_on] }, true]
                       then:
-                        - set: [hero_shown, 0]
-                    - call: [world.view.hero.set_visible, hero_shown]
-                    # die Aura gehoert zum Helden: mit ihm aus und an
+                        - set: [on_ground, 0]
+                        - decl: [seat, list<f32>, { call: [<.flight.saddle] }]
+                        - call: [world.view.hero.set_z, 8]
+                        - call: [world.view.hero.set_pos, { call: [math.floor, { -: [{ -: [{ at: [seat, 0] }, 34.0] }, world.view.camera_x] }] }, { call: [math.floor, { -: [{ -: [{ at: [seat, 1] }, 56.0] }, world.view.camera_y] }] }]
                     - if: [{ neq: [world.view.aura_back, null] }, true]
                       then:
-                        - call: [world.view.aura_back.set_visible, { "*": [hero_shown, world.view.aura_on] }]
-                        - call: [world.view.aura_fore.set_visible, { "*": [hero_shown, world.view.aura_on] }]
-                    - call: [<.flight.draw, world.view.camera_x, world.view.camera_y]
+                        - call: [world.view.aura_back.set_visible, { "*": [on_ground, world.view.aura_on] }]
+                        - call: [world.view.aura_fore.set_visible, { "*": [on_ground, world.view.aura_on] }]
             - return: said

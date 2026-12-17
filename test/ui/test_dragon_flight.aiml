@@ -159,9 +159,9 @@
                 - call: [drv.screenshot, "logs/ui/${{ at: [shots, phase_shot] }}.png"]
                 - if: [{ eq: [phase_shot, 2] }, true]
                   then:
-                    - if: [{ neq: [{ call: [game.world.view.hero.get_visible] }, 0] }, true]
+                    - if: [{ neq: [{ call: [game.world.view.hero.get_visible] }, 1] }, true]
                       then:
-                        - print: ["FAIL the hero still stands beside the dragon while riding"]
+                        - print: ["FAIL the hero is not shown in the saddle"]
                         - return: 1
                 - set: [phase_shot, { +: [phase_shot, 1] }]
       - if: [{ call: [game.drum.flight.running] }, true]

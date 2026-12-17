@@ -117,20 +117,22 @@ Name, Aussehen und Bilder sind eigen.
   Liste der bekannten Zonen außer der aktuellen (4 je Seite), je Zeile "FLY".
   Drinnen (Haus, Höhle) hört der Drache die Trommel nicht.
 - Flug (`src/client/world/dragon_flight.aiml`, `DragonFlight`): Anflug von
-  links oben, Landung am Helden, Aufsteigen (Heldenbild und Aura aus, Reiter
-  im Sattel), Abflug nach rechts; dann lädt die Zielzone (`ZoneTravel.jump`
-  nahe der Kartenmitte), Anflug mit Reiter, Absteigen, der Drache fliegt
+  links oben, Landung am Helden, Aufsteigen (das Heldenbild sitzt im
+  Sattel, die Aura ist aus), Abflug nach rechts; dann lädt die Zielzone
+  (`ZoneTravel.jump` nahe der Kartenmitte), Anflug mit Reiter, Absteigen, der Drache fliegt
   davon.  Etwa 7,4 Sekunden; der Held ist so lange gesperrt.
 - Quest-Haken: `SkyDrum.quest_needed` (quest_id).  Leer = gleich frei (heute).
   Mit einer Quest kommt die Trommel erst in den Beutel und klingt erst, wenn
   `QuestBook.status` "done" meldet.
-- Bilder (Platzhalter, selbst gezeichnet, PixelLab-Kontingent war leer):
-  `assets/map/dragon_fly_<0..7>`, `dragon_ride_<0..7>` (128x96, doppelt groß
-  gezeigt), `dragon_shadow`.
+- Bilder von PixelLab (MCP `create_image_pixflux`, 1 Generierung, dann
+  `animate_image`, 8 Bilder, 2 Generierungen): `assets/map/dragon_fly_<0..7>`
+  (128x128, doppelt groß gezeigt), dazu `dragon_shadow`.  Die REST-API nimmt
+  die 5 Tagesgenerierungen erst, wenn das Testkontingent ganz leer ist; über
+  die MCP-Schnittstelle gehen sie.
 - Tests: `test/unit/test_sky_drum.aiml`, `test/ui/test_dragon_flight.aiml`
   (Bildschirmfotos `logs/ui/dragon_*.png`).
-- Offen: Landeplatz meidet Gegner noch nicht; Bilder von PixelLab, sobald
-  wieder Generierungen da sind.
+- Landeplatz nahe der Mitte, auch wenn dort Gegner stehen (Nikolai: "das
+  ist nicht schlimm").
 
 ## Noch offen
 

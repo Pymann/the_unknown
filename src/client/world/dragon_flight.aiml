@@ -4,7 +4,7 @@
 #
 # Ablauf (Phasen, Sekunden):
 #   1 approach  1.8  der Drache kommt von links oben und landet am Helden
-#   2 mount     0.5  der Held steigt auf (Heldenbild aus, Reiter im Sattel)
+#   2 mount     0.5  der Held steigt auf (sein eigenes Bild sitzt im Sattel)
 #   3 depart    1.4  der Drache steigt nach rechts oben aus dem Bild
 #                    -> FlightEvent.jump: SkyDrum laedt die Zielzone
 #   4 arrive    1.8  in der Zielzone: Anflug mit Reiter, Landung am Helden
@@ -14,12 +14,13 @@
 # Die Logik (Phase, Ort, Bildname) laeuft ohne GL und hat einen Unit-Test;
 # `draw` setzt nur Bild und Schatten.
 #
-# Bilder (assets/map/, Platzhalter, selbst gezeichnet; PixelLab spaeter):
-#   dragon_fly_<0..7>   128 x 96, Blick nach Osten, Fluegelschlag
-#   dragon_ride_<0..7>  dasselbe mit Reiter im Sattel
+# Bilder (assets/map/):
+#   dragon_fly_<0..7>   128 x 128, Blick nach Osten, Fluegelschlag (PixelLab:
+#                       create_image_pixflux, dann animate_image, 17.12.2026)
 #   dragon_shadow        64 x 14, Schatten am Boden
-#   Ankerpunkt (Bauch ueber den Fuessen): (62, 68) im Bild.  Gezeigt doppelt
-#   gross (256 x 192, scharf), der Drache traegt ja einen Menschen.
+#   Ankerpunkt (zwischen den Fuessen): (64, 105) im Bild, Sattel bei (70, 66).
+#   Gezeigt doppelt gross (256 x 256, scharf), der Drache traegt ja einen
+#   Menschen.
 
 # Was ein Takt meldet: nichts, Zielzone laden, Flug vorbei.
 - enum:
@@ -29,10 +30,10 @@
 - prefab:
     name: DragonImage
     width: 256
-    height: 192
+    height: 256
     input_transparent: true
     children:
-      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 256, height: 192 }
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 256, height: 256 }
 
 - prefab:
     name: DragonShadow
@@ -139,7 +140,7 @@
                 - return: 0.0
             - return: { call: [math.min, 1.0, { "/": [<.time, whole] }] }
 
-      # Sitzt der Held gerade auf dem Drachen (Heldenbild aus)?
+      # Sitzt der Held gerade auf dem Drachen (Heldenbild im Sattel)?
       - def:
           name: rider_on
           access: public
@@ -179,7 +180,7 @@
             # am Boden (2, 5): leichtes Schweben
             - return: [<.land_x, <.land_y, 4.0]
 
-      # Bildname: mit Reiter von Aufsteigen bis Absteigen.
+      # Bildname (Fluegelschlag; am Boden langsamer).
       - def:
           name: stem
           access: public
@@ -190,10 +191,16 @@
               then:
                 - set: [fps, 6.0]
             - decl: [frame, i32, { "%": [{ cast: [{ call: [math.floor, { "*": [<.flap, fps] }] }, i32] }, 8] }]
-            - if: [{ call: [<.rider_on] }, true]
-              then:
-                - return: "dragon_ride_${frame}"
             - return: "dragon_fly_${frame}"
+
+      # Fusspunkt des Helden im Sattel, Karten-Pixel: [x, y].
+      - def:
+          name: saddle
+          access: public
+          return: list<f32>
+          body:
+            - decl: [spot, list<f32>, { call: [<.anchor] }]
+            - return: [{ +: [{ at: [spot, 0] }, 12.0] }, { -: [{ -: [{ at: [spot, 1] }, { at: [spot, 2] }] }, 70.0] }]
 
       # Bild und Schatten setzen (nur mit GL).
       - def:
@@ -230,7 +237,7 @@
             - decl: [spot, list<f32>, { call: [<.anchor] }]
             - decl: [at_x, f32, { at: [spot, 0] }]
             - decl: [at_y, f32, { -: [{ at: [spot, 1] }, { at: [spot, 2] }] }]
-            - call: [<.image.set_pos, { call: [math.floor, { -: [{ -: [at_x, 124.0] }, camera_x] }] }, { call: [math.floor, { -: [{ -: [at_y, 136.0] }, camera_y] }] }]
+            - call: [<.image.set_pos, { call: [math.floor, { -: [{ -: [at_x, 128.0] }, camera_x] }] }, { call: [math.floor, { -: [{ -: [at_y, 210.0] }, camera_y] }] }]
             - call: [<.shadow.set_pos, { call: [math.floor, { -: [{ -: [at_x, 60.0] }, camera_x] }] }, { call: [math.floor, { -: [{ -: [{ at: [spot, 1] }, 14.0] }, camera_y] }] }]
 
       - def:

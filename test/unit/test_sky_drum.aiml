@@ -100,7 +100,7 @@
           - print: ["FAIL arrival notice '${said}'"]
           - set: [red, { +: [red, 1] }]
       - decl: [arrival, string, { call: [drum.flight.stem] }]
-      - if: [{ or: [{ neq: [drum.flight.phase, 4] }, { eq: [{ call: [arrival.starts_with, "dragon_ride_"] }, false] }] }, true]
+      - if: [{ or: [{ neq: [drum.flight.phase, 4] }, { eq: [{ call: [arrival.starts_with, "dragon_fly_"] }, false] }, { eq: [{ call: [drum.flight.rider_on] }, false] }] }, true]
         then:
           - print: ["FAIL arrival phase ${drum.flight.phase}, image ${arrival}"]
           - set: [red, { +: [red, 1] }]
