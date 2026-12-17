@@ -6,3 +6,4 @@
     methods:
       - [episode_submit, [[req, EpisodeSubmitReq]], EpisodeStatus]
       - [episode_poll, [[req, EpisodePollReq]], EpisodeStatus]
+      - [episode_accept, [[req, EpisodePollReq]], EpisodeStatus]
