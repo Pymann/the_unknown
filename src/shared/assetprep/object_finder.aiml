@@ -1,0 +1,286 @@
+# ObjectFinder: findet die einzelnen Objekte auf einem (schon verkleinerten,
+# freigestellten) Sheet (doc/spec/asset_prep.md §4).
+#
+#   1. Zusammenhaengende deckende Flaechen (8er-Nachbarschaft).
+#   2. Teile, deren Rahmen sich bis auf `gap` Pixel nahekommen, gehoeren zu
+#      einem Objekt; ist ein Teil viel kleiner als das andere, reicht
+#      `gap + extra_gap` (Rauch, Funken, Grasbuesche am Fuss).  Gleich grosse
+#      Nachbarn (zwei Grabsteine) bleiben so getrennt.
+#   3. Objekte unter `min_area` Pixeln fallen weg (Krumen, Reste des Hintergrunds).
+#   4. Reihenfolge wie beim Lesen: Zeilen von oben nach unten, darin von links.
+#      In dieser Reihenfolge vergibt AssetPrep die Namen aus der Namensliste.
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+
+- class:
+    name: ObjectFinder
+    members:
+      - [gap,      i32, 1, { access: public }]
+      - [min_area, i32, 6, { access: public }]
+      # Zusaetzliche Reichweite fuer kleine Anhaengsel (Flaeche < 1/4 des
+      # Nachbarn): Stammfuss unter der Tanne, Funken ueber dem Feuer.
+      - [extra_gap, i32, 2, { access: public }]
+      # Ergebnis: je Objekt Rahmen (inklusive) und Flaeche, in Lesereihenfolge.
+      - [left,   list<i32>, [], { access: public }]
+      - [top,    list<i32>, [], { access: public }]
+      - [right,  list<i32>, [], { access: public }]
+      - [bottom, list<i32>, [], { access: public }]
+      - [area,   list<i32>, [], { access: public }]
+      # Je Pixel: Nummer des Objekts oder -1.
+      - [owner,  list<i32>, [], { access: public }]
+    methods:
+      - def:
+          name: find
+          access: public
+          args: [[pic, ref<Picture>]]
+          return: i32
+          body:
+            - call: [<.left.clear]
+            - call: [<.top.clear]
+            - call: [<.right.clear]
+            - call: [<.bottom.clear]
+            - call: [<.area.clear]
+            - call: [<.owner.clear]
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - decl: [cells, i32, { "*": [wide, high] }]
+            # 1. Flaechen
+            - decl: [part, list<i32>, []]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - call: [part.push, -1]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [p_left, list<i32>, []]
+            - decl: [p_top, list<i32>, []]
+            - decl: [p_right, list<i32>, []]
+            - decl: [p_bottom, list<i32>, []]
+            - decl: [p_area, list<i32>, []]
+            - decl: [queue, list<i32>, []]
+            - set: [cell, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [part, cell] }, -1] }, { call: [<.solid, pic, cell] }] }, true]
+                    then:
+                      - decl: [label, i32, p_area.len]
+                      - call: [p_left.push, wide]
+                      - call: [p_top.push, high]
+                      - call: [p_right.push, -1]
+                      - call: [p_bottom.push, -1]
+                      - call: [p_area.push, 0]
+                      - call: [queue.clear]
+                      - call: [queue.push, cell]
+                      - idx: [part, cell, label]
+                      - decl: [head, i32, 0]
+                      - while:
+                          condition: { lt: [head, queue.len] }
+                          body:
+                            - decl: [here, i32, { at: [queue, head] }]
+                            - set: [head, { +: [head, 1] }]
+                            - decl: [col, i32, { "%": [here, wide] }]
+                            - decl: [row, i32, { "/": [here, wide] }]
+                            - idx: [p_left, label, { call: [int_min, { at: [p_left, label] }, col] }]
+                            - idx: [p_top, label, { call: [int_min, { at: [p_top, label] }, row] }]
+                            - idx: [p_right, label, { call: [int_max, { at: [p_right, label] }, col] }]
+                            - idx: [p_bottom, label, { call: [int_max, { at: [p_bottom, label] }, row] }]
+                            - idx: [p_area, label, { +: [{ at: [p_area, label] }, 1] }]
+                            - decl: [d_row, i32, -1]
+                            - while:
+                                condition: { le: [d_row, 1] }
+                                body:
+                                  - decl: [d_col, i32, -1]
+                                  - while:
+                                      condition: { le: [d_col, 1] }
+                                      body:
+                                        - decl: [n_col, i32, { +: [col, d_col] }]
+                                        - decl: [n_row, i32, { +: [row, d_row] }]
+                                        - if: [{ and: [{ ge: [n_col, 0] }, { ge: [n_row, 0] }, { lt: [n_col, wide] }, { lt: [n_row, high] }] }, true]
+                                          then:
+                                            - decl: [next, i32, { +: [{ "*": [n_row, wide] }, n_col] }]
+                                            - if: [{ and: [{ eq: [{ at: [part, next] }, -1] }, { call: [<.solid, pic, next] }] }, true]
+                                              then:
+                                                - idx: [part, next, label]
+                                                - call: [queue.push, next]
+                                        - set: [d_col, { +: [d_col, 1] }]
+                                  - set: [d_row, { +: [d_row, 1] }]
+                  - set: [cell, { +: [cell, 1] }]
+            # 2. Nahe Teile verbinden (Rahmen um `gap` erweitert ueberlappen).
+            - decl: [parts, i32, p_area.len]
+            - decl: [join, list<i32>, []]
+            - decl: [idx_a, i32, 0]
+            - while:
+                condition: { lt: [idx_a, parts] }
+                body:
+                  - call: [join.push, idx_a]
+                  - set: [idx_a, { +: [idx_a, 1] }]
+            - decl: [changed, bool, true]
+            - while:
+                condition: { eq: [changed, true] }
+                body:
+                  - set: [changed, false]
+                  - set: [idx_a, 0]
+                  - while:
+                      condition: { lt: [idx_a, parts] }
+                      body:
+                        - if: [{ eq: [{ at: [join, idx_a] }, idx_a] }, true]
+                          then:
+                            - decl: [idx_b, i32, { +: [idx_a, 1] }]
+                            - while:
+                                condition: { lt: [idx_b, parts] }
+                                body:
+                                  - if: [{ eq: [{ at: [join, idx_b] }, idx_b] }, true]
+                                    then:
+                                      - decl: [reach, i32, { +: [<.gap, 1] }]
+                                      - decl: [small_one, i32, { call: [int_min, { at: [p_area, idx_a] }, { at: [p_area, idx_b] }] }]
+                                      - decl: [big_one, i32, { call: [int_max, { at: [p_area, idx_a] }, { at: [p_area, idx_b] }] }]
+                                      - if: [{ lt: [{ "*": [small_one, 4] }, big_one] }, true]
+                                        then:
+                                          - set: [reach, { +: [reach, <.extra_gap] }]
+                                      - if: [{ and: [{ le: [{ at: [p_left, idx_b] }, { +: [{ at: [p_right, idx_a] }, reach] }] }, { le: [{ at: [p_left, idx_a] }, { +: [{ at: [p_right, idx_b] }, reach] }] }, { le: [{ at: [p_top, idx_b] }, { +: [{ at: [p_bottom, idx_a] }, reach] }] }, { le: [{ at: [p_top, idx_a] }, { +: [{ at: [p_bottom, idx_b] }, reach] }] }] }, true]
+                                        then:
+                                          - idx: [join, idx_b, idx_a]
+                                          - idx: [p_left, idx_a, { call: [int_min, { at: [p_left, idx_a] }, { at: [p_left, idx_b] }] }]
+                                          - idx: [p_top, idx_a, { call: [int_min, { at: [p_top, idx_a] }, { at: [p_top, idx_b] }] }]
+                                          - idx: [p_right, idx_a, { call: [int_max, { at: [p_right, idx_a] }, { at: [p_right, idx_b] }] }]
+                                          - idx: [p_bottom, idx_a, { call: [int_max, { at: [p_bottom, idx_a] }, { at: [p_bottom, idx_b] }] }]
+                                          - idx: [p_area, idx_a, { +: [{ at: [p_area, idx_a] }, { at: [p_area, idx_b] }] }]
+                                          - set: [changed, true]
+                                  - set: [idx_b, { +: [idx_b, 1] }]
+                        - set: [idx_a, { +: [idx_a, 1] }]
+            # Wurzel jedes Teils (Ketten a <- b <- c aufloesen).
+            - set: [idx_a, 0]
+            - while:
+                condition: { lt: [idx_a, parts] }
+                body:
+                  - decl: [root, i32, idx_a]
+                  - while:
+                      condition: { neq: [{ at: [join, root] }, root] }
+                      body:
+                        - set: [root, { at: [join, root] }]
+                  - idx: [join, idx_a, root]
+                  - set: [idx_a, { +: [idx_a, 1] }]
+            # 3./4. Grosse Gruppen in Lesereihenfolge.
+            - decl: [roots, list<i32>, []]
+            - set: [idx_a, 0]
+            - while:
+                condition: { lt: [idx_a, parts] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [join, idx_a] }, idx_a] }, { ge: [{ at: [p_area, idx_a] }, <.min_area] }] }, true]
+                    then:
+                      - call: [roots.push, idx_a]
+                  - set: [idx_a, { +: [idx_a, 1] }]
+            - decl: [order, list<i32>, { call: [<.reading_order, roots, p_top, p_bottom, p_left] }]
+            - decl: [number, list<i32>, []]
+            - set: [idx_a, 0]
+            - while:
+                condition: { lt: [idx_a, parts] }
+                body:
+                  - call: [number.push, -1]
+                  - set: [idx_a, { +: [idx_a, 1] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, order.len] }
+                body:
+                  - decl: [root_id, i32, { at: [order, pos] }]
+                  - idx: [number, root_id, pos]
+                  - call: [<.left.push, { at: [p_left, root_id] }]
+                  - call: [<.top.push, { at: [p_top, root_id] }]
+                  - call: [<.right.push, { at: [p_right, root_id] }]
+                  - call: [<.bottom.push, { at: [p_bottom, root_id] }]
+                  - call: [<.area.push, { at: [p_area, root_id] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - set: [cell, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - decl: [label_id, i32, { at: [part, cell] }]
+                  - if: [{ ge: [label_id, 0] }, true]
+                    then:
+                      - call: [<.owner.push, { at: [number, { at: [join, label_id] }] }]
+                    else:
+                      - call: [<.owner.push, -1]
+                  - set: [cell, { +: [cell, 1] }]
+            - return: <.area.len
+
+      # Zeilen: ein Objekt gehoert zur laufenden Zeile, wenn seine Mitte
+      # (senkrecht) noch ueber dem unteren Rand des ersten Objekts der Zeile liegt.
+      - def:
+          name: reading_order
+          access: public
+          args: [[roots, list<i32>], [p_top, list<i32>], [p_bottom, list<i32>], [p_left, list<i32>]]
+          return: list<i32>
+          body:
+            - decl: [keys, list<i64>, []]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, roots.len] }
+                body:
+                  - decl: [root_id, i32, { at: [roots, pos] }]
+                  - call: [keys.push, { bor: [{ shl: [{ cast: [{ at: [p_top, root_id] }, i64] }, 20] }, { cast: [root_id, i64] }] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - call: [keys.sort]
+            - decl: [rows, list<i64>, []]
+            - decl: [line, i64, -1]
+            - decl: [line_bottom, i32, -1]
+            - set: [pos, 0]
+            - while:
+                condition: { lt: [pos, keys.len] }
+                body:
+                  - decl: [root_id, i32, { cast: [{ band: [{ at: [keys, pos] }, 1048575] }, i32] }]
+                  - decl: [middle, i32, { "/": [{ +: [{ at: [p_top, root_id] }, { at: [p_bottom, root_id] }] }, 2] }]
+                  - if: [{ or: [{ lt: [line, 0] }, { gt: [middle, line_bottom] }] }, true]
+                    then:
+                      - set: [line, { +: [line, 1] }]
+                      - set: [line_bottom, { at: [p_bottom, root_id] }]
+                  - call: [rows.push, { bor: [{ shl: [line, 40] }, { bor: [{ shl: [{ cast: [{ at: [p_left, root_id] }, i64] }, 20] }, { cast: [root_id, i64] }] }] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - call: [rows.sort]
+            - decl: [out, list<i32>, []]
+            - set: [pos, 0]
+            - while:
+                condition: { lt: [pos, rows.len] }
+                body:
+                  - call: [out.push, { cast: [{ band: [{ at: [rows, pos] }, 1048575] }, i32] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: out
+
+      # Objekt `index` als eigenes Bild (nur seine Pixel, Rahmen knapp).
+      - def:
+          name: extract
+          access: public
+          args: [[pic, ref<Picture>], [index, i32]]
+          return: ptr<Picture>
+          body:
+            - decl: [from_x, i32, { at: [<.left, index] }]
+            - decl: [from_y, i32, { at: [<.top, index] }]
+            - decl: [wide, i32, { +: [{ -: [{ at: [<.right, index] }, from_x] }, 1] }]
+            - decl: [high, i32, { +: [{ -: [{ at: [<.bottom, index] }, from_y] }, 1] }]
+            - decl: [out, ptr<Picture>, { new: Picture }]
+            - call: [out.blank, wide, high]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, high] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, wide] }
+                      body:
+                        - decl: [src_x, i32, { +: [from_x, col] }]
+                        - decl: [src_y, i32, { +: [from_y, row] }]
+                        - if: [{ eq: [{ at: [<.owner, { +: [{ "*": [src_y, pic.width] }, src_x] }] }, index] }, true]
+                          then:
+                            - call: [out.put, col, row, { call: [pic.color, src_x, src_y] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: out
+
+      - def:
+          name: solid
+          access: public
+          args: [[pic, ref<Picture>], [cell, i32]]
+          return: bool
+          body:
+            - return: { gt: [{ cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, 3] }] }, i32] }, 0] }

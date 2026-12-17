@@ -97,7 +97,8 @@ spaeter `zaubern`.
 3. **Nachbearbeitung im Code**: auf Raster herunterrechnen, Palette auf die
    Weltpalette zwingen (Farben quantisieren), Hintergrund entfernen, in das
    Spritesheet-Raster legen.  Das macht den Stil einheitlich, auch wenn das
-   Bildmodell schwankt.
+   Bildmodell schwankt.  Werkzeug dafuer: `src/shared/assetprep/`
+   ([asset_prep.md](asset_prep.md)).
 4. **Validator** (Code, optional plus Sprachmodell mit Bildeingabe):
    Abmessungen, Transparenz am Rand, Farben nur aus der Palette, Figur fuellt
    das Raster (nicht leer, nicht abgeschnitten), aufeinanderfolgende Bilder

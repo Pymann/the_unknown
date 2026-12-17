@@ -1,0 +1,363 @@
+# Unit-Test: Asset-Werkzeug (src/shared/assetprep/, doc/spec/asset_prep.md).
+# Baut kleine Bilder im Speicher, wie KI-Sheets sie liefern (Pixel-Art
+# vergroessert, Magenta- oder dunkler Hintergrund), und prueft jeden Schritt:
+# PNG-Rundreise, Raster erkennen, Freistellen (auch Schatten auf Magenta,
+# dunkles Inneres auf dunklem Grund), pixelgenau verkleinern, Objekte finden
+# und ordnen, Palette, und den ganzen Ablauf mit Namen, Auffuellen auf
+# Kacheln, manifest.json, Vorschau und Naht-Wert.  Kein GL, kein Netz.
+
+- import: "src/shared/assetprep/asset_prep.aiml"
+
+# Farben als RGBA-Zahl.
+- class:
+    name: Shades
+    methods:
+      - def:
+          name: rgb
+          access: public
+          args: [[red, i32], [green, i32], [blue, i32]]
+          return: i64
+          body:
+            - return: { bor: [{ shl: [{ cast: [red, i64] }, 24] }, { bor: [{ shl: [{ cast: [green, i64] }, 16] }, { bor: [{ shl: [{ cast: [blue, i64] }, 8] }, 255] }] }] }
+
+      # Rechteck in Kunst-Pixeln, `scale` Bildpunkte je Kunst-Pixel.
+      - def:
+          name: rect
+          access: public
+          args: [[pic, ref<Picture>], [box, list<i32>], [scale, i32], [rgba, i64]]
+          body:
+            - decl: [row, i32, { "*": [{ at: [box, 1] }, scale] }]
+            - while:
+                condition: { lt: [row, { "*": [{ +: [{ at: [box, 1] }, { at: [box, 3] }] }, scale] }] }
+                body:
+                  - decl: [col, i32, { "*": [{ at: [box, 0] }, scale] }]
+                  - while:
+                      condition: { lt: [col, { "*": [{ +: [{ at: [box, 0] }, { at: [box, 2] }] }, scale] }] }
+                      body:
+                        - call: [pic.put, col, row, rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      - def:
+          name: fill
+          access: public
+          args: [[pic, ref<Picture>], [rgba, i64]]
+          body:
+            - decl: [box, list<i32>, [0, 0, pic.width, pic.height]]
+            - call: [<.rect, pic, box, 1, rgba]
+
+      # Kunst-Pixel-Muster (Pseudozufall) im Rahmen `box`, vergroessert um `scale`.
+      - def:
+          name: noise
+          access: public
+          args: [[pic, ref<Picture>], [box, list<i32>], [scale, i32], [seed, i32]]
+          body:
+            - decl: [state, i64, { cast: [seed, i64] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, { at: [box, 3] }] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, { at: [box, 2] }] }
+                      body:
+                        - set: [state, { band: [{ +: [{ "*": [state, 1103515245] }, 12345] }, 2147483647] }]
+                        - decl: [shade, i32, { +: [40, { cast: [{ "%": [{ shr: [state, 16] }, 180] }, i32] }] }]
+                        - decl: [cell, list<i32>, [{ +: [{ at: [box, 0] }, col] }, { +: [{ at: [box, 1] }, row] }, 1, 1]]
+                        - call: [<.rect, pic, cell, scale, { call: [<.rgb, shade, { -: [220, shade] }, { "/": [shade, 2] }] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+- def:
+    name: check
+    args: [[good, bool], [what, string]]
+    return: i32
+    body:
+      - if: [{ eq: [good, true] }, true]
+        then:
+          - return: 0
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: alpha_of
+    args: [[pic, ref<Picture>], [col, i32], [row, i32]]
+    return: i32
+    body:
+      - return: { cast: [{ band: [{ call: [pic.color, col, row] }, 255] }, i32] }
+
+- def:
+    name: round_trip
+    args: [[dir, string]]
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 5, 4]
+      - call: [pic.put, 1, 2, { call: [ink.rgb, 200, 10, 30] }]
+      - call: [pic.put, 4, 3, 1094795585]
+      - decl: [error, i32, { call: [check, { eq: [{ call: [pic.save, "${dir}/rt.png"] }, 0] }, "PNG speichern"] }]
+      - decl: [back, ptr<Picture>, { new: Picture }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [back.load, "${dir}/rt.png"] }, 0] }, "PNG laden"] }] }]
+      - set: [error, { +: [error, { call: [check, { and: [{ eq: [back.width, 5] }, { eq: [back.height, 4] }] }, "PNG Groesse ${back.width}x${back.height}"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [back.color, 1, 2] }, { call: [ink.rgb, 200, 10, 30] }] }, "PNG Farbe"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [back.color, 4, 3] }, 1094795585] }, "PNG halbdurchsichtig"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [back.color, 0, 0] }, 0] }, "PNG leer"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [back.load, "${dir}/fehlt.png"] }, -1] }, "fehlende Datei"] }] }]
+      - return: error
+
+- def:
+    name: grid_and_shrink
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 256, 192]
+      - decl: [whole, list<i32>, [0, 0, 64, 48]]
+      - call: [ink.noise, pic, whole, 4, 7]
+      - decl: [grid, ptr<PixelGrid>, { new: PixelGrid }]
+      - decl: [size, f32, { call: [grid.detect, pic] }]
+      - decl: [error, i32, { call: [check, { eq: [grid.found, 1] }, "Raster nicht erkannt (Guete ${grid.score})"] }]
+      - set: [error, { +: [error, { call: [check, { and: [{ gt: [size, 3.9] }, { lt: [size, 4.1] }] }, "Raster ${size} statt 4"] }] }]
+      # Pixelgenau: dieselben Farben wie die Kunst-Pixel, keine Mischfarben.
+      - decl: [down, ptr<Downscaler>, { new: Downscaler }]
+      - decl: [small, ptr<Picture>, { call: [down.shrink, pic, 4.0] }]
+      - set: [error, { +: [error, { call: [check, { and: [{ eq: [small.width, 64] }, { eq: [small.height, 48] }] }, "verkleinert ${small.width}x${small.height}"] }] }]
+      - decl: [same, i32, 0]
+      - decl: [row, i32, 0]
+      - while:
+          condition: { lt: [row, 48] }
+          body:
+            - decl: [col, i32, 0]
+            - while:
+                condition: { lt: [col, 64] }
+                body:
+                  - if: [{ eq: [{ call: [small.color, col, row] }, { call: [pic.color, { +: [{ "*": [col, 4] }, 2] }, { +: [{ "*": [row, 4] }, 2] }] }] }, true]
+                    then:
+                      - set: [same, { +: [same, 1] }]
+                  - set: [col, { +: [col, 1] }]
+            - set: [row, { +: [row, 1] }]
+      - set: [error, { +: [error, { call: [check, { eq: [same, 3072] }, "pixelgenau: ${same} von 3072"] }] }]
+      # Ein Bild ohne Raster (einfarbig) meldet nichts.
+      - decl: [flat, ptr<Picture>, { new: Picture }]
+      - call: [flat.blank, 200, 200]
+      - call: [ink.fill, flat, { call: [ink.rgb, 50, 50, 50] }]
+      - decl: [grid2, ptr<PixelGrid>, { new: PixelGrid }]
+      - decl: [size2, f32, { call: [grid2.detect, flat] }]
+      - set: [error, { +: [error, { call: [check, { eq: [grid2.found, 0] }, "Raster auf leerem Bild"] }] }]
+      - return: error
+
+- def:
+    name: cut_magenta
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 60, 40]
+      - call: [ink.fill, pic, { call: [ink.rgb, 248, 5, 249] }]
+      # Schatten: dunkles Magenta um das Objekt.
+      - decl: [shadow, list<i32>, [8, 8, 14, 14]]
+      - call: [ink.rect, pic, shadow, 1, { call: [ink.rgb, 90, 8, 92] }]
+      - decl: [body, list<i32>, [10, 10, 10, 10]]
+      - call: [ink.rect, pic, body, 1, { call: [ink.rgb, 60, 40, 30] }]
+      # Lila Kristall im Objekt: bleibt.
+      - decl: [gem, list<i32>, [14, 14, 2, 2]]
+      - call: [ink.rect, pic, gem, 1, { call: [ink.rgb, 150, 60, 220] }]
+      - decl: [cutter, ptr<BackgroundCutter>, { new: BackgroundCutter }]
+      - call: [cutter.cut, pic]
+      - decl: [error, i32, { call: [check, { eq: [cutter.keyed, 1] }, "Magenta nicht als Schluesselfarbe erkannt"] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 2, 2] }, 0] }, "Hintergrund bleibt"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 8, 8] }, 0] }, "Magenta-Schatten bleibt"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 12, 12] }, 255] }, "Objekt verschwunden"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 14, 14] }, 255] }, "lila Kristall verschwunden"] }] }]
+      - return: error
+
+- def:
+    name: cut_dark
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 60, 40]
+      # Dunkler, leicht unruhiger Grund.
+      - decl: [row, i32, 0]
+      - while:
+          condition: { lt: [row, 40] }
+          body:
+            - decl: [col, i32, 0]
+            - while:
+                condition: { lt: [col, 60] }
+                body:
+                  - decl: [wobble, i32, { "%": [{ +: [{ "*": [col, 7] }, { "*": [row, 3] }] }, 9] }]
+                  - call: [pic.put, col, row, { call: [ink.rgb, { +: [37, wobble] }, { +: [31, wobble] }, { +: [29, wobble] }] }]
+                  - set: [col, { +: [col, 1] }]
+            - set: [row, { +: [row, 1] }]
+      # Hoehle: schwarzer Umriss, darin ein Inneres fast in Grundfarbe.
+      - decl: [rim, list<i32>, [20, 10, 20, 20]]
+      - call: [ink.rect, pic, rim, 1, { call: [ink.rgb, 5, 5, 5] }]
+      - decl: [inside, list<i32>, [22, 12, 16, 16]]
+      - call: [ink.rect, pic, inside, 1, { call: [ink.rgb, 39, 33, 31] }]
+      - decl: [cutter, ptr<BackgroundCutter>, { new: BackgroundCutter }]
+      - call: [cutter.cut, pic]
+      - decl: [error, i32, { call: [check, { eq: [cutter.keyed, 0] }, "dunkler Grund als Schluesselfarbe"] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 3, 3] }, 0] }, "dunkler Grund bleibt"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 30, 20] }, 255] }, "dunkles Inneres freigestellt"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [alpha_of, pic, 20, 10] }, 255] }, "Umriss freigestellt"] }] }]
+      - return: error
+
+- def:
+    name: find_objects
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 40, 30]
+      - decl: [dark, i64, { call: [ink.rgb, 70, 60, 50] }]
+      # Zeile 1: zwei gleich grosse Steine mit 2 Pixeln Abstand (bleiben getrennt).
+      - decl: [left_stone, list<i32>, [2, 2, 6, 6]]
+      - call: [ink.rect, pic, left_stone, 1, dark]
+      - decl: [right_stone, list<i32>, [10, 3, 6, 6]]
+      - call: [ink.rect, pic, right_stone, 1, dark]
+      # Zeile 2: Baum mit kleinem Fuss 3 Pixel darunter (wird ein Objekt).
+      - decl: [crown, list<i32>, [4, 14, 8, 8]]
+      - call: [ink.rect, pic, crown, 1, dark]
+      - decl: [foot, list<i32>, [7, 25, 2, 2]]
+      - call: [ink.rect, pic, foot, 1, dark]
+      # Krume weit weg (unter min_area): faellt weg.
+      - decl: [crumb, list<i32>, [35, 25, 1, 1]]
+      - call: [ink.rect, pic, crumb, 1, dark]
+      - decl: [finder, ptr<ObjectFinder>, { new: ObjectFinder }]
+      - decl: [count, i32, { call: [finder.find, pic] }]
+      - decl: [error, i32, { call: [check, { eq: [count, 3] }, "Objekte: ${count} statt 3"] }]
+      - if: [{ eq: [count, 3] }, true]
+        then:
+          - set: [error, { +: [error, { call: [check, { and: [{ eq: [{ at: [finder.left, 0] }, 2] }, { eq: [{ at: [finder.left, 1] }, 10] }, { eq: [{ at: [finder.left, 2] }, 4] }] }, "Lesereihenfolge"] }] }]
+          - set: [error, { +: [error, { call: [check, { eq: [{ at: [finder.bottom, 2] }, 26] }, "Fuss nicht am Baum"] }] }]
+          - decl: [tree, ptr<Picture>, { call: [finder.extract, pic, 2] }]
+          - set: [error, { +: [error, { call: [check, { and: [{ eq: [tree.width, 8] }, { eq: [tree.height, 13] }] }, "Baum ${tree.width}x${tree.height}"] }] }]
+      - return: error
+
+- def:
+    name: palette
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      - decl: [ref_pic, ptr<Picture>, { new: Picture }]
+      - call: [ref_pic.blank, 20, 10]
+      - decl: [moss_box, list<i32>, [0, 0, 10, 10]]
+      - call: [ink.rect, ref_pic, moss_box, 1, { call: [ink.rgb, 40, 60, 30] }]
+      - decl: [bark_box, list<i32>, [10, 0, 10, 10]]
+      - call: [ink.rect, ref_pic, bark_box, 1, { call: [ink.rgb, 90, 60, 40] }]
+      - decl: [fit, ptr<PaletteFit>, { new: PaletteFit }]
+      - call: [fit.learn, ref_pic]
+      - decl: [error, i32, { call: [check, { eq: [{ call: [fit.finish] }, 2] }, "Palette: 2 Farben erwartet"] }]
+      # Helle Grasstelle wird zum dunklen Moos, Durchsichtiges bleibt.
+      - decl: [pic, ptr<Picture>, { new: Picture }]
+      - call: [pic.blank, 3, 1]
+      - call: [pic.put, 0, 0, { call: [ink.rgb, 120, 190, 80] }]
+      - call: [pic.put, 1, 0, { call: [ink.rgb, 95, 62, 38] }]
+      - decl: [changed, i32, { call: [fit.apply, pic] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [pic.color, 0, 0] }, { call: [ink.rgb, 40, 60, 30] }] }, "helles Gras nicht angeglichen"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [pic.color, 1, 0] }, { call: [ink.rgb, 90, 60, 40] }] }, "Rinde nicht angeglichen"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [pic.color, 2, 0] }, 0] }, "Durchsichtiges veraendert"] }] }]
+      - return: error
+
+- def:
+    name: whole_run
+    args: [[dir, string]]
+    return: i32
+    body:
+      - decl: [ink, ptr<Shades>, { new: Shades }]
+      # Sheet wie von PixelLab: Magenta, 4 Bildpunkte je Kunst-Pixel.
+      - decl: [sheet, ptr<Picture>, { new: Picture }]
+      - call: [sheet.blank, 320, 160]
+      - call: [ink.fill, sheet, { call: [ink.rgb, 248, 5, 249] }]
+      - decl: [house, list<i32>, [4, 6, 40, 30]]
+      - call: [ink.noise, sheet, house, 4, 3]
+      - decl: [barrel, list<i32>, [56, 20, 10, 12]]
+      - call: [ink.noise, sheet, barrel, 4, 11]
+      - decl: [error, i32, { call: [check, { eq: [{ call: [sheet.save, "${dir}/sheet.png"] }, 0] }, "Sheet speichern"] }]
+      - decl: [handle, file_handle, { call: [io.open, "${dir}/namen.txt", "w"] }]
+      - call: [io.write, handle, "# Namen in Lesereihenfolge\nHaus Rot\n../fass\n"]
+      - call: [io.close, handle]
+      - decl: [opts, PrepOptions]
+      - call: [opts.positional.push, "${dir}/sheet.png"]
+      - set: [opts.out, "${dir}/out"]
+      - set: [opts.names, "${dir}/namen.txt"]
+      - decl: [prep, ptr<AssetPrep>, { new: AssetPrep }]
+      - set: [prep.loud, 0]
+      - decl: [code, i32, { call: [prep.run, opts] }]
+      - set: [error, { +: [error, { call: [check, { eq: [code, 0] }, "Lauf: ${prep.error}"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [prep.report.items.len, 2] }, "Teile: ${prep.report.items.len}"] }] }]
+      - set: [error, { +: [error, { call: [check, { eq: [prep.report.detected, 1] }, "Raster im Sheet nicht erkannt"] }] }]
+      - if: [{ eq: [prep.report.items.len, 2] }, true]
+        then:
+          - decl: [first, PrepItem, { at: [prep.report.items, 0] }]
+          - decl: [second, PrepItem, { at: [prep.report.items, 1] }]
+          - set: [error, { +: [error, { call: [check, { eq: [first.name, "haus_rot"] }, "Name 1: ${first.name}"] }] }]
+          - set: [error, { +: [error, { call: [check, { eq: [second.name, "___fass"] }, "Name 2 (ohne Pfad): ${second.name}"] }] }]
+          - set: [error, { +: [error, { call: [check, { and: [{ eq: [first.art_width, 40] }, { eq: [first.art_height, 30] }] }, "Haus ${first.art_width}x${first.art_height}"] }] }]
+          - set: [error, { +: [error, { call: [check, { and: [{ eq: [first.width, 64] }, { eq: [first.height, 32] }, { eq: [first.tiles_wide, 2] }, { eq: [first.tiles_high, 1] }] }, "Haus nicht auf 2x1 Kacheln"] }] }]
+          - decl: [padded, ptr<Picture>, { new: Picture }]
+          - set: [error, { +: [error, { call: [check, { eq: [{ call: [padded.load, "${dir}/out/sheet/haus_rot.png"] }, 0] }, "haus_rot.png fehlt"] }] }]
+          # Unten mittig: unterste Zeile gedeckt, links 12 Pixel frei.
+          - set: [error, { +: [error, { call: [check, { and: [{ eq: [{ call: [alpha_of, padded, 12, 31] }, 255] }, { eq: [{ call: [alpha_of, padded, 11, 31] }, 0] }, { eq: [{ call: [alpha_of, padded, 12, 1] }, 0] }] }, "nicht unten mittig"] }] }]
+      - set: [error, { +: [error, { call: [check, { call: [io.is_file, "${dir}/out/sheet/manifest.json"] }, "manifest.json fehlt"] }] }]
+      - set: [error, { +: [error, { call: [check, { call: [io.is_file, "${dir}/out/sheet/vorschau.png"] }, "vorschau.png fehlt"] }] }]
+      # Kacheln: eine nahtlose (einfarbig) und eine mit harter Kante.
+      - decl: [tiles, ptr<Picture>, { new: Picture }]
+      - call: [tiles.blank, 64, 32]
+      - decl: [calm, list<i32>, [0, 0, 32, 32]]
+      - call: [ink.rect, tiles, calm, 1, { call: [ink.rgb, 50, 70, 40] }]
+      - decl: [edgy, list<i32>, [32, 0, 16, 32]]
+      - call: [ink.rect, tiles, edgy, 1, { call: [ink.rgb, 50, 70, 40] }]
+      - decl: [other, list<i32>, [48, 0, 16, 32]]
+      - call: [ink.rect, tiles, other, 1, { call: [ink.rgb, 110, 80, 50] }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [tiles.save, "${dir}/boden.png"] }, 0] }, "Kacheln speichern"] }] }]
+      - decl: [tile_opts, PrepOptions]
+      - call: [tile_opts.positional.push, "${dir}/boden.png"]
+      - set: [tile_opts.out, "${dir}/out"]
+      - set: [tile_opts.mode, "tiles"]
+      - set: [tile_opts.pixel, 1.0]
+      - decl: [tile_prep, ptr<AssetPrep>, { new: AssetPrep }]
+      - set: [tile_prep.loud, 0]
+      - set: [code, { call: [tile_prep.run, tile_opts] }]
+      - set: [error, { +: [error, { call: [check, { eq: [tile_prep.report.items.len, 2] }, "Kacheln: ${tile_prep.report.items.len}"] }] }]
+      - if: [{ eq: [tile_prep.report.items.len, 2] }, true]
+        then:
+          - decl: [calm_item, PrepItem, { at: [tile_prep.report.items, 0] }]
+          - decl: [edgy_item, PrepItem, { at: [tile_prep.report.items, 1] }]
+          - set: [error, { +: [error, { call: [check, { eq: [calm_item.seam, 0] }, "nahtlose Kachel: Naht ${calm_item.seam}"] }] }]
+          - set: [error, { +: [error, { call: [check, { gt: [edgy_item.seam, 20] }, "harte Kante nicht gemeldet: ${edgy_item.seam}"] }] }]
+      # Falsche Eingaben.
+      - decl: [bad, PrepOptions]
+      - decl: [bad_prep, ptr<AssetPrep>, { new: AssetPrep }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [bad_prep.run, bad] }, 1] }, "ohne Eingabe kein Fehler"] }] }]
+      - decl: [bad_mode, PrepOptions]
+      - call: [bad_mode.positional.push, "${dir}/sheet.png"]
+      - set: [bad_mode.mode, "irgendwas"]
+      - set: [bad_mode.out, "${dir}/out"]
+      - decl: [mode_prep, ptr<AssetPrep>, { new: AssetPrep }]
+      - set: [error, { +: [error, { call: [check, { eq: [{ call: [mode_prep.run, bad_mode] }, 1] }, "falscher Modus ohne Fehler"] }] }]
+      - return: error
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [dir, string, "logs/test_asset_prep"]
+      - decl: [where, path, dir]
+      - call: [io.mkdir_all, where]
+      - decl: [error, i32, { call: [round_trip, dir] }]
+      - set: [error, { +: [error, { call: [grid_and_shrink] }] }]
+      - set: [error, { +: [error, { call: [cut_magenta] }] }]
+      - set: [error, { +: [error, { call: [cut_dark] }] }]
+      - set: [error, { +: [error, { call: [find_objects] }] }]
+      - set: [error, { +: [error, { call: [palette] }] }]
+      - set: [error, { +: [error, { call: [whole_run, dir] }] }]
+      - if: [{ gt: [error, 0] }, true]
+        then:
+          - print: ["test_asset_prep: ${error} Fehler"]
+          - return: 1
+      - print: ["test_asset_prep: ok"]
+      - return: 0

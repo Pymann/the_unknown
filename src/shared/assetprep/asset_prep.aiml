@@ -1,0 +1,657 @@
+# AssetPrep: das Asset-Werkzeug als Ablauf (doc/spec/asset_prep.md).
+#
+#   Sheet  -> Raster erkennen -> Hintergrund freistellen -> pixelgenau
+#          -> Palette (optional) -> Objekte / Kacheln / Einzelbild
+#          -> auf Kachelvielfache auffuellen -> PNGs, manifest.json, vorschau.png
+#
+# Einstieg auf der Kommandozeile: src/tools/asset_prep_main.aiml.  Der Server
+# kann dieselben Klassen spaeter fuer PixelLab-Antworten nutzen (Bilder
+# bleiben Daten; nichts davon fuehrt Code aus).
+
+- import: "src/shared/assetprep/prep_models.aiml"
+- import: "src/shared/assetprep/background_cutter.aiml"
+- import: "src/shared/assetprep/pixel_grid.aiml"
+- import: "src/shared/assetprep/object_finder.aiml"
+- import: "src/shared/assetprep/palette_fit.aiml"
+
+# Wie ein Bild zerlegt wird (--mode auto|objects|tiles|single).
+- enum:
+    name: PrepMode
+    values:
+      - auto: 0
+      - objects: 1
+      - tiles: 2
+      - single: 3
+
+# Vorschau: alle Ergebnisse vergroessert auf dunklem Grund, jedes auf seinem
+# Kachel-Fussabdruck (Schachbrett je 32er-Kachel), Zeilen bis 1280 px breit.
+- class:
+    name: PreviewSheet
+    members:
+      - [zoom,  i32, 2, { access: public }]
+      - [tile,  i32, 32, { access: public }]
+      - [width, i32, 1280, { access: public }]
+    methods:
+      - def:
+          name: render
+          access: public
+          args: [[files, list<string>], [target, string]]
+          return: i32
+          body:
+            - decl: [space, i32, 8]
+            # 1. Lauf: Groesse bestimmen.
+            - decl: [high, i32, { call: [<.layout, files, null] }]
+            - decl: [sheet, ptr<Picture>, { new: Picture }]
+            - call: [sheet.blank, <.width, high]
+            - call: [<.fill, sheet, 404102911]
+            - decl: [done, i32, { call: [<.layout, files, sheet] }]
+            - return: { call: [sheet.save, target] }
+
+      # Legt alle Bilder aus; mit `sheet == null` nur messen.  Rueckgabe: Hoehe.
+      - def:
+          name: layout
+          access: public
+          args: [[files, list<string>], [sheet, ref<Picture>]]
+          return: i32
+          body:
+            - decl: [space, i32, 8]
+            - decl: [cur_x, i32, space]
+            - decl: [cur_y, i32, space]
+            - decl: [line_h, i32, 0]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, files.len] }
+                body:
+                  - decl: [pic, ptr<Picture>, { new: Picture }]
+                  - if: [{ eq: [{ call: [pic.load, { at: [files, pos] }] }, 0] }, true]
+                    then:
+                      - decl: [wide, i32, { "*": [pic.width, <.zoom] }]
+                      - decl: [tall, i32, { "*": [pic.height, <.zoom] }]
+                      - if: [{ and: [{ gt: [{ +: [cur_x, wide] }, { -: [<.width, space] }] }, { gt: [cur_x, space] }] }, true]
+                        then:
+                          - set: [cur_x, space]
+                          - set: [cur_y, { +: [cur_y, { +: [line_h, space] }] }]
+                          - set: [line_h, 0]
+                      - if: [{ neq: [sheet, null] }, true]
+                        then:
+                          - call: [<.checker, sheet, cur_x, cur_y, pic]
+                          - call: [sheet.paste, pic, cur_x, cur_y, <.zoom]
+                      - set: [cur_x, { +: [cur_x, { +: [wide, space] }] }]
+                      - set: [line_h, { call: [int_max, line_h, tall] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: { +: [cur_y, { +: [line_h, space] }] }
+
+      # Kachel-Schachbrett unter einem Bild (nur volle Kacheln, sonst ein Rahmen).
+      - def:
+          name: checker
+          access: public
+          args: [[sheet, ref<Picture>], [left, i32], [top, i32], [pic, ref<Picture>]]
+          body:
+            - decl: [cell, i32, { "*": [<.tile, <.zoom] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, { "*": [pic.height, <.zoom] }] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, { "*": [pic.width, <.zoom] }] }
+                      body:
+                        - decl: [shade, i64, 606220031]
+                        - if: [{ eq: [{ "%": [{ +: [{ "/": [col, cell] }, { "/": [row, cell] }] }, 2] }, 1] }, true]
+                          then:
+                            - set: [shade, 774585087]
+                        - call: [sheet.put, { +: [left, col] }, { +: [top, row] }, shade]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      - def:
+          name: fill
+          access: public
+          args: [[sheet, ref<Picture>], [rgba, i64]]
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, sheet.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, sheet.width] }
+                      body:
+                        - call: [sheet.put, col, row, rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+- class:
+    name: AssetPrep
+    members:
+      - [opts,   PrepOptions, null, { access: public }]
+      - [fit,    ptr<PaletteFit>, null, { access: public }]
+      - [names,  list<string>, [], { access: public }]
+      - [report, PrepReport, null, { access: public }]
+      - [files,  list<string>, [], { access: public }]
+      # Letzter Fehler (leer = keiner).
+      - [error,  string, "", { access: public }]
+      # 0 = still (Tests), 1 = Fortschritt ausgeben.
+      - [loud,   i32, 1, { access: public }]
+      - [seam_value, i32, -1, { access: public }]
+      - [current_mode, i32, 1, { access: public }]
+      # Groesse vor dem Auffuellen (setzt `store` fuer `save_item`).
+      - [art_wide, i32, 0, { access: public }]
+      - [art_high, i32, 0, { access: public }]
+    methods:
+      # Nummer in PrepMode oder -1.
+      - def:
+          name: mode_of
+          access: public
+          args: [[text, string]]
+          return: i32
+          body:
+            - decl: [known, list<string>, { call: [<.mode_names] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, known.len] }
+                body:
+                  - if: [{ eq: [{ at: [known, pos] }, text] }, true]
+                    then:
+                      - return: pos
+                  - set: [pos, { +: [pos, 1] }]
+            - return: -1
+
+      - def:
+          name: mode_names
+          access: public
+          return: list<string>
+          body:
+            - decl: [known, list<string>, ["auto", "objects", "tiles", "single"]]
+            - return: known
+
+      # Rueckgabe: 0 = alles verarbeitet, 1 = Fehler (siehe `error`).
+      - def:
+          name: run
+          access: public
+          args: [[options, PrepOptions]]
+          return: i32
+          body:
+            - set: [<.opts, options]
+            - set: [<.error, ""]
+            - if: [{ eq: [<.opts.positional.len, 0] }, true]
+              then:
+                - set: [<.error, "keine Eingabe: asset_prep_main.aiml -- <sheet.png|ordner> [--out ordner]"]
+                - return: 1
+            - if: [{ lt: [<.opts.tile, 4] }, true]
+              then:
+                - set: [<.error, "--tile muss mindestens 4 sein"]
+                - return: 1
+            - if: [{ neq: [{ call: [<.load_names] }, 0] }, true]
+              then:
+                - return: 1
+            - if: [{ neq: [{ call: [<.load_palette] }, 0] }, true]
+              then:
+                - return: 1
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, <.opts.positional.len] }
+                body:
+                  - if: [{ neq: [{ call: [<.one_input, { at: [<.opts.positional, pos] }] }, 0] }, true]
+                    then:
+                      - return: 1
+                  - set: [pos, { +: [pos, 1] }]
+            - return: 0
+
+      - def:
+          name: load_names
+          access: public
+          return: i32
+          body:
+            - call: [<.names.clear]
+            - if: [{ eq: [<.opts.names.len, 0] }, true]
+              then:
+                - return: 0
+            - decl: [handle, file_handle, { call: [io.open, <.opts.names, "r"] }]
+            - if: [{ eq: [handle, null] }, true]
+              then:
+                - set: [<.error, "Namensliste fehlt: ${<.opts.names}"]
+                - return: 1
+            - decl: [text, string, { call: [io.read_all, handle] }]
+            - call: [io.close, handle]
+            - decl: [lines, list<string>, { call: [text.split, "\n"] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, lines.len] }
+                body:
+                  - decl: [raw, string, { at: [lines, pos] }]
+                  - decl: [line, string, { call: [raw.trim] }]
+                  - if: [{ and: [{ gt: [line.len, 0] }, { eq: [{ call: [line.starts_with, "#"] }, 0] }] }, true]
+                    then:
+                      - call: [<.names.push, { call: [<.clean_name, line] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: 0
+
+      # Nur a-z, 0-9, _ und -; alles andere wird _ (keine Pfade aus Namen).
+      - def:
+          name: clean_name
+          access: public
+          args: [[raw, string]]
+          return: string
+          body:
+            - decl: [low, string, { call: [raw.lower] }]
+            - decl: [clean, string, { call: [regex.replace, "[^a-z0-9_-]", low, "_"] }]
+            - if: [{ eq: [clean.len, 0] }, true]
+              then:
+                - return: "item"
+            - return: clean
+
+      - def:
+          name: load_palette
+          access: public
+          return: i32
+          body:
+            - set: [<.fit, null]
+            - if: [{ eq: [<.opts.palette.len, 0] }, true]
+              then:
+                - return: 0
+            - set: [<.fit, { new: PaletteFit }]
+            - set: [<.fit.colors, <.opts.colors]
+            - decl: [sources, list<string>, { call: [<.images_in, <.opts.palette] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, sources.len] }
+                body:
+                  - decl: [ref_pic, ptr<Picture>, { new: Picture }]
+                  - if: [{ eq: [{ call: [ref_pic.load, { at: [sources, pos] }] }, 0] }, true]
+                    then:
+                      - call: [<.fit.learn, ref_pic]
+                  - set: [pos, { +: [pos, 1] }]
+            - if: [{ eq: [{ call: [<.fit.finish] }, 0] }, true]
+              then:
+                - set: [<.error, "Palette: keine deckenden Pixel in ${<.opts.palette}"]
+                - return: 1
+            - return: 0
+
+      # Bilddateien: die Datei selbst oder alle .png/.jpg/.webp eines Ordners (sortiert).
+      - def:
+          name: images_in
+          access: public
+          args: [[where, string]]
+          return: list<string>
+          body:
+            - decl: [out, list<string>, []]
+            - if: [{ eq: [{ call: [io.is_dir, where] }, false] }, true]
+              then:
+                - call: [out.push, where]
+                - return: out
+            - decl: [folder, path, where]
+            - decl: [entries, list<path>, { call: [io.list_dir, folder] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, entries.len] }
+                body:
+                  - decl: [one, string, "${{ at: [entries, pos] }}"]
+                  - decl: [low, string, { call: [one.lower] }]
+                  - if: [{ or: [{ call: [low.ends_with, ".png"] }, { call: [low.ends_with, ".jpg"] }, { call: [low.ends_with, ".webp"] }] }, true]
+                    then:
+                      - call: [out.push, one]
+                  - set: [pos, { +: [pos, 1] }]
+            - call: [out.sort]
+            - return: out
+
+      # Eine Eingabe nach <out>/<stamm>/.
+      - def:
+          name: one_input
+          access: public
+          args: [[where, string]]
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [io.exists, where] }, false] }, true]
+              then:
+                - set: [<.error, "Eingabe fehlt: ${where}"]
+                - return: 1
+            - decl: [input, path, where]
+            - decl: [stem, string, "${input.stem}"]
+            - if: [{ call: [io.is_dir, where] }, true]
+              then:
+                - set: [stem, "${input.name}"]
+            - decl: [dest, string, "${<.opts.out}/${{ call: [<.clean_name, stem] }}"]
+            - decl: [made, path, dest]
+            - call: [io.mkdir_all, made]
+            - decl: [fresh, PrepReport]
+            - set: [<.report, fresh]
+            - set: [<.report.source, where]
+            - call: [<.files.clear]
+            - decl: [mode, i32, { call: [<.mode_of, <.opts.mode] }]
+            - if: [{ lt: [mode, 0] }, true]
+              then:
+                - set: [<.error, "--mode ${<.opts.mode}: erlaubt sind auto, objects, tiles, single"]
+                - return: 1
+            - if: [{ eq: [mode, PrepMode.auto] }, true]
+              then:
+                - set: [mode, PrepMode.objects]
+                - if: [{ call: [io.is_dir, where] }, true]
+                  then:
+                    - set: [mode, PrepMode.single]
+            - decl: [known, list<string>, { call: [<.mode_names] }]
+            - set: [<.report.mode, { at: [known, mode] }]
+            - set: [<.current_mode, mode]
+            - decl: [sources, list<string>, { call: [<.images_in, where] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, sources.len] }
+                body:
+                  - decl: [file, string, { at: [sources, pos] }]
+                  - decl: [sheet, ptr<Picture>, { new: Picture }]
+                  - if: [{ neq: [{ call: [sheet.load, file] }, 0] }, true]
+                    then:
+                      - set: [<.error, "Bild nicht lesbar: ${file}"]
+                      - return: 1
+                  - decl: [small, ptr<Picture>, { call: [<.normalize, sheet] }]
+                  - decl: [single, path, file]
+                  - decl: [base, string, "${single.stem}"]
+                  - if: [{ eq: [mode, PrepMode.tiles] }, true]
+                    then:
+                      - call: [<.cut_tiles, small, dest, base]
+                  - if: [{ eq: [mode, PrepMode.objects] }, true]
+                    then:
+                      - call: [<.cut_objects, small, dest, base]
+                  - if: [{ eq: [mode, PrepMode.single] }, true]
+                    then:
+                      - call: [<.keep_single, small, dest, base]
+                  - set: [pos, { +: [pos, 1] }]
+            - if: [{ eq: [<.files.len, 0] }, true]
+              then:
+                - call: [<.report.notes.push, "nichts gefunden (Hintergrund? --tolerance, --min-area)"]
+            - if: [{ neq: [<.fit, null] }, true]
+              then:
+                - set: [<.report.palette_colors, <.fit.palette.len]
+            # Protokoll und Vorschau.
+            - decl: [style, JsonStyle]
+            - set: [style.bare, 1]
+            - set: [style.pretty, 1]
+            - decl: [snapshot, PrepReport, <.report]
+            - decl: [text, string, { call: [sys.serialize, snapshot, style] }]
+            - decl: [handle, file_handle, { call: [io.open, "${dest}/manifest.json", "w"] }]
+            - if: [{ eq: [handle, null] }, true]
+              then:
+                - set: [<.error, "kann nicht schreiben: ${dest}/manifest.json"]
+                - return: 1
+            - call: [io.write, handle, text]
+            - call: [io.write, handle, "\n"]
+            - call: [io.close, handle]
+            - decl: [preview, ptr<PreviewSheet>, { new: PreviewSheet }]
+            - set: [preview.zoom, { call: [int_max, 1, <.opts.zoom] }]
+            - set: [preview.tile, <.opts.tile]
+            - decl: [shown, i32, { call: [preview.render, <.files, "${dest}/vorschau.png"] }]
+            - if: [{ eq: [<.loud, 1] }, true]
+              then:
+                - print: ["${where}: ${<.report.items.len} Teile, Pixel ${<.report.pixel} (${<.report.background}) -> ${dest}"]
+            - return: 0
+
+      # Raster, Hintergrund, Verkleinern, Palette.
+      - def:
+          name: normalize
+          access: public
+          args: [[sheet, ref<Picture>]]
+          return: ptr<Picture>
+          body:
+            - decl: [size, f32, <.opts.pixel]
+            - set: [<.report.detected, 0]
+            # Kleine Bilder (unter 128 px) sind schon geschnitten und
+            # verkleinert: dort ist ein Raster nicht sicher messbar.
+            - if: [{ and: [{ le: [size, 0.0] }, { lt: [{ call: [int_min, sheet.width, sheet.height] }, 128] }] }, true]
+              then:
+                - set: [size, 1.0]
+            - if: [{ le: [size, 0.0] }, true]
+              then:
+                - decl: [grid, ptr<PixelGrid>, { new: PixelGrid }]
+                - set: [size, { call: [grid.detect, sheet] }]
+                - if: [{ eq: [grid.found, 1] }, true]
+                  then:
+                    - set: [<.report.detected, 1]
+                  else:
+                    - set: [size, 4.0]
+                    - call: [<.note, "kein Pixelraster erkannt, nehme 4 (mit --pixel vorgeben)"]
+            - set: [<.report.pixel, size]
+            - decl: [cutter, ptr<BackgroundCutter>, { new: BackgroundCutter }]
+            - set: [cutter.tolerance, <.opts.tolerance]
+            - set: [cutter.step, <.opts.step]
+            - set: [cutter.spill, <.opts.spill]
+            # Bodenkacheln sind randlos deckend: dort nichts freistellen.
+            - if: [{ eq: [<.current_mode, PrepMode.tiles] }, true]
+              then:
+                - set: [cutter.flood, 0]
+            - call: [cutter.cut, sheet]
+            - set: [<.report.background, "flood"]
+            - if: [{ eq: [cutter.keyed, 1] }, true]
+              then:
+                - set: [<.report.background, "key"]
+            - if: [{ eq: [cutter.by_alpha, 1] }, true]
+              then:
+                - set: [<.report.background, "alpha"]
+            - if: [{ eq: [cutter.flood, 0] }, true]
+              then:
+                - set: [<.report.background, "none"]
+            - decl: [down, ptr<Downscaler>, { new: Downscaler }]
+            - set: [down.cover, <.opts.cover]
+            - decl: [small, ptr<Picture>, { call: [down.shrink, sheet, size] }]
+            - if: [{ neq: [<.fit, null] }, true]
+              then:
+                - decl: [changed, i32, { call: [<.fit.apply, small] }]
+            - return: small
+
+      - def:
+          name: cut_objects
+          access: public
+          args: [[small, ref<Picture>], [dest, string], [base, string]]
+          body:
+            - decl: [finder, ptr<ObjectFinder>, { new: ObjectFinder }]
+            - set: [finder.gap, <.opts.gap]
+            - set: [finder.min_area, <.opts.min_area]
+            - decl: [count, i32, { call: [finder.find, small] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, count] }
+                body:
+                  - decl: [part, ptr<Picture>, { call: [finder.extract, small, pos] }]
+                  - call: [<.store, part, dest, { call: [<.next_name, base] }, { at: [finder.left, pos] }, { at: [finder.top, pos] }]
+                  - set: [pos, { +: [pos, 1] }]
+
+      # Kachelsheet: Raster aus `tile` x `tile` ab der linken oberen Ecke;
+      # Zellen mit weniger als einem Viertel Deckung fallen weg.
+      - def:
+          name: cut_tiles
+          access: public
+          args: [[small, ref<Picture>], [dest, string], [base, string]]
+          body:
+            - decl: [size, i32, <.opts.tile]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { le: [{ +: [row, size] }, small.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { le: [{ +: [col, size] }, small.width] }
+                      body:
+                        - decl: [part, ptr<Picture>, { call: [small.crop, col, row, size, size] }]
+                        - if: [{ ge: [{ "*": [{ call: [<.covered, part] }, 4] }, { "*": [size, size] }] }, true]
+                          then:
+                            - decl: [name, string, "${{ call: [<.next_name, base] }}"]
+                            - set: [<.seam_value, { call: [<.seam, part] }]
+                            - call: [<.save_item, part, dest, name, col, row]
+                            - set: [<.seam_value, -1]
+                        - set: [col, { +: [col, size] }]
+                  - set: [row, { +: [row, size] }]
+
+      - def:
+          name: keep_single
+          access: public
+          args: [[small, ref<Picture>], [dest, string], [base, string]]
+          body:
+            - decl: [name, string, { call: [<.clean_name, base] }]
+            - if: [{ gt: [<.names.len, <.files.len] }, true]
+              then:
+                - set: [name, { at: [<.names, <.files.len] }]
+            - decl: [from_x, i32, small.width]
+            - decl: [from_y, i32, small.height]
+            - decl: [to_x, i32, -1]
+            - decl: [to_y, i32, -1]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, small.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, small.width] }
+                      body:
+                        - if: [{ gt: [{ band: [{ call: [small.color, col, row] }, 255] }, 0] }, true]
+                          then:
+                            - set: [from_x, { call: [int_min, from_x, col] }]
+                            - set: [from_y, { call: [int_min, from_y, row] }]
+                            - set: [to_x, { call: [int_max, to_x, col] }]
+                            - set: [to_y, { call: [int_max, to_y, row] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - if: [{ lt: [to_x, 0] }, true]
+              then:
+                - call: [<.note, "${base}: leer nach dem Freistellen"]
+                - return: null
+            - decl: [part, ptr<Picture>, { call: [small.crop, from_x, from_y, { +: [{ -: [to_x, from_x] }, 1] }, { +: [{ -: [to_y, from_y] }, 1] }] }]
+            - call: [<.store, part, dest, name, from_x, from_y]
+
+      # Hinweis ins Protokoll, jeden nur einmal.
+      - def:
+          name: note
+          access: public
+          args: [[text, string]]
+          body:
+            - if: [{ eq: [{ call: [<.report.notes.contains, text] }, false] }, true]
+              then:
+                - call: [<.report.notes.push, text]
+
+      - def:
+          name: next_name
+          access: public
+          args: [[base, string]]
+          return: string
+          body:
+            - decl: [index, i32, <.files.len]
+            - if: [{ lt: [index, <.names.len] }, true]
+              then:
+                - return: { at: [<.names, index] }
+            - decl: [digits, string, "${index}"]
+            - if: [{ lt: [index, 10] }, true]
+              then:
+                - set: [digits, "0${index}"]
+            - return: "${{ call: [<.clean_name, base] }}_${digits}"
+
+      # Objekt auf Kachelvielfache auffuellen (unten mittig) und ablegen.
+      - def:
+          name: store
+          access: public
+          args: [[part, ref<Picture>], [dest, string], [name, string], [left, i32], [top, i32]]
+          body:
+            - set: [<.art_wide, part.width]
+            - set: [<.art_high, part.height]
+            - if: [{ eq: [<.opts.pad, 0] }, true]
+              then:
+                - call: [<.save_item, part, dest, name, left, top]
+                - return: null
+            - decl: [size, i32, <.opts.tile]
+            - decl: [wide, i32, { "*": [{ "/": [{ +: [part.width, { -: [size, 1] }] }, size] }, size] }]
+            - decl: [high, i32, { "*": [{ "/": [{ +: [part.height, { -: [size, 1] }] }, size] }, size] }]
+            - decl: [canvas, ptr<Picture>, { new: Picture }]
+            - call: [canvas.blank, wide, high]
+            - call: [canvas.paste, part, { "/": [{ -: [wide, part.width] }, 2] }, { -: [high, part.height] }, 1]
+            - call: [<.save_item, canvas, dest, name, left, top]
+
+      # Schreibt das Bild und traegt es ins Protokoll ein; `seam_value` setzt
+      # cut_tiles vorher (hoechstens 5 Argumente je Funktion).
+      - def:
+          name: save_item
+          access: public
+          args: [[part, ref<Picture>], [dest, string], [name, string], [left, i32], [top, i32]]
+          body:
+            - decl: [file, string, "${dest}/${name}.png"]
+            - if: [{ neq: [{ call: [part.save, file] }, 0] }, true]
+              then:
+                - call: [<.report.notes.push, "kann nicht schreiben: ${file}"]
+                - return: null
+            - call: [<.files.push, file]
+            - decl: [item, PrepItem]
+            - set: [item.name, name]
+            - set: [item.file, "${name}.png"]
+            - set: [item.width, part.width]
+            - set: [item.height, part.height]
+            - set: [item.tiles_wide, { "/": [{ +: [part.width, { -: [<.opts.tile, 1] }] }, <.opts.tile] }]
+            - set: [item.tiles_high, { "/": [{ +: [part.height, { -: [<.opts.tile, 1] }] }, <.opts.tile] }]
+            - set: [item.left, left]
+            - set: [item.top, top]
+            - set: [item.seam, <.seam_value]
+            - set: [item.art_width, part.width]
+            - set: [item.art_height, part.height]
+            - if: [{ gt: [<.art_wide, 0] }, true]
+              then:
+                - set: [item.art_width, <.art_wide]
+                - set: [item.art_height, <.art_high]
+            - set: [<.art_wide, 0]
+            - set: [<.art_high, 0]
+            - call: [<.report.items.push, item]
+
+      - def:
+          name: covered
+          access: public
+          args: [[part, ref<Picture>]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, { "*": [part.width, part.height] }] }
+                body:
+                  - if: [{ gt: [{ cast: [{ at: [part.pixels, { +: [{ "*": [cell, 4] }, 3] }] }, i32] }, 0] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [cell, { +: [cell, 1] }]
+            - return: count
+
+      # Mittlerer Farbsprung (je Kanal) zwischen linkem und rechtem bzw.
+      # oberem und unterem Rand, der groessere der beiden: so hart ist die
+      # Kante, wenn die Kachel neben oder unter sich selbst liegt.
+      - def:
+          name: seam
+          access: public
+          args: [[part, ref<Picture>]]
+          return: i32
+          body:
+            - decl: [across, i32, 0]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, part.height] }
+                body:
+                  - set: [across, { +: [across, { call: [<.jump, { call: [part.color, 0, pos] }, { call: [part.color, { -: [part.width, 1] }, pos] }] }] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [down, i32, 0]
+            - set: [pos, 0]
+            - while:
+                condition: { lt: [pos, part.width] }
+                body:
+                  - set: [down, { +: [down, { call: [<.jump, { call: [part.color, pos, 0] }, { call: [part.color, pos, { -: [part.height, 1] }] }] }] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - set: [across, { "/": [across, { "*": [3, { call: [int_max, 1, part.height] }] }] }]
+            - set: [down, { "/": [down, { "*": [3, { call: [int_max, 1, part.width] }] }] }]
+            - return: { call: [int_max, across, down] }
+
+      - def:
+          name: jump
+          access: public
+          args: [[one, i64], [two, i64]]
+          return: i32
+          body:
+            - decl: [sum, i32, 0]
+            - decl: [chan, i32, 8]
+            - while:
+                condition: { le: [chan, 24] }
+                body:
+                  - decl: [mine, i32, { cast: [{ band: [{ shr: [one, chan] }, 255] }, i32] }]
+                  - decl: [theirs, i32, { cast: [{ band: [{ shr: [two, chan] }, 255] }, i32] }]
+                  - set: [sum, { +: [sum, { call: [int_abs, { -: [mine, theirs] }] }] }]
+                  - set: [chan, { +: [chan, 8] }]
+            - return: sum

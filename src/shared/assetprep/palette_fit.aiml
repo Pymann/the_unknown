@@ -1,0 +1,181 @@
+# PaletteFit: gleicht Farben an eine Vorlage an (doc/spec/asset_prep.md §5).
+#
+# `learn` sammelt die deckenden Pixel einer oder mehrerer Vorlagen (z. B. die
+# dunklen Kacheln in assets/map) in einem Histogramm mit 5 Bit je Kanal;
+# `finish` nimmt die haeufigsten Faecher, solange sie sich um mindestens
+# `spacing` von den schon gewaehlten unterscheiden, bis `colors` erreicht ist.
+# `apply` ersetzt jede deckende Farbe durch die naechste Palettenfarbe
+# (Abstand: Helligkeit einfach, Buntheit doppelt, siehe weighted_distance).  So verschwinden helle
+# Ausreisser (helle Grasstellen), und neue Sets passen zur Welt.
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+
+- class:
+    name: PaletteFit
+    members:
+      - [colors,  i32, 64, { access: public }]
+      - [spacing, i32, 24, { access: public }]
+      - [palette, list<i64>, [], { access: public }]
+      - [counts,  list<i64>, [], { access: public }]
+      - [sums,    list<i64>, [], { access: public }]
+    methods:
+      - def:
+          name: learn
+          access: public
+          args: [[pic, ref<Picture>]]
+          body:
+            - if: [{ eq: [<.counts.len, 0] }, true]
+              then:
+                - decl: [bin, i32, 0]
+                - while:
+                    condition: { lt: [bin, 32768] }
+                    body:
+                      - call: [<.counts.push, 0]
+                      - call: [<.sums.push, 0]
+                      - call: [<.sums.push, 0]
+                      - call: [<.sums.push, 0]
+                      - set: [bin, { +: [bin, 1] }]
+            - decl: [cell, i32, 0]
+            - decl: [cells, i32, { "*": [pic.width, pic.height] }]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - decl: [base, i32, { "*": [cell, 4] }]
+                  - if: [{ ge: [{ cast: [{ at: [pic.pixels, { +: [base, 3] }] }, i32] }, 128] }, true]
+                    then:
+                      - decl: [red, i32, { cast: [{ at: [pic.pixels, base] }, i32] }]
+                      - decl: [green, i32, { cast: [{ at: [pic.pixels, { +: [base, 1] }] }, i32] }]
+                      - decl: [blue, i32, { cast: [{ at: [pic.pixels, { +: [base, 2] }] }, i32] }]
+                      - decl: [bin, i32, { +: [{ "*": [{ "/": [red, 8] }, 1024] }, { +: [{ "*": [{ "/": [green, 8] }, 32] }, { "/": [blue, 8] }] }] }]
+                      - idx: [<.counts, bin, { +: [{ at: [<.counts, bin] }, 1] }]
+                      - idx: [<.sums, { "*": [bin, 3] }, { +: [{ at: [<.sums, { "*": [bin, 3] }] }, { cast: [red, i64] }] }]
+                      - idx: [<.sums, { +: [{ "*": [bin, 3] }, 1] }, { +: [{ at: [<.sums, { +: [{ "*": [bin, 3] }, 1] }] }, { cast: [green, i64] }] }]
+                      - idx: [<.sums, { +: [{ "*": [bin, 3] }, 2] }, { +: [{ at: [<.sums, { +: [{ "*": [bin, 3] }, 2] }] }, { cast: [blue, i64] }] }]
+                  - set: [cell, { +: [cell, 1] }]
+
+      # Rueckgabe: Zahl der Palettenfarben.
+      - def:
+          name: finish
+          access: public
+          return: i32
+          body:
+            - call: [<.palette.clear]
+            - decl: [ranked, list<i64>, []]
+            - decl: [bin, i32, 0]
+            - while:
+                condition: { lt: [bin, <.counts.len] }
+                body:
+                  - if: [{ gt: [{ at: [<.counts, bin] }, 0] }, true]
+                    then:
+                      - call: [ranked.push, { bor: [{ shl: [{ at: [<.counts, bin] }, 16] }, { cast: [bin, i64] }] }]
+                  - set: [bin, { +: [bin, 1] }]
+            - call: [ranked.sort_desc]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { and: [{ lt: [pos, ranked.len] }, { lt: [<.palette.len, <.colors] }] }
+                body:
+                  - decl: [slot, i32, { cast: [{ band: [{ at: [ranked, pos] }, 65535] }, i32] }]
+                  - decl: [many, i64, { at: [<.counts, slot] }]
+                  - decl: [red, i64, { "/": [{ at: [<.sums, { "*": [slot, 3] }] }, many] }]
+                  - decl: [green, i64, { "/": [{ at: [<.sums, { +: [{ "*": [slot, 3] }, 1] }] }, many] }]
+                  - decl: [blue, i64, { "/": [{ at: [<.sums, { +: [{ "*": [slot, 3] }, 2] }] }, many] }]
+                  - decl: [rgba, i64, { bor: [{ shl: [red, 24] }, { bor: [{ shl: [green, 16] }, { bor: [{ shl: [blue, 8] }, 255] }] }] }]
+                  - decl: [free, bool, true]
+                  - decl: [have, i32, 0]
+                  - while:
+                      condition: { lt: [have, <.palette.len] }
+                      body:
+                        - if: [{ lt: [{ call: [<.plain_distance, rgba, { at: [<.palette, have] }] }, { "*": [<.spacing, <.spacing] }] }, true]
+                          then:
+                            - set: [free, false]
+                        - set: [have, { +: [have, 1] }]
+                  - if: [{ eq: [free, true] }, true]
+                    then:
+                      - call: [<.palette.push, rgba]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: <.palette.len
+
+      # Rueckgabe: Zahl der geaenderten Pixel.
+      - def:
+          name: apply
+          access: public
+          args: [[pic, ref<Picture>]]
+          return: i32
+          body:
+            - if: [{ eq: [<.palette.len, 0] }, true]
+              then:
+                - return: 0
+            - decl: [changed, i32, 0]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, pic.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, pic.width] }
+                      body:
+                        - decl: [rgba, i64, { call: [pic.color, col, row] }]
+                        - if: [{ gt: [{ band: [rgba, 255] }, 0] }, true]
+                          then:
+                            - decl: [near, i64, { call: [<.nearest, rgba] }]
+                            - decl: [fresh, i64, { bor: [{ band: [near, 4294967040] }, { band: [rgba, 255] }] }]
+                            - if: [{ neq: [fresh, rgba] }, true]
+                              then:
+                                - call: [pic.put, col, row, fresh]
+                                - set: [changed, { +: [changed, 1] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: changed
+
+      - def:
+          name: nearest
+          access: public
+          args: [[rgba, i64]]
+          return: i64
+          body:
+            - decl: [best, i64, { at: [<.palette, 0] }]
+            - decl: [best_d, i32, 2147483647]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, <.palette.len] }
+                body:
+                  - decl: [entry, i64, { at: [<.palette, pos] }]
+                  - decl: [dist, i32, { call: [<.weighted_distance, rgba, entry] }]
+                  - if: [{ lt: [dist, best_d] }, true]
+                    then:
+                      - set: [best_d, dist]
+                      - set: [best, entry]
+                  - set: [pos, { +: [pos, 1] }]
+            - return: best
+
+      # Helligkeit (Y = 3R + 6G + B, in Zehnteln) und Buntheit (R - G, B - G)
+      # getrennt; Buntheit zaehlt doppelt.  So bleibt Gras gruen und wird nur
+      # dunkler, statt auf eine braune Farbe gleicher Helligkeit zu springen.
+      - def:
+          name: weighted_distance
+          access: public
+          args: [[one, i64], [two, i64]]
+          return: i32
+          body:
+            - decl: [red_a, i32, { cast: [{ band: [{ shr: [one, 24] }, 255] }, i32] }]
+            - decl: [green_a, i32, { cast: [{ band: [{ shr: [one, 16] }, 255] }, i32] }]
+            - decl: [blue_a, i32, { cast: [{ band: [{ shr: [one, 8] }, 255] }, i32] }]
+            - decl: [red_b, i32, { cast: [{ band: [{ shr: [two, 24] }, 255] }, i32] }]
+            - decl: [green_b, i32, { cast: [{ band: [{ shr: [two, 16] }, 255] }, i32] }]
+            - decl: [blue_b, i32, { cast: [{ band: [{ shr: [two, 8] }, 255] }, i32] }]
+            - decl: [d_light, i32, { -: [{ +: [{ "*": [red_a, 3] }, { +: [{ "*": [green_a, 6] }, blue_a] }] }, { +: [{ "*": [red_b, 3] }, { +: [{ "*": [green_b, 6] }, blue_b] }] }] }]
+            - decl: [d_warm, i32, { -: [{ -: [red_a, green_a] }, { -: [red_b, green_b] }] }]
+            - decl: [d_cool, i32, { -: [{ -: [blue_a, green_a] }, { -: [blue_b, green_b] }] }]
+            - return: { +: [{ "/": [{ "*": [d_light, d_light] }, 100] }, { "*": [{ +: [{ "*": [d_warm, d_warm] }, { "*": [d_cool, d_cool] }] }, 2] }] }
+
+      - def:
+          name: plain_distance
+          access: public
+          args: [[one, i64], [two, i64]]
+          return: i32
+          body:
+            - decl: [d_red, i32, { -: [{ cast: [{ band: [{ shr: [one, 24] }, 255] }, i32] }, { cast: [{ band: [{ shr: [two, 24] }, 255] }, i32] }] }]
+            - decl: [d_green, i32, { -: [{ cast: [{ band: [{ shr: [one, 16] }, 255] }, i32] }, { cast: [{ band: [{ shr: [two, 16] }, 255] }, i32] }] }]
+            - decl: [d_blue, i32, { -: [{ cast: [{ band: [{ shr: [one, 8] }, 255] }, i32] }, { cast: [{ band: [{ shr: [two, 8] }, 255] }, i32] }] }]
+            - return: { +: [{ "*": [d_red, d_red] }, { +: [{ "*": [d_green, d_green] }, { "*": [d_blue, d_blue] }] }] }
