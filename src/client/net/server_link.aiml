@@ -386,3 +386,15 @@
             - decl: [server_resp, EpisodeStatus, { call: [<.server.api.episode_poll, server_req] }]
             - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
             - return: { call: [sys.deserialize, wire_out, "EpisodeStatus"] }
+
+      - def:
+          name: episode_accept
+          args: [[req, EpisodePollReq]]
+          return: EpisodeStatus
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, EpisodePollReq, { call: [sys.deserialize, wire_in, "EpisodePollReq"] }]
+            - decl: [server_resp, EpisodeStatus, { call: [<.server.api.episode_accept, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "EpisodeStatus"] }
