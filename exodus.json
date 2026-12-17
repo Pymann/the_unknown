@@ -32,6 +32,7 @@
     "debug": false,
     "warnings": [],
     "env": {
-        "AIML_STRICT_TOPLEVEL": "1"
+        "AIML_STRICT_TOPLEVEL": "1",
+        "TU_AIML_RELEASE": "v2.0.0.24"
     }
 }
