@@ -19,11 +19,8 @@
 - import: "src/server/ai/claude_result.aiml"
 - import: "src/server/ai/claude_job.aiml"
 
-- import: "src/server/ai/text_provider.aiml"
-
 - class:
     name: ClaudeClient
-    implements: [TextProvider]
     members:
       - [url,        string, "https://api.anthropic.com/v1/messages", { access: public }]
       - [version,    string, "2026-10-21", { access: public }]
@@ -33,13 +30,6 @@
       - [wait_start, i32, 5, { access: public }]
       - [placeholder, string, "@@SCHEMA@@", { access: public }]
     methods:
-      - def:
-          name: endpoint
-          access: public
-          return: string
-          body:
-            - return: "${<.url}"
-
       # Server-seitige Fallbacks gibt es fuer Opus 5.5 und Sonnet 5.5
       # ("default"), nicht fuer Haiku.
       - def:
