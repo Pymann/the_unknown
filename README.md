@@ -28,6 +28,7 @@ den Server, der sie nicht speichert.  Diagramm:
 | `src/` | AIML-Quellen; `main.aiml` ist der (noch leere) Einstieg |
 | `src/shared/` | Models, die Client und Server teilen; `api/` ist der Vertrag `GameApi` |
 | `src/server/`, `src/static/` | Spielserver (`server_core.aiml`, `api/`, `ai/`, `pixellab/`, `store/`) und Static-Host |
+| `src/tools/` | Werkzeuge fuer Entwickler (Asset-Sets aufbereiten) |
 | `src/client/` | Client: Retro-UI (`ui/`), Welt, Story, `net/` (ServerLink, AiClient), Demo-Daten, Einstieg |
 | `assets/` | Pixelschriften (SIL OFL), Pixel-Symbole |
 | `test/ui/` | UI-Tests mit echten Klicks (xvfb), Fotos nach `logs/ui/` |
@@ -67,6 +68,7 @@ Teil der Welt wird.
 | Client-Welt | – | Schritt 6 |
 | Gilden, Ereignisse | `src/server/guild/`, `src/client/world/world_events.aiml` | Gildenkaempfe, Dorfverteidigung, Beute fuer Sammelquests ([doc/spec/guilds.md](doc/spec/guilds.md)) |
 | KI-Anbindung | `src/server/ai/`, `src/server/pixellab/` | Claude und PixelLab auf der Server-Seite |
+| Asset-Werkzeug | `src/shared/assetprep/`, `src/tools/asset_prep_main.aiml` | Asset-Sets freistellen, pixelgenau auf 32-px-Kacheln, Palette, Vorschau ([doc/spec/asset_prep.md](doc/spec/asset_prep.md)) |
 
 Der Plan steht in [doc/spec/plan_vertical_slice.md](doc/spec/plan_vertical_slice.md), die
 Machbarkeitsanalyse in [doc/spec/feasibility.md](doc/spec/feasibility.md).
@@ -78,6 +80,7 @@ Machbarkeitsanalyse in [doc/spec/feasibility.md](doc/spec/feasibility.md).
 ./run_tests.sh                 # Unit-Tests + Server-Rauchtest, ohne Netz
 aiml src/server/server_main.aiml   # Server per JIT
 aiml --asset-roots=assets src/client/client_main.aiml   # Client-UI (Demo), TU_PORTRAIT=1 fuer Hochformat
+aiml src/tools/asset_prep_main.aiml -- sheet.png --out /tmp/set   # Asset-Set auf Kachelgroesse (doc/spec/asset_prep.md)
 ```
 
 Bauen: `exodus build` (Root-`exodus.json`, baut `src/main.aiml`); Server, Static-Host und Client mit `-c exodus-server.json`, `-c exodus-static.json` bzw. `-c exodus-client.json`.

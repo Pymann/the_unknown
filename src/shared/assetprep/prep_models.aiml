@@ -1,0 +1,68 @@
+# Daten des Asset-Werkzeugs (doc/spec/asset_prep.md): Optionen der
+# Kommandozeile (sys.arg_dump, spec/23) und das Protokoll manifest.json.
+# Neue Felder nur am Ende anhaengen.
+
+- model:
+    name: PrepOptions
+    fields:
+      # Eingaben: Sheets (PNG/JPG/WebP) oder Ordner mit schon geschnittenen Bildern.
+      - [positional, list<string>, []]
+      - [out, string, "asset_out"]
+      # auto | objects | tiles | single  (auto: Datei = objects, Ordner = single)
+      - [mode, string, "auto"]
+      # Bildpunkte je Kunst-Pixel; 0 = erkennen (spec §3).
+      - [pixel, f32, 0.0]
+      # Kachelgroesse des Spiels.
+      - [tile, i32, 32]
+      # Hintergrund (spec §2): 0 = Toleranz aus dem Rand.
+      - [tolerance, i32, 0]
+      - [step, i32, 24]
+      - [spill, i32, 2]
+      # Objekte (spec §4).
+      - [gap, i32, 1]
+      - [min_area, i32, 6]
+      # Deckung in Prozent, ab der ein verkleinertes Pixel deckt.
+      - [cover, i32, 50]
+      # 1 = auf ganze Kacheln auffuellen (unten mittig), 0 = knapp.
+      - [pad, i32, 1]
+      # Palette (spec §5): Vorlage (PNG oder Ordner); leer = Farben bleiben.
+      - [palette, string, ""]
+      - [colors, i32, 64]
+      # Textdatei: ein Name je Zeile, in Lesereihenfolge.
+      - [names, string, ""]
+      # Vergroesserung der Vorschau.
+      - [zoom, i32, 2]
+      - [given, list<string>, []]
+
+- model:
+    name: PrepItem
+    fields:
+      - [name, string, ""]
+      - [file, string, ""]
+      - [width, i32, 0]
+      - [height, i32, 0]
+      - [tiles_wide, i32, 0]
+      - [tiles_high, i32, 0]
+      # Lage auf dem verkleinerten Sheet.
+      - [left, i32, 0]
+      - [top, i32, 0]
+      # Nur Kacheln: mittlerer Farbsprung zwischen gegenueberliegenden
+      # Raendern (0 = nahtlos kachelbar), sonst -1.
+      - [seam, i32, -1]
+      # Groesse der Grafik selbst (ohne Auffuellen auf Kacheln).
+      - [art_width, i32, 0]
+      - [art_height, i32, 0]
+
+- model:
+    name: PrepReport
+    fields:
+      - [source, string, ""]
+      - [mode, string, ""]
+      - [pixel, f32, 1.0]
+      # 1 = Raster erkannt, 0 = vorgegeben oder Ersatzwert.
+      - [detected, i32, 0]
+      # alpha | key | flood
+      - [background, string, ""]
+      - [palette_colors, i32, 0]
+      - [items, list<PrepItem>, []]
+      - [notes, list<string>, []]

@@ -1,0 +1,398 @@
+# PixelGrid und Downscaler: erkennen, wie viele Bildpunkte ein Kunst-Pixel
+# breit ist, und rechnen das Bild pixelgenau auf ein Kunst-Pixel je
+# Bildpunkt herunter (doc/spec/asset_prep.md §3).
+#
+# KI-Sheets (PixelLab, gpt-image) malen Pixel-Art vergroessert und nicht
+# genau auf einem ganzzahligen Raster.  PixelGrid misst die Autokorrelation
+# der Kanten je Zeile und Spalte (Phasenverschiebungen zwischen Bildteilen
+# stoeren dabei nicht) und sucht die Periode, deren Vielfache am staerksten
+# hervortreten.  Ohne deutliches Raster (gemalte Sheets) meldet es
+# `found = 0`; dann entscheidet der Aufrufer.
+#
+# Downscaler nimmt je Zielpixel den Block der Quelle und waehlt daraus die
+# mittigste Farbe (Medoid der inneren Blockhaelfte): kein Mitteln, also kein
+# Verwischen und keine neuen Mischfarben.
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+
+- class:
+    name: PixelGrid
+    members:
+      - [period, f32, 1.0, { access: public }]
+      - [score,  f32, 0.0, { access: public }]
+      - [found,  i32, 0, { access: public }]
+      - [lags,   i32, 48, { access: public }]
+      # Mindest-Guete fuer ein erkanntes Raster.
+      - [needed, f32, 0.01, { access: public }]
+      - [acf,    list<f64>, [], { access: public }]
+    methods:
+      - def:
+          name: detect
+          access: public
+          args: [[pic, ref<Picture>]]
+          return: f32
+          body:
+            - set: [<.found, 0]
+            - set: [<.period, 1.0]
+            - set: [<.score, 0.0]
+            - call: [<.acf.clear]
+            - decl: [most, i32, { call: [int_min, <.lags, { -: [{ call: [int_min, pic.width, pic.height] }, 2] }] }]
+            - if: [{ lt: [most, 8] }, true]
+              then:
+                - return: <.period
+            - decl: [sum, list<f64>, []]
+            - decl: [count, list<f64>, []]
+            - decl: [lag, i32, 0]
+            - while:
+                condition: { le: [lag, most] }
+                body:
+                  - call: [sum.push, 0.0]
+                  - call: [count.push, 0.0]
+                  - set: [lag, { +: [lag, 1] }]
+            - call: [<.gather, pic, 0, most, sum, count]
+            - call: [<.gather, pic, 1, most, sum, count]
+            - decl: [base, f64, { "/": [{ at: [sum, 0] }, { call: [<.at_least_one, { at: [count, 0] }] }] }]
+            - if: [{ le: [base, 0.0] }, true]
+              then:
+                - return: <.period
+            - set: [lag, 0]
+            - while:
+                condition: { le: [lag, most] }
+                body:
+                  - call: [<.acf.push, { "/": [{ "/": [{ at: [sum, lag] }, { call: [<.at_least_one, { at: [count, lag] }] }] }, base] }]
+                  - set: [lag, { +: [lag, 1] }]
+            # Beste Periode zwischen 2,5 und 16 (Schritt 0,05).
+            - decl: [scores, list<f64>, []]
+            - decl: [best, f64, -1.0]
+            - decl: [step, i32, 0]
+            - while:
+                condition: { le: [step, 270] }
+                body:
+                  - decl: [value, f64, { call: [<.rate, { +: [2.5, { "*": [{ cast: [step, f64] }, 0.05] }] }, most] }]
+                  - call: [scores.push, value]
+                  - if: [{ gt: [value, best] }, true]
+                    then:
+                      - set: [best, value]
+                  - set: [step, { +: [step, 1] }]
+            # Kleinste Periode, die fast so gut ist (sonst gewinnt ein Vielfaches).
+            - decl: [pick, i32, -1]
+            - set: [step, 0]
+            - while:
+                condition: { and: [{ le: [step, 270] }, { lt: [pick, 0] }] }
+                body:
+                  - if: [{ ge: [{ at: [scores, step] }, { "*": [best, 0.85] }] }, true]
+                    then:
+                      - set: [pick, step]
+                  - set: [step, { +: [step, 1] }]
+            # Feinsuche: bestes Maximum in +-0,3 um die Wahl.
+            - decl: [peak, i32, pick]
+            - set: [step, { call: [int_max, 0, { -: [pick, 6] }] }]
+            - while:
+                condition: { le: [step, { call: [int_min, 270, { +: [pick, 6] }] }] }
+                body:
+                  - if: [{ gt: [{ at: [scores, step] }, { at: [scores, peak] }] }, true]
+                    then:
+                      - set: [peak, step]
+                  - set: [step, { +: [step, 1] }]
+            - set: [pick, peak]
+            - set: [<.score, { cast: [best, f32] }]
+            - set: [<.period, { cast: [{ +: [2.5, { "*": [{ cast: [pick, f64] }, 0.05] }] }, f32] }]
+            - if: [{ ge: [<.score, <.needed] }, true]
+              then:
+                - set: [<.found, 1]
+            - return: <.period
+
+      - def:
+          name: at_least_one
+          access: public
+          args: [[value, f64]]
+          return: f64
+          body:
+            - if: [{ lt: [value, 1.0] }, true]
+              then:
+                - return: 1.0
+            - return: value
+
+      # Mittel der Autokorrelation auf den Vielfachen von `size` minus Mittel
+      # auf den halben Stellen dazwischen.
+      - def:
+          name: rate
+          access: public
+          args: [[size, f64], [most, i32]]
+          return: f64
+          body:
+            - decl: [limit, f64, { cast: [{ -: [most, 1] }, f64] }]
+            - decl: [on_sum, f64, 0.0]
+            - decl: [on_count, f64, 0.0]
+            - decl: [off_sum, f64, 0.0]
+            - decl: [off_count, f64, 0.0]
+            - decl: [mul, i32, 0]
+            - while:
+                condition: { le: [mul, 5] }
+                body:
+                  - decl: [onto, f64, { "*": [size, { cast: [mul, f64] }] }]
+                  - if: [{ and: [{ ge: [mul, 1] }, { lt: [onto, limit] }] }, true]
+                    then:
+                      - set: [on_sum, { +: [on_sum, { call: [<.between, onto] }] }]
+                      - set: [on_count, { +: [on_count, 1.0] }]
+                  - decl: [half, f64, { +: [onto, { "*": [size, 0.5] }] }]
+                  - if: [{ and: [{ ge: [half, 1.0] }, { lt: [half, limit] }] }, true]
+                    then:
+                      - set: [off_sum, { +: [off_sum, { call: [<.between, half] }] }]
+                      - set: [off_count, { +: [off_count, 1.0] }]
+                  - set: [mul, { +: [mul, 1] }]
+            - if: [{ or: [{ lt: [on_count, 1.0] }, { lt: [off_count, 1.0] }] }, true]
+              then:
+                - return: -1.0
+            - return: { -: [{ "/": [on_sum, on_count] }, { "/": [off_sum, off_count] }] }
+
+      - def:
+          name: between
+          access: public
+          args: [[spot, f64]]
+          return: f64
+          body:
+            - decl: [low, i32, { cast: [spot, i32] }]
+            - decl: [part, f64, { -: [spot, { cast: [low, f64] }] }]
+            - return: { +: [{ "*": [{ at: [<.acf, low] }, { -: [1.0, part] }] }, { "*": [{ at: [<.acf, { +: [low, 1] }] }, part] }] }
+
+      # Summiert e(x) * e(x + lag) ueber Zeilen (`axis` 0) oder Spalten (1);
+      # e = Farbsprung zum Vorgaenger, je Linie um ihr Mittel bereinigt.
+      - def:
+          name: gather
+          access: public
+          args: [[pic, ref<Picture>], [axis, i32], [most, i32], [sum, list<f64>], [count, list<f64>]]
+          body:
+            - decl: [lines, i32, pic.height]
+            - decl: [length, i32, pic.width]
+            - if: [{ eq: [axis, 1] }, true]
+              then:
+                - set: [lines, pic.width]
+                - set: [length, pic.height]
+            - decl: [stride, i32, { call: [int_max, 1, { "/": [lines, 300] }] }]
+            - decl: [edge, list<f64>, []]
+            - decl: [line, i32, 0]
+            - while:
+                condition: { lt: [line, lines] }
+                body:
+                  - call: [edge.clear]
+                  - decl: [total, f64, 0.0]
+                  - decl: [spot, i32, 1]
+                  - while:
+                      condition: { lt: [spot, length] }
+                      body:
+                        - decl: [here, i32, { +: [{ "*": [line, pic.width] }, spot] }]
+                        - decl: [there, i32, { -: [here, 1] }]
+                        - if: [{ eq: [axis, 1] }, true]
+                          then:
+                            - set: [here, { +: [{ "*": [spot, pic.width] }, line] }]
+                            - set: [there, { -: [here, pic.width] }]
+                        - decl: [jump, i32, 0]
+                        - decl: [chan, i32, 0]
+                        - while:
+                            condition: { lt: [chan, 3] }
+                            body:
+                              - decl: [one, i32, { cast: [{ at: [pic.pixels, { +: [{ "*": [here, 4] }, chan] }] }, i32] }]
+                              - decl: [two, i32, { cast: [{ at: [pic.pixels, { +: [{ "*": [there, 4] }, chan] }] }, i32] }]
+                              - set: [jump, { +: [jump, { call: [int_abs, { -: [one, two] }] }] }]
+                              - set: [chan, { +: [chan, 1] }]
+                        - call: [edge.push, { cast: [jump, f64] }]
+                        - set: [total, { +: [total, { cast: [jump, f64] }] }]
+                        - set: [spot, { +: [spot, 1] }]
+                  - decl: [mean, f64, { "/": [total, { cast: [{ call: [int_max, 1, edge.len] }, f64] }] }]
+                  - decl: [pos, i32, 0]
+                  - while:
+                      condition: { lt: [pos, edge.len] }
+                      body:
+                        - idx: [edge, pos, { -: [{ at: [edge, pos] }, mean] }]
+                        - set: [pos, { +: [pos, 1] }]
+                  - decl: [lag, i32, 0]
+                  - while:
+                      condition: { le: [lag, most] }
+                      body:
+                        - decl: [acc, f64, 0.0]
+                        - set: [pos, 0]
+                        - decl: [stop, i32, { -: [edge.len, lag] }]
+                        - while:
+                            condition: { lt: [pos, stop] }
+                            body:
+                              - set: [acc, { +: [acc, { "*": [{ at: [edge, pos] }, { at: [edge, { +: [pos, lag] }] }] }] }]
+                              - set: [pos, { +: [pos, 1] }]
+                        - idx: [sum, lag, { +: [{ at: [sum, lag] }, acc] }]
+                        - idx: [count, lag, { +: [{ at: [count, lag] }, { cast: [{ call: [int_max, 0, stop] }, f64] }] }]
+                        - set: [lag, { +: [lag, 1] }]
+                  - set: [line, { +: [line, stride] }]
+
+- class:
+    name: Downscaler
+    members:
+      # Anteil Objektpixel im Block, ab dem das Zielpixel deckt (Prozent).
+      - [cover, i32, 50, { access: public }]
+    methods:
+      - def:
+          name: shrink
+          access: public
+          args: [[pic, ref<Picture>], [size, f32]]
+          return: ptr<Picture>
+          body:
+            - decl: [scale, f64, { cast: [size, f64] }]
+            - if: [{ lt: [scale, 1.0] }, true]
+              then:
+                - set: [scale, 1.0]
+            - decl: [wide, i32, { cast: [{ call: [math.round, { "/": [{ cast: [pic.width, f64] }, scale] }] }, i32] }]
+            - decl: [high, i32, { cast: [{ call: [math.round, { "/": [{ cast: [pic.height, f64] }, scale] }] }, i32] }]
+            - set: [wide, { call: [int_max, 1, wide] }]
+            - set: [high, { call: [int_max, 1, high] }]
+            - decl: [out, ptr<Picture>, { new: Picture }]
+            - call: [out.blank, wide, high]
+            - decl: [known, buffer<u8>]
+            - call: [known.alloc, { "*": [wide, high] }]
+            - call: [known.zero]
+            - decl: [pool, list<i64>, []]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, high] }
+                body:
+                  - decl: [top, i32, { call: [<.edge_at, row, scale, pic.height] }]
+                  - decl: [bottom, i32, { call: [int_max, { +: [top, 1] }, { call: [<.edge_at, { +: [row, 1] }, scale, pic.height] }] }]
+                  - set: [bottom, { call: [int_min, bottom, pic.height] }]
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, wide] }
+                      body:
+                        - decl: [left, i32, { call: [<.edge_at, col, scale, pic.width] }]
+                        - decl: [right, i32, { call: [int_max, { +: [left, 1] }, { call: [<.edge_at, { +: [col, 1] }, scale, pic.width] }] }]
+                        - set: [right, { call: [int_min, right, pic.width] }]
+                        - decl: [cover_n, i32, 0]
+                        - decl: [total, i32, 0]
+                        - decl: [cut_x, i32, { "/": [{ -: [right, left] }, 4] }]
+                        - decl: [cut_y, i32, { "/": [{ -: [bottom, top] }, 4] }]
+                        - call: [pool.clear]
+                        - decl: [rest, list<i64>, []]
+                        - decl: [src_y, i32, top]
+                        - while:
+                            condition: { lt: [src_y, bottom] }
+                            body:
+                              - decl: [src_x, i32, left]
+                              - while:
+                                  condition: { lt: [src_x, right] }
+                                  body:
+                                    - decl: [rgba, i64, { call: [pic.color, src_x, src_y] }]
+                                    - set: [total, { +: [total, 1] }]
+                                    - if: [{ ge: [{ band: [rgba, 255] }, 128] }, true]
+                                      then:
+                                        - set: [cover_n, { +: [cover_n, 1] }]
+                                        - if: [{ and: [{ ge: [src_x, { +: [left, cut_x] }] }, { lt: [src_x, { -: [right, cut_x] }] }, { ge: [src_y, { +: [top, cut_y] }] }, { lt: [src_y, { -: [bottom, cut_y] }] }] }, true]
+                                          then:
+                                            - call: [pool.push, rgba]
+                                          else:
+                                            - call: [rest.push, rgba]
+                                    - set: [src_x, { +: [src_x, 1] }]
+                              - set: [src_y, { +: [src_y, 1] }]
+                        - if: [{ eq: [pool.len, 0] }, true]
+                          then:
+                            - set: [pool, rest]
+                        - if: [{ gt: [pool.len, 0] }, true]
+                          then:
+                            - decl: [pick, i64, { call: [<.medoid, pool] }]
+                            - decl: [alpha, i64, 0]
+                            - if: [{ ge: [{ "*": [cover_n, 100] }, { "*": [total, <.cover] }] }, true]
+                              then:
+                                - set: [alpha, 255]
+                            - call: [out.put, col, row, { bor: [{ band: [pick, 4294967040] }, alpha] }]
+                            - idx: [known, { +: [{ "*": [row, wide] }, col] }, 1]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - call: [<.close_holes, out, known]
+            - return: out
+
+      - def:
+          name: edge_at
+          access: public
+          args: [[index, i32], [scale, f64], [limit, i32]]
+          return: i32
+          body:
+            - decl: [spot, i32, { cast: [{ call: [math.floor, { "*": [{ cast: [index, f64] }, scale] }] }, i32] }]
+            - return: { call: [int_min, spot, limit] }
+
+      # Die Farbe mit der kleinsten Summe der Abstaende zu allen anderen.
+      - def:
+          name: medoid
+          access: public
+          args: [[pool, list<i64>]]
+          return: i64
+          body:
+            - decl: [stride, i32, { +: [{ "/": [pool.len, 48] }, 1] }]
+            - decl: [best, i64, { at: [pool, 0] }]
+            - decl: [best_sum, i32, 2147483647]
+            - decl: [one, i32, 0]
+            - while:
+                condition: { lt: [one, pool.len] }
+                body:
+                  - decl: [here, i64, { at: [pool, one] }]
+                  - decl: [sum, i32, 0]
+                  - decl: [two, i32, 0]
+                  - while:
+                      condition: { lt: [two, pool.len] }
+                      body:
+                        - decl: [there, i64, { at: [pool, two] }]
+                        - decl: [chan, i32, 8]
+                        - while:
+                            condition: { le: [chan, 24] }
+                            body:
+                              - decl: [mine, i32, { cast: [{ band: [{ shr: [here, chan] }, 255] }, i32] }]
+                              - decl: [theirs, i32, { cast: [{ band: [{ shr: [there, chan] }, 255] }, i32] }]
+                              - set: [sum, { +: [sum, { call: [int_abs, { -: [mine, theirs] }] }] }]
+                              - set: [chan, { +: [chan, 8] }]
+                        - set: [two, { +: [two, stride] }]
+                  - if: [{ lt: [sum, best_sum] }, true]
+                    then:
+                      - set: [best_sum, sum]
+                      - set: [best, here]
+                  - set: [one, { +: [one, stride] }]
+            - return: best
+
+      # Einzelne Loecher (durchsichtig, aber mit Objektfarbe im Block und
+      # mindestens drei deckenden Nachbarn) werden gefuellt.
+      - def:
+          name: close_holes
+          access: public
+          args: [[out, ref<Picture>], [known, buffer<u8>]]
+          body:
+            - decl: [found, list<i32>, []]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, out.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, out.width] }
+                      body:
+                        - decl: [cell, i32, { +: [{ "*": [row, out.width] }, col] }]
+                        - if: [{ and: [{ eq: [{ cast: [{ at: [known, cell] }, i32] }, 1] }, { eq: [{ band: [{ call: [out.color, col, row] }, 255] }, 0] }] }, true]
+                          then:
+                            - decl: [near, i32, 0]
+                            - if: [{ gt: [{ band: [{ call: [out.color, { -: [col, 1] }, row] }, 255] }, 0] }, true]
+                              then:
+                                - set: [near, { +: [near, 1] }]
+                            - if: [{ gt: [{ band: [{ call: [out.color, { +: [col, 1] }, row] }, 255] }, 0] }, true]
+                              then:
+                                - set: [near, { +: [near, 1] }]
+                            - if: [{ gt: [{ band: [{ call: [out.color, col, { -: [row, 1] }] }, 255] }, 0] }, true]
+                              then:
+                                - set: [near, { +: [near, 1] }]
+                            - if: [{ gt: [{ band: [{ call: [out.color, col, { +: [row, 1] }] }, 255] }, 0] }, true]
+                              then:
+                                - set: [near, { +: [near, 1] }]
+                            - if: [{ ge: [near, 3] }, true]
+                              then:
+                                - call: [found.push, cell]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, found.len] }
+                body:
+                  - idx: [out.pixels, { +: [{ "*": [{ at: [found, pos] }, 4] }, 3] }, 255]
+                  - set: [pos, { +: [pos, 1] }]

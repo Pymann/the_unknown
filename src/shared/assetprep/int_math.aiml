@@ -1,0 +1,32 @@
+# Ganzzahl-Helfer fuer das Asset-Werkzeug: math.min/max/abs liefern f32
+# (spec/43_0), hier bleibt alles i32.
+
+- def:
+    name: int_max
+    args: [[one, i32], [two, i32]]
+    return: i32
+    body:
+      - if: [{ gt: [one, two] }, true]
+        then:
+          - return: one
+      - return: two
+
+- def:
+    name: int_min
+    args: [[one, i32], [two, i32]]
+    return: i32
+    body:
+      - if: [{ lt: [one, two] }, true]
+        then:
+          - return: one
+      - return: two
+
+- def:
+    name: int_abs
+    args: [[value, i32]]
+    return: i32
+    body:
+      - if: [{ lt: [value, 0] }, true]
+        then:
+          - return: { -: [0, value] }
+      - return: value

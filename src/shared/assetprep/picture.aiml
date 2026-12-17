@@ -1,0 +1,210 @@
+# Picture: ein RGBA-Bild im Speicher (Zeilen von oben nach unten, 4 Byte je
+# Pixel), mit Laden und Speichern als PNG (buffer.decode_image/encode_png,
+# spec/11).  Grundlage des Asset-Werkzeugs (doc/spec/asset_prep.md); braucht
+# kein GL.
+
+- class:
+    name: Picture
+    members:
+      - [width,  i32, 0, { access: public }]
+      - [height, i32, 0, { access: public }]
+      - [pixels, buffer<u8>, null, { access: public }]
+    methods:
+      # Leeres (durchsichtiges) Bild.
+      - def:
+          name: blank
+          access: public
+          args: [[wide, i32], [high, i32]]
+          body:
+            - set: [<.width, wide]
+            - set: [<.height, high]
+            - decl: [bytes, i32, { "*": [{ "*": [wide, high] }, 4] }]
+            - if: [{ lt: [bytes, 4] }, true]
+              then:
+                - set: [bytes, 4]
+            - call: [<.pixels.alloc, bytes]
+            - call: [<.pixels.zero]
+
+      # Laedt PNG (auch JPG/WebP).  0 = gelesen, -1 = Datei fehlt oder kaputt.
+      - def:
+          name: load
+          access: public
+          args: [[file, string]]
+          return: i32
+          body:
+            - if: [{ eq: [{ call: [io.is_file, file] }, false] }, true]
+              then:
+                - return: -1
+            - decl: [size, i64, { call: [io.file_size, file] }]
+            - decl: [handle, file_handle, { call: [io.open_binary, file] }]
+            - if: [{ eq: [handle, null] }, true]
+              then:
+                - return: -1
+            - decl: [raw, buffer<u8>, { call: [io.read_bytes, handle, { cast: [size, i32] }] }]
+            - call: [io.close, handle]
+            # Platz fuer die Pixel: bei PNG aus dem Kopf (IHDR), sonst reichlich.
+            - decl: [room, i64, 67108864]
+            - if: [{ and: [{ gt: [raw.len, 24] }, { eq: [{ cast: [{ at: [raw, 1] }, i32] }, 80] }, { eq: [{ cast: [{ at: [raw, 2] }, i32] }, 78] }] }, true]
+              then:
+                - decl: [head_w, i64, { call: [<.be32, raw, 16] }]
+                - decl: [head_h, i64, { call: [<.be32, raw, 20] }]
+                - set: [room, { +: [{ "*": [{ "*": [head_w, head_h] }, 4] }, 64] }]
+            - if: [{ or: [{ gt: [room, 268435456] }, { lt: [room, 4] }] }, true]
+              then:
+                - return: -1
+            - call: [<.pixels.alloc, { cast: [room, i32] }]
+            - decl: [dims, i64, { call: [<.pixels.decode_image, raw] }]
+            - if: [{ eq: [dims, 0] }, true]
+              then:
+                - return: -1
+            - set: [<.width, { cast: [{ shr: [dims, 32] }, i32] }]
+            - set: [<.height, { cast: [{ band: [dims, 4294967295] }, i32] }]
+            - return: 0
+
+      - def:
+          name: be32
+          access: private
+          args: [[raw, buffer<u8>], [pos, i32]]
+          return: i64
+          body:
+            - decl: [value, i64, 0]
+            - decl: [step, i32, 0]
+            - while:
+                condition: { lt: [step, 4] }
+                body:
+                  - set: [value, { +: [{ "*": [value, 256] }, { cast: [{ at: [raw, { +: [pos, step] }] }, i64] }] }]
+                  - set: [step, { +: [step, 1] }]
+            - return: value
+
+      # Schreibt das Bild als PNG.  0 = geschrieben, -1 = Fehler.
+      - def:
+          name: save
+          access: public
+          args: [[file, string]]
+          return: i32
+          body:
+            - decl: [out, buffer<u8>]
+            - call: [out.alloc, { +: [{ "*": [{ "*": [<.width, <.height] }, 5] }, 1024] }]
+            - decl: [bytes, i32, { call: [out.encode_png, <.pixels, <.width, <.height] }]
+            - if: [{ eq: [bytes, 0] }, true]
+              then:
+                - return: -1
+            - decl: [handle, file_handle, { call: [io.open, file, "wb"] }]
+            - if: [{ eq: [handle, null] }, true]
+              then:
+                - return: -1
+            - decl: [written, i32, { call: [out.write_to, handle] }]
+            - call: [io.close, handle]
+            - if: [{ eq: [written, bytes] }, true]
+              then:
+                - return: 0
+            - return: -1
+
+      # Kanal 0..3 (R, G, B, A) eines Pixels; ausserhalb: 0.
+      - def:
+          name: channel
+          access: public
+          args: [[col, i32], [row, i32], [chan, i32]]
+          return: i32
+          body:
+            - if: [{ or: [{ lt: [col, 0] }, { lt: [row, 0] }, { ge: [col, <.width] }, { ge: [row, <.height] }] }, true]
+              then:
+                - return: 0
+            - return: { cast: [{ at: [<.pixels, { +: [{ "*": [{ +: [{ "*": [row, <.width] }, col] }, 4] }, chan] }] }, i32] }
+
+      # Farbe als RGBA-Zahl (rot << 24 | gruen << 16 | blau << 8 | alpha);
+      # ausserhalb: 0 (durchsichtig).
+      - def:
+          name: color
+          access: public
+          args: [[col, i32], [row, i32]]
+          return: i64
+          body:
+            - if: [{ or: [{ lt: [col, 0] }, { lt: [row, 0] }, { ge: [col, <.width] }, { ge: [row, <.height] }] }, true]
+              then:
+                - return: 0
+            - decl: [pos, i32, { "*": [{ +: [{ "*": [row, <.width] }, col] }, 4] }]
+            - decl: [value, i64, 0]
+            - decl: [step, i32, 0]
+            - while:
+                condition: { lt: [step, 4] }
+                body:
+                  - set: [value, { +: [{ "*": [value, 256] }, { cast: [{ at: [<.pixels, { +: [pos, step] }] }, i64] }] }]
+                  - set: [step, { +: [step, 1] }]
+            - return: value
+
+      - def:
+          name: put
+          access: public
+          args: [[col, i32], [row, i32], [rgba, i64]]
+          body:
+            - if: [{ or: [{ lt: [col, 0] }, { lt: [row, 0] }, { ge: [col, <.width] }, { ge: [row, <.height] }] }, true]
+              then:
+                - return: null
+            - decl: [pos, i32, { "*": [{ +: [{ "*": [row, <.width] }, col] }, 4] }]
+            - idx: [<.pixels, pos, { cast: [{ band: [{ shr: [rgba, 24] }, 255] }, i32] }]
+            - idx: [<.pixels, { +: [pos, 1] }, { cast: [{ band: [{ shr: [rgba, 16] }, 255] }, i32] }]
+            - idx: [<.pixels, { +: [pos, 2] }, { cast: [{ band: [{ shr: [rgba, 8] }, 255] }, i32] }]
+            - idx: [<.pixels, { +: [pos, 3] }, { cast: [{ band: [rgba, 255] }, i32] }]
+
+      # Rechteck als neues Bild (Teile ausserhalb bleiben durchsichtig).
+      - def:
+          name: crop
+          access: public
+          args: [[left, i32], [top, i32], [wide, i32], [high, i32]]
+          return: ptr<Picture>
+          body:
+            - decl: [part, ptr<Picture>, { new: Picture }]
+            - call: [part.blank, wide, high]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, high] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, wide] }
+                      body:
+                        - call: [part.put, col, row, { call: [<.color, { +: [left, col] }, { +: [top, row] }] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: part
+
+      # Legt `src` an (left, top) auf dieses Bild; nur deckende Pixel (Alpha > 0).
+      # `zoom` >= 1 vergroessert pixelgenau.
+      - def:
+          name: paste
+          access: public
+          args: [[src, ref<Picture>], [left, i32], [top, i32], [zoom, i32]]
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, src.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, src.width] }
+                      body:
+                        - decl: [rgba, i64, { call: [src.color, col, row] }]
+                        - if: [{ gt: [{ band: [rgba, 255] }, 0] }, true]
+                          then:
+                            - call: [<.block, { +: [left, { "*": [col, zoom] }] }, { +: [top, { "*": [row, zoom] }] }, zoom, { bor: [rgba, 255] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      # Fuellt ein Quadrat der Kantenlaenge `side`.
+      - def:
+          name: block
+          access: public
+          args: [[left, i32], [top, i32], [side, i32], [rgba, i64]]
+          body:
+            - decl: [row, i32, top]
+            - while:
+                condition: { lt: [row, { +: [top, side] }] }
+                body:
+                  - decl: [col, i32, left]
+                  - while:
+                      condition: { lt: [col, { +: [left, side] }] }
+                      body:
+                        - call: [<.put, col, row, rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]

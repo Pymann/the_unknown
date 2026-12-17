@@ -1,0 +1,24 @@
+# Asset-Werkzeug: bringt Asset-Sets (KI-Sheets, Tilesheets, Ordner mit
+# geschnittenen Bildern) pixelgenau auf die Kachelgroesse des Spiels.
+# Beschreibung und Beispiele: doc/spec/asset_prep.md.
+#
+#   aiml src/tools/asset_prep_main.aiml -- sheet.png --out /tmp/set --names namen.txt
+#   aiml src/tools/asset_prep_main.aiml -- ordner/ --palette assets/map --pixel 1
+#
+# Ergebnis je Eingabe in <out>/<stamm>/: ein PNG je Objekt oder Kachel,
+# manifest.json (Groessen, Kachel-Fussabdruck, Naht-Wert) und vorschau.png.
+
+- import: "src/shared/assetprep/asset_prep.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [options, PrepOptions]
+      - call: [sys.arg_dump, options]
+      - decl: [prep, ptr<AssetPrep>, { new: AssetPrep }]
+      - decl: [code, i32, { call: [prep.run, options] }]
+      - if: [{ neq: [code, 0] }, true]
+        then:
+          - print: ["Fehler: ${prep.error}"]
+      - return: code

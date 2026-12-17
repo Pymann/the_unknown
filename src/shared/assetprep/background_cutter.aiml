@@ -1,0 +1,400 @@
+# BackgroundCutter: macht den Hintergrund eines Asset-Bilds durchsichtig
+# (doc/spec/asset_prep.md §2).
+#
+#   Hat das Bild am Rand schon Transparenz, ist alles mit Alpha < 128
+#   Hintergrund; dazu kommen halb durchsichtige Pixel in Hintergrundfarbe, die
+#   daran haengen (weiche Schatten frueherer Freistellungen).  Sonst ist die Hintergrundfarbe der Median des
+#   Randes; von dort waechst eine Flutfuellung in alle Pixel, die nahe an
+#   dieser Farbe liegen (`tolerance`, 0 = aus der Streuung des Randes) und
+#   sich vom Nachbarn nur wenig unterscheiden (`step`).  Die zweite Bedingung
+#   haelt die Fuellung an Umrisslinien auf: dunkle Stellen im Inneren eines
+#   Objekts bleiben stehen, auch wenn der Hintergrund dunkel ist.
+#   Bei einer satten Schluesselfarbe (Magenta, Gruen) faellt `step` weg, und
+#   ein Saum aus eingefaerbten Pixeln am Rand der Objekte wird mit entfernt
+#   (`spill` Ringe).
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+
+- class:
+    name: BackgroundCutter
+    members:
+      - [tolerance, i32, 0, { access: public }]
+      - [step,      i32, 24, { access: public }]
+      - [spill,     i32, 2, { access: public }]
+      # 0 = nur den Alphakanal haerten, keine Farbe freistellen (Bodenkacheln).
+      - [flood,     i32, 1, { access: public }]
+      # Ergebnis des letzten `cut`: Hintergrundfarbe, gewaehlte Toleranz,
+      # 1 = satte Schluesselfarbe, 1 = nur Alphakanal benutzt.
+      - [key,       i64, 0, { access: public }]
+      - [used_tolerance, i32, 0, { access: public }]
+      - [keyed,     i32, 0, { access: public }]
+      - [by_alpha,  i32, 0, { access: public }]
+    methods:
+      # Setzt Alpha im Bild: 0 = Hintergrund, 255 = Objekt.
+      - def:
+          name: cut
+          access: public
+          args: [[pic, ref<Picture>]]
+          body:
+            - set: [<.by_alpha, 0]
+            - set: [<.keyed, 0]
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - if: [{ eq: [<.flood, 0] }, true]
+              then:
+                - set: [<.by_alpha, 1]
+                - decl: [spot, i32, 0]
+                - while:
+                    condition: { lt: [spot, { "*": [wide, high] }] }
+                    body:
+                      - decl: [value, i32, 255]
+                      - if: [{ lt: [{ call: [<.alpha_at, pic, spot] }, 128] }, true]
+                        then:
+                          - set: [value, 0]
+                      - idx: [pic.pixels, { +: [{ "*": [spot, 4] }, 3] }, value]
+                      - set: [spot, { +: [spot, 1] }]
+                - return: null
+            - decl: [ring, list<i32>, { call: [<.border, pic] }]
+            # Durchsichtiger Rand: Alpha entscheidet.
+            - decl: [clear, i32, 0]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, ring.len] }
+                body:
+                  - if: [{ lt: [{ call: [<.alpha_at, pic, { at: [ring, pos] }] }, 128] }, true]
+                    then:
+                      - set: [clear, { +: [clear, 1] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - if: [{ ge: [{ "*": [clear, 2] }, ring.len] }, true]
+              then:
+                - set: [<.by_alpha, 1]
+            # Hintergrundfarbe = Median des Randes je Kanal.
+            - decl: [key_r, i32, { call: [<.median, pic, ring, 0] }]
+            - decl: [key_g, i32, { call: [<.median, pic, ring, 1] }]
+            - decl: [key_b, i32, { call: [<.median, pic, ring, 2] }]
+            - set: [<.key, { bor: [{ shl: [{ cast: [key_r, i64] }, 24] }, { bor: [{ shl: [{ cast: [key_g, i64] }, 16] }, { bor: [{ shl: [{ cast: [key_b, i64] }, 8] }, 255] }] }] }]
+            - decl: [top, i32, { call: [int_max, key_r, { call: [int_max, key_g, key_b] }] }]
+            - decl: [low, i32, { call: [int_min, key_r, { call: [int_min, key_g, key_b] }] }]
+            - if: [{ and: [{ ge: [{ -: [top, low] }, 100] }, { eq: [<.by_alpha, 0] }] }, true]
+              then:
+                - set: [<.keyed, 1]
+            # Toleranz aus der Streuung des Randes (90. Perzentil * 1,5, mindestens 30).
+            - decl: [limit, i32, <.tolerance]
+            - if: [{ le: [limit, 0] }, true]
+              then:
+                - decl: [spread, list<i32>, []]
+                - set: [pos, 0]
+                - while:
+                    condition: { lt: [pos, ring.len] }
+                    body:
+                      - call: [spread.push, { call: [<.distance, pic, { at: [ring, pos] }, <.key] }]
+                      - set: [pos, { +: [pos, 1] }]
+                - call: [spread.sort]
+                - decl: [p90, i32, { at: [spread, { "/": [{ "*": [spread.len, 9] }, 10] }] }]
+                - set: [limit, { call: [int_max, 30, { "/": [{ "*": [p90, 3] }, 2] }] }]
+            - set: [<.used_tolerance, limit]
+            # Flutfuellung vom Rand.
+            - decl: [back, buffer<u8>]
+            - decl: [cells, i32, { "*": [wide, high] }]
+            - if: [{ lt: [cells, 1] }, true]
+              then:
+                - set: [cells, 1]
+            - call: [back.alloc, cells]
+            - call: [back.zero]
+            - decl: [queue, list<i32>, []]
+            - if: [{ eq: [<.by_alpha, 1] }, true]
+              then:
+                - decl: [spot, i32, 0]
+                - while:
+                    condition: { lt: [spot, cells] }
+                    body:
+                      - if: [{ lt: [{ call: [<.alpha_at, pic, spot] }, 128] }, true]
+                        then:
+                          - idx: [back, spot, 1]
+                          - call: [queue.push, spot]
+                      - set: [spot, { +: [spot, 1] }]
+            - set: [pos, 0]
+            - while:
+                condition: { and: [{ lt: [pos, ring.len] }, { eq: [<.by_alpha, 0] }] }
+                body:
+                  - decl: [cell, i32, { at: [ring, pos] }]
+                  - if: [{ and: [{ eq: [{ cast: [{ at: [back, cell] }, i32] }, 0] }, { le: [{ call: [<.distance, pic, cell, <.key] }, limit] }] }, true]
+                    then:
+                      - idx: [back, cell, 1]
+                      - call: [queue.push, cell]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [head, i32, 0]
+            - decl: [nearby, list<i32>, [1, 0, -1, 0, 0, 1, 0, -1]]
+            - while:
+                condition: { lt: [head, queue.len] }
+                body:
+                  - decl: [cell, i32, { at: [queue, head] }]
+                  - set: [head, { +: [head, 1] }]
+                  - decl: [col, i32, { "%": [cell, wide] }]
+                  - decl: [row, i32, { "/": [cell, wide] }]
+                  - decl: [way, i32, 0]
+                  - while:
+                      condition: { lt: [way, 8] }
+                      body:
+                        - decl: [n_col, i32, { +: [col, { at: [nearby, way] }] }]
+                        - decl: [n_row, i32, { +: [row, { at: [nearby, { +: [way, 1] }] }] }]
+                        - set: [way, { +: [way, 2] }]
+                        - if: [{ and: [{ ge: [n_col, 0] }, { ge: [n_row, 0] }, { lt: [n_col, wide] }, { lt: [n_row, high] }] }, true]
+                          then:
+                            - decl: [next, i32, { +: [{ "*": [n_row, wide] }, n_col] }]
+                            - if: [{ eq: [{ cast: [{ at: [back, next] }, i32] }, 0] }, true]
+                              then:
+                                - if: [{ call: [<.joins, pic, cell, next, limit] }, true]
+                                  then:
+                                    - idx: [back, next, 1]
+                                    - call: [queue.push, next]
+            # Saum aus Schluesselfarbe entfernen.
+            - if: [{ eq: [<.keyed, 1] }, true]
+              then:
+                - decl: [lap, i32, 0]
+                - while:
+                    condition: { lt: [lap, <.spill] }
+                    body:
+                      - call: [<.despill, pic, back]
+                      - set: [lap, { +: [lap, 1] }]
+            # Alpha setzen.
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, { "*": [wide, high] }] }
+                body:
+                  - decl: [value, i32, 255]
+                  - if: [{ eq: [{ cast: [{ at: [back, cell] }, i32] }, 1] }, true]
+                    then:
+                      - set: [value, 0]
+                  - idx: [pic.pixels, { +: [{ "*": [cell, 4] }, 3] }, value]
+                  - set: [cell, { +: [cell, 1] }]
+
+      # Darf die Fuellung von `cell` nach `next`?
+      - def:
+          name: joins
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32], [next, i32], [limit, i32]]
+          return: bool
+          body:
+            # Mit Alphakanal: nur halb durchsichtige Pixel in Hintergrundfarbe
+            # (weiche Schatten-Reste); deckende Pixel bleiben immer.
+            - if: [{ eq: [<.by_alpha, 1] }, true]
+              then:
+                - if: [{ ge: [{ call: [<.alpha_at, pic, next] }, 250] }, true]
+                  then:
+                    - return: false
+                - return: { le: [{ call: [<.distance, pic, next, <.key] }, limit] }
+            - if: [{ eq: [<.keyed, 1] }, true]
+              then:
+                - if: [{ le: [{ call: [<.distance, pic, next, <.key] }, limit] }, true]
+                  then:
+                    - return: true
+                - return: { call: [<.same_hue, pic, next] }
+            - if: [{ gt: [{ call: [<.distance, pic, next, <.key] }, limit] }, true]
+              then:
+                - return: false
+            - decl: [diff, i32, 0]
+            - decl: [chan, i32, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - decl: [one, i32, { cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, chan] }] }, i32] }]
+                  - decl: [two, i32, { cast: [{ at: [pic.pixels, { +: [{ "*": [next, 4] }, chan] }] }, i32] }]
+                  - set: [diff, { +: [diff, { call: [int_abs, { -: [one, two] }] }] }]
+                  - set: [chan, { +: [chan, 1] }]
+            - return: { le: [diff, <.step] }
+
+      # Ein Ring: Objektpixel neben dem Hintergrund, die deutlich nach der
+      # Schluesselfarbe getoent sind, werden Hintergrund.
+      - def:
+          name: despill
+          access: private
+          args: [[pic, ref<Picture>], [back, buffer<u8>]]
+          body:
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - decl: [found, list<i32>, []]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, { "*": [wide, high] }] }
+                body:
+                  - if: [{ eq: [{ cast: [{ at: [back, cell] }, i32] }, 0] }, true]
+                    then:
+                      - if: [{ and: [{ call: [<.touches, back, cell, wide, high] }, { call: [<.tinted, pic, cell] }] }, true]
+                        then:
+                          - call: [found.push, cell]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, found.len] }
+                body:
+                  - idx: [back, { at: [found, pos] }, 1]
+                  - set: [pos, { +: [pos, 1] }]
+
+      - def:
+          name: touches
+          access: private
+          args: [[back, buffer<u8>], [cell, i32], [wide, i32], [high, i32]]
+          return: bool
+          body:
+            - decl: [col, i32, { "%": [cell, wide] }]
+            - decl: [row, i32, { "/": [cell, wide] }]
+            - if: [{ and: [{ gt: [col, 0] }, { eq: [{ cast: [{ at: [back, { -: [cell, 1] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - if: [{ and: [{ lt: [col, { -: [wide, 1] }] }, { eq: [{ cast: [{ at: [back, { +: [cell, 1] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - if: [{ and: [{ gt: [row, 0] }, { eq: [{ cast: [{ at: [back, { -: [cell, wide] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - if: [{ and: [{ lt: [row, { -: [high, 1] }] }, { eq: [{ cast: [{ at: [back, { +: [cell, wide] }] }, i32] }, 1] }] }, true]
+              then:
+                - return: true
+            - return: false
+
+      # Getoent: die starken Kanaele der Schluesselfarbe liegen deutlich ueber
+      # den schwachen (Magenta: min(R, B) - G >= 40 und >= 35 % der Helligkeit).
+      - def:
+          name: tinted
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32]]
+          return: bool
+          body:
+            - decl: [strong, i32, 255]
+            - decl: [weak, i32, 0]
+            - decl: [peak, i32, 0]
+            - decl: [chan, i32, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - decl: [value, i32, { cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, chan] }] }, i32] }]
+                  - decl: [keyval, i32, { cast: [{ band: [{ shr: [<.key, { -: [24, { "*": [chan, 8] }] }] }, 255] }, i32] }]
+                  - if: [{ ge: [keyval, 128] }, true]
+                    then:
+                      - set: [strong, { call: [int_min, strong, value] }]
+                    else:
+                      - set: [weak, { call: [int_max, weak, value] }]
+                  - set: [peak, { call: [int_max, peak, value] }]
+                  - set: [chan, { +: [chan, 1] }]
+            - decl: [gap, i32, { -: [strong, weak] }]
+            - return: { and: [{ ge: [gap, 40] }, { ge: [{ "*": [gap, 100] }, { "*": [peak, 35] }] }] }
+
+      # Gleicher Farbton wie die Schluesselfarbe, nur dunkler oder blasser
+      # (Schatten auf Magenta): Buntanteil zeigt in dieselbe Richtung
+      # (cos^2 >= 0,99) und ist kraeftig genug.  Lila Kristalle (R und B
+      # deutlich verschieden) bleiben stehen.
+      - def:
+          name: same_hue
+          access: public
+          args: [[pic, ref<Picture>], [cell, i32]]
+          return: bool
+          body:
+            - decl: [low, i32, 255]
+            - decl: [key_low, i32, 255]
+            - decl: [chan, i32, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - set: [low, { call: [int_min, low, { cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, chan] }] }, i32] }] }]
+                  - set: [key_low, { call: [int_min, key_low, { call: [<.key_channel, chan] }] }]
+                  - set: [chan, { +: [chan, 1] }]
+            - decl: [dot, i64, 0]
+            - decl: [own, i64, 0]
+            - decl: [theirs, i64, 0]
+            - decl: [peak, i32, 0]
+            - set: [chan, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - decl: [mine, i64, { cast: [{ -: [{ cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, chan] }] }, i32] }, low] }, i64] }]
+                  - decl: [keys, i64, { cast: [{ -: [{ call: [<.key_channel, chan] }, key_low] }, i64] }]
+                  - set: [dot, { +: [dot, { "*": [mine, keys] }] }]
+                  - set: [own, { +: [own, { "*": [mine, mine] }] }]
+                  - set: [theirs, { +: [theirs, { "*": [keys, keys] }] }]
+                  - set: [peak, { call: [int_max, peak, { cast: [mine, i32] }] }]
+                  - set: [chan, { +: [chan, 1] }]
+            - if: [{ lt: [peak, 24] }, true]
+              then:
+                - return: false
+            - return: { ge: [{ "*": [{ "*": [dot, dot] }, 100] }, { "*": [{ "*": [own, theirs] }, 99] }] }
+
+      - def:
+          name: key_channel
+          access: public
+          args: [[chan, i32]]
+          return: i32
+          body:
+            - return: { cast: [{ band: [{ shr: [<.key, { -: [24, { "*": [chan, 8] }] }] }, 255] }, i32] }
+
+      # Abstand (euklidisch, gerundet) einer Zelle zur Farbe `rgba`.
+      - def:
+          name: distance
+          access: public
+          args: [[pic, ref<Picture>], [cell, i32], [rgba, i64]]
+          return: i32
+          body:
+            - decl: [sum, i32, 0]
+            - decl: [chan, i32, 0]
+            - while:
+                condition: { lt: [chan, 3] }
+                body:
+                  - decl: [value, i32, { cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, chan] }] }, i32] }]
+                  - decl: [keyval, i32, { cast: [{ band: [{ shr: [rgba, { -: [24, { "*": [chan, 8] }] }] }, 255] }, i32] }]
+                  - decl: [diff, i32, { -: [value, keyval] }]
+                  - set: [sum, { +: [sum, { "*": [diff, diff] }] }]
+                  - set: [chan, { +: [chan, 1] }]
+            - return: { cast: [{ call: [math.sqrt, { cast: [sum, f64] }] }, i32] }
+
+      - def:
+          name: alpha_at
+          access: private
+          args: [[pic, ref<Picture>], [cell, i32]]
+          return: i32
+          body:
+            - return: { cast: [{ at: [pic.pixels, { +: [{ "*": [cell, 4] }, 3] }] }, i32] }
+
+      # Zellen der aeussersten zwei Ringe (Index row * width + col).
+      - def:
+          name: border
+          access: private
+          args: [[pic, ref<Picture>]]
+          return: list<i32>
+          body:
+            - decl: [out, list<i32>, []]
+            - decl: [wide, i32, pic.width]
+            - decl: [high, i32, pic.height]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, high] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, wide] }
+                      body:
+                        - if: [{ or: [{ lt: [row, 2] }, { lt: [col, 2] }, { ge: [row, { -: [high, 2] }] }, { ge: [col, { -: [wide, 2] }] }] }, true]
+                          then:
+                            - call: [out.push, { +: [{ "*": [row, wide] }, col] }]
+                            - set: [col, { +: [col, 1] }]
+                          else:
+                            - set: [col, { -: [wide, 2] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: out
+
+      - def:
+          name: median
+          access: private
+          args: [[pic, ref<Picture>], [ring, list<i32>], [chan, i32]]
+          return: i32
+          body:
+            - decl: [values, list<i32>, []]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, ring.len] }
+                body:
+                  - call: [values.push, { cast: [{ at: [pic.pixels, { +: [{ "*": [{ at: [ring, pos] }, 4] }, chan] }] }, i32] }]
+                  - set: [pos, { +: [pos, 1] }]
+            - call: [values.sort]
+            - return: { at: [values, { "/": [values.len, 2] }] }
