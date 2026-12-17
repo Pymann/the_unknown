@@ -56,6 +56,9 @@ flowchart LR
 | `--names` | – | Textdatei, ein Name je Zeile (`#` = Kommentar), Lesereihenfolge |
 | `--zoom` | 2 | Vergroesserung der Vorschau |
 | `--ignore-alpha` | 0 | 1 = Alphakanal der Quelle verwerfen, Hintergrund nur nach Farbe |
+| `--pocket` | 8 | eingeschlossene Flaechen in Hintergrundfarbe ab so vielen Quellpixeln freistellen (nur heller Grund oder Schluesselfarbe); 0 = aus |
+| `--boxes` | – | Textdatei mit Rahmen `name x y breite hoehe` (Quellpixel) statt Objektsuche |
+| `--fringe` | 3 | Ringe Saum an weichen Kanten entfernen bzw. entmischen (flood-Fall); 0 = aus |
 
 Namen werden klein geschrieben, alles ausser `a-z 0-9 _ -` wird `_` (keine
 Pfade aus Namen).  Ohne Namensliste heissen die Teile `<stamm>_00`, `_01` …
@@ -76,6 +79,19 @@ Drei Faelle, im Protokoll als `background`:
   Rand, solange die Farbe nahe am Median des Randes liegt **und** der Sprung
   zum Nachbarn hoechstens `step` ist.  Der zweite Teil haelt an Umrisslinien
   an: das dunkle Innere einer Hoehle bleibt stehen.
+- **Taschen** – eingeschlossene Flaechen in Hintergrundfarbe (zwischen
+  Zaunstaeben, in Takelage, im Torbogen) erreicht die Flutfuellung vom Rand
+  nicht.  Bei hellem Grund oder Schluesselfarbe waechst von jedem Pixel nahe
+  der Hintergrundfarbe (Abstand <= Toleranz/2) eine eigene Fuellung nach
+  denselben Regeln; ab `pocket` Quellpixeln wird sie Hintergrund.
+- **Saum** (FringeCleaner, nur flood) – weiche Kanten bestehen aus
+  Mischpixeln P = a·F + (1-a)·K aus Objektfarbe F und Hintergrund K; auf
+  weissem Grund bleibt sonst ein heller Rand stehen.  Fuer jedes Objektpixel
+  am Hintergrund ist F das Innenpixel im 5x5-Fenster mit dem groessten
+  Abstand zu K, a die Projektion von P-K auf F-K.  a < 1/2: Pixel faellt weg;
+  sonst wird es entmischt (P' = K + (P-K)/a).  Das laeuft `fringe` Ringe nach
+  innen.  Randpixel ohne Innenpixel daneben (duenne Linien) fallen nur weg,
+  wenn sie naeher als 2,5 x Toleranz an K liegen.
 - **none** – im Modus `tiles`: Bodenkacheln sind randlos deckend, es wird nur
   der Alphakanal gehaertet.
 
@@ -163,6 +179,8 @@ vor dem Auffuellen.
 4x-Pseudozufallsbild (und keins in einem leeren), pixelgenau ohne
 Mischfarben, Magenta mit Schatten und lila Kristall, dunkler Grund mit dunklem
 Inneren, Objekte (getrennt / Fuss am Baum / Krume weg, Lesereihenfolge),
+weisse Taschen, Saum auf Weiss (wegfallen und entmischen, `fringe 0`),
+Sheet ohne Raster (`test/fixtures/asset_prep_no_grid.png`, frueher Absturz),
 Palette (helles Gras wird dunkles Gras), ganzer Lauf mit Namensliste
 (inklusive `../`), Auffuellen unten mittig, Protokoll, Vorschau, Naht-Wert
 und falsche Eingaben.

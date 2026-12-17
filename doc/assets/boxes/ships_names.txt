@@ -1,0 +1,12 @@
+ship_galleon
+ship_ghost
+ship_warship
+ship_cog
+ship_sloop
+wreck_large
+wreck_hull
+wreck_bow
+wreck_mast
+wreck_ribs
+wreck_planks
+wreck_debris
