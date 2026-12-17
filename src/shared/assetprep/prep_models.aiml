@@ -33,6 +33,9 @@
       # Vergroesserung der Vorschau.
       - [zoom, i32, 2]
       - [given, list<string>, []]
+      # 1 = Alphakanal der Quelle verwerfen (kaputte Freistellung mit
+      # Loechern), Hintergrund nur nach Farbe bestimmen.
+      - [ignore_alpha, i32, 0]
 
 - model:
     name: PrepItem

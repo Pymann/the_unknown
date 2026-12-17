@@ -229,7 +229,71 @@
     members:
       # Anteil Objektpixel im Block, ab dem das Zielpixel deckt (Prozent).
       - [cover, i32, 50, { access: public }]
+      # 1 = durchsichtige Stellen, die nicht mit dem Rand verbunden sind
+      # (Loecher im Objekt), mit der Objektfarbe ihres Blocks fuellen.
+      - [fill_enclosed, i32, 1, { access: public }]
     methods:
+      # Flutet die Durchsicht vom Bildrand aus; was davon nicht erreicht wird
+      # und im Block Objektfarbe hatte, wird deckend.
+      - def:
+          name: fill_inside
+          access: public
+          args: [[out, ref<Picture>], [known, buffer<u8>]]
+          body:
+            - decl: [wide, i32, out.width]
+            - decl: [high, i32, out.height]
+            - decl: [cells, i32, { "*": [wide, high] }]
+            - decl: [seen, list<i32>, []]
+            - decl: [queue, list<i32>, []]
+            - decl: [cell, i32, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - call: [seen.push, 0]
+                  - decl: [col, i32, { "%": [cell, wide] }]
+                  - decl: [row, i32, { "/": [cell, wide] }]
+                  - if: [{ and: [{ or: [{ eq: [col, 0] }, { eq: [row, 0] }, { eq: [col, { -: [wide, 1] }] }, { eq: [row, { -: [high, 1] }] }] }, { eq: [{ band: [{ call: [out.color, col, row] }, 255] }, 0] }] }, true]
+                    then:
+                      - call: [queue.push, cell]
+                  - set: [cell, { +: [cell, 1] }]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, queue.len] }
+                body:
+                  - idx: [seen, { at: [queue, pos] }, 1]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [head, i32, 0]
+            - decl: [nearby, list<i32>, [1, 0, -1, 0, 0, 1, 0, -1]]
+            - while:
+                condition: { lt: [head, queue.len] }
+                body:
+                  - decl: [here, i32, { at: [queue, head] }]
+                  - set: [head, { +: [head, 1] }]
+                  - decl: [col, i32, { "%": [here, wide] }]
+                  - decl: [row, i32, { "/": [here, wide] }]
+                  - decl: [way, i32, 0]
+                  - while:
+                      condition: { lt: [way, 8] }
+                      body:
+                        - decl: [n_col, i32, { +: [col, { at: [nearby, way] }] }]
+                        - decl: [n_row, i32, { +: [row, { at: [nearby, { +: [way, 1] }] }] }]
+                        - set: [way, { +: [way, 2] }]
+                        - if: [{ and: [{ ge: [n_col, 0] }, { ge: [n_row, 0] }, { lt: [n_col, wide] }, { lt: [n_row, high] }] }, true]
+                          then:
+                            - decl: [next, i32, { +: [{ "*": [n_row, wide] }, n_col] }]
+                            - if: [{ and: [{ eq: [{ at: [seen, next] }, 0] }, { eq: [{ band: [{ call: [out.color, n_col, n_row] }, 255] }, 0] }] }, true]
+                              then:
+                                - idx: [seen, next, 1]
+                                - call: [queue.push, next]
+            - set: [cell, 0]
+            - while:
+                condition: { lt: [cell, cells] }
+                body:
+                  - if: [{ and: [{ eq: [{ at: [seen, cell] }, 0] }, { eq: [{ cast: [{ at: [known, cell] }, i32] }, 1] }] }, true]
+                    then:
+                      - idx: [out.pixels, { +: [{ "*": [cell, 4] }, 3] }, 255]
+                  - set: [cell, { +: [cell, 1] }]
+
       - def:
           name: shrink
           access: public
@@ -305,6 +369,10 @@
                         - set: [col, { +: [col, 1] }]
                   - set: [row, { +: [row, 1] }]
             - call: [<.close_holes, out, known]
+            - call: [<.close_holes, out, known]
+            - if: [{ eq: [<.fill_enclosed, 1] }, true]
+              then:
+                - call: [<.fill_inside, out, known]
             - return: out
 
       - def:
