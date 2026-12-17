@@ -1,0 +1,39 @@
+# The provider contract preserves the current Claude wire format and response.
+- import: "src/server/ai/ai_fetch.aiml"
+
+- def:
+    name: verify_provider
+    args: [[provider, ref<TextProvider>]]
+    return: i32
+    body:
+      - if: [{ neq: [{ call: [provider.endpoint] }, "https://api.anthropic.com/v1/messages"] }, true]
+        then: [{ return: 1 }]
+      - decl: [job, ClaudeJob]
+      - set: [job.stable, "Canonical rules"]
+      - set: [job.context, "NPC at the mill"]
+      - set: [job.memory, "Player met NPC"]
+      - set: [job.schema_json, "{}"]
+      - set: [job.job, "generate quest"]
+      - decl: [wire, string, { call: [provider.request, job] }]
+      - if: [{ eq: [{ call: [wire.contains, "Canonical rules"] }, 0] }, true]
+        then: [{ return: 2 }]
+      - if: [{ eq: [{ call: [wire.contains, "Player met NPC"] }, 0] }, true]
+        then: [{ return: 3 }]
+      - decl: [head, string, { call: [provider.header_lines, job.model] }]
+      - if: [{ eq: [{ call: [head.contains, "x-api-key: fixture-only"] }, 0] }, true]
+        then: [{ return: 4 }]
+      - decl: [result, ClaudeResult, { call: [provider.evaluate, 200, '{"content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","usage":{"input_tokens":11,"output_tokens":5}}', 1] }]
+      - if: [{ or: [{ neq: [result.state, "ok"] }, { neq: [result.json, "{}"] }, { neq: [result.usage.input_tokens, 11] }] }, true]
+        then: [{ return: 5 }]
+      - set: [result, { call: [provider.evaluate, 401, "{}", 1] }]
+      - if: [{ neq: [result.state, "key"] }, true]
+        then: [{ return: 6 }]
+      - return: 0
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [client, ptr<ClaudeClient>, { new: ClaudeClient }]
+      - set: [client.key, "fixture-only"]
+      - return: { call: [verify_provider, client] }
