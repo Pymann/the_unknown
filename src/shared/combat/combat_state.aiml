@@ -5,6 +5,10 @@
 # 1 Streifer (schwach), 2 normal, 3 kritisch (stark).  Jeder Treffer verbraucht
 # einen Vorrat seiner Art.  Leerer Treffer- oder Kritisch-Vorrat: besiegt.
 # Leerer Streifer-Vorrat: der Enemy flieht, ohne Reward.
+# Haelt ein Gegner, der mehr als einen kritischen Treffer aushaelt, nur noch
+# einen aus (Kritisch-Vorrat 1), ist er bei jedem weiteren Treffer besiegt,
+# gleich welcher Art (Nikolai, 17.12.2026).  Bei Kritisch-Vorrat 1 von Anfang
+# an gilt das nicht.
 #
 # AttackCharge: nach jedem Schlag leer, laedt pro Takt nach.  Wer vor dem
 # vollen Laden schlaegt, schlaegt schwaecher; wie stark das die Chance senkt,
@@ -43,6 +47,11 @@
           body:
             - if: [{ neq: [<.end, 0] }, true]
               then:
+                - return: <.end
+            - if: [{ and: [{ gt: [kind, 0] }, { eq: [<.critical, 1] }, { gt: [<.critical_max, 1] }] }, true]
+              then:
+                - set: [<.critical, 0]
+                - set: [<.end, 1]
                 - return: <.end
             - if: [{ and: [{ eq: [kind, 1] }, { gt: [<.streaks, 0] }] }, true]
               then:
