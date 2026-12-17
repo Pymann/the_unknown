@@ -20,7 +20,8 @@ Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen 
 - Sechs Skill-Domänen: **Kampfskills, Beschwörung, Elementares, Glaube, Okkultes, Verwandlung.**
 - Statistische Skill-Verteilungen bleiben erhalten; die KI soll darüber hinaus neue, thematisch sinnvolle Skills erfinden.
 - Skills werden durch Benutzung stärker und können sich mechanisch und grafisch weiterentwickeln (z. B. Feuerball erhält eine Explosion und eine veränderte Wirkungsfläche).
-- **Jeder Skill hat maximal vier Evolutionsstufen.**
+- Reguläre Skills haben maximal **vier Evolutionsstufen**. Pro Charakter können **bis zu drei Skills gleichzeitig** als Ultimate gewählt werden und sich bis **Stufe VI** entwickeln.
+- Die Ultimate-Auswahl lässt sich jederzeit ändern. Bei Abwahl fällt ein Skill von V oder VI auf seine bisherige Stufe IV zurück. **Stufe V und VI werden vergessen** und müssen bei erneuter Wahl neu erlernt werden.
 - NPC-Lehrer können eine Entwicklungsrichtung vorgeben. Spieler können ihre eigenen Evolutionswege lehren; Schüler entscheiden über die Stärke des Einflusses. Dasselbe Prinzip gilt für Crafting und Harvesting.
 - Kampf basiert auf Trefferarten und Trefferpools, nicht auf einer klassischen Lebenspunkteleiste. Modell A ist der aktuelle Standard, Modell B wird erwogen.
 - Assets werden primär aus einer Datenbank wiederverwendet; fehlende Assets und VFX sollen über PixelLab ergänzt werden.
@@ -1055,7 +1056,9 @@ Puzzle Curator registriert abstrahiertes Template, Zustandsgraph, erforderliche 
 
 Ein Skill wird durch Anwendung stärker. Die Entwicklung kann sowohl Stärke, Trefferwahrscheinlichkeiten und Reichweite als auch neue qualitative Mechaniken, Wirkungsfläche und Grafik betreffen.
 
-**Zählweise für den Entwurf.** Die Grundform zählt als Stufe 0. Auf einem Entwicklungspfad folgen höchstens die Stufen I bis IV. Ein Pfad kann früher enden. Mehrere Varianten derselben Stufe sind Alternativen. Übung, ein Lehrerwechsel und grafische Korrekturen verbrauchen keine Stufe und setzen die Zählung auch nicht zurück.
+**Zählweise für den Entwurf.** Die Grundform zählt als Stufe 0. Regulär folgen I bis IV. Die Wahl zum Ultimate eröffnet zusätzlich V und VI. Jede Stufe muss einzeln erlernt werden. Ein Pfad kann früher enden. Mehrere Varianten derselben Stufe sind Alternativen. Übung, ein Lehrerwechsel und grafische Korrekturen verbrauchen keine Stufe und setzen die Zählung auch nicht zurück.
+
+**Ultimate wechseln.** Wer bereits drei Ultimates hat, kann in einem Schritt einen Skill abwählen und einen anderen auswählen. Der neue Ultimate behält seinen eigenen Entwicklungsstand. Beim abgewählten Skill bleiben bis einschließlich IV der gewählte Zweig und seine Effekte erhalten. Auch wer früher wechselt, gewinnt dadurch keine Stufe. Die Auswahl der anderen Skills bleibt unverändert.
 
 ### 16.1 Zwei Entwicklungsebenen (Vorschlag)
 
@@ -1074,7 +1077,7 @@ flowchart TD
     U --> H[("Skill Usage Profile")]
     M --> D{"Evolution-Meilenstein erreicht?"}
     D -->|Nein| A
-    D -->|Ja| L{"Stufe unter IV?"}
+    D -->|Ja| L{"Unter der Grenze von IV bzw. VI als Ultimate?"}
     L -->|Nein| A
     L -->|Ja| R["Evolution Request"]
     H & R --> CB["Evolution Context Builder"]
@@ -1085,12 +1088,12 @@ flowchart TD
     EB --> V["Semantic, Combat und Balance Validation"]
     V --> AU["VFX und Asset Resolver"] --> CU["Skill Curator"]
     CU --> DB[("Global Skill Registry")]
-    CU --> W{"Wahl bestätigt, Ausgangsversion aktuell und Folgestufe höchstens IV?"}
+    CU --> W{"Wahl bestätigt, Stand aktuell und nächste Stufe noch erlaubt?"}
     W -->|Ja| I["Persönliche Skill-Variante übernehmen"] --> P --> A
     W -->|Nein| A
 ```
 
-Der Nutzungs-Tracker kann relevante Einsätze von absichtlichem Farming unterscheiden (z. B. folgenlose Wiederholungen gegen eine Wand). Offen bleibt, wie viel Übung ein Meilenstein erfordert, wie der Server gezieltes Farming erkennt und welche Verbesserungen durch Übung auf Stufe IV noch möglich sind.
+Der Nutzungs-Tracker kann relevante Einsätze von absichtlichem Farming unterscheiden (z. B. folgenlose Wiederholungen gegen eine Wand). Offen bleibt, wie viel Übung ein Meilenstein erfordert, wie der Server gezieltes Farming erkennt und welche Verbesserungen durch Übung an der jeweiligen Obergrenze noch möglich sind.
 
 ### 16.2 Usage Profile statt vollständigem Kampflog
 
@@ -1116,9 +1119,15 @@ flowchart TD
     E --> B["IV · Brandfläche am Einschlagort"]
     E --> W["IV · Wärme-Buff bei einem Treffer"]
     P --> G["IV · Glutspur entlang der Flugbahn"]
+    B -->|Als Ultimate trainiert| V["V · Wachsender Feuerring"]
+    V -->|Weiter trainiert| VI["VI · Zweite Flammenwelle"]
+    V -.->|Abwahl| B
+    VI -.->|Abwahl| B
 ```
 
-Im Beispiel wählt der Spieler auf Stufe IV nach der Explosion entweder die Brandfläche oder den Wärme-Buff. Damit endet dieser Pfad. Schon auf Stufe III verändert die Explosion die Wirkungsfläche und erfordert gegebenenfalls neue VFX. Die Zweige veranschaulichen mögliche Entwicklungen. Eine Explosion muss mit dem Trefferpoolmodell und einer klar definierten Trefferauflösung pro Ziel funktionieren.
+Im Beispiel wählt der Spieler auf Stufe IV nach der Explosion entweder die Brandfläche oder den Wärme-Buff. Der gezeigte Ultimate-Zweig baut auf der Brandfläche auf. Wechselt der Spieler auf VI vom Feuerball zum Schutzsegen, behält der Feuerball seine Brandfläche samt passender Grafik. Feuerring und zweite Flammenwelle gehen verloren. Wählt er den Feuerball erneut, beginnt er bei IV und erarbeitet V und VI neu. Auch andere Zweige können sich als Ultimate weiterentwickeln.
+
+Alle Varianten sind Beispiele. Für Explosion und Flammenwellen muss das Trefferpoolmodell festlegen, wie oft jedes Ziel getroffen werden kann. Die VFX müssen zur jeweils aktiven Wirkungsfläche passen.
 
 Weitere Beispiele: Schwerthieb → Rundumtechnik; Wolfsbeschwörung → Begleiter mit verändertem Jagdverhalten; Schutzsegen → Aura; Geisterblick → Erinnerungen wahrnehmen; Verwandlung → neue Sinne oder Bewegung. Ungewöhnliche Entwicklungen brauchen eine thematisch und mechanisch nachvollziehbare Verbindung.
 
@@ -1435,6 +1444,7 @@ Für wiederholte Konflikte gilt eine feste Zahl von Versuchen. Danach bleibt der
 |---|---|---|
 | Modell A oder B, Brand und Flächenwirkung | Ein Brandtick könnte nach einem kritischen Treffer sofort den Kampf entscheiden. | A als Vergleich behalten. Brand zunächst als zeitweiligen Zustand ohne eigenen Treffer testen. Für B dieselben Begegnungen mit beiden Profilen auswerten, etwa Kampfdauer, Fluchtanteil und Einfluss der Trefferreihenfolge. Erst danach Pools ändern. |
 | Lernen durch Benutzung | Flächenangriffe mit zehn Zielen liefern zehnmal so viel Übung. Die stärkste Variante wird auch am schnellsten stärker. | Meisterschaft zunächst einmal pro sinnvoller Anwendung begrenzen. Fortschritt pro Spielstunde und Schule mit Einzelziel und Fläche vergleichen. |
+| Ultimate jederzeit wechseln | Schneller Wechsel könnte Abklingzeiten zurücksetzen oder alte Kräfte wiederherstellen. | Vorschlag für den Test ist, laufende Abklingzeiten beim Wechsel zu erhalten. Über das Verhalten bereits ausgelöster Projektile, Beschwörungen und Buffs beim Wechsel noch entscheiden. |
 | Lehrer, Clans und Gilden | Eine verbreitete Lehre verdrängt andere Wege. Ein Gildenaustritt könnte rückwirkend den Charakter entwerten. | Einfluss freiwillig und begrenzt. Bereits Erlerntes bleibt erhalten, Zugriff auf neue geschützte Lektionen endet. Verfügbare Spezialisierungen, Gebühren und Weitergabe durch Schüler bleiben zu klären. |
 | Crafting und Harvesting | Kombinationen aus Ertragsbonus, Zerlegen und Wiederherstellen erzeugen unbegrenzt Material. | Vollständige Produktionsketten samt Nebenprodukten, Verschleiß und Erntezeiten prüfen. Zwei gleichzeitige Nutzer des letzten Vorkommens dürfen die verfügbare Menge zusammen nicht überschreiten. |
 | Rätsel, Zufalls-Skills und Kooperation | Es gibt einen theoretischen Lösungsweg, aber nach Verbrauch eines Gegenstands oder Ausstieg des Partners ist er versperrt. | Von jedem erreichbaren Zustand aus Lösung oder fairen Reset nachweisen. Den Verlust eines Gruppenmitglieds, fehlende Schule und erschöpfte Ressourcen mitprüfen. Bei überschrittenem Suchbudget vereinfachen. |
