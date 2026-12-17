@@ -28,17 +28,6 @@
                   - set: [idx, { +: [idx, 1] }]
 
       - def:
-          name: exit
-          access: public
-          args: [[direction, string], [target, string]]
-          return: ZoneExit
-          body:
-            - decl: [new, ZoneExit]
-            - set: [new.direction, "${direction}"]
-            - set: [new.target_zone_id, "${target}"]
-            - return: new
-
-      - def:
           name: thing
           access: public
           args: [[name, string], [slot, string], [symbol, string], [text, string], [tag, string]]
@@ -59,23 +48,14 @@
           args: [[game, ref<GameUi>]]
           body:
             - call: [<.peoples, game, "data/world/world_bible.yaml"]
-            # Zonen: Nebelfurt, noerdlich davon der Nebelwald (bekannt), sonst Nebel
+            # Zonen: nur der Startort ist bekannt; alles andere ist Nebel, bis der
+            # Held es betritt (Karte eines neuen Charakters: genau eine Zone).
+            # Die Ausgaenge bleiben die des Fragments (Ziele leer), sonst
+            # stuende eine nie betretene Zone als entdeckt auf der Karte.
             - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
             - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
             - call: [game.world_load, ask]
-            - decl: [start, Zone, ask.zone]
-            - call: [start.exits.clear]
-            - call: [start.exits.push, { call: [<.exit, "north", "mist_forest"] }]
-            - call: [start.exits.push, { call: [<.exit, "east", ""] }]
-            - call: [game.zones.push, start]
-            - decl: [forest, Zone]
-            - set: [forest.zone_id, "mist_forest"]
-            - set: [forest.name, "Mist Forest"]
-            - set: [forest.terrain, "forest"]
-            - call: [forest.exits.push, { call: [<.exit, "south", "start_town"] }]
-            - call: [forest.exits.push, { call: [<.exit, "west", ""] }]
-            - call: [forest.exits.push, { call: [<.exit, "north", ""] }]
-            - call: [game.zones.push, forest]
+            - call: [game.zones.push, ask.zone]
             - set: [game.hero.zone_id, "start_town"]
             # Werte nach doc/spec/character_system.md (Startwerte noch offen)
             - set: [game.stats.level, 1]

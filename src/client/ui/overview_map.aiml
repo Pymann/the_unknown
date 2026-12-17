@@ -134,6 +134,24 @@
                   - call: [<.tags.push, tag]
                   - set: [idx, { +: [idx, 1] }]
 
+      # Wie viele Zellen zeigen eine entdeckte Zone (Art 1 oder 3)?  Nebel zaehlt nicht.
+      - def:
+          name: known_count
+          access: public
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.kinds.len] }
+                body:
+                  - decl: [kind, i32, { at: [<.kinds, idx] }]
+                  - if: [{ or: [{ eq: [kind, 1] }, { eq: [kind, 3] }] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
       - def:
           name: has_tag
           access: public
