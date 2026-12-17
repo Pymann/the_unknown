@@ -85,6 +85,9 @@
       - [character_id, string, "", { access: public }]
       # Gedaechtnis des laufenden Auftrags (fuer Tests lesbar)
       - [memory, string, "", { access: public }]
+      # 0 = legacy retry policy; positive = hard dispatch cap for new workflow.
+      - [call_limit, i32, 0]
+      - [calls_sent, i32, 0]
     methods:
       # Liest `ai:` aus der Weltbibel, die Schemas und die Regeln.
       - def:
@@ -350,6 +353,15 @@
                     - call: [<.complete, "template", "", "An earlier fetch is still running."]
                     - return: null
                 - decl: [old, ClaudeResult, { call: [<.line.collect, <.cli, 1] }]
+            - if: [{ and: [{ gt: [<.call_limit, 0] }, { ge: [<.calls_sent, <.call_limit] }] }, true]
+              then:
+                - if: [{ and: [{ eq: [<.repaired, 1] }, { gt: [<.last_error.len, 0] }] }, true]
+                  then:
+                    - decl: [first, string, { at: [<.last_error, 0] }]
+                    - call: [<.complete, "template", "", "Answer invalid: ${first}"]
+                    - return: null
+                - call: [<.complete, "template", "", "Generation dispatch budget exhausted."]
+                - return: null
             - decl: [entry, AiKind, { at: [<.kinds, <.kind_no] }]
             - decl: [req, ClaudeJob]
             - set: [req.model, "${entry.model}"]
@@ -363,6 +375,7 @@
             - set: [req.job, { call: [<.task_text] }]
             - set: [req.input, "${<.job.input}"]
             - set: [req.schema_json, "${entry.schema_json}"]
+            - set: [<.calls_sent, { +: [<.calls_sent, 1] }]
             - call: [<.line.requests, <.cli, req]
             - set: [<.started_ms, now_ms]
             - set: [<.state, 1]
@@ -374,9 +387,35 @@
           args: [[job, ref<AiJob>], [now_ms, i32]]
           return: bool
           body:
+            - return: { call: [<.start_internal, job, now_ms, 0] }
+
+      - def:
+          name: start_bounded
+          access: public
+          args: [[job, ref<AiJob>], [now_ms, i32], [call_cap, i32]]
+          return: bool
+          body:
+            - if: [{ le: [call_cap, 0] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.start_internal, job, now_ms, call_cap] }
+
+      - def:
+          name: dispatch_count
+          access: public
+          return: i32
+          body:
+            - return: <.calls_sent
+
+      - def:
+          name: start_internal
+          args: [[job, ref<AiJob>], [now_ms, i32], [call_cap, i32]]
+          return: bool
+          body:
             - if: [{ neq: [<.state, 0] }, true]
               then:
                 - return: false
+            - set: [<.call_limit, call_cap]
+            - set: [<.calls_sent, 0]
             # Kopie Feld fuer Feld (ein ref-Parameter darf nicht in ein Member)
             - decl: [prof, NpcProfile, job.profile]
             - set: [<.job.profile, prof]
@@ -522,3 +561,4 @@
           access: public
           body:
             - call: [<.line.wait]
+
