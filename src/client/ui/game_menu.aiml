@@ -17,31 +17,31 @@
 
 - prefab:
     name: MenuPanel
-    width: 300
-    height: 268
+    width: 460
+    height: 300
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 300, height: 268 }
-      - { name: menu_title, type: label, pos_x: 12, pos_y: 10, width: 240, height: 16, label: "Menu", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
-      - { name: button_close, type: button, pos_x: 266, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: button_onward, type: button, pos_x: 12, pos_y: 32, width: 86, height: 26, label: "Continue", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
-      - { name: button_save, type: button, pos_x: 104, pos_y: 32, width: 86, height: 26, label: "Save", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
-      - { name: button_graphics, type: button, pos_x: 196, pos_y: 32, width: 92, height: 26, label: "B/W", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
-      - { name: sep_one, type: rect, pos_x: 12, pos_y: 66, width: 276, height: 1, bg_color: 0xE8D9A844 }
-      - { name: title_claude, type: label, pos_x: 12, pos_y: 72, width: 276, height: 10, label: "CLAUDE API KEY (AI DIALOGS)", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: claude_field, type: text_input, pos_x: 12, pos_y: 86, width: 196, height: 24, secret: true, bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
-      - { name: button_claude_ok, type: button, pos_x: 212, pos_y: 86, width: 36, height: 24, label: "OK", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: button_ai_on, type: button, pos_x: 252, pos_y: 86, width: 36, height: 24, label: "ON", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: claude_status, type: label, pos_x: 12, pos_y: 114, width: 276, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: sep_two, type: rect, pos_x: 12, pos_y: 136, width: 276, height: 1, bg_color: 0xE8D9A844 }
-      - { name: title_pixellab, type: label, pos_x: 12, pos_y: 142, width: 276, height: 10, label: "PIXELLAB KEY (GRAPHICS)", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: pixellab_field, type: text_input, pos_x: 12, pos_y: 156, width: 236, height: 24, secret: true, bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
-      - { name: button_pixellab_ok, type: button, pos_x: 252, pos_y: 156, width: 36, height: 24, label: "OK", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: pixellab_status, type: label, pos_x: 12, pos_y: 184, width: 276, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: sep_three, type: rect, pos_x: 12, pos_y: 206, width: 276, height: 1, bg_color: 0xE8D9A844 }
-      - { name: hint_one, type: label, pos_x: 12, pos_y: 212, width: 276, height: 16, label: "Keys stay on this device only.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: hint_two, type: label, pos_x: 12, pos_y: 228, width: 276, height: 16, label: "Empty field + OK removes the key.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: version_label, type: label, pos_x: 12, pos_y: 250, width: 180, height: 10, label: "dev", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: button_guilds, type: button, pos_x: 196, pos_y: 240, width: 92, height: 22, label: "Guilds", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 460, height: 300 }
+      - { name: menu_title, type: label, pos_x: 12, pos_y: 10, width: 379, height: 16, label: "Menu", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: button_close, type: button, pos_x: 426, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: button_onward, type: button, pos_x: 12, pos_y: 35, width: 136, height: 26, label: "Continue", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
+      - { name: button_save, type: button, pos_x: 157, pos_y: 35, width: 136, height: 26, label: "Save", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
+      - { name: button_graphics, type: button, pos_x: 303, pos_y: 35, width: 145, height: 26, label: "B/W", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
+      - { name: sep_one, type: rect, pos_x: 12, pos_y: 73, width: 436, height: 1, bg_color: 0xE8D9A844 }
+      - { name: title_claude, type: label, pos_x: 12, pos_y: 80, width: 436, height: 10, label: "CLAUDE API KEY (AI DIALOGS)", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: claude_field, type: text_input, pos_x: 12, pos_y: 96, width: 310, height: 24, secret: true, bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: button_claude_ok, type: button, pos_x: 328, pos_y: 96, width: 57, height: 24, label: "OK", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: button_ai_on, type: button, pos_x: 391, pos_y: 96, width: 57, height: 24, label: "ON", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: claude_status, type: label, pos_x: 12, pos_y: 127, width: 436, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: sep_two, type: rect, pos_x: 12, pos_y: 152, width: 436, height: 1, bg_color: 0xE8D9A844 }
+      - { name: title_pixellab, type: label, pos_x: 12, pos_y: 159, width: 436, height: 10, label: "PIXELLAB KEY (GRAPHICS)", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: pixellab_field, type: text_input, pos_x: 12, pos_y: 175, width: 373, height: 24, secret: true, bg_color: 0x0B0B1AFF, active_color: 0x161C40FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFFFFFFF, font: "pixelify", font_size: 16 }
+      - { name: button_pixellab_ok, type: button, pos_x: 391, pos_y: 175, width: 57, height: 24, label: "OK", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: pixellab_status, type: label, pos_x: 12, pos_y: 207, width: 436, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: sep_three, type: rect, pos_x: 12, pos_y: 231, width: 436, height: 1, bg_color: 0xE8D9A844 }
+      - { name: hint_one, type: label, pos_x: 12, pos_y: 238, width: 436, height: 16, label: "Keys stay on this device only.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: hint_two, type: label, pos_x: 12, pos_y: 256, width: 436, height: 16, label: "Empty field + OK removes the key.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: version_label, type: label, pos_x: 12, pos_y: 281, width: 284, height: 10, label: "dev", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: button_guilds, type: button, pos_x: 303, pos_y: 270, width: 145, height: 22, label: "Guilds", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "pixelify", font_size: 16 }
 
 - class:
     name: GameMenu
@@ -58,7 +58,7 @@
           body:
             - set: [<.panel, { call: [engine.instantiate, "MenuPanel"] }]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 300, 268] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 460, 300] }]
             - decl: [build, ptr<BuildVersion>, { new: BuildVersion }]
             - call: [build.load, "data/build/version.txt"]
             - call: [<.panel.set_text, "version_label", build.name]

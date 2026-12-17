@@ -10,23 +10,23 @@
 
 - prefab:
     name: GuildPanel
-    width: 340
-    height: 300
+    width: 600
+    height: 340
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 340, height: 300 }
-      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 200, height: 10, label: "GUILDS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: button_close, type: button, pos_x: 306, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: guild_0, type: label, pos_x: 12, pos_y: 34, width: 240, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: info_0, type: label, pos_x: 12, pos_y: 52, width: 240, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: join_0, type: button, pos_x: 256, pos_y: 36, width: 72, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: guild_1, type: label, pos_x: 12, pos_y: 76, width: 240, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: info_1, type: label, pos_x: 12, pos_y: 94, width: 240, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: join_1, type: button, pos_x: 256, pos_y: 78, width: 72, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: guild_2, type: label, pos_x: 12, pos_y: 118, width: 240, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: info_2, type: label, pos_x: 12, pos_y: 136, width: 240, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: join_2, type: button, pos_x: 256, pos_y: 120, width: 72, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: sep_one, type: rect, pos_x: 12, pos_y: 160, width: 316, height: 1, bg_color: 0xE8D9A844 }
-      - { name: news_box, type: textbox, pos_x: 12, pos_y: 166, width: 316, height: 124, color: 0xE8E0C8FF, font: "pixelify", font_size: 16, tail: true }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 600, height: 340 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 365, height: 10, label: "GUILDS", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 566, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: guild_0, type: label, pos_x: 12, pos_y: 37, width: 437, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: info_0, type: label, pos_x: 12, pos_y: 58, width: 437, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: join_0, type: button, pos_x: 457, pos_y: 39, width: 131, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: guild_1, type: label, pos_x: 12, pos_y: 85, width: 437, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: info_1, type: label, pos_x: 12, pos_y: 106, width: 437, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: join_1, type: button, pos_x: 457, pos_y: 88, width: 131, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: guild_2, type: label, pos_x: 12, pos_y: 133, width: 437, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: info_2, type: label, pos_x: 12, pos_y: 154, width: 437, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: join_2, type: button, pos_x: 457, pos_y: 136, width: 131, height: 28, label: "JOIN", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sep_one, type: rect, pos_x: 12, pos_y: 181, width: 576, height: 1, bg_color: 0xE8D9A844 }
+      - { name: news_box, type: textbox, pos_x: 12, pos_y: 188, width: 576, height: 142, color: 0xE8E0C8FF, font: "pixelify", font_size: 16, tail: true }
 
 - class:
     name: GuildWindow
@@ -42,7 +42,7 @@
           body:
             - set: [<.panel, { call: [engine.instantiate, "GuildPanel"] }]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 340, 300] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 600, 340] }]
             - call: [<.panel.set_z, 50]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.hide]

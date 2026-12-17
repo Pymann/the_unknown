@@ -12,88 +12,89 @@
 
 - prefab:
     name: SheetPanel
-    width: 344
-    height: 330
+    width: 600
+    height: 340
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 344, height: 330 }
-      - { name: sheet_name, type: label, pos_x: 12, pos_y: 8, width: 200, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
-      - { name: button_skills, type: button, pos_x: 222, pos_y: 6, width: 82, height: 20, label: "SKILLS", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: button_close, type: button, pos_x: 310, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: title_race, type: label, pos_x: 12, pos_y: 31, width: 60, height: 12, label: "RACE", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: value_race, type: label, pos_x: 72, pos_y: 28, width: 96, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: title_level, type: label, pos_x: 176, pos_y: 31, width: 56, height: 12, label: "LEVEL", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: value_level, type: label, pos_x: 232, pos_y: 28, width: 40, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: title_class_name, type: label, pos_x: 12, pos_y: 47, width: 60, height: 12, label: "CLASS", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: value_class_name, type: label, pos_x: 72, pos_y: 44, width: 260, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: title_experience, type: label, pos_x: 12, pos_y: 65, width: 60, height: 12, label: "XP", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
-      - { name: bar_experience, type: bar, pos_x: 72, pos_y: 66, width: 196, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: value_experience, type: label, pos_x: 272, pos_y: 62, width: 60, height: 16, anchor: right, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: sep_one, type: rect, pos_x: 12, pos_y: 82, width: 320, height: 1, bg_color: 0xE8D9A844 }
-      - { name: title_attribute, type: label, pos_x: 12, pos_y: 88, width: 160, height: 10, label: "BODY & MIND", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: title_people, type: label, pos_x: 180, pos_y: 88, width: 160, height: 10, label: "HEART & SENSES", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: name_strength, type: label, pos_x: 12, pos_y: 101, width: 84, height: 16, label: "Strength", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_strength, type: label, pos_x: 94, pos_y: 104, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_strength, type: bar, pos_x: 120, pos_y: 105, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xD05A3AFF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_dexterity, type: label, pos_x: 12, pos_y: 116, width: 84, height: 16, label: "Dexterity", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_dexterity, type: label, pos_x: 94, pos_y: 119, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_dexterity, type: bar, pos_x: 120, pos_y: 120, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC85AFF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_stamina, type: label, pos_x: 12, pos_y: 131, width: 84, height: 16, label: "Stamina", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_stamina, type: label, pos_x: 94, pos_y: 134, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_stamina, type: bar, pos_x: 120, pos_y: 135, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xE0B030FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_power, type: label, pos_x: 12, pos_y: 146, width: 84, height: 16, label: "Power", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_power, type: label, pos_x: 94, pos_y: 149, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_power, type: bar, pos_x: 120, pos_y: 150, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xD05A3AFF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_intelligence, type: label, pos_x: 12, pos_y: 161, width: 84, height: 16, label: "Intelligence", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_intelligence, type: label, pos_x: 94, pos_y: 164, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_intelligence, type: bar, pos_x: 120, pos_y: 165, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_focus, type: label, pos_x: 12, pos_y: 176, width: 84, height: 16, label: "Focus", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_focus, type: label, pos_x: 94, pos_y: 179, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_focus, type: bar, pos_x: 120, pos_y: 180, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_logic, type: label, pos_x: 12, pos_y: 191, width: 84, height: 16, label: "Logic", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_logic, type: label, pos_x: 94, pos_y: 194, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_logic, type: bar, pos_x: 120, pos_y: 195, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_semantics, type: label, pos_x: 12, pos_y: 206, width: 84, height: 16, label: "Semantics", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_semantics, type: label, pos_x: 94, pos_y: 209, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_semantics, type: bar, pos_x: 120, pos_y: 210, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_control, type: label, pos_x: 12, pos_y: 221, width: 84, height: 16, label: "Control", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_control, type: label, pos_x: 94, pos_y: 224, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_control, type: bar, pos_x: 120, pos_y: 225, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_charisma, type: label, pos_x: 180, pos_y: 101, width: 84, height: 16, label: "Charisma", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_charisma, type: label, pos_x: 262, pos_y: 104, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_charisma, type: bar, pos_x: 288, pos_y: 105, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_attraction, type: label, pos_x: 180, pos_y: 116, width: 84, height: 16, label: "Attraction", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_attraction, type: label, pos_x: 262, pos_y: 119, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_attraction, type: bar, pos_x: 288, pos_y: 120, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_heart, type: label, pos_x: 180, pos_y: 131, width: 84, height: 16, label: "Heart", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_heart, type: label, pos_x: 262, pos_y: 134, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_heart, type: bar, pos_x: 288, pos_y: 135, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_feeling, type: label, pos_x: 180, pos_y: 146, width: 84, height: 16, label: "Feeling", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_feeling, type: label, pos_x: 262, pos_y: 149, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_feeling, type: bar, pos_x: 288, pos_y: 150, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_intuition, type: label, pos_x: 180, pos_y: 161, width: 84, height: 16, label: "Intuition", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_intuition, type: label, pos_x: 262, pos_y: 164, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_intuition, type: bar, pos_x: 288, pos_y: 165, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_instinct, type: label, pos_x: 180, pos_y: 176, width: 84, height: 16, label: "Instinct", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_instinct, type: label, pos_x: 262, pos_y: 179, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_instinct, type: bar, pos_x: 288, pos_y: 180, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_clairvoyance, type: label, pos_x: 180, pos_y: 191, width: 84, height: 16, label: "Clairvoyance", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_clairvoyance, type: label, pos_x: 262, pos_y: 194, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_clairvoyance, type: bar, pos_x: 288, pos_y: 195, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_will, type: label, pos_x: 180, pos_y: 206, width: 84, height: 16, label: "Will", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_will, type: label, pos_x: 262, pos_y: 209, width: 22, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_will, type: bar, pos_x: 288, pos_y: 210, width: 44, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: sep_two, type: rect, pos_x: 12, pos_y: 238, width: 320, height: 1, bg_color: 0xE8D9A844 }
-      - { name: title_supplies, type: label, pos_x: 12, pos_y: 244, width: 200, height: 10, label: "SUPPLIES", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: name_streaks, type: label, pos_x: 12, pos_y: 257, width: 84, height: 16, label: "Streaks", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_streaks, type: label, pos_x: 96, pos_y: 260, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_streaks, type: bar, pos_x: 144, pos_y: 261, width: 188, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0xE0B030FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_hit, type: label, pos_x: 12, pos_y: 273, width: 84, height: 16, label: "Hit", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_hit, type: label, pos_x: 96, pos_y: 276, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_hit, type: bar, pos_x: 144, pos_y: 277, width: 188, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0xD04030FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: name_critical, type: label, pos_x: 12, pos_y: 289, width: 84, height: 16, label: "Critical", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
-      - { name: number_critical, type: label, pos_x: 96, pos_y: 292, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
-      - { name: bar_critical, type: bar, pos_x: 144, pos_y: 293, width: 188, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: hint_text, type: label, pos_x: 12, pos_y: 310, width: 320, height: 10, anchor: center, label: "Body counts against enemies, the rest against people.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 600, height: 340 }
+      - { name: sheet_name, type: label, pos_x: 12, pos_y: 8, width: 360, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: button_book, type: button, pos_x: 398, pos_y: 6, width: 80, height: 20, label: "SKILLS", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: button_skills, type: button, pos_x: 484, pos_y: 6, width: 76, height: 20, label: "FOCUS", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 566, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: title_race, type: label, pos_x: 12, pos_y: 32, width: 108, height: 12, label: "RACE", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: value_race, type: label, pos_x: 120, pos_y: 29, width: 173, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: title_level, type: label, pos_x: 307, pos_y: 32, width: 101, height: 12, label: "LEVEL", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: value_level, type: label, pos_x: 408, pos_y: 29, width: 72, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: title_class_name, type: label, pos_x: 12, pos_y: 48, width: 108, height: 12, label: "CLASS", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: value_class_name, type: label, pos_x: 120, pos_y: 45, width: 468, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: title_experience, type: label, pos_x: 12, pos_y: 67, width: 108, height: 12, label: "XP", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: bar_experience, type: bar, pos_x: 120, pos_y: 68, width: 353, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: value_experience, type: label, pos_x: 480, pos_y: 64, width: 108, height: 16, anchor: right, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: sep_one, type: rect, pos_x: 12, pos_y: 84, width: 576, height: 1, bg_color: 0xE8D9A844 }
+      - { name: title_attribute, type: label, pos_x: 12, pos_y: 90, width: 288, height: 10, label: "BODY & MIND", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: title_people, type: label, pos_x: 314, pos_y: 90, width: 288, height: 10, label: "HEART & SENSES", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: name_strength, type: label, pos_x: 12, pos_y: 104, width: 151, height: 16, label: "Strength", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_strength, type: label, pos_x: 160, pos_y: 107, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_strength, type: bar, pos_x: 206, pos_y: 108, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xD05A3AFF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_dexterity, type: label, pos_x: 12, pos_y: 119, width: 151, height: 16, label: "Dexterity", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_dexterity, type: label, pos_x: 160, pos_y: 122, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_dexterity, type: bar, pos_x: 206, pos_y: 124, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC85AFF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_stamina, type: label, pos_x: 12, pos_y: 135, width: 151, height: 16, label: "Stamina", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_stamina, type: label, pos_x: 160, pos_y: 138, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_stamina, type: bar, pos_x: 206, pos_y: 139, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xE0B030FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_power, type: label, pos_x: 12, pos_y: 150, width: 151, height: 16, label: "Power", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_power, type: label, pos_x: 160, pos_y: 153, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_power, type: bar, pos_x: 206, pos_y: 155, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xD05A3AFF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_intelligence, type: label, pos_x: 12, pos_y: 166, width: 151, height: 16, label: "Intelligence", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_intelligence, type: label, pos_x: 160, pos_y: 169, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_intelligence, type: bar, pos_x: 206, pos_y: 170, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_focus, type: label, pos_x: 12, pos_y: 181, width: 151, height: 16, label: "Focus", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_focus, type: label, pos_x: 160, pos_y: 184, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_focus, type: bar, pos_x: 206, pos_y: 185, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_logic, type: label, pos_x: 12, pos_y: 197, width: 151, height: 16, label: "Logic", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_logic, type: label, pos_x: 160, pos_y: 200, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_logic, type: bar, pos_x: 206, pos_y: 201, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_semantics, type: label, pos_x: 12, pos_y: 212, width: 151, height: 16, label: "Semantics", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_semantics, type: label, pos_x: 160, pos_y: 215, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_semantics, type: bar, pos_x: 206, pos_y: 216, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_control, type: label, pos_x: 12, pos_y: 228, width: 151, height: 16, label: "Control", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_control, type: label, pos_x: 160, pos_y: 231, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_control, type: bar, pos_x: 206, pos_y: 232, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0x5AC8E0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_charisma, type: label, pos_x: 314, pos_y: 104, width: 151, height: 16, label: "Charisma", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_charisma, type: label, pos_x: 462, pos_y: 107, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_charisma, type: bar, pos_x: 509, pos_y: 108, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_attraction, type: label, pos_x: 314, pos_y: 119, width: 151, height: 16, label: "Attraction", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_attraction, type: label, pos_x: 462, pos_y: 122, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_attraction, type: bar, pos_x: 509, pos_y: 124, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_heart, type: label, pos_x: 314, pos_y: 135, width: 151, height: 16, label: "Heart", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_heart, type: label, pos_x: 462, pos_y: 138, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_heart, type: bar, pos_x: 509, pos_y: 139, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_feeling, type: label, pos_x: 314, pos_y: 150, width: 151, height: 16, label: "Feeling", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_feeling, type: label, pos_x: 462, pos_y: 153, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_feeling, type: bar, pos_x: 509, pos_y: 155, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xFFD86BFF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_intuition, type: label, pos_x: 314, pos_y: 166, width: 151, height: 16, label: "Intuition", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_intuition, type: label, pos_x: 462, pos_y: 169, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_intuition, type: bar, pos_x: 509, pos_y: 170, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_instinct, type: label, pos_x: 314, pos_y: 181, width: 151, height: 16, label: "Instinct", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_instinct, type: label, pos_x: 462, pos_y: 184, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_instinct, type: bar, pos_x: 509, pos_y: 185, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_clairvoyance, type: label, pos_x: 314, pos_y: 197, width: 151, height: 16, label: "Clairvoyance", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_clairvoyance, type: label, pos_x: 462, pos_y: 200, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_clairvoyance, type: bar, pos_x: 509, pos_y: 201, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_will, type: label, pos_x: 314, pos_y: 212, width: 151, height: 16, label: "Will", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_will, type: label, pos_x: 462, pos_y: 215, width: 40, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_will, type: bar, pos_x: 509, pos_y: 216, width: 79, height: 6, value: 0.0, max: 20.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: sep_two, type: rect, pos_x: 12, pos_y: 245, width: 576, height: 1, bg_color: 0xE8D9A844 }
+      - { name: title_supplies, type: label, pos_x: 12, pos_y: 252, width: 360, height: 10, label: "SUPPLIES", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: name_streaks, type: label, pos_x: 12, pos_y: 265, width: 151, height: 16, label: "Streaks", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_streaks, type: label, pos_x: 163, pos_y: 268, width: 72, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_streaks, type: bar, pos_x: 250, pos_y: 269, width: 338, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0xE0B030FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_hit, type: label, pos_x: 12, pos_y: 282, width: 151, height: 16, label: "Hit", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_hit, type: label, pos_x: 163, pos_y: 285, width: 72, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_hit, type: bar, pos_x: 250, pos_y: 286, width: 338, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0xD04030FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: name_critical, type: label, pos_x: 12, pos_y: 298, width: 151, height: 16, label: "Critical", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: number_critical, type: label, pos_x: 163, pos_y: 301, width: 72, height: 10, anchor: right, label: "", color: 0xF4F0E0FF, font: "press_start", font_size: 8 }
+      - { name: bar_critical, type: bar, pos_x: 250, pos_y: 302, width: 338, height: 8, value: 0.0, max: 1.0, bg_color: 0x0B0B1AFF, fill_color: 0xB050D0FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: hint_text, type: label, pos_x: 12, pos_y: 320, width: 576, height: 10, anchor: center, label: "Body counts against enemies, the rest against people.", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
 
 - class:
     name: CharacterSheet
@@ -107,7 +108,7 @@
           body:
             - set: [<.panel, { call: [engine.instantiate, "SheetPanel"] }]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 344, 330] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 600, 340] }]
             - call: [<.panel.set_z, 40]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.panel.set_visible, 0]
@@ -180,7 +181,8 @@
           body:
             - call: [<.panel.set_visible, 0]
 
-      # Rueckgabe 1 = schliessen, 2 = SKILLS (Regler und Skills, SkillSheet).
+      # Rueckgabe 1 = schliessen, 2 = FOCUS (Regler, SkillSheet), 3 = SKILLS
+      # (alle Skills, SkillBook).
       # Die Schluessel stehen im Menue (GameMenu).
       - def:
           name: tick
@@ -196,4 +198,7 @@
             - if: [{ call: [<.panel.child_clicked, "button_skills"] }, true]
               then:
                 - return: 2
+            - if: [{ call: [<.panel.child_clicked, "button_book"] }, true]
+              then:
+                - return: 3
             - return: 0

@@ -14,8 +14,13 @@ Telefon (Hoch- und Querformat, Touch) und am Rechner (Maus, Tasten).
 2. **Kleine Leinwand, ganzzahlig skaliert.**  Kurze Seite ca. 360 Design-Pixel;
    die Engine skaliert um einen ganzen Faktor (1280x720 -> 640x360 x2,
    1080x2400 -> 360x800 x3).  `UiLayout` (src/client/ui/ui_layout.aiml).
-3. **Jedes Fenster passt in beide Formate**: hoechstens 344 Design-Pixel breit
-   und 300 hoch.  Das Layout entscheidet nur, wo es steht.
+3. **Grosse Fenster** (Nikolai, 17.12.2026: "nutze fuer die Menue-Screens ruhig
+   noch mehr vom Bildschirm"): Beutel, Held, Fokus, Skill-Buch, Questbuch,
+   Haendler und Gilden sind 600x340 Design-Pixel, Menue 460x300, Wegstein
+   460x240; das passt in die kleinste Querformat-Leinwand 640x360.  Sie decken
+   die Fensterleiste ab; X (oder dieselbe Taste) schliesst.  `UiLayout.fit`
+   setzt sie mittig und verkleinert sie, wo die Leinwand schmaler ist
+   (Hochformat, nur Probe am Rechner; das Telefon laeuft quer).
 4. **Touch zuerst**: Knoepfe mindestens 36x36, HUD-Knoepfe 52x48 Design-Pixel.
    Jede Aktion geht auch per Tippen; Tasten sind Abkuerzungen.
 5. **Pixel bleiben Pixel**: Rahmen und Symbole werden zur Laufzeit in
@@ -55,7 +60,10 @@ Telefon (Hoch- und Querformat, Touch) und am Rechner (Maus, Tasten).
 | HUD: Status, Zone, Fensterleiste unten (Bag/Hero/Map/Talk/Quests/Menu), Aktionsfeld 3x3 rechts unten (Tasten 1-9, Angriff = Feld 9 unten rechts und Leertaste, Trank = Feld 8), Meldungen | `hud.aiml` + `ui_layout.aiml` | `test/ui/test_game_ui.aiml`, `test/unit/test_control_pad.aiml` |
 | Menü im Spiel: Weiterspielen, Speichern, Claude-Key mit KI on/off, PixelLab-Key | `game_menu.aiml` | `test/ui/test_game_ui.aiml` |
 | Beutel und Ausruestung | `inventory_view.aiml` + `src/shared/player/inventory.aiml` | `test/ui/test_inventory_view.aiml`, `test/unit/test_inventory.aiml` |
-| CharacterSheet (Attribute, Stufe, Vorraete) | `character_sheet.aiml` | `test/ui/test_game_ui.aiml` |
+| CharacterSheet (Attribute, Stufe, Vorraete; SKILLS, FOCUS) | `character_sheet.aiml` | `test/ui/test_game_ui.aiml` |
+| Fokus-Regler und Skills in Kurzform | `skill_sheet.aiml` | `test/ui/test_game_ui.aiml` |
+| Skill-Buch: alle beherrschten Skills, eine Seite je Skill (Taste K) | `skill_book.aiml` + `page_index.aiml` | `test/unit/test_skill_book.aiml`, `test/ui/test_game_ui.aiml` |
+| Questbuch: eine Quest pro Seite, Verzeichnis links, scrollbare Seite rechts | `quest_log.aiml` + `page_index.aiml` | `test/unit/test_quest_pages.aiml`, `test/ui/test_game_ui.aiml` |
 | Dialog mit Namensschild, Schreibmaschine, Antworten | `dialog_box.aiml` | `test/ui/test_game_ui.aiml` |
 | Karte (5x5 um die aktuelle Zone, Nebel = noch nicht erzeugt) | `zone_map.aiml` + `map_grid.aiml` | `test/unit/test_map_grid.aiml`, `test/ui/test_game_ui.aiml` |
 | Kampfanzeige (Echtzeit): aufsteigende Trefferanzeigen, Enemy-Plakette | `combat_display.aiml` + `src/shared/combat/combat_state.aiml` | `test/unit/test_combat_state.aiml`, `test/ui/test_game_ui.aiml` |
@@ -67,7 +75,7 @@ Gegenpol das Aktionsfeld (3x3; unten rechts der Angriff, links daneben der
 Trank, der Rest fuer Skills), dazwischen am unteren Rand die Fensterleiste.
 Passt die Leiste nicht zwischen Pad und Feld (schmale Bildschirme), steht sie
 mittig ueber dem Feld.  Tap/Klicken ueberall; Tasten B (Beutel), C (Held),
-M (Karte), J (Quests), Esc (Menü), 1-9 (Aktionsfeld), Leertaste (Angriff).  Laufen: WASD/Pfeile, auf dem Handy das Steuerpad unten
+M (Karte), J (Quests), K (Skill-Buch), Esc (Menü), 1-9 (Aktionsfeld), Leertaste (Angriff).  Laufen: WASD/Pfeile, auf dem Handy das Steuerpad unten
 links (aufsetzen und ziehen, Richtung frei, Totzone in der Mitte; der Daumen
 darf aus dem Pad hinauswandern).  Tippen auf die Karte setzt weiterhin ein
 Laufziel.  Die Engine kennt nur einen Finger (spec/44_0 §2.2): ein zweiter

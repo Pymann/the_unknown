@@ -6,7 +6,8 @@
 # (gruen besser, rot schlechter), angelegt seinen eigenen Bonus.
 # Der Aktionsknopf legt an (aus dem Beutel) oder ab (von der Ausruestung).
 # Leere Ausruestungsplaetze zeigen ein blasses Symbol ihres Platzes.
-# 340x290 Design-Pixel: passt in Quer- (640x360) und Hochformat (360x640).
+# 600x340 Design-Pixel (Querformat; im Hochformat verkleinert UiLayout.fit):
+# Ausruestung links, Beutel in der Mitte, rechts was das gewaehlte Item ist.
 
 - import: "src/shared/player/inventory.aiml"
 - import: "src/client/ui/frame_painter.aiml"
@@ -15,66 +16,66 @@
 
 - prefab:
     name: InventoryPanel
-    width: 340
-    height: 290
+    width: 600
+    height: 340
     children:
-      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 340, height: 290 }
-      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 260, height: 10, label: "BAG & EQUIPMENT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
-      - { name: button_close, type: button, pos_x: 306, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: sep_middle, type: rect, pos_x: 152, pos_y: 30, width: 1, height: 166, bg_color: 0xE8D9A844 }
-      - { name: equip_0, type: button, pos_x: 58, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: equip_image_0, type: sprite, pos_x: 64, pos_y: 40, width: 24, height: 24 }
-      - { name: equip_1, type: button, pos_x: 58, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: equip_image_1, type: sprite, pos_x: 64, pos_y: 84, width: 24, height: 24 }
-      - { name: equip_2, type: button, pos_x: 14, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: equip_image_2, type: sprite, pos_x: 20, pos_y: 84, width: 24, height: 24 }
-      - { name: equip_3, type: button, pos_x: 102, pos_y: 78, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: equip_image_3, type: sprite, pos_x: 108, pos_y: 84, width: 24, height: 24 }
-      - { name: equip_4, type: button, pos_x: 58, pos_y: 122, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: equip_image_4, type: sprite, pos_x: 64, pos_y: 128, width: 24, height: 24 }
-      - { name: equip_5, type: button, pos_x: 14, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: equip_image_5, type: sprite, pos_x: 20, pos_y: 40, width: 24, height: 24 }
-      - { name: stat_text, type: label, pos_x: 12, pos_y: 162, width: 136, height: 34, valign: top, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: slot_0, type: button, pos_x: 164, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_0, type: sprite, pos_x: 170, pos_y: 40, width: 24, height: 24 }
-      - { name: slot_1, type: button, pos_x: 206, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_1, type: sprite, pos_x: 212, pos_y: 40, width: 24, height: 24 }
-      - { name: slot_2, type: button, pos_x: 248, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_2, type: sprite, pos_x: 254, pos_y: 40, width: 24, height: 24 }
-      - { name: slot_3, type: button, pos_x: 290, pos_y: 34, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_3, type: sprite, pos_x: 296, pos_y: 40, width: 24, height: 24 }
-      - { name: slot_4, type: button, pos_x: 164, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_4, type: sprite, pos_x: 170, pos_y: 82, width: 24, height: 24 }
-      - { name: slot_5, type: button, pos_x: 206, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_5, type: sprite, pos_x: 212, pos_y: 82, width: 24, height: 24 }
-      - { name: slot_6, type: button, pos_x: 248, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_6, type: sprite, pos_x: 254, pos_y: 82, width: 24, height: 24 }
-      - { name: slot_7, type: button, pos_x: 290, pos_y: 76, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_7, type: sprite, pos_x: 296, pos_y: 82, width: 24, height: 24 }
-      - { name: slot_8, type: button, pos_x: 164, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_8, type: sprite, pos_x: 170, pos_y: 124, width: 24, height: 24 }
-      - { name: slot_9, type: button, pos_x: 206, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_9, type: sprite, pos_x: 212, pos_y: 124, width: 24, height: 24 }
-      - { name: slot_10, type: button, pos_x: 248, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_10, type: sprite, pos_x: 254, pos_y: 124, width: 24, height: 24 }
-      - { name: slot_11, type: button, pos_x: 290, pos_y: 118, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_11, type: sprite, pos_x: 296, pos_y: 124, width: 24, height: 24 }
-      - { name: slot_12, type: button, pos_x: 164, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_12, type: sprite, pos_x: 170, pos_y: 166, width: 24, height: 24 }
-      - { name: slot_13, type: button, pos_x: 206, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_13, type: sprite, pos_x: 212, pos_y: 166, width: 24, height: 24 }
-      - { name: slot_14, type: button, pos_x: 248, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_14, type: sprite, pos_x: 254, pos_y: 166, width: 24, height: 24 }
-      - { name: slot_15, type: button, pos_x: 290, pos_y: 160, width: 36, height: 36, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
-      - { name: slot_image_15, type: sprite, pos_x: 296, pos_y: 166, width: 24, height: 24 }
-      - { name: sep_bottom, type: rect, pos_x: 12, pos_y: 200, width: 316, height: 1, bg_color: 0xE8D9A844 }
-      - { name: info_name, type: label, pos_x: 12, pos_y: 204, width: 236, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
-      - { name: info_text, type: label, pos_x: 12, pos_y: 221, width: 236, height: 48, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
-      - { name: info_tags, type: label, pos_x: 12, pos_y: 270, width: 236, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: info_gain_0, type: label, pos_x: 12, pos_y: 270, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: info_gain_1, type: label, pos_x: 90, pos_y: 270, width: 76, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: info_gain_2, type: label, pos_x: 168, pos_y: 270, width: 80, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
-      - { name: button_action, type: button, pos_x: 252, pos_y: 246, width: 80, height: 32, label: "EQUIP", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 600, height: 340 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 300, height: 10, label: "BAG & EQUIPMENT", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 566, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: sep_middle, type: rect, pos_x: 182, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
+      - { name: equip_0, type: button, pos_x: 68, pos_y: 34, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_0, type: sprite, pos_x: 74, pos_y: 40, width: 36, height: 36 }
+      - { name: equip_1, type: button, pos_x: 68, pos_y: 88, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_1, type: sprite, pos_x: 74, pos_y: 94, width: 36, height: 36 }
+      - { name: equip_2, type: button, pos_x: 14, pos_y: 88, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_2, type: sprite, pos_x: 20, pos_y: 94, width: 36, height: 36 }
+      - { name: equip_3, type: button, pos_x: 122, pos_y: 88, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_3, type: sprite, pos_x: 128, pos_y: 94, width: 36, height: 36 }
+      - { name: equip_4, type: button, pos_x: 68, pos_y: 142, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_4, type: sprite, pos_x: 74, pos_y: 148, width: 36, height: 36 }
+      - { name: equip_5, type: button, pos_x: 14, pos_y: 34, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: equip_image_5, type: sprite, pos_x: 20, pos_y: 40, width: 36, height: 36 }
+      - { name: stat_text, type: label, pos_x: 12, pos_y: 200, width: 166, height: 40, valign: top, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: slot_0, type: button, pos_x: 194, pos_y: 34, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_0, type: sprite, pos_x: 200, pos_y: 40, width: 36, height: 36 }
+      - { name: slot_1, type: button, pos_x: 248, pos_y: 34, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_1, type: sprite, pos_x: 254, pos_y: 40, width: 36, height: 36 }
+      - { name: slot_2, type: button, pos_x: 302, pos_y: 34, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_2, type: sprite, pos_x: 308, pos_y: 40, width: 36, height: 36 }
+      - { name: slot_3, type: button, pos_x: 356, pos_y: 34, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_3, type: sprite, pos_x: 362, pos_y: 40, width: 36, height: 36 }
+      - { name: slot_4, type: button, pos_x: 194, pos_y: 88, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_4, type: sprite, pos_x: 200, pos_y: 94, width: 36, height: 36 }
+      - { name: slot_5, type: button, pos_x: 248, pos_y: 88, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_5, type: sprite, pos_x: 254, pos_y: 94, width: 36, height: 36 }
+      - { name: slot_6, type: button, pos_x: 302, pos_y: 88, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_6, type: sprite, pos_x: 308, pos_y: 94, width: 36, height: 36 }
+      - { name: slot_7, type: button, pos_x: 356, pos_y: 88, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_7, type: sprite, pos_x: 362, pos_y: 94, width: 36, height: 36 }
+      - { name: slot_8, type: button, pos_x: 194, pos_y: 142, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_8, type: sprite, pos_x: 200, pos_y: 148, width: 36, height: 36 }
+      - { name: slot_9, type: button, pos_x: 248, pos_y: 142, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_9, type: sprite, pos_x: 254, pos_y: 148, width: 36, height: 36 }
+      - { name: slot_10, type: button, pos_x: 302, pos_y: 142, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_10, type: sprite, pos_x: 308, pos_y: 148, width: 36, height: 36 }
+      - { name: slot_11, type: button, pos_x: 356, pos_y: 142, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_11, type: sprite, pos_x: 362, pos_y: 148, width: 36, height: 36 }
+      - { name: slot_12, type: button, pos_x: 194, pos_y: 196, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_12, type: sprite, pos_x: 200, pos_y: 202, width: 36, height: 36 }
+      - { name: slot_13, type: button, pos_x: 248, pos_y: 196, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_13, type: sprite, pos_x: 254, pos_y: 202, width: 36, height: 36 }
+      - { name: slot_14, type: button, pos_x: 302, pos_y: 196, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_14, type: sprite, pos_x: 308, pos_y: 202, width: 36, height: 36 }
+      - { name: slot_15, type: button, pos_x: 356, pos_y: 196, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
+      - { name: slot_image_15, type: sprite, pos_x: 362, pos_y: 202, width: 36, height: 36 }
+      - { name: sep_bottom, type: rect, pos_x: 414, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
+      - { name: info_name, type: label, pos_x: 426, pos_y: 34, width: 162, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
+      - { name: info_text, type: label, pos_x: 426, pos_y: 54, width: 162, height: 140, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
+      - { name: info_tags, type: label, pos_x: 426, pos_y: 198, width: 162, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_0, type: label, pos_x: 426, pos_y: 198, width: 162, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_1, type: label, pos_x: 426, pos_y: 216, width: 162, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: info_gain_2, type: label, pos_x: 426, pos_y: 234, width: 162, height: 14, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+      - { name: button_action, type: button, pos_x: 426, pos_y: 290, width: 162, height: 38, label: "EQUIP", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 2.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8, visible: false }
 
 - class:
     name: InventoryView
@@ -103,7 +104,7 @@
             - call: [<.gear.load_default]
             - set: [<.panel, { call: [engine.instantiate, "InventoryPanel"] }]
             - call: [painter.setup, 0]
-            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 340, 290] }]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 600, 340] }]
             - call: [<.panel.set_z, 40]
             - call: [<.panel.set_input_blocking, 1]
             - call: [<.panel.set_visible, 0]

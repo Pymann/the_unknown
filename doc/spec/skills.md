@@ -253,7 +253,8 @@ game; `GameUi` only hands it the moments and shows its lines on the HUD:
 | chest opened (`special_tick`) | lore along the focus sliders (`LoreRules.find`) goes into the bag |
 | READ in the bag | `InventoryView` shows READ for lore items; studying starts the skill, lore leaves the bag once read |
 | every frame (`tick`) | the next waiting skill is written: with the player's Claude key as AI job `skill_generate`, the answer checked again by the server (`skill_check` with the request), otherwise or on any error the template |
-| character sheet, SKILLS | `SkillSheet`: the six sliders with - and + (10 points, coupled), the known skills, how many are taking shape |
+| character sheet, FOCUS | `SkillSheet`: the six sliders with - and + (10 points, coupled), the known skills in short (scrollable), how many are taking shape |
+| character sheet, SKILLS; FOCUS, ALL SKILLS; key K | `SkillBook` (17.12.2026): every skill the hero knows, one page each: school, use, role, element, tier, cooldown, action field slot, description, effects, attributes it grows with, how it was learned, its story |
 
 Template skills (`skills.templates`, `SkillTemplates`): one per school and
 use (18), e.g. Bone Call (summoning, a skeleton), Heavy Blow (martial),
@@ -334,6 +335,7 @@ maximum (`skills.channels`), so stacking never breaks the game.  A form
 | `src/client/story/skill_combat.aiml` | `SkillCombat`: skill bar, active effects, field modifiers, summons, map channels |
 | `src/client/story/skill_play.aiml` | `SkillPlay`: skills in the running game |
 | `src/client/ui/skill_sheet.aiml` | `SkillSheet`: focus sliders and skill list |
+| `src/client/ui/skill_book.aiml` | `SkillBook`: all known skills, one page each (test: `test/unit/test_skill_book.aiml`) |
 | `src/shared/api/skill_api.aiml` | `SkillCheckReq` for GameApi `skill_check` |
 | `test/unit/test_skill_validator.aiml`, `test_skill_rules.aiml`, `test_lore_rules.aiml`, `test_skill_templates.aiml`, `test_skill_play.aiml`, `test_skill_effects.aiml` | tests; `test/ui/test_game_ui.aiml` reads a tome, moves a slider and uses the skill from the bar; `test_game_api.aiml` covers `skill_check` |
 
