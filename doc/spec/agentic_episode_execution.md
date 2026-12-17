@@ -5,7 +5,7 @@ AiService, RAG and story validators. No direct client access to provider state.
 
 ## Bounded executor
 
-One GenerationExecutor owns one GenerationPlan. It fetches queued jobs in
+One GenerationExecutor binds one GenerationPlan; its host owns the plan for the executor lifetime. It fetches queued jobs in
 insertion (dependency) order. next(text_ready, art_ready) returns a single
 GenerationWork with the job and validated dependency drafts. No work is returned
 while a job is in flight. Jobs blocked by credentials remain queued; rejected
@@ -42,17 +42,12 @@ No generated quest requiring uncreated assets or new ContentNeeds is accepted.
 The worker uses existing quest schema and validator, requires the requested
 NPC as giver, server-assigned quest ID, personal mode, and no new ContentNeeds.
 It creates a draft offer only. A draft does not mutate canon, quest book,
-inventory or player progression. Persistent acceptance, global semantic
-uniqueness, execution of quest steps, and shared NPC-story updates follow
-after this verified slice. Do not claim production MMORPG transaction safety.
+inventory or player progression. Explicit acceptance reservation is now implemented in the local episode ledger (see [episode_ledger.md](episode_ledger.md)); applying the accepted quest to the legacy player quest book, full semantic uniqueness, quest step execution and shared NPC-story updates remain follow-up work. Do not claim production MMORPG transaction safety.
 
-The new local JSON entry points are additive and must not change existing
-GameApi behavior. Status is correlated by character + request ID; no result
+The new local JSON entry points are a separate additive EpisodeApi interface implemented by ServerLink and GameApiServer. The existing GameApi interface remains unchanged. Status is correlated by character + request ID; no result
 for another character/request. Local server has no real authentication yet;
 do not expose the new routes via remote mirror. At most one episode request
-at a time. In-flight request repeats are idempotent. Final status remains
-readable until a different request begins; restart-safe idempotency is a
-follow-up requiring persisted ledger. Failed generation is not a quest.
+at a time. In-flight request repeats are idempotent. Final status and in-flight intent are now persisted in the local episode ledger (see [episode_ledger.md](episode_ledger.md)). A previously in-flight request after restart returns interrupted and is never automatically dispatched again. Failed generation is not a quest.
 
 ## Verification
 
