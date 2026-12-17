@@ -2,6 +2,7 @@
 
 - def:
     name: main
+    static_off: [str_cmp]
     return: i32
     body:
       - decl: [planner, ptr<GenerationPlanner>, { new: GenerationPlanner }]
