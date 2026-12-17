@@ -14,7 +14,10 @@
         instance: episode_ai
         constructor: [load_default]
         sees: [validator, data, skills, chronicle]
+      - class: EpisodeLedger
+        instance: ledger
+        sees: [data]
       - class: EpisodeQuestService
         instance: episode_worker
-        sees: [episode_ai, facts, validator, characters, world, episode_context]
+        sees: [episode_ai, facts, validator, characters, world, episode_context, ledger]
     export: [episode_worker, episode_ai]
