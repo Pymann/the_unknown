@@ -2,7 +2,7 @@
 
 Stand 17.12.2026 · [Spielkonzept](agentic_mmorpg_architecture.md) · [AIML-Entwurf](agentic_mmorpg_aiml_implementation.md) · [Serverbedarf und Vorrat](agentic_mmorpg_server_resources.md)
 
-**Empfehlung für The Unknown.** Spieler wählen einen freigegebenen Textanbieter. Ein Spielserver verwaltet die NPC-Geschichte und entscheidet nach denselben Spielregeln über jedes Ergebnis. Ein Anbieterwechsel darf mitten in einer Episode möglich sein. PixelLab bleibt ein eigener Bilderdienst mit eigenem Kontingent.
+**Empfehlung für The Unknown.** Spieler wählen einen freigegebenen Textanbieter. Ein Spielserver verwaltet die NPC-Geschichte und entscheidet nach denselben Spielregeln über jedes Ergebnis. Ein Anbieterwechsel darf mitten in einer Episode möglich sein. PixelLab bleibt ein eigener Bilderdienst mit eigenem Kontingent. Ein Text-API-Key allein reicht zum Start einer individuellen Story mit vorhandenen Assets. Ohne autorisierten Textdienst bleiben storyneutrale Standardquests und vorhandene Inhalte spielbar (siehe [Spielmodi und Progression](agentic_mmorpg_play_modes_and_progression.md)).
 
 **Stand im Repo.** [ServerCore](../src/server/server_core.aiml) bindet aktuell den [Claude-Pfad](../src/server/ai/claude_client.aiml) und das [PixelLabGateway](../src/server/pixellab/pixellab_gateway.aiml) ein. Die folgenden Adapter, die Kontoanbindung und der Hintergrundbetrieb sind Entwürfe. Die Kompatibilität der Spielschemas wurde strukturell geprüft. Es gab keine kostenpflichtigen Tests oder Abrufe bei Spielerkonten.
 

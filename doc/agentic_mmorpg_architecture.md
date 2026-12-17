@@ -17,15 +17,15 @@ Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen 
 - Spieler wählen ihr Volk. Kultur und Volk beeinflussen Storytelling und grafische Generierung.
 - Spieler können ausschließlich Gilden gründen. Bereits bestehende Clans, Fraktionen und Königreiche können die Geschichte beeinflussen.
 - Die Charakterentwicklung ergibt sich aus angenommenen Quests, persönlichen Entscheidungen, Erfahrungen und der Priorisierung der Skill-Domänen.
-- Ein Charakter kann gleichzeitig höchstens **25 kampfrelevante Skills** beherrschen. Crafting und mechanische Fähigkeiten wie Angeln und Schwimmen sind zahlenmäßig unbegrenzt. Beim vollständigen Vergessen eines Skills geht **die gesamte Übung für diesen Skill** verloren.
+- Ein Charakter kann gleichzeitig höchstens **25 kampfrelevante Skills** beherrschen. Crafting-, Mechanik- und Bewegungsskills sind zahlenmäßig unbegrenzt. Beim vollständigen Vergessen eines Skills geht **die gesamte Übung für diesen Skill** verloren.
 - Sechs Skill-Domänen: **Kampfskills, Beschwörung, Elementares, Glaube, Okkultes, Verwandlung.**
 - Statistische Skill-Verteilungen bleiben erhalten; die KI soll darüber hinaus neue, thematisch sinnvolle Skills erfinden.
-- Skills werden durch Benutzung stärker. Bei jeder Evolution bleibt ihre Materie erhalten. Ein Feuerball kann beim Aufprall explodieren und eine größere Fläche erfassen.
+- Skills werden durch Benutzung stärker. Bei jeder Evolution bleibt ihre Materie erhalten. Ein Feuerball kann beim Aufprall explodieren und eine größere Fläche erfassen. Praxis-EXP und langsamere Online-Zeit-EXP der neun Hotbar-Slots bilden den Evolutionsfortschritt (siehe [Spielmodi und Progression](agentic_mmorpg_play_modes_and_progression.md)).
 - Reguläre Skills haben maximal **vier Evolutionsstufen**. Pro Charakter können **bis zu drei Skills gleichzeitig** als Ultimate gewählt werden und sich bis **Stufe VI** entwickeln.
 - Die Ultimate-Auswahl lässt sich jederzeit ändern. Bei Abwahl fällt ein Skill von V oder VI auf seine bisherige Stufe IV zurück. **Stufe V und VI werden vergessen** und müssen bei erneuter Wahl neu erlernt werden.
-- NPC-Lehrer können eine Entwicklungsrichtung vorgeben. Spieler können ihre eigenen Evolutionswege lehren; Schüler entscheiden über die Stärke des Einflusses. Dasselbe Prinzip gilt für Crafting und Harvesting.
+- NPC-Lehrer können eine Entwicklungsrichtung vorgeben. Spieler können ihre eigenen Evolutionswege lehren; Schüler entscheiden über die Stärke des Einflusses. Dasselbe Prinzip gilt für Crafting, Mechanik und Bewegung mit einem gemeinsamen Online-Trainingsslot.
 - Der Asset Resolver sucht zuerst im Katalog. Fehlende Assets und VFX kann PixelLab ergänzen. Die KI pflegt dazu räumliche Regeln, Anschlussmöglichkeiten und Kompatibilitäten in der Datenbank.
-- Die KI pflegt die Asset-Datenbank einschließlich räumlicher Regeln, Anschlussmöglichkeiten und Kompatibilitäten mit.
+- Individuelle Storyepisoden können mit einem reinen Text-API-Key und vorhandenen Assets beginnen. Ohne autorisierten Textdienst sind lokale Standardquests storyneutral. Details in [Spielmodi und Progression](agentic_mmorpg_play_modes_and_progression.md).
 - RAG erschließt die Geschichte eines NPCs. Derselbe NPC kann Spielern je nach Attributen, Skill-Fokus und bisherigen Begegnungen unterschiedliche Quests anbieten. Der Server prüft Rechte und Widersprüche und begrenzt den Tokenverbrauch.
 
 ### 1.2 Architekturprinzipien (Vorschläge)
@@ -1102,7 +1102,7 @@ flowchart TD
     W -->|Nein| A
 ```
 
-Der Nutzungs-Tracker kann relevante Einsätze von absichtlichem Farming unterscheiden (z. B. folgenlose Wiederholungen gegen eine Wand). Offen bleibt, wie viel Übung ein Meilenstein erfordert, wie der Server gezieltes Farming erkennt und welche Verbesserungen durch Übung an der jeweiligen Obergrenze noch möglich sind.
+Praxis-EXP und Online-Zeit-EXP führen kumulativ bei 100, 1.000, 10.000 und 50.000 EXP zu I–IV. Der Nutzungs-Tracker kann relevante Einsätze von absichtlichem Farming unterscheiden. Zeit-EXP gelten für die neun ausgewählten Hotbar-Slots während der Spielsitzung. Raten, V/VI-Schwellen und Fortschritt an der Obergrenze bleiben Balancing-Fragen (siehe [Spielmodi und Progression](agentic_mmorpg_play_modes_and_progression.md)).
 
 ### 16.2 Usage Profile statt vollständigem Kampflog
 
@@ -1250,7 +1250,7 @@ Gilden können Schulen und eine Wissensidentität entwickeln. Wissen kann öffen
 
 ### 18.1 Crafting-Lifecycle
 
-Unterscheide Rezept, Material, Herstellungstechnik, persönliche Mastery und konkret erzeugtes Item. Ein Rezept bestimmt Anforderungen; die persönliche Technik kann Eigenschaften und Herstellungsoptionen beeinflussen.
+Unterscheide Rezept, Material, Herstellungstechnik, persönliche Mastery und konkret erzeugtes Item. Ein Rezept bestimmt Anforderungen; die persönliche Technik kann Eigenschaften und Herstellungsoptionen beeinflussen. Die konkreten Materiallisten, garantierten Tags, zwei trainierten Modelle und der gemeinsame Trainingsslot sind in [Spielmodi und Progression](agentic_mmorpg_play_modes_and_progression.md) festgehalten.
 
 ```mermaid
 flowchart TD
