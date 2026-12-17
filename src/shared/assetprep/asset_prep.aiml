@@ -498,6 +498,7 @@
             - set: [cutter.spill, <.opts.spill]
             - set: [cutter.pocket, <.opts.pocket]
             - set: [cutter.fringe, <.opts.fringe]
+            - set: [cutter.soft, <.opts.soft]
             # Bodenkacheln sind randlos deckend: dort nichts freistellen.
             - if: [{ eq: [<.current_mode, PrepMode.tiles] }, true]
               then:
@@ -598,8 +599,34 @@
                         - decl: [value, f32, { cast: [{ at: [<.box_rects, { +: [{ "*": [pos, 4] }, n_idx] }] }, f32] }]
                         - call: [rect.push, { cast: [{ "/": [value, size] }, i32] }]
                         - set: [n_idx, { +: [n_idx, 1] }]
-                  - call: [<.store_tight, small, dest, { at: [<.box_names, pos] }, rect]
+                  - if: [{ eq: [<.opts.frames, 1] }, true]
+                    then:
+                      - call: [<.store_frame, small, dest, { at: [<.box_names, pos] }, rect]
+                    else:
+                      - call: [<.store_tight, small, dest, { at: [<.box_names, pos] }, rect]
                   - set: [pos, { +: [pos, 1] }]
+
+      # Animationsbild: den ganzen Rahmen ablegen, ohne knapp zu schneiden,
+      # damit alle Bilder einer Animation denselben Fusspunkt haben.
+      - def:
+          name: store_frame
+          access: public
+          args: [[small, ref<Picture>], [dest, string], [name, string], [rect, list<i32>]]
+          body:
+            - decl: [left, i32, { at: [rect, 0] }]
+            - decl: [top, i32, { at: [rect, 1] }]
+            - decl: [wide, i32, { call: [int_max, 1, { at: [rect, 2] }] }]
+            - decl: [high, i32, { call: [int_max, 1, { at: [rect, 3] }] }]
+            - if: [{ and: [{ ge: [left, 0] }, { ge: [top, 0] }, { le: [{ +: [left, wide] }, small.width] }, { le: [{ +: [top, high] }, small.height] }] }, true]
+              then:
+                - decl: [inside, ptr<Picture>, { call: [small.crop, left, top, wide, high] }]
+                - call: [<.store, inside, dest, name, left, top]
+                - return: null
+            # Rahmen ragt ueber den Rand: leeres Bild, Inhalt hineinkopieren.
+            - decl: [part, ptr<Picture>, { new: Picture }]
+            - call: [part.blank, wide, high]
+            - call: [part.paste, small, { -: [0, left] }, { -: [0, top] }, 1]
+            - call: [<.store, part, dest, name, left, top]
 
       # Knapp um die deckenden Pixel im Rahmen [x, y, breite, hoehe] schneiden
       # und ablegen.

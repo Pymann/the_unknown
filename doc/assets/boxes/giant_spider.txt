@@ -1,0 +1,52 @@
+# Riesenspinne (Pixelspinne-Spritesheet), Rahmen 96x96 Quellpixel je Bild,
+# Fusspunkt 84 px unter der Oberkante; mit --pixel 2 --soft 128 --frames 1.
+# Spalten: je Blickrichtung (south, east, north, west) 4 Bilder; Zeilen:
+# 1 Laufen, 4 Angriff, 7 Tod (Standbild = Laufbild 0).
+giant_spider_walk_south_0 8 238 96 96
+giant_spider_walk_south_1 102 238 96 96
+giant_spider_walk_south_2 190 238 96 96
+giant_spider_walk_south_3 284 238 96 96
+giant_spider_walk_east_0 390 238 96 96
+giant_spider_walk_east_1 484 238 96 96
+giant_spider_walk_east_2 576 238 96 96
+giant_spider_walk_east_3 664 238 96 96
+giant_spider_walk_north_0 778 238 96 96
+giant_spider_walk_north_1 868 238 96 96
+giant_spider_walk_north_2 956 238 96 96
+giant_spider_walk_north_3 1044 238 96 96
+giant_spider_walk_west_0 1156 238 96 96
+giant_spider_walk_west_1 1248 238 96 96
+giant_spider_walk_west_2 1344 238 96 96
+giant_spider_walk_west_3 1432 238 96 96
+giant_spider_attack_south_0 8 588 96 96
+giant_spider_attack_south_1 102 588 96 96
+giant_spider_attack_south_2 190 588 96 96
+giant_spider_attack_south_3 284 588 96 96
+giant_spider_attack_east_0 390 588 96 96
+giant_spider_attack_east_1 484 588 96 96
+giant_spider_attack_east_2 576 588 96 96
+giant_spider_attack_east_3 664 588 96 96
+giant_spider_attack_north_0 778 588 96 96
+giant_spider_attack_north_1 868 588 96 96
+giant_spider_attack_north_2 956 588 96 96
+giant_spider_attack_north_3 1044 588 96 96
+giant_spider_attack_west_0 1156 588 96 96
+giant_spider_attack_west_1 1248 588 96 96
+giant_spider_attack_west_2 1344 588 96 96
+giant_spider_attack_west_3 1432 588 96 96
+giant_spider_death_south_0 8 912 96 96
+giant_spider_death_south_1 102 912 96 96
+giant_spider_death_south_2 190 912 96 96
+giant_spider_death_south_3 284 912 96 96
+giant_spider_death_east_0 390 912 96 96
+giant_spider_death_east_1 484 912 96 96
+giant_spider_death_east_2 576 912 96 96
+giant_spider_death_east_3 664 912 96 96
+giant_spider_death_north_0 778 912 96 96
+giant_spider_death_north_1 868 912 96 96
+giant_spider_death_north_2 956 912 96 96
+giant_spider_death_north_3 1044 912 96 96
+giant_spider_death_west_0 1156 912 96 96
+giant_spider_death_west_1 1248 912 96 96
+giant_spider_death_west_2 1344 912 96 96
+giant_spider_death_west_3 1432 912 96 96

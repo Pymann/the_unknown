@@ -117,7 +117,7 @@
       - decl: [own, ptr<EnemyImages>, { new: EnemyImages }]
       - set: [error, { +: [error, { call: [check, "boss extent", { call: [own.extent, "bone_lord"] }, 128] }] }]
       - set: [error, { +: [error, { call: [check, "skeleton extent", { call: [own.extent, "skeleton"] }, 64] }] }]
-      - set: [error, { +: [error, { call: [check, "spider extent", { call: [own.extent, "giant_spider"] }, 64] }] }]
+      - set: [error, { +: [error, { call: [check, "spider extent (Animationsbilder)", { call: [own.extent, "giant_spider"] }, 96] }] }]
       - set: [error, { +: [error, { call: [check, "spirit extent (no image)", { call: [own.extent, "mist_spirit"] }, 68] }] }]
       - decl: [images, ptr<ImageGraphics>, { new: ImageGraphics }]
       - set: [error, { +: [error, { call: [check_text, "skeleton image", { call: [images.enemy, "skeleton"] }, "enemy_skeleton"] }] }]

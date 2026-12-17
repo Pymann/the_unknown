@@ -42,6 +42,9 @@
       - [fringe,    i32, 3, { access: public }]
       - [fringe_removed, i32, 0, { access: public }]
       - [fringe_mixed,   i32, 0, { access: public }]
+      # Alphakanal: halb durchsichtige Pixel unter diesem Alpha in
+      # Hintergrundfarbe zaehlen mit (weiche Schatten); 128 = nur Alpha.
+      - [soft,      i32, 250, { access: public }]
     methods:
       # Setzt Alpha im Bild: 0 = Hintergrund, 255 = Objekt.
       - def:
@@ -264,7 +267,7 @@
             # (weiche Schatten-Reste); deckende Pixel bleiben immer.
             - if: [{ eq: [<.by_alpha, 1] }, true]
               then:
-                - if: [{ ge: [{ call: [<.alpha_at, pic, next] }, 250] }, true]
+                - if: [{ ge: [{ call: [<.alpha_at, pic, next] }, <.soft] }, true]
                   then:
                     - return: false
                 - return: { le: [{ call: [<.distance, pic, next, <.key] }, limit] }

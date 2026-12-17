@@ -1,0 +1,47 @@
+# goblin (Goblin-Pixel-Art-Sprite-Sheet-2.png), Rahmen 185x185 Quellpixel je Bild, Fusspunkt 170 px
+# unter der Oberkante; mit --pixel 5 --soft 128 --frames 1.  Zeilen: Blick
+# south, west, east, north; Spalten: 0-5 Laufen, 6-8 Angriff, dann Treffer/Tod.
+goblin_walk_south_0 0 5 185 185
+goblin_walk_south_1 190 5 185 185
+goblin_walk_south_2 380 5 185 185
+goblin_walk_south_3 570 5 185 185
+goblin_walk_south_4 760 5 185 185
+goblin_walk_south_5 945 5 185 185
+goblin_attack_south_0 1135 5 185 185
+goblin_attack_south_1 1325 5 185 185
+goblin_attack_south_2 1515 5 185 185
+goblin_death_south_0 1705 5 185 185
+goblin_death_south_1 1890 5 185 185
+goblin_walk_west_0 0 190 185 185
+goblin_walk_west_1 190 190 185 185
+goblin_walk_west_2 380 190 185 185
+goblin_walk_west_3 570 190 185 185
+goblin_walk_west_4 760 190 185 185
+goblin_walk_west_5 945 190 185 185
+goblin_attack_west_0 1135 190 185 185
+goblin_attack_west_1 1325 190 185 185
+goblin_attack_west_2 1515 190 185 185
+goblin_death_west_0 1705 190 185 185
+goblin_death_west_1 1890 190 185 185
+goblin_walk_east_0 0 365 185 185
+goblin_walk_east_1 190 365 185 185
+goblin_walk_east_2 380 365 185 185
+goblin_walk_east_3 570 365 185 185
+goblin_walk_east_4 760 365 185 185
+goblin_walk_east_5 945 365 185 185
+goblin_attack_east_0 1135 365 185 185
+goblin_attack_east_1 1325 365 185 185
+goblin_attack_east_2 1515 365 185 185
+goblin_death_east_0 1705 365 185 185
+goblin_death_east_1 1890 365 185 185
+goblin_walk_north_0 0 550 185 185
+goblin_walk_north_1 190 550 185 185
+goblin_walk_north_2 380 550 185 185
+goblin_walk_north_3 570 550 185 185
+goblin_walk_north_4 760 550 185 185
+goblin_walk_north_5 945 550 185 185
+goblin_attack_north_0 1135 550 185 185
+goblin_attack_north_1 1325 550 185 185
+goblin_attack_north_2 1515 550 185 185
+goblin_death_north_0 1705 550 185 185
+goblin_death_north_1 1890 550 185 185

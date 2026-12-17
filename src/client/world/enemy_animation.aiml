@@ -1,0 +1,138 @@
+# EnemyAnimation: Bewegungsbild eines Gegners mit Animationsbildern
+# (EnemyImages.animated, zuerst die Riesenspinne).
+#
+# Reine Logik ohne Grafik, damit sie ohne Display testbar ist.  CombatField
+# ruft `advance` einmal je Takt mit dem Fusspunkt der Figur:
+#   walk    bewegt er sich, laufen die Laufbilder (`walk_frames`, `frame_s` je Bild),
+#           steht er, bleibt Bild 0.
+#   attack  nach `strike`: die Angriffsbilder einmal, dann wieder walk.
+#   death   nach `fall`: die Todesbilder einmal, das letzte bleibt stehen;
+#           danach `linger` Sekunden, dann `done` = 1.
+# Bildname (ImageGraphics.enemy_frame): enemy_<art>_<motion>_<blick>_<bild>.
+#
+# FallenEnemy: ein besiegter Gegner, der noch seine Todesbilder zeigt, nachdem
+# er aus CombatField.figures entfernt ist.
+
+- class:
+    name: EnemyAnimation
+    members:
+      - [motion,   string, "walk", { access: public }]
+      - [frame,    i32, 0, { access: public }]
+      - [time,     f32, 0.0, { access: public }]
+      - [frame_s,  f32, 0.12, { access: public }]
+      # Bilder je Bewegung (EnemyImages.frames)
+      - [walk_frames,   i32, 4, { access: public }]
+      - [attack_frames, i32, 4, { access: public }]
+      - [death_frames,  i32, 4, { access: public }]
+      - [linger,   f32, 0.8, { access: public }]
+      - [done,     i32, 0, { access: public }]
+      - [last_x,   f32, 0.0, { access: public }]
+      - [last_y,   f32, 0.0, { access: public }]
+      - [has_last, i32, 0, { access: public }]
+    methods:
+      # Neuer Fusspunkt nach `delta` Sekunden.  Rueckgabe: aktuelles Bild.
+      - def:
+          name: advance
+          access: public
+          static_off: ["str_cmp"]
+          args: [[pos_x, f32], [pos_y, f32], [delta, f32]]
+          return: i32
+          body:
+            - decl: [moved, f32, 0.0]
+            - if: [{ eq: [<.has_last, 1] }, true]
+              then:
+                - set: [moved, { +: [{ call: [math.abs, { -: [pos_x, <.last_x] }] }, { call: [math.abs, { -: [pos_y, <.last_y] }] }] }]
+            - set: [<.last_x, pos_x]
+            - set: [<.last_y, pos_y]
+            - set: [<.has_last, 1]
+            - if: [{ eq: [<.motion, "death"] }, true]
+              then:
+                - call: [<.run_death, delta]
+                - return: <.frame
+            - if: [{ eq: [<.motion, "attack"] }, true]
+              then:
+                - set: [<.time, { +: [<.time, delta] }]
+                - while:
+                    condition: { and: [{ ge: [<.time, <.frame_s] }, { eq: [<.motion, "attack"] }] }
+                    body:
+                      - set: [<.time, { -: [<.time, <.frame_s] }]
+                      - set: [<.frame, { +: [<.frame, 1] }]
+                      - if: [{ ge: [<.frame, <.attack_frames] }, true]
+                        then:
+                          - set: [<.motion, "walk"]
+                          - set: [<.frame, 0]
+                          - set: [<.time, 0.0]
+                - return: <.frame
+            # Laufen: ein Sprung ueber mehr als eine Kachel ist kein Schritt.
+            - if: [{ and: [{ gt: [moved, 0.01] }, { lt: [moved, 32.0] }] }, true]
+              then:
+                - set: [<.time, { +: [<.time, delta] }]
+                - while:
+                    condition: { ge: [<.time, <.frame_s] }
+                    body:
+                      - set: [<.time, { -: [<.time, <.frame_s] }]
+                      - set: [<.frame, { "%": [{ +: [<.frame, 1] }, <.walk_frames] }]
+              else:
+                - set: [<.frame, 0]
+                - set: [<.time, 0.0]
+            - return: <.frame
+
+      - def:
+          name: run_death
+          access: private
+          args: [[delta, f32]]
+          body:
+            - set: [<.time, { +: [<.time, delta] }]
+            - while:
+                condition: { and: [{ ge: [<.time, <.frame_s] }, { lt: [<.frame, { -: [<.death_frames, 1] }] }] }
+                body:
+                  - set: [<.time, { -: [<.time, <.frame_s] }]
+                  - set: [<.frame, { +: [<.frame, 1] }]
+            - if: [{ ge: [<.frame, { -: [<.death_frames, 1] }] }, true]
+              then:
+                - if: [{ ge: [<.time, { +: [<.frame_s, <.linger] }] }, true]
+                  then:
+                    - set: [<.done, 1]
+
+      # Bilder je Bewegung setzen (Laufen, Angriff, Tod).
+      - def:
+          name: counts
+          access: public
+          args: [[walk, i32], [attack, i32], [death, i32]]
+          body:
+            - set: [<.walk_frames, walk]
+            - set: [<.attack_frames, attack]
+            - set: [<.death_frames, death]
+
+      # Schlag auf den Helden: Angriffsbilder von vorn.
+      - def:
+          name: strike
+          access: public
+          body:
+            - if: [{ neq: [<.motion, "death"] }, true]
+              then:
+                - set: [<.motion, "attack"]
+                - set: [<.frame, 0]
+                - set: [<.time, 0.0]
+
+      # Besiegt: Todesbilder.
+      - def:
+          name: fall
+          access: public
+          body:
+            - set: [<.motion, "death"]
+            - set: [<.frame, 0]
+            - set: [<.time, 0.0]
+            - set: [<.done, 0]
+
+- class:
+    name: FallenEnemy
+    members:
+      - [image,  prefab_instance, null, { access: public }]
+      - [kind,   string, "", { access: public }]
+      - [facing, string, "south", { access: public }]
+      # Bildecke in Karten-Pixeln (ohne Kamera)
+      - [left,   f32, 0.0, { access: public }]
+      - [top,    f32, 0.0, { access: public }]
+      - [anim,   ptr<EnemyAnimation>, null, { access: public }]
+      - [shown,  string, "", { access: public }]

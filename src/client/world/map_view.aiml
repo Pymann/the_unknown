@@ -217,6 +217,32 @@
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 64, height: 64 }
 
+# Animierte Gegner: Goblin 74 x 74 (Fuss 68), Ork 90 x 90 (Fuss 82).
+- prefab:
+    name: MapEnemy74
+    width: 74
+    height: 74
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 74, height: 74 }
+
+- prefab:
+    name: MapEnemy90
+    width: 90
+    height: 90
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 90, height: 90 }
+
+# Animierte Gegner (Riesenspinne): 96 x 96, Fusspunkt (48, 84).
+- prefab:
+    name: MapEnemy96
+    width: 96
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 96, height: 96 }
+
 - prefab:
     name: MapEnemy128
     width: 128

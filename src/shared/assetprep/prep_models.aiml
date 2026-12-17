@@ -44,6 +44,12 @@
       - [boxes, string, ""]
       # Saum an weichen Kanten entfernen: so viele Ringe (0 = aus).
       - [fringe, i32, 3]
+      # Alphakanal: halb durchsichtige Pixel in Hintergrundfarbe unter diesem
+      # Alpha werden mit freigestellt (weiche Schatten); 128 = nur Alpha < 128.
+      - [soft, i32, 250]
+      # 1 = mit --boxes jeden Rahmen ganz ablegen (Animationsbilder mit
+      # gleichem Fusspunkt), 0 = knapp um das Objekt schneiden.
+      - [frames, i32, 0]
 
 - model:
     name: PrepItem
