@@ -2,7 +2,7 @@
 
 - enum:
     name: EpisodeState
-    values: [unknown, unavailable, running, offered, rejected, busy, reserved, conflict, interrupted, storage_error]
+    values: [unknown, unavailable, running, offered, rejected, busy, reserved, conflict, interrupted, storage_error, accepted]
 
 - model:
     name: EpisodeSubmitReq
