@@ -717,6 +717,8 @@ flowchart TD
     Existing --> Map["ZoneFurnisher / Encounter / Skill-VFX"]
 ```
 
+**PixelLab-Transport und Budget (Erweiterungsentwurf).** Der [Praxistest REST/MCP](agentic_mmorpg_ai_providers.md#41-praxistest-rest-402-trotz-verfügbarer-mcp-generierung) zeigt die Ablehnung von PixFlux über REST bei 0,8 verbleibenden Testeinheiten, während MCP denselben Bildbedarf mit einer Generation annahm. Unter dem bestehenden `PixelLabGateway` einen REST- und einen MCP-Adapter (HTTP/JSON-RPC `tools/call`) mit gemeinsamer interner Auftrags-ID, Budgetprüfung und Statusverfolgung vorsehen. Der MCP-Adapter übersetzt PixFlux-Größen in `width` und `height`, REST verwendet `image_size`. Tagesbonus und Testrest getrennt erfassen; PixFlux bei gesichert kostenfreier MCP-Nutzung bevorzugen. Das vorhandene REST-Tileset-Verfahren bleibt erhalten. Der Transportwechsel geschieht nur nach eindeutigem Fehlschlag ohne angenommene Bestellung. Die anschließende Asset-Aufbereitung und Registrierung bleiben transportunabhängig. Dieser Adapter ist geplant und nicht Teil der bisherigen REST-Implementierung.
+
 ### 8.3 Ist-Stand der nativen AIML Asset Engine
 
 Gelesene Quellen: [spec/44_7_asset_registry.md](https://github.com/Pymann/aiml/blob/masterv2/spec/44_7_asset_registry.md), [spec/74_asset_use.md](https://github.com/Pymann/aiml/blob/masterv2/spec/74_asset_use.md), [asset_runtime.h](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.h), [asset_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/asset_runtime.cpp), [art_runtime.cpp](https://github.com/Pymann/aiml/blob/masterv2/src/sys/art_runtime.cpp). Der Standardbranch des Sprachrepos ist `masterv2`.

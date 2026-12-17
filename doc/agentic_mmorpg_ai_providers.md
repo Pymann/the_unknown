@@ -81,6 +81,88 @@ Bei ausgelastetem Dienst, fehlendem Zugriff oder erschöpftem Budget auf Vorlage
 3. [Kosten je Operation](https://www.pixellab.ai/pixellab-api) vorab prüfen. Generierung, HTTP-Aufruf, Bild und fertiges Tileset sind verschiedene Zähleinheiten. Das vorhandene [Gateway](../src/server/pixellab/pixellab_gateway.aiml) deckt Tilesets ab. Weitere Auftragsarten für Icons, Monster oder VFX benötigen eigene Tests.
 4. Im optionalen Leerlaufbetrieb nur ein gesondert autorisiertes Kontingent mit sicher ausgeschlossener Geldbelastung verwenden. Keine bezahlten Credits als Ersatz. Bei unbekanntem Preis oder fehlender Zugriffsmöglichkeit nur lokale Arbeiten durchführen. Details im [Betriebsentwurf](agentic_mmorpg_server_resources.md#6-vorrat-an-skills-und-assets).
 
+### 4.1 Praxistest: REST-402 trotz verfügbarer MCP-Generierung
+
+**Beobachtung vom 17.12.2026 (Bericht des Projektinhabers).** Derselbe PixFlux-Bildbedarf für einen fliegenden Drachen (128 × 128, Seitenansicht nach Osten, transparenter Hintergrund) wurde über zwei Schnittstellen ausprobiert. REST lehnte ab, MCP nahm den Auftrag an. Die Beispiele enthalten gekürzte Beschreibungen und keine echten Zugangsdaten.
+
+**REST – abgelehnt**
+
+```http
+POST https://api.pixellab.ai/v2/create-image-pixflux
+Authorization: Bearer pixl_…
+Content-Type: application/json
+```
+
+```json
+{
+  "description": "...dragon flying, side view",
+  "image_size": {"width": 128, "height": 128},
+  "view": "side",
+  "direction": "east",
+  "no_background": true
+}
+```
+
+Antwort: `402 Insufficient generations and credits. Generations: 39.2/40.0`. Vom Testkontingent waren rechnerisch 0,8 Einheiten übrig.
+
+**MCP über HTTP / JSON-RPC – angenommen**
+
+```http
+POST https://api.pixellab.ai/mcp
+Authorization: Bearer pixl_…
+Content-Type: application/json
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "create_image_pixflux",
+    "arguments": {
+      "description": "...dragon flying, side view",
+      "width": 128,
+      "height": 128,
+      "view": "side",
+      "direction": "east",
+      "no_background": true
+    }
+  }
+}
+```
+
+Gemeldete Antwort: `job_id …`, `cost: 1 generation`. Das Beispiel zeigt den gemeldeten Ausschnitt des Tool-Aufrufs; die konkrete MCP-Session, Request-ID, Header und Antwortstruktur sind bei der Adapterintegration zu prüfen. Laut Bericht befindet sich der neue Drache mit Flügelschlag bereits im PR, die Bilder sind am zugehörigen Thread angehängt. Zum Berichtszeitpunkt waren noch zwei von fünf Tagesgenerierungen verfügbar. Diese Angabe ist eine Momentaufnahme.
+
+**Erklärung laut PixelLab, wie vom Projektinhaber wiedergegeben.** Der Tagesbonus wird erst verwendet, wenn das Testkontingent auf null steht. Im beobachteten Grenzfall rechnet REST nur mit den verbleibenden 0,8 Einheiten und lehnt den Auftrag ab. MCP berücksichtigt zusätzlich den Tagesbonus und nimmt ihn an. Das ist ein beobachteter Unterschied zwischen den Schnittstellen; daraus folgt keine generelle Zusicherung für alle Konten, Modelle, Kosten oder Auftragsarten. Das genaue Verhalten der Bruchteile und die täglich tatsächlich verfügbaren Einheiten bleiben dynamisch. Der Bericht wurde dokumentiert, ohne einen weiteren Live-Auftrag auszulösen.
+
+### 4.2 Folgen für den PixelLab-Adapter
+
+- Restkontingent als Dezimalwert modellieren. Testkontingent, Tagesbonus und bezahltes Guthaben getrennt erfassen. Unbekannte Werte ausdrücklich kennzeichnen; REST- und MCP-Verfügbarkeit gegebenenfalls unterschiedlich behandeln.
+- REST-402 bedeutet in diesem Fall eine Ablehnung auf dem REST-Pfad. Er darf nicht automatisch als vollständige Erschöpfung sämtlicher Gratisgenerierungen interpretiert werden.
+- REST und MCP als konfigurierbare Transportadapter unter demselben `PixelLabGateway` vorsehen. Für PixFlux bei bestätigtem Gratisbudget den erprobten MCP-Pfad bevorzugen, insbesondere im Hintergrundbetrieb. Das bestehende REST-Tileset-Verfahren weiter unterstützen, bis eine entsprechende MCP-Operation separat erprobt ist.
+- Bei endgültiger REST-402-Ablehnung kann derselbe interne Asset-Auftrag über MCP versucht werden, sofern die kostenlose Ausführung dort bestätigt und kein früherer Auftrag angenommen wurde. Bei Timeout oder unklarem Auftragsstatus zunächst abgleichen. Keine automatische Verwendung bezahlter Credits.
+- Transport, Operation, reservierte Einheiten, Anbieter-Job-ID, Ergebnis und tatsächliche Abrechnung dem internen Auftrag zuordnen. Bei bekanntem `job_id` Status verfolgen; eine Annahme ist noch kein fertiges Asset. Nach Download den normalen AssetPrep-, Curator-, Validator- und Veröffentlichungsprozess nutzen.
+
+```mermaid
+flowchart TD
+    Q[Asset-Bedarf] --> B{Gratisbudget bestätigt?}
+    B -->|Nein| W[Auftrag zurückstellen]
+    B -->|Ja| R{Transport wählen}
+    R -->|REST| S[REST-Auftrag]
+    R -->|MCP| M[MCP-Auftrag]
+    S -->|Endgültige 402| C{MCP gratis und kein Job?}
+    C -->|Ja| M
+    C -->|Nein| W
+    S -->|Angenommen| J[Job-ID und Status]
+    M -->|Angenommen| J
+    M -->|Abgelehnt| W
+    S -->|Unklar| U[Auftrag abgleichen]
+    M -->|Unklar| U
+    J --> F[Download und Asset-Prüfung]
+```
+
+**Regressionstest ohne externe Generierung.** REST-Rest 0,8, Auftragskosten 1, verfügbarer Tagesbonus 2: simulierte REST-Antwort 402 und angenommener MCP-Auftrag mit Kosten 1. Genau einen angenommenen Auftrag und nach bestätigter Abrechnung eine verbleibende Bonuseinheit erwarten (sofern laut Test-Fixture vollständig dem Bonus zugerechnet). Zusätzlich Bonus erschöpft, Bonus unbekannt, unklarer REST-Timeout, MCP-Ablehnung, bereits bekannte Job-ID und Neustart während des Pollings simulieren. Kein Auftrag darf versehentlich doppelt ausgelöst oder aus bezahltem Guthaben finanziert werden.
+
 ## 5. Freigabetest für die Anbieterwahl
 
 Einen identischen NPC mit denselben Fakten und identischem Spielerprofil über jeden vorgesehenen Adapter testen. Danach bei unverändertem NPC nur den Spieler wechseln. Kontrollieren, dass die Perspektiven getrennt bleiben, eine abgelehnte Quest frei bleibt und ein Wechsel nach Annahme dieselbe Episode fortsetzt. Pro Modell Anteil fachlich gültiger Erstversuche, Laufzeit, Verbrauch und Kosten je verwendbarem Ergebnis erfassen. Nur tatsächlich bestandene Kombinationen anbieten.
