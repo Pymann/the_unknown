@@ -1,9 +1,11 @@
 # Local episode ledger and acceptance reservation
 
-This increment persists offered drafts and accepted reservations. It does not
-write the legacy QuestBook or apply claims, rewards or other gameplay state.
-"reserved" means unique allocation at explicit acceptance; it is not a
-completed quest or permission to award anything.
+The ledger persists offered drafts and reservations. The acceptance handoff
+adds the uniquely reserved quest to the existing server-owned QuestBook as
+active. `reserved` is an intermediate durable allocation; `accepted` is
+returned only after the QuestBook entry is confirmed and the ledger finalized.
+Neither status grants rewards or completes a quest. Initially this path only
+supports quests without claims; canonical fact adoption is a separate step.
 
 One server-owned ledger value under a new collection (episode_ledger/v1)
 contains all records for the embedded server. Memory and device backends are
@@ -39,3 +41,23 @@ Tests before implementation: duplicate offers, acceptance only, restart
 (using a new ledger object with the same backend), cross-owner rejection,
 same-request replay and non-replay of interrupted paid work. Integration
 must keep existing AI and JSON interface paths working.
+
+## QuestBook handoff
+
+After validation, reserve the signature first, read the current QuestBook,
+append the quest and its matching active progress if absent, verify storage,
+then mark the reservation accepted. If interrupted after reservation, retry
+acceptance with the same request to complete the handoff without another AI
+call. If interrupted after the book write, detect the same quest ID and
+preserve its existing progress. Reject malformed parallel quest/progress
+lists or conflicting quest IDs. Never consume a second signature, append a
+second quest, or reset already recorded progress on a repeated accept.
+The existing embedded single writer constraint still applies: this is a
+recoverable two-write protocol, not an atomic multi-key transaction.
+The legacy client must reload the book after successful acceptance before
+saving progress; UI wiring and authoritative multiplayer progress are not
+part of this increment. Existing standard quests are untouched.
+
+Regression: after a duplicate offer is accepted, the existing QuestBook
+contains exactly one new active quest; replay still has one entry and keeps
+progress. The competing offer remains a conflict; strangers cannot accept.
