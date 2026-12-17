@@ -40,9 +40,9 @@ gameplay; new personal episode requests return an explicit no-credentials status
 No generated quest requiring uncreated assets or new ContentNeeds is accepted.
 
 The worker uses existing quest schema and validator, requires the requested
-NPC as giver, server-assigned quest ID, personal mode, and no new ContentNeeds.
+NPC as giver, server-assigned quest ID, personal mode, no new ContentNeeds and no new canonical claims.
 It creates a draft offer only. A draft does not mutate canon, quest book,
-inventory or player progression. Explicit acceptance reservation is now implemented in the local episode ledger (see [episode_ledger.md](episode_ledger.md)); applying the accepted quest to the legacy player quest book, full semantic uniqueness, quest step execution and shared NPC-story updates remain follow-up work. Do not claim production MMORPG transaction safety.
+inventory or player progression. Explicit acceptance reserves the unique signature in the local episode ledger and then inserts the quest into the existing player QuestBook, with a replay-safe handoff (see [episode_ledger.md](episode_ledger.md)). Full semantic uniqueness, client refresh/UI wiring, end-to-end quest step execution and shared NPC-story updates remain follow-up work. Do not claim production MMORPG transaction safety.
 
 The new local JSON entry points are a separate additive EpisodeApi interface implemented by ServerLink and GameApiServer. The existing GameApi interface remains unchanged. Status is correlated by character + request ID; no result
 for another character/request. Local server has no real authentication yet;
