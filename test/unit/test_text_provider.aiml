@@ -3,6 +3,7 @@
 
 - def:
     name: verify_provider
+    static_off: [str_cmp]
     args: [[provider, ref<TextProvider>]]
     return: i32
     body:
