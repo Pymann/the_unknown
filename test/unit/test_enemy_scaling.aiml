@@ -52,7 +52,8 @@
       - decl: [wolf_a, Enemy, { call: [cat.generate, "wolf", "wolf_a", 4, 4] }]
       - decl: [strong, Enemy, { call: [scaling.scaled, wolf_a, 10] }]
       - decl: [gap, i32, { -: [strong.level, wolf_a.level] }]
-      - if: [{ or: [{ lt: [strong.level, 9] }, { neq: [strong.hit, { +: [wolf_a.hit, gap] }] }, { neq: [strong.strength, { +: [wolf_a.strength, { "/": [gap, 3] }] }] }] }, true]
+      # Treffer bis zum Sieg bleiben gleich (Vorraete wie gespeichert).
+      - if: [{ or: [{ lt: [strong.level, 9] }, { neq: [strong.hit, { call: [scaling.varied, wolf_a.hit, "wolf_a/hit"] }] }, { neq: [strong.streaks, { call: [scaling.varied, wolf_a.streaks, "wolf_a/streaks"] }] }, { neq: [strong.critical, { call: [scaling.varied, wolf_a.critical, "wolf_a/critical"] }] }, { neq: [strong.strength, { +: [wolf_a.strength, { "/": [gap, 3] }] }] }] }, true]
         then:
           - print: ["FAIL scaled wolf: level ${strong.level}, hit ${strong.hit}, strength ${strong.strength}"]
           - return: 1
@@ -64,7 +65,7 @@
       # 3. Abgewertet: Riesenspinne (Stufe 3) neben Held 1, nie unter 1.
       - decl: [spider, Enemy, { call: [cat.generate, "giant_spider", "spider_a", 4, 4] }]
       - decl: [weak, Enemy, { call: [scaling.scaled, spider, 1] }]
-      - if: [{ or: [{ gt: [weak.level, 2] }, { ge: [weak.hit, spider.hit] }, { lt: [weak.hit, 1] }, { lt: [weak.critical, 1] }] }, true]
+      - if: [{ or: [{ gt: [weak.level, 2] }, { neq: [weak.hit, { call: [scaling.varied, spider.hit, "spider_a/hit"] }] }, { neq: [weak.critical, { call: [scaling.varied, spider.critical, "spider_a/critical"] }] }] }, true]
         then:
           - print: ["FAIL weakened spider: level ${weak.level}, hit ${weak.hit}"]
           - return: 1
@@ -110,6 +111,38 @@
       - if: [{ or: [{ neq: [{ call: [show.level_color, 8, 5] }, 0xE8604CFF] }, { neq: [{ call: [show.level_color, 6, 5] }, 0xF0A040FF] }, { neq: [{ call: [show.level_color, 5, 5] }, 0xF4F0E0FF] }, { neq: [{ call: [show.level_color, 4, 5] }, 0x7CDC6BFF] }] }, true]
         then:
           - print: ["FAIL level colors"]
+          - return: 1
+
+      # 8. Mit supply_every > 0 wachsen die Vorraete wieder mit.
+      - set: [scaling.follow_hero, 1]
+      - set: [scaling.supply_every, 1]
+      - decl: [grown, Enemy, { call: [scaling.scaled, wolf_a, 10] }]
+      - if: [{ neq: [grown.hit, { +: [{ call: [scaling.varied, wolf_a.hit, "wolf_a/hit"] }, { -: [grown.level, wolf_a.level] }] }] }, true]
+        then:
+          - print: ["FAIL supply_every 1 does not grow supplies"]
+          - return: 1
+
+      # 9. Vorraete schwanken je Gegner um +-1, fest, mindestens 1.
+      - set: [scaling.supply_every, 0]
+      - decl: [varied_seen, i32, 0]
+      - set: [idx, 0]
+      - while:
+          condition: { lt: [idx, 30] }
+          body:
+            - decl: [spider_n, Enemy, { call: [cat.generate, "giant_spider", "z${idx}_giant_spider_1", 4, 4] }]
+            - decl: [one, Enemy, { call: [scaling.scaled, spider_n, 3] }]
+            - decl: [two, Enemy, { call: [scaling.scaled, spider_n, 3] }]
+            - if: [{ or: [{ neq: [one.hit, two.hit] }, { lt: [one.hit, { -: [spider_n.hit, 1] }] }, { gt: [one.hit, { +: [spider_n.hit, 1] }] }, { lt: [one.critical, 1] }] }, true]
+              then:
+                - print: ["FAIL supply variation of ${spider_n.enemy_id}: hit ${one.hit}"]
+                - return: 1
+            - if: [{ neq: [one.hit, spider_n.hit] }, true]
+              then:
+                - set: [varied_seen, { +: [varied_seen, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ eq: [varied_seen, 0] }, true]
+        then:
+          - print: ["FAIL supplies never vary"]
           - return: 1
       - print: ["ok enemy scaling"]
       - return: 0

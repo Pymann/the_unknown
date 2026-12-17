@@ -195,9 +195,14 @@ passen.
   drei Stufen ueber dem Helden, orange darueber, hell gleich, gruen darunter.
 - **Mitwachsen** (`EnemyScaling`, Weltbibel `combat.scaling`): beim Aufstellen
   auf der Karte steht jeder Gegner auf Heldenstufe +-`spread` (fest je
-  enemy_id), Bosse `boss_above` darueber; Vorraete und Attribute wachsen bzw.
-  schrumpfen mit.  Gespeichert bleibt die Vorlage, der Validator prueft sie
-  unveraendert.
+  enemy_id), Bosse `boss_above` darueber.  Die Stufe aendert nur die
+  Wahrscheinlichkeiten (Stufenfaktor, dazu Attribute je `attribute_every`
+  Stufen); die Vorraete und damit die Treffer bis zum Sieg bleiben wie
+  gespeichert (Nikolai, 17.12.2026); sie schwanken je Gegner um
+  +-`supply_spread`.  Haelt ein Gegner mehr als einen kritischen Treffer aus
+  und ist nur noch einer uebrig, besiegt ihn jeder weitere Treffer
+  (`CombatSupplies.apply`).  Gespeichert bleibt die Vorlage, der
+  Validator prueft sie unveraendert.
 
 ## Character ohne Login
 

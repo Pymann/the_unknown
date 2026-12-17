@@ -9,7 +9,7 @@
     return: i32
     body:
       - decl: [enemy, ptr<CombatSupplies>, { new: CombatSupplies }]
-      - call: [enemy.fill, 2, 2, 1]
+      - call: [enemy.fill, 2, 2, 2]
       - if: [{ neq: [{ call: [enemy.apply, 0] }, 0] }, true]
         then:
           - print: ["FAIL failure ends the combat"]
@@ -19,9 +19,33 @@
         then:
           - print: ["FAIL one hit: ${enemy.hit}, end ${enemy.end}"]
           - return: 1
-      - if: [{ neq: [{ call: [enemy.apply, 3] }, 1] }, true]
+      - if: [{ or: [{ neq: [{ call: [enemy.apply, 3] }, 0] }, { neq: [enemy.critical, 1] }] }, true]
         then:
-          - print: ["FAIL empty critical supply must defeat"]
+          - print: ["FAIL first critical of two defeats"]
+          - return: 1
+      # Haelt nur noch einen kritischen Treffer aus: jeder Treffer besiegt,
+      # auch ein Streifer (statt Flucht).
+      - if: [{ or: [{ neq: [{ call: [enemy.apply, 1] }, 1] }, { neq: [enemy.critical, 0] }] }, true]
+        then:
+          - print: ["FAIL a streak on the last critical must defeat"]
+          - return: 1
+      - decl: [last, ptr<CombatSupplies>, { new: CombatSupplies }]
+      # bei Kritisch-Vorrat 1 von Anfang an: kein sofortiger Sieg
+      - call: [last.fill, 5, 5, 1]
+      - if: [{ or: [{ neq: [{ call: [last.apply, 2] }, 0] }, { neq: [last.hit, 4] }] }, true]
+        then:
+          - print: ["FAIL one critical from the start: a normal hit defeats"]
+          - return: 1
+      - call: [last.fill, 5, 5, 3]
+      - call: [last.apply, 3]
+      - call: [last.apply, 3]
+      - if: [{ neq: [{ call: [last.apply, 0] }, 0] }, true]
+        then:
+          - print: ["FAIL a miss defeats"]
+          - return: 1
+      - if: [{ neq: [{ call: [last.apply, 2] }, 1] }, true]
+        then:
+          - print: ["FAIL a normal hit on one critical left must defeat"]
           - return: 1
       # Nach dem Ende aendert sich nichts mehr
       - call: [enemy.apply, 2]

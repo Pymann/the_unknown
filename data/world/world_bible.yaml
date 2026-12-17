@@ -175,16 +175,21 @@ combat:
   # Open world (EnemyScaling): on the map every enemy stands at the hero's
   # level, give or take `spread` (fixed per enemy), a boss `boss_above` levels
   # above it.  `level` in enemy_stats is the level the values above are written
-  # for; per level of difference +-1 supply every `supply_every` levels and
+  # for.  The level only changes the chances (HitRoll's level factor), plus
   # +-1 strength/dexterity/stamina every `attribute_every` levels (at least 1,
-  # at most the caps).  follow_hero: 0 keeps the stored levels.
+  # at most attribute_cap).  The supplies, i.e. how many hits it takes, stay
+  # as written (supply_every 0); supply_every N > 0 would add +-1 supply every
+  # N levels.  Each supply varies by +-`supply_spread` per enemy (fixed per
+  # enemy_id, at least 1), whatever the level.  follow_hero: 0 keeps the
+  # stored levels.
   scaling:
     follow_hero:      1
     spread:           1
     boss_above:       2
-    supply_every:     1
+    supply_every:     0
     attribute_every:  3
     supply_cap:       30
+    supply_spread:    1
     attribute_cap:    30
   limits:
     level_max:        10

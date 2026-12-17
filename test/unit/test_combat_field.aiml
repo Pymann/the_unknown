@@ -95,6 +95,9 @@
           - return: 1
 
       # 5. Der Nebelgeist flieht bei Schwaeche und ist nach 3 s weg.
+      #    Vorraete fest (sie schwanken je Gegner, EnemyScaling.varied).
+      - decl: [spirit_fig, ref<EnemyFigure>, { at: [field.figures, 0] }]
+      - call: [spirit_fig.supplies.fill, 4, 2, 2]
       - call: [field.exit_apply, scene, 0, 2]
       - if: [{ neq: [field.end, 2] }, true]
         then:

@@ -6,8 +6,11 @@
 # er auf  Heldenstufe + Versatz  gehoben oder gesenkt:
 #   Versatz   -spread .. +spread, fest je enemy_id (gleicher Gegner, gleiche
 #             Stufe), Bosse immer boss_above Stufen ueber dem Helden.
-#   Vorraete  je supply_every Stufen Unterschied einer mehr (weniger), wie
-#             beim Helden (+1 je Stufe), mindestens 1, hoechstens supply_cap.
+#   Vorraete  bleiben wie gespeichert: die Zahl der Treffer bis zum Sieg
+#             haengt nicht an der Stufe (Nikolai, 17.12.2026), die Stufe
+#             wirkt nur ueber die Wahrscheinlichkeiten (HitRoll).
+#             supply_every > 0 schaltet das Mitwachsen wieder ein.  Je
+#             Gegner schwanken sie um +- supply_spread (fest je enemy_id).
 #   Attribute Staerke, Geschick, Ausdauer je attribute_every Stufen einer
 #             mehr (weniger), mindestens 1, hoechstens attribute_cap.
 # Gespeichert wird nichts davon: das Fragment behaelt die Vorlage, der
@@ -22,9 +25,11 @@
       - [follow_hero,     i32, 1, { access: public }]
       - [spread,          i32, 1, { access: public }]
       - [boss_above,      i32, 2, { access: public }]
-      - [supply_every,    i32, 1, { access: public }]
+      - [supply_every,    i32, 0, { access: public }]
       - [attribute_every, i32, 3, { access: public }]
       - [supply_cap,      i32, 30, { access: public }]
+      # Vorraete schwanken je Gegner um +- supply_spread (fest je enemy_id)
+      - [supply_spread,   i32, 1, { access: public }]
       - [attribute_cap,   i32, 30, { access: public }]
       - [boss_kinds, list<string>, null, { access: public }]
       - [error, string, "", { access: public }]
@@ -66,9 +71,10 @@
             - set: [<.follow_hero, { call: [<.number, part, "follow_hero", <.follow_hero] }]
             - set: [<.spread, { call: [math.max, 0, { call: [<.number, part, "spread", <.spread] }] }]
             - set: [<.boss_above, { call: [<.number, part, "boss_above", <.boss_above] }]
-            - set: [<.supply_every, { call: [math.max, 1, { call: [<.number, part, "supply_every", <.supply_every] }] }]
+            - set: [<.supply_every, { call: [math.max, 0, { call: [<.number, part, "supply_every", <.supply_every] }] }]
             - set: [<.attribute_every, { call: [math.max, 1, { call: [<.number, part, "attribute_every", <.attribute_every] }] }]
             - set: [<.supply_cap, { call: [<.number, part, "supply_cap", <.supply_cap] }]
+            - set: [<.supply_spread, { call: [math.max, 0, { call: [<.number, part, "supply_spread", <.supply_spread] }] }]
             - set: [<.attribute_cap, { call: [<.number, part, "attribute_cap", <.attribute_cap] }]
 
       - def:
@@ -85,7 +91,16 @@
           args: [[enemy_id, string]]
           return: i32
           body:
-            - if: [{ le: [<.spread, 0] }, true]
+            - return: { call: [<.wobble, enemy_id, <.spread] }
+
+      # Fester Wert -half .. +half aus einem Text (enemy_id oder enemy_id/salz).
+      - def:
+          name: wobble
+          access: public
+          args: [[enemy_id, string], [half, i32]]
+          return: i32
+          body:
+            - if: [{ le: [half, 0] }, true]
               then:
                 - return: 0
             - decl: [letters, string, "abcdefghijklmnopqrstuvwxyz0123456789_-"]
@@ -97,8 +112,8 @@
                   - decl: [spot, i32, { call: [letters.index_of, { call: [enemy_id.substr, idx, 1] }] }]
                   - set: [sum, { "%": [{ +: [{ "*": [sum, 31] }, { +: [spot, 2] }] }, 1000003] }]
                   - set: [idx, { +: [idx, 1] }]
-            - decl: [width, i32, { +: [{ "*": [<.spread, 2] }, 1] }]
-            - return: { -: [{ "%": [sum, width] }, <.spread] }
+            - decl: [width, i32, { +: [{ "*": [half, 2] }, 1] }]
+            - return: { -: [{ "%": [sum, width] }, half] }
 
       # Stufe, die ein Gegner neben einem Helden der Stufe `hero_level` hat.
       - def:
@@ -116,6 +131,16 @@
                 - set: [target, { +: [hero_level, <.boss_above] }]
             - return: { cast: [{ call: [math.max, 1, target] }, i32] }
 
+      # Ein Vorrat +- supply_spread, fest je Gegner, mindestens 1.
+      - def:
+          name: varied
+          access: public
+          args: [[value, i32], [salt, string]]
+          return: i32
+          body:
+            - decl: [new, i32, { +: [value, { call: [<.wobble, salt, <.supply_spread] }] }]
+            - return: { cast: [{ call: [math.max, 1, new] }, i32] }
+
       - def:
           name: shift
           args: [[value, i32], [gap, i32], [every, i32], [cap, i32]]
@@ -132,15 +157,21 @@
           return: Enemy
           body:
             - decl: [new, Enemy, foe]
+            # Treffer bis zum Sieg schwanken je Gegner etwas, unabhaengig von der Stufe.
+            - set: [new.streaks, { call: [<.varied, foe.streaks, "${foe.enemy_id}/streaks"] }]
+            - set: [new.hit, { call: [<.varied, foe.hit, "${foe.enemy_id}/hit"] }]
+            - set: [new.critical, { call: [<.varied, foe.critical, "${foe.enemy_id}/critical"] }]
             - decl: [target, i32, { call: [<.level_for, foe, hero_level] }]
             - decl: [gap, i32, { -: [target, foe.level] }]
             - if: [{ eq: [gap, 0] }, true]
               then:
                 - return: new
             - set: [new.level, target]
-            - set: [new.streaks, { call: [<.shift, foe.streaks, gap, <.supply_every, <.supply_cap] }]
-            - set: [new.hit, { call: [<.shift, foe.hit, gap, <.supply_every, <.supply_cap] }]
-            - set: [new.critical, { call: [<.shift, foe.critical, gap, <.supply_every, <.supply_cap] }]
+            - if: [{ gt: [<.supply_every, 0] }, true]
+              then:
+                - set: [new.streaks, { call: [<.shift, new.streaks, gap, <.supply_every, <.supply_cap] }]
+                - set: [new.hit, { call: [<.shift, new.hit, gap, <.supply_every, <.supply_cap] }]
+                - set: [new.critical, { call: [<.shift, new.critical, gap, <.supply_every, <.supply_cap] }]
             - set: [new.strength, { call: [<.shift, foe.strength, gap, <.attribute_every, <.attribute_cap] }]
             - set: [new.dexterity, { call: [<.shift, foe.dexterity, gap, <.attribute_every, <.attribute_cap] }]
             - set: [new.stamina, { call: [<.shift, foe.stamina, gap, <.attribute_every, <.attribute_cap] }]
