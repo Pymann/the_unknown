@@ -51,7 +51,7 @@ The new unit tests use no provider keys, GPU or network.
 
 ## Provider transport seam
 
-`TextProvider` is the HTTP codec interface (endpoint, header_lines, request, evaluate). AiLine owns async fetch and receives a provider instead of the concrete ClaudeClient. ClaudeClient keeps its existing API and is the first adapter. ClaudeJob/ClaudeResult are retained as compatibility DTOs for now, including usage counters; other adapters will normalize their outputs to this shape. The current model/key selection and transport remain unchanged. No additional provider is enabled by this increment. A fixture verifies interface calls use the same request and normalized response without network.
+`TextProvider` is the HTTP codec interface (endpoint, header_lines, request, evaluate). `ClaudeTextProvider` wraps the existing ClaudeClient by composition. The original AiLine and ClaudeClient remain unchanged. The new interface is not yet attached to the asynchronous transport: replacing the concrete type in AiLine caused a native crash in the legacy AI workflow regression test, although direct interface dispatch worked. Preserve the old working path until an independently tested executor can use the adapter. ClaudeJob/ClaudeResult are retained as compatibility DTOs for now, including usage counters; other adapters will normalize their outputs to this shape. The current model/key selection and transport remain unchanged. No additional provider is enabled by this increment. A fixture verifies the adapter's interface calls use the same request and normalized response without network.
 
 ## Episode planning
 
