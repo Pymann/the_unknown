@@ -17,7 +17,7 @@ Die Diagramme beschreiben das Zielbild. Im heutigen Spiel gibt es bereits einen 
 - Spieler wählen ihr Volk. Kultur und Volk beeinflussen Storytelling und grafische Generierung.
 - Spieler können ausschließlich Gilden gründen. Bereits bestehende Clans, Fraktionen und Königreiche können die Geschichte beeinflussen.
 - Die Charakterentwicklung ergibt sich aus angenommenen Quests, persönlichen Entscheidungen, Erfahrungen und der Priorisierung der Skill-Domänen.
-- Ein Charakter kann gleichzeitig höchstens **25 kampfrelevante Skills** beherrschen und erlernte Skills wieder vergessen. Crafting und mechanische Fähigkeiten wie Angeln und Schwimmen sind zahlenmäßig unbegrenzt.
+- Ein Charakter kann gleichzeitig höchstens **25 kampfrelevante Skills** beherrschen. Crafting und mechanische Fähigkeiten wie Angeln und Schwimmen sind zahlenmäßig unbegrenzt. Beim vollständigen Vergessen eines Skills geht **die gesamte Übung für diesen Skill** verloren.
 - Sechs Skill-Domänen: **Kampfskills, Beschwörung, Elementares, Glaube, Okkultes, Verwandlung.**
 - Statistische Skill-Verteilungen bleiben erhalten; die KI soll darüber hinaus neue, thematisch sinnvolle Skills erfinden.
 - Skills werden durch Benutzung stärker. Bei jeder Evolution bleibt ihre Materie erhalten. Ein Feuerball kann beim Aufprall explodieren und eine größere Fläche erfassen.
@@ -846,7 +846,7 @@ Spieler, Monster, NPCs und Bosse verwenden dieselbe mechanische Skill-Registry m
 
 **Was zu den 25 zählt.** Aktive und passive Kampffähigkeiten aus allen sechs Schulen teilen sich die Grenze. Eine Beschwörung im Kampf, ein Schutzsegen und ein Feuerball belegen je einen Platz. Ein Skill belegt auch als Ultimate oder in einer höheren Stufe nur einen Platz. Bei 25 Kampffähigkeiten kann der Charakter weiterhin Angeln, Schwimmen und Handwerk erlernen.
 
-**Vergessen oder abwählen.** Wer einen kampfrelevanten Skill ganz vergisst, gibt dessen Platz und gegebenenfalls seinen Ultimate-Platz frei. Die reine Abwahl als Ultimate lässt den Kampfplatz belegt. Bei voller Belegung schlägt der [AIML-Entwurf](agentic_mmorpg_aiml_implementation.md#74-skills-lernen-und-vergessen) einen freiwilligen Tausch vor.
+**Vergessen oder abwählen.** Wer einen Skill vollständig vergisst, verliert dauerhaft die gesamte dafür gesammelte Übung, seine Meisterschaft und alle erreichten Evolutionsstufen. Beim Wiedererlernen beginnt der Skill in der Grundform mit null Übung. Andere Skills bleiben unverändert. Ein belegter Kampfplatz und gegebenenfalls ein Ultimate-Platz werden frei. Bei reiner Ultimate-Abwahl bleibt der Skill mit seinem Fortschritt bis einschließlich IV erhalten und belegt weiterhin seinen bisherigen Platz. Bei voller Belegung schlägt der [AIML-Entwurf](agentic_mmorpg_aiml_implementation.md#74-skills-lernen-und-vergessen) einen freiwilligen Tausch vor.
 
 ### 13.4 Kreativität innerhalb von Skill Grammar und Enginefähigkeiten
 
@@ -1449,7 +1449,7 @@ Für wiederholte Konflikte gilt eine feste Zahl von Versuchen. Danach bleibt der
 | 3 | Abwesenheit | Nur das Mitwirken anderer Spieler entwickelt die Welt weiter. Vorerst gibt es kein Altern. | Ohne Spielerhandlung bleibt die Welt unverändert. Öffnet B ein Tor, sieht A es bei der Rückkehr offen. |
 | 4 | Questvergabe | Erst die Annahme verbraucht eine individuelle Quest. | Ablehnung lässt sie frei. Bei zwei gleichzeitigen Annahmen gewinnt genau eine. |
 | 5 | Skill-Evolution | Die Materie des Basisskills bleibt erhalten. | Explosion erlauben, Säurebad und Komet auch auf VI ablehnen. |
-| 6 | Persönliche Entwicklung | Maximal 25 kampfrelevante Skills gleichzeitig. Skills lassen sich vergessen. Crafting und mechanische Skills sind unbegrenzt. | Bei 25 ist Schwimmen weiterhin erlernbar. Wer einen Kampfskill vergisst, kann einen anderen lernen. |
+| 6 | Persönliche Entwicklung | Maximal 25 kampfrelevante Skills gleichzeitig. Crafting und mechanische Skills sind unbegrenzt. Vollständiges Vergessen löscht den gesamten Übungsfortschritt des Skills. | Einen Feuerball auf IV vergessen und erneut lernen. Er beginnt auf Stufe 0 mit null Übung. |
 | 7 | Gründungen | Spieler können ausschließlich Gilden gründen. | Gilde zulassen, Gründung einer Religion, Magieschule oder eines Königreichs ablehnen. Lehrpfade bleiben möglich. |
 | 8 | Rohstoffe | Ressourcen können sich nie dauerhaft erschöpfen. | Nach vollständigem Abbau wird die Quelle wieder nutzbar. |
 | 9 | Weltenwechsel | Alle Gegenstände, Fähigkeiten und Währungen reisen mit. | Nach einem Verbindungsabbruch fehlen weder Items noch Guthaben. Es gibt keine Kopien. |

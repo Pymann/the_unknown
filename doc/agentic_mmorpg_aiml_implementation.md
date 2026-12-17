@@ -525,6 +525,7 @@ AIML-Entwurf: die Basisreferenzen werden von CharacterSkills bzw. Craft-/Harvest
       - [insight_ids, list<string>]
       - [accepted_teaching_ids, list<string>]
       - [last_evolved_at_ms, i64, 0]
+      - [learning_id, string]
 
 - model:
     name: UltimateSlot
@@ -561,13 +562,13 @@ Für Skills verweist `MasteryRecord.current_version_id` auf die aktive `SkillVar
 
 Pseudocode (keine neue AIML-Syntax):
 
-1. Ein gültiges serverseitiges PracticeEvent aktualisiert persistente aggregierte Mastery (nicht jeden Frame). Missbrauch: Wiederholung ohne Herausforderung, AFK-Farming oder eigene Trigger-Ketten liefern keinen unendlichen Fortschritt.
+1. Ein bestätigtes `PracticeEvent` für die aktuelle `learning_id` aktualisiert den Übungsstand. Ereignisse früherer Lern-IDs verwerfen. Wiederholungen ohne Herausforderung, AFK-Farming oder eigene Trigger-Ketten liefern keinen unbegrenzten Fortschritt.
 2. Lernquelle auswerten. Tat, Fundstück, Lehrer und Quest können unterschiedliche Vorgaben für die Schule haben. Eine bereits bestimmte Schule bleibt erhalten. Der Anteil kreativer Neugenerierungen wird erst innerhalb der gültigen Möglichkeiten entschieden.
 3. Bei erreichtem Meilenstein zuerst die aktive Variante prüfen. Für Skills ermittelt der Server das Limit anhand der aktuellen `UltimateSelection`. Es beträgt 6 bei gewählter Basis-ID, sonst 4. Am Limit endet die Evolutionsroutine. Es entfallen RAG-Abfrage, KI-Auftrag und PixelLab-Aufruf für eine weitere Stufe. Für den Schritt auf V oder VI vor jeder Suche prüfen, ob der Charakter die nötige Übung seit der letzten Wahl und dem letzten Stufenaufstieg gesammelt hat.
 4. Kandidaten aus Katalog und Lehre suchen. Bei Bedarf einen KI-Auftrag für eine individuelle Variante anlegen. Angebote und Aufträge für V und VI an `selection_id` und Elternversion binden. ContextAssembler liefert nur Basisversion, relevante Regeln, Nutzungsmuster (aggregiert), akzeptierte Lehrer-Richtung, Kultur, freigegebene Facts und erlaubte Weiterentwicklungsoptionen.
 5. KI schlägt SkillDelta vor (z.B. 2-Tile-Flächenimpact als Fireball-Evolution, Brand-Proc oder Fokus-Buff nach Treffer). Der Server prüft zuerst die Materie des Basisskills. BalanceValidator prüft School/Element, SkillRule, Cooldown, Anzahl potentieller Treffer, die nachhaltige Wirkung auf getrennte Pools und den Lehrweg.
 6. AssetResolver sucht vorhandene VFX (Projektil, Impact, Status); fehlender Baustein wird bei PixelLab beauftragt. Neue Grafik darf das mechanische Treffergebiet nicht falsch signalisieren. Veröffentliche erst mit passenden Assets oder vorab zulässigem Platzhalter.
-7. Beim Annehmen prüft der Server für Skills erneut, ob die angebotene Elternversion noch aktiv ist, die Basis-ID übereinstimmt und `Zielstufe = aktuelle Stufe + 1 ≤ aktuelles Limit` gilt. Für V und VI zusätzlich `selection_id` und Training erneut prüfen. Die persönliche Version nur bei unverändertem Ausgangsstand wechseln und das Lernereignis samt Abstammung genau einmal verbuchen (Abschnitt 10.5). Veraltete Angebote verwerfen.
+7. Beim Annehmen prüft der Server für Skills erneut, ob die angebotene Elternversion noch aktiv ist, Lern-ID und Basis-ID des Angebots zum aktuellen Eintrag passen und `Zielstufe = aktuelle Stufe + 1 ≤ aktuelles Limit` gilt. Für V und VI zusätzlich `selection_id` und Training erneut prüfen. Die persönliche Version nur bei unverändertem Ausgangsstand wechseln und das Lernereignis samt Abstammung genau einmal verbuchen (Abschnitt 10.5). Veraltete Angebote verwerfen.
 8. Spieler kann seinen Evolutionsweg als neue TeachingPath-Version anbieten. Verfügbarkeit, Voraussetzungen und Gildenrechte prüfen.
 
 Das gewählte Volk gibt kulturellen Kontext. Questentscheidungen und freiwillige Lehre beeinflussen die Richtung. Crafting prüft Rezept, Werkzeug, Materialverbrauch und Ertrag. Harvesting prüft Vorkommen, Standort und Nachwachsen. `ResourceNode` braucht bei leerem Vorrat einen erreichbaren Rückweg zur Verfügbarkeit. Als Vorschlag läuft die Erholungsfrist nur während aktiver Spielzeit in dieser Welt. Die letzte Einheit kann genau einmal entnommen werden. Beide verwenden das gemeinsame Mastery-Modell mit eigenen fachlichen Regeln.
@@ -624,24 +625,25 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["Lernangebot oder bestätigtes Vergessen"] --> B{"Vorgang?"}
-    B -->|Vergessen| F["Entfernung des eigenen Skills vorbereiten"]
+    B -->|Vergessen| F["Skill und gesamten Übungsstand zur Entfernung vormerken"]
     B -->|Lernen| C{"Neuer kampfrelevanter Basisskill?"}
     C -->|Nein| V["Lernbedingungen und Versionsstand prüfen"]
     C -->|Ja| D{"Schon 25 gelernt?"}
     D -->|Nein| V
     D -->|Ja| E{"Spieler wählt einen Kampfskill zum Vergessen?"}
     E -->|Nein| N["Bestand unverändert"]
-    E -->|Ja| R["Tausch vorbereiten"] --> V
+    E -->|Ja| R["Tausch mit Verlust der bisherigen Übung vorbereiten"] --> V
     V -->|ungültig| N
     F --> W{"Revision aktuell und Grenzen im Zielbestand eingehalten?"}
     V -->|gültig| W
     W -->|Nein| N
-    W -->|Ja| H["Bestand, Auswahl und Lernereignis gemeinsam sichern"]
+    W -->|Ja| H["Bestand, Übungsstand, Auswahl und Ereignis gemeinsam sichern"]
 ```
 
 - **Platzbedarf.** Bei 25 belegten Plätzen kann der Charakter einen neuen aktiven oder passiven Skill erst nach dem Vergessen eines kampfrelevanten Skills erlernen. Tier-Upgrade, Evolution und Ultimate-Wahl desselben Skills brauchen keinen zusätzlichen Platz. Nach jeder Änderung zählt der Server den tatsächlichen Zielbestand. Bei einem Wechsel von einer mechanischen zu einer kampfrelevanten Wirkung muss die Grenze ebenfalls gelten.
-- **Vollständig vergessen.** `skill_forget` entfernt die persönliche Fähigkeit samt aktiven Verweisen aus der Auswahl und aus dem Kampf. Ein belegter Ultimate-Platz wird frei. Bereits ausgestellte Angebote für die frühere Lern-ID werden ungültig. RAG darf frühere Erlebnisse erwähnen. Für Kampf und Rätsel zählt ausschließlich der aktuelle Bestand. Wenn der einzige zum Entzünden geeignete Skill entfällt, eine alternative Lösung wie eine Fackel prüfen. Andere Charaktere und gemeinsam verwendete Definitionen bleiben unberührt. Die reine Abwahl in Abschnitt 7.3 lässt den Skill erlernt und gibt keinen Kampfplatz frei.
-- **Vorschlag für den Tausch.** Bei 25 besetzten Plätzen explizit wählen lassen. Vergessen und Neuerwerb in einem Vorgang sichern. Bei Ablehnung, Versionskonflikt oder ungültigem Angebot bleiben Bestand und Lernquelle unverändert. Wie viel Übung nach vollständigem Vergessen beim späteren Neuerlernen zählt, bleibt offen. Vergessene Ultimate-Stufen müssen stets neu erarbeitet werden.
+- **Vollständig vergessen.** `skill_forget` entfernt die Fähigkeit und ihren persönlichen `MasteryRecord` einschließlich Übung, Meisterschaft und Evolutionsfortschritt. Der Server verwirft das zugehörige Nutzungsprofil, offene Evolutionsangebote und gegebenenfalls den Ultimate-Platz samt Zusatztraining. Andere Skills und gemeinsam genutzte Definitionen bleiben erhalten. Die reine Ultimate-Abwahl in Abschnitt 7.3 erhält den Fortschritt bis einschließlich IV und gibt keinen Kampfplatz frei.
+- **Wiedererlernen.** Der Server vergibt eine neue `learning_id` für dieselbe Basis-ID. Der Skill beginnt auf Stufe 0 mit `practice_count = 0` und `mastery_rank = 0`. Frühere Erlebnisse dürfen in der Geschichte vorkommen. Für Übung und Evolution zählt nur die aktuelle Lern-ID. Auch nach einem Neustart dürfen alte Ereignisse, RAG-Treffer und verspätete Aufträge keinen Fortschritt zurückbringen.
+- **Vorschlag für den Tausch.** Den Verlust der gesamten Übung vor der Wahl anzeigen. Vergessen und Neuerwerb in einem Vorgang sichern. Bei Ablehnung, Versionskonflikt oder ungültigem Angebot bleiben Bestand, Übung und Lernquelle unverändert. Für offene Rätsel bei Bedarf eine Alternative zum vergessenen Skill prüfen, etwa eine Fackel zum Entzünden.
 
 ## 8. AIML Asset Engine, fachliche Asset Registry und 3D-Platzierungsregeln in 2D-Pixelwelt
 
@@ -1313,6 +1315,7 @@ flowchart LR
 - Asset: Zaunecken mit korrekt gedrehter Richtung, unpassende Familien und Höhen, Krone-über-Wurzel zulässig, Grab auf Krone unzulässig, dahinter auf Ground zulässig, Pfaderreichbarkeit, Missing Asset, Quarantäne, zwei Clients Version-Hash.
 - Native Asset Engine: vorhandene AIML-Tests test_asset_registry_basic/kinds/overlap, test_asset_register und uses_assets; eigene Fixtures für statische Stem-Auflösung, dynamische Registrierung, fehlendes oder kaputtes Bild, Bundle-Revision, echte Decode-Prüfung Native/WASM (vorhandener register-Test nutzt Fake-Handle, beweist keinen GPU-Decode), gleiche Blob-Hashes → ein registrierter Handle, parallele Downloads/Zone-Wechsel, kein Register-Overwrite, GL-Kontext-Recovery und langfristiges GPU-/RAM-Budget. Vollständiges Wang-Set (16 Masken, 32px), PrepReport-Import, Animationsanker, VFX-Mechanik und Fallback-Geometrie. Native und Web mit tatsächlichem GL-Kontext prüfen.
 - Bei 24 kampfrelevanten Skills konkurrieren zwei Lernvorgänge um den letzten Platz. Genau einer gelingt. Bei 25 bleiben Angeln, Schwimmen, Crafting und Evolution möglich. Ein neuer Kampfskill aus einer anderen Schule würde Platz 26 benötigen. Einen Ultimate nur abwählen, dann komplett vergessen. Die Kampfbelegung sinkt erst beim Vergessen auf 24. Anschließend den Platz mit einer neuen Lern-ID besetzen.
+- Einen trainierten Feuerball auf IV vollständig vergessen, den Server neu starten und dieselbe Basis-ID erneut lernen. Neue Lern-ID, Stufe 0, null Übung und Meisterschaftsrang 0 erwarten. Ein verspäteter Treffer und ein altes Evolutionsangebot bleiben wirkungslos. Die erste neue gültige Anwendung zählt wieder. Ein abgebrochener Tausch erhält den bisherigen Fortschritt.
 - Skill-Evolution prüfen. Von III auf IV darf genau eine von zwei gleichzeitigen Entscheidungen wirksam werden. Ein erneuter Versuch mit derselben ID erzeugt kein zweites Lernereignis. Ohne Ultimate auf IV und mit Ultimate auf VI keine weitere Evolution anfordern. Stufensprünge ablehnen.
 - Ultimate-Auswahl mit null bis drei Skills testen. Einen vierten, doppelte IDs und fremde Skills ohne Teiländerung ablehnen. Bei drei belegten Plätzen einen Tausch zulassen. Die beiden anderen Plätze behalten ihren Fortschritt.
 - Abwahl auf V und VI führt zur bisherigen IV samt VFX. Auf III bleibt III erhalten. Nach sofortiger Wiederwahl und Neustart bleiben V und VI vergessen. Ein altes Angebot für V trotz identischer IV und ein verspätetes Ergebnis für VI bleiben wirkungslos. Beide Stufen müssen erneut einzeln erlernbar sein.
