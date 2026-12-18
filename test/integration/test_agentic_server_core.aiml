@@ -49,5 +49,8 @@
       - decl: [progression, CharacterProgression, { call: [server.progression.load, "missing"] }]
       - if: [{ neq: [progression.character_id.len, 0] }, true]
         then: [{ return: 10 }]
+      - decl: [queue, IdleQueueBook, { call: [server.idle_generation.load] }]
+      - if: [{ neq: [queue.version, 1] }, true]
+        then: [{ return: 11 }]
       - return: 0
 
