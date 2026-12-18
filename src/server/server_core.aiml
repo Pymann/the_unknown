@@ -26,6 +26,8 @@
 - import: "src/server/generation/npc_episode_context.aiml"
 - import: "src/server/generation/episode_runtime.aiml"
 
+- import: "src/server/generation/asset_placement_catalog.aiml"
+
 - classgroup:
     name: ServerCore
     instances:
@@ -81,6 +83,10 @@
         constructor: [load_default]
         sees: [data, world]
 
+      - class: AssetPlacementCatalog
+        instance: asset_placement
+        sees: [data]
+
       - class: GenerationPlanner
         instance: generation
 
@@ -98,5 +104,5 @@
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement]
 
