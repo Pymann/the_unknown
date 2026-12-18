@@ -20,6 +20,11 @@
 #           Tuerkachel kommt aus dem Katalog (door_dx/door_dy), die Tuer
 #           bleibt zu (has_door false), bis ein Haus einen Innenraum bekommt.
 #           Brunnen, Laternen, Wagen, Fass, Kisten, Blumen und Baeume dazwischen.
+#   mine    Stolleneingang mit Gleis oben, Weg zur Mitte, davor Loren,
+#           Kisten, Winde, Zelt; Erz, Felsen und Kristalle ringsum (PropCatalog).
+#
+# Ohne Siedlung legt `wild_lay` je Bodenart ein paar Teile aus dem
+# Klippen-Sheet (Klippen auf Huegeln, Graeber im Sumpf, Bluehendes im Wald).
 #
 # Alles sind Daten (Bodenzeichen, MapObject); die Zone geht danach wie jede
 # andere durch den MapValidator.  `reserved` merkt sich, wo Bilder ueber
@@ -27,6 +32,7 @@
 
 - import: "src/shared/world/world_fragment.aiml"
 - import: "src/shared/world/village_catalog.aiml"
+- import: "src/shared/world/prop_catalog.aiml"
 
 - class:
     name: SettlementBuilder
@@ -130,7 +136,11 @@
             - if: [{ lt: [spot, 0] }, true]
               then:
                 - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
-                - return: { call: [village.footprint, kind] }
+                - if: [{ call: [village.has, kind] }, true]
+                  then:
+                    - return: { call: [village.footprint, kind] }
+                - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+                - return: { call: [props.footprint, kind] }
             - decl: [nums, list<i32>, { call: [<.numbers] }]
             - decl: [base, i32, { "*": [spot, 3] }]
             - return: [{ at: [nums, base] }, { at: [nums, { +: [base, 1] }] }, { at: [nums, { +: [base, 2] }] }]
@@ -335,6 +345,9 @@
             - if: [{ eq: [kind, "village"] }, true]
               then:
                 - call: [<.village_lay, ask, lines]
+            - if: [{ eq: [kind, "mine"] }, true]
+              then:
+                - call: [<.mine_lay, ask, lines]
 
       # Hafen: Meer, Stege, Boote, Schiffe, Kai.
       - def:
@@ -632,6 +645,66 @@
                       - set: [column, { +: [column, { +: [{ at: [size, 0] }, { +: [1, { call: [<.chance, 2] }] }] }] }]
                     else:
                       - set: [column, { +: [column, 1] }]
+
+      # Mine: Stolleneingang mit Gleis oben, Weg zur Mitte, davor der
+      # Arbeitsplatz mit Loren, Kisten, Fass, Winde, Zelt und Erz; Felsen und
+      # Kristalle ringsum.
+      - def:
+          name: mine_lay
+          access: public
+          args: [[ask, ref<WorldFragment>], [lines, list<string>]]
+          body:
+            - decl: [gate_x, i32, { +: [{ -: [{ "/": [<.width, 2] }, 8] }, { call: [<.chance, 4] }] }]
+            - decl: [gate_y, i32, 3]
+            - decl: [size, list<i32>, { call: [<.footprint, "mine_tunnel_track"] }]
+            - decl: [yard, list<i32>, [{ -: [gate_x, 2] }, 1, { +: [{ at: [size, 0] }, 4] }, 5]]
+            - call: [<.fill, lines, yard, ".", 1]
+            - call: [<.place, ask, "mine_tunnel_track", gate_x, gate_y]
+            - call: [<.path_to_middle, lines, { +: [gate_x, 1] }, { +: [gate_y, { at: [size, 1] }] }]
+            # Arbeitsplatz zwischen Eingang und Mitte.
+            - decl: [work, list<i32>, [{ -: [gate_x, 6] }, { +: [gate_y, 2] }, { +: [gate_x, 10] }, { -: [{ "/": [<.height, 2] }, 1] }]]
+            - decl: [gear, list<string>, ["mine_cart_coal", "mine_cart_gold", "mine_cart_purple", "mine_cart_empty", "mine_crates", "mine_barrels", "mine_ore_crate_sacks", "mine_winch_bucket", "mine_tent", "mine_tent_ore", "mine_table_wide", "mine_banner", "mine_pickaxe", "mine_shovel", "mine_barrel", "mine_crate_small", "mine_scaffold_a"]]
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, gear.len] }
+                body:
+                  - call: [<.scatter, ask, lines, { at: [gear, g_idx] }, work, "."]
+                  - set: [g_idx, { +: [g_idx, 1] }]
+            # Felsen, Erz und Kristalle in der ganzen Zone.
+            - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 3] }, { -: [<.height, 2] }]]
+            - decl: [stone, list<string>, ["mine_crystal_rock_a", "mine_crystal_rock_b", "mine_crystal_rock_c", "mine_ore_gold_vein", "mine_ore_blue", "mine_ore_gold", "mine_ore_rock", "mine_rock_b", "mine_rock_c", "mine_stalagmites_a", "mine_stalagmites_b", "mine_stalagmite_a", "mine_rock_mossy_a", "mine_rock_mossy_c", "mine_crystal_cluster"]]
+            - decl: [rocks, i32, { "*": [stone.len, 2] }]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, rocks] }
+                body:
+                  - call: [<.scatter, ask, lines, { at: [stone, { "%": [s_idx, stone.len] }] }, anywhere, "."]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - call: [ask.zone.zone_tags.push, "mine"]
+
+      # Gelaende ohne Siedlung: ein paar Teile aus dem Klippen-Sheet je
+      # Bodenart (Huegel: Klippen und Felsen, Wald: Baeume und Bluehendes,
+      # Sumpf: tote Baeume, Knochen, Graeber).  `count` je Flaecheneinheit.
+      - def:
+          name: wild_lay
+          access: public
+          static_off: ["str_cmp"]
+          args: [[ask, ref<WorldFragment>], [lines, list<string>], [terrain, string], [count, i32]]
+          body:
+            - decl: [pool, list<string>, ["coast_tree_red_big", "coast_tree_purple", "coast_tree_fruit", "coast_pine_tall", "coast_bush_berry", "coast_bush_blue", "coast_bush_violet", "coast_flowers_red", "coast_flowers_pink", "coast_flowers_mixed", "coast_grass_tall", "coast_heather", "coast_boulder_b", "coast_rocks_mossy"]]
+            - if: [{ eq: [terrain, "hills"] }, true]
+              then:
+                - set: [pool, ["coast_cliff_corner", "coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_c", "coast_cliff_flowers", "coast_cliff_vines", "coast_cliff_small", "coast_cliff_peninsula", "coast_boulder_a", "coast_boulder_c", "coast_boulder_d", "coast_boulder_f", "coast_rocks_mossy", "coast_grass_golden", "coast_ruin_arch", "coast_ruin_pillars", "coast_cave_mouth"]]
+            - if: [{ eq: [terrain, "swamp"] }, true]
+              then:
+                - set: [pool, ["coast_tree_gnarled", "coast_tree_gnarled", "coast_bones", "coast_skull", "coast_grave_a", "coast_grave_b", "coast_grave_cross", "coast_heather", "coast_grass_tuft", "coast_grass_lavender", "coast_statue_hooded", "coast_ruin_gate", "coast_boulder_small", "coast_fence_b"]]
+            - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 4] }, { -: [<.height, 3] }]]
+            - decl: [w_idx, i32, 0]
+            - while:
+                condition: { lt: [w_idx, count] }
+                body:
+                  - call: [<.scatter, ask, lines, { at: [pool, { call: [<.chance, pool.len] }] }, anywhere, "."]
+                  - set: [w_idx, { +: [w_idx, 1] }]
 
       # Thronsaal 16 x 10: Waende aus "|", Ausgang unten in der Mitte, Thron
       # oben, ein Teppich-Weg dorthin, Tafeln, Regale, Kerzen, eine Truhe.

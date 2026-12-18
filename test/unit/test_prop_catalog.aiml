@@ -1,0 +1,78 @@
+# Unit-Test: Klippen-, Kuesten- und Minenteile (PropCatalog).  Jede Art hat
+# ihr Bild assets/map/obj_<art>.png in genau der Groesse aus dem Katalog,
+# die Grundflaeche passt ins Bild, ObjectImages kennt sie mit derselben
+# Groesse, und kein Name ist doppelt (auch nicht mit VillageCatalog).  Kein GL.
+
+- import: "src/client/world/sprite_images.aiml"
+- import: "src/shared/assetprep/picture.aiml"
+
+- class:
+    name: PropCheck
+    members:
+      - [failures, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: fail
+          access: public
+          args: [[text, string]]
+          body:
+            - print: ["FAIL ${text}"]
+            - set: [<.failures, { +: [<.failures, 1] }]
+
+      - def:
+          name: run
+          access: public
+          args: [[root, string]]
+          body:
+            - decl: [catalog, ptr<PropCatalog>, { new: PropCatalog }]
+            - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - decl: [kinds, list<string>, { call: [catalog.kinds] }]
+            - decl: [nums, list<i32>, { call: [catalog.numbers] }]
+            - if: [{ neq: [nums.len, { "*": [kinds.len, 4] }] }, true]
+              then:
+                - call: [<.fail, "numbers: ${nums.len} values for ${kinds.len} kinds"]
+            - decl: [seen, list<string>]
+            - decl: [k_idx, i32, 0]
+            - while:
+                condition: { lt: [k_idx, kinds.len] }
+                body:
+                  - decl: [kind, string, { at: [kinds, k_idx] }]
+                  - if: [{ or: [{ call: [seen.contains, kind] }, { call: [village.has, kind] }] }, true]
+                    then:
+                      - call: [<.fail, "${kind}: name twice"]
+                  - call: [seen.push, kind]
+                  - decl: [wide, i32, { call: [catalog.image_width, kind] }]
+                  - decl: [high, i32, { call: [catalog.image_height, kind] }]
+                  - decl: [size, list<i32>, { call: [catalog.footprint, kind] }]
+                  - if: [{ or: [{ gt: [{ "*": [{ at: [size, 0] }, 32] }, wide] }, { gt: [{ at: [size, 1] }, { at: [size, 2] }] }, { lt: [{ at: [size, 0] }, 1] }] }, true]
+                    then:
+                      - call: [<.fail, "${kind}: footprint does not fit the image"]
+                  - decl: [pic, ptr<Picture>, { new: Picture }]
+                  - if: [{ neq: [{ call: [pic.load, "${root}/map/obj_${kind}.png"] }, 0] }, true]
+                    then:
+                      - call: [<.fail, "${kind}: obj_${kind}.png missing"]
+                    else:
+                      - if: [{ or: [{ neq: [pic.width, wide] }, { neq: [pic.height, high] }] }, true]
+                        then:
+                          - call: [<.fail, "${kind}: file ${pic.width}x${pic.height}, catalog ${wide}x${high}"]
+                  - if: [{ or: [{ eq: [{ call: [own.has, kind] }, false] }, { neq: [{ call: [own.width, kind] }, wide] }, { neq: [{ call: [own.height, kind] }, high] }] }, true]
+                    then:
+                      - call: [<.fail, "${kind}: ObjectImages size differs"]
+                  - set: [k_idx, { +: [k_idx, 1] }]
+            - if: [{ lt: [kinds.len, 150] }, true]
+              then:
+                - call: [<.fail, "only ${kinds.len} kinds"]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<PropCheck>, { new: PropCheck }]
+      - call: [check.run, "assets"]
+      - if: [{ gt: [check.failures, 0] }, true]
+        then:
+          - print: ["test_prop_catalog: ${check.failures} failures"]
+          - return: 1
+      - print: ["test_prop_catalog: ok"]
+      - return: 0

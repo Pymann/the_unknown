@@ -248,3 +248,15 @@ Seit dem Häuser-Sheet gibt es neue Hausbilder ohne PixelLab:
 - **Tests:** `test_village_catalog` (Bilder, Größen, Türspalten, Generator),
   `test_settlement_builder` (Dorf: jede Tür zeigt auf erreichbare Straße),
   `test/ui/test_village_walk` (Bildschirmfotos `logs/ui/village_*.png`).
+
+## Minen und Gelände (Nikolai, 18.12.2026: „Minen und klippen.“)
+
+- `ZoneGenerator.settlement_roll` würfelt auch eine Mine (`mine_percent`, 8 %).
+  `SettlementBuilder.mine_lay`: Stolleneingang mit Gleis oben, Weg zur Mitte,
+  davor Loren, Kisten, Fässer, Winde, Zelte, Werkzeug; Erz, Felsen und
+  Kristalle in der ganzen Zone.  Der Stollen führt noch nirgends hin.
+- Zonen ohne Siedlung bekommen über `wild_lay` 3 bis 5 Teile je Flächeneinheit
+  aus dem Klippen-Sheet: Hügel Klippenblöcke, Felsen, Ruinen, Höhlenmund;
+  Wald Bäume, Büsche, Blumen; Sumpf knorrige Bäume, Knochen, Gräber, Statue.
+- Tests: `test_prop_catalog`, Mine und `wild_lay` in `test_settlement_builder`,
+  UI `test_mine_walk` (`logs/ui/mine_*.png`).
