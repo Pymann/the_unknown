@@ -9,6 +9,15 @@
 
 - import: "src/server/ai/claude_client.aiml"
 
+- import: "src/server/ai/text_provider.aiml"
+
+- model:
+    name: ProviderHttpReply
+    fields:
+      - [status, i32]
+      - [body, string]
+      - [retry_after, string]
+
 - class:
     name: AiLine
     members:
@@ -87,3 +96,33 @@
               then:
                 - call: [http.fetch_free, <.job]
                 - set: [<.runs, 0]
+
+
+      # Generic wire transport; codecs remain independently testable.
+      - def:
+          name: requests_wire
+          access: public
+          args: [[url, string], [head, string], [body, string]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.runs, 1] }, { eq: [url.len, 0] }, { eq: [head.len, 0] }, { eq: [body.len, 0] }] }, true]
+              then: [{ return: false }]
+            - set: [<.job, { call: [http.fetch_start, "POST", url, head, body] }]
+            - if: [{ le: [<.job, 0] }, true]
+              then: [{ return: false }]
+            - set: [<.runs, 1]
+            - return: true
+
+      - def:
+          name: collect_wire
+          access: public
+          return: ProviderHttpReply
+          body:
+            - decl: [out, ProviderHttpReply]
+            - set: [out.status, { call: [http.fetch_status_of, <.job] }]
+            - set: [out.body, { call: [http.fetch_result, <.job] }]
+            - set: [out.retry_after, { call: [http.fetch_header_of, <.job, "retry-after"] }]
+            - call: [http.fetch_free, <.job]
+            - set: [<.job, 0]
+            - set: [<.runs, 0]
+            - return: out
