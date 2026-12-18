@@ -1,0 +1,298 @@
+# JoinKit: macht aus Einzelteilen eines KI-Sheets einen kachelbaren Bausatz
+# (doc/spec/asset_prep.md §14, doc/spec/tile_joins.md).
+#
+# Nikolai, 18.12.2026: „Ja versuche es und zeige mir die Vorschaus.“  ChatGPT
+# malt Klippen und Stege als freistehende Saeulen mit Kontur an jeder Seite;
+# nebeneinander entsteht an jeder Fuge eine Kerbe.  Darum, je Teil:
+#
+#   1. knapp um den Inhalt schneiden (Alpha > 0),
+#   2. quer zur Fuge auf `size` Pixel bringen (pixelgenau, Seitenverhaeltnis
+#      bleibt; Achse "h" = Teile nebeneinander, quer = Hoehe; Achse "v" =
+#      Teile uebereinander, quer = Breite),
+#   3. laengs auf `span` Pixel schneiden (0 = naechstes Vielfaches von `tile`):
+#      Mittelteile mittig, linke bzw. obere Endstuecke behalten ihre aeussere
+#      Seite, rechte bzw. untere ebenso,
+#   4. Fugen angleichen: die ersten und letzten `edge` Spalten (Achse "v":
+#      Zeilen) jedes Teils werden zu derselben Randspalte, genommen aus der
+#      Mitte des ersten Mittelteils.  Die aeussere Seite eines Endstuecks
+#      bleibt, wie sie ist.
+#
+# So passt jedes Teil an jedes andere, gleich in welcher Reihenfolge.
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+
+- model:
+    name: JoinOptions
+    fields:
+      # Ordner mit den Teilen (PNG, Spielgroesse, z. B. asset_prep --pad 0)
+      - [positional, list<string>, []]
+      - [out, string, "join_out"]
+      # h = nebeneinander (Klippen, Mauern), v = uebereinander (Stege nord-sued)
+      - [axis, string, "h"]
+      # Pixel quer zur Fuge (h: Hoehe, v: Breite)
+      - [size, i32, 96]
+      # Pixel laengs (h: Breite, v: Hoehe); 0 = naechstes Vielfaches von tile
+      - [span, i32, 0]
+      - [tile, i32, 32]
+      - [edge, i32, 2]
+      # Namen (ohne .png), kommagetrennt: linke/obere bzw. rechte/untere Endstuecke
+      - [first, string, ""]
+      - [last, string, ""]
+      # Vorschau: Vergroesserung und Grund (grass oder water)
+      - [zoom, i32, 3]
+      - [ground, string, "grass"]
+      # middle | start: wo Mittelteile laengs geschnitten werden
+      - [keep, string, "middle"]
+      # 1 = Magenta-Reste in Taschen entfernen (Vorsicht bei lila Teilen)
+      - [unkey, i32, 0]
+
+- class:
+    name: JoinKit
+    members:
+      - [axis, string, "h", { access: public }]
+      - [size, i32, 96, { access: public }]
+      - [span, i32, 0, { access: public }]
+      - [tile, i32, 32, { access: public }]
+      - [edge, i32, 2, { access: public }]
+      # Mittelteile laengs: "middle" mittig schneiden, "start" ab Anfang
+      # (Stege: oberes Pfostenpaar bleibt, das untere faellt weg, weil das
+      # naechste Teil es mitbringt)
+      - [keep, string, "middle", { access: public }]
+      # 1 = Magenta-Reste entfernen (nicht bei lila Kristallen oder Blumen)
+      - [unkey_on, i32, 0, { access: public }]
+      # Randspalte (Achse h) aus dem ersten Mittelteil; null bis dahin
+      - [strip, ptr<Picture>, null, { access: public }]
+    methods:
+      # [x, y, breite, hoehe] des deckenden Inhalts; leer: [0, 0, 0, 0].
+      - def:
+          name: bounds
+          access: public
+          args: [[pic, ref<Picture>]]
+          return: list<i32>
+          body:
+            - decl: [low_x, i32, pic.width]
+            - decl: [low_y, i32, pic.height]
+            - decl: [high_x, i32, -1]
+            - decl: [high_y, i32, -1]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, pic.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, pic.width] }
+                      body:
+                        - if: [{ gt: [{ call: [pic.channel, col, row, 3] }, 0] }, true]
+                          then:
+                            - set: [low_x, { call: [int_min, low_x, col] }]
+                            - set: [low_y, { call: [int_min, low_y, row] }]
+                            - set: [high_x, { call: [int_max, high_x, col] }]
+                            - set: [high_y, { call: [int_max, high_y, row] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - if: [{ lt: [high_x, 0] }, true]
+              then:
+                - return: [0, 0, 0, 0]
+            - return: [low_x, low_y, { +: [{ -: [high_x, low_x] }, 1] }, { +: [{ -: [high_y, low_y] }, 1] }]
+
+      # Pixelgenau (naechster Nachbar) auf wide x high.
+      - def:
+          name: resize
+          access: public
+          args: [[pic, ref<Picture>], [wide, i32], [high, i32]]
+          return: ptr<Picture>
+          body:
+            - decl: [out, ptr<Picture>, { new: Picture }]
+            - call: [out.blank, wide, high]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, high] }
+                body:
+                  # Endpunkte treffen sich: erste und letzte Zeile bleiben (Fusslinie)
+                  - decl: [src_row, i32, { "/": [{ "*": [row, { -: [pic.height, 1] }] }, { call: [int_max, 1, { -: [high, 1] }] }] }]
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, wide] }
+                      body:
+                        - decl: [src_col, i32, { "/": [{ "*": [col, { -: [pic.width, 1] }] }, { call: [int_max, 1, { -: [wide, 1] }] }] }]
+                        - call: [out.put, col, row, { call: [pic.color, src_col, src_row] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: out
+
+      # Gespiegelt an der Diagonale (Spalten werden Zeilen).
+      - def:
+          name: flip
+          access: public
+          args: [[pic, ref<Picture>]]
+          return: ptr<Picture>
+          body:
+            - decl: [out, ptr<Picture>, { new: Picture }]
+            - call: [out.blank, pic.height, pic.width]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, pic.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, pic.width] }
+                      body:
+                        - call: [out.put, row, col, { call: [pic.color, col, row] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: out
+
+      # Schritte 1 bis 4 fuer ein Teil.  side: 0 Mitte, 1 erstes Ende
+      # (links/oben), 2 letztes Ende (rechts/unten).
+      - def:
+          name: shape
+          access: public
+          static_off: ["str_cmp"]
+          args: [[pic, ref<Picture>], [side, i32]]
+          return: ptr<Picture>
+          body:
+            - decl: [box, list<i32>, { call: [<.bounds, pic] }]
+            - decl: [tight, ptr<Picture>, { call: [pic.crop, { at: [box, 0] }, { at: [box, 1] }, { call: [int_max, 1, { at: [box, 2] }] }, { call: [int_max, 1, { at: [box, 3] }] }] }]
+            - if: [{ eq: [<.unkey_on, 1] }, true]
+              then:
+                - call: [<.unkey, tight]
+            - if: [{ eq: [<.axis, "v"] }, true]
+              then:
+                - set: [tight, { call: [<.flip, tight] }]
+            # Achse h ab hier: quer = Hoehe, laengs = Breite.
+            - decl: [wide, i32, { "/": [{ +: [{ "*": [tight.width, <.size] }, { "/": [tight.height, 2] }] }, tight.height] }]
+            - set: [wide, { call: [int_max, 1, wide] }]
+            - decl: [target, i32, <.span]
+            - if: [{ le: [target, 0] }, true]
+              then:
+                - set: [target, { "*": [{ "/": [{ +: [wide, { "/": [<.tile, 2] }] }, <.tile] }, <.tile] }]
+                - set: [target, { call: [int_max, <.tile, target] }]
+            - if: [{ lt: [wide, target] }, true]
+              then:
+                - set: [wide, target]
+            - decl: [scaled, ptr<Picture>, { call: [<.resize, tight, wide, <.size] }]
+            - decl: [left, i32, { "/": [{ -: [wide, target] }, 2] }]
+            - if: [{ or: [{ eq: [side, 1] }, { and: [{ eq: [side, 0] }, { eq: [<.keep, "start"] }] }] }, true]
+              then:
+                - set: [left, 0]
+            - if: [{ eq: [side, 2] }, true]
+              then:
+                - set: [left, { -: [wide, target] }]
+            - decl: [part, ptr<Picture>, { call: [scaled.crop, left, 0, target, <.size] }]
+            # Randspalte aus dem ersten Mittelteil.
+            - if: [{ and: [{ eq: [<.strip, null] }, { eq: [side, 0] }] }, true]
+              then:
+                - set: [<.strip, { call: [part.crop, { -: [{ "/": [target, 2] }, { "/": [<.edge, 2] }] }, 0, <.edge, <.size] }]
+            - if: [{ neq: [<.strip, null] }, true]
+              then:
+                - if: [{ neq: [side, 1] }, true]
+                  then:
+                    - call: [<.stamp, part, 0]
+                - if: [{ neq: [side, 2] }, true]
+                  then:
+                    - call: [<.stamp, part, { -: [target, <.edge] }]
+            - if: [{ eq: [<.axis, "v"] }, true]
+              then:
+                - return: { call: [<.flip, part] }
+            - return: part
+
+      # Reste der Schluesselfarbe (Magenta in Taschen, die die Freistellung
+      # nicht erreicht: unter Seilen, hinter Bannern) durchsichtig machen.
+      - def:
+          name: unkey
+          access: public
+          args: [[pic, ref<Picture>]]
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, pic.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, pic.width] }
+                      body:
+                        - decl: [red, i32, { call: [pic.channel, col, row, 0] }]
+                        - decl: [green, i32, { call: [pic.channel, col, row, 1] }]
+                        - decl: [blue, i32, { call: [pic.channel, col, row, 2] }]
+                        - if: [{ and: [{ ge: [red, 160] }, { ge: [blue, 160] }, { le: [green, 120] }, { ge: [{ -: [red, green] }, 80] }] }, true]
+                          then:
+                            - call: [pic.put, col, row, 0]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      # Randspalte ab Spalte `left` in das Teil schreiben.
+      - def:
+          name: stamp
+          access: public
+          args: [[part, ref<Picture>], [left, i32]]
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, part.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, <.edge] }
+                      body:
+                        - call: [part.put, { +: [left, col] }, row, { call: [<.strip.color, col, row] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      # Vorschau: Teile in Reihenfolge laengs aneinander, auf farbigem Grund.
+      - def:
+          name: chain
+          access: public
+          static_off: ["str_cmp"]
+          args: [[parts, list<ptr<Picture>>], [zoom, i32], [ground, i64]]
+          return: ptr<Picture>
+          body:
+            - decl: [along, i32, 0]
+            - decl: [across, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, parts.len] }
+                body:
+                  - decl: [one, ref<Picture>, { at: [parts, idx] }]
+                  - if: [{ eq: [<.axis, "v"] }, true]
+                    then:
+                      - set: [along, { +: [along, one.height] }]
+                      - set: [across, { call: [int_max, across, one.width] }]
+                    else:
+                      - set: [along, { +: [along, one.width] }]
+                      - set: [across, { call: [int_max, across, one.height] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [wide, i32, { +: [along, 16] }]
+            - decl: [high, i32, { +: [across, 16] }]
+            - if: [{ eq: [<.axis, "v"] }, true]
+              then:
+                - set: [wide, { +: [across, 16] }]
+                - set: [high, { +: [along, 16] }]
+            - decl: [out, ptr<Picture>, { new: Picture }]
+            - call: [out.blank, { "*": [wide, zoom] }, { "*": [high, zoom] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, out.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, out.width] }
+                      body:
+                        - call: [out.put, col, row, ground]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [pos, i32, 8]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, parts.len] }
+                body:
+                  - decl: [piece, ref<Picture>, { at: [parts, idx] }]
+                  - if: [{ eq: [<.axis, "v"] }, true]
+                    then:
+                      - call: [out.paste, piece, { "*": [8, zoom] }, { "*": [pos, zoom] }, zoom]
+                      - set: [pos, { +: [pos, piece.height] }]
+                    else:
+                      - call: [out.paste, piece, { "*": [pos, zoom] }, { "*": [8, zoom] }, zoom]
+                      - set: [pos, { +: [pos, piece.width] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: out

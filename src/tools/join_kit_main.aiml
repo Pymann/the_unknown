@@ -1,0 +1,99 @@
+# Bausatz-Werkzeug: Teile eines KI-Sheets kachelbar machen (JoinKit,
+# doc/spec/asset_prep.md §8).
+#
+#   aiml src/tools/asset_prep_main.aiml -- klippen.png --pad 0 --names namen.txt --out /tmp/set
+#   aiml src/tools/join_kit_main.aiml -- /tmp/set/klippen --axis h --size 96 --span 32 \
+#        --first cliff_end_left --last cliff_end_right --out /tmp/kit
+#
+# Schreibt je Teil <out>/<name>.png und vorschau.png: erst die Endstuecke
+# `--first`, dann alle Mittelteile, dann `--last`, laengs aneinander.
+
+- import: "src/shared/assetprep/join_kit.aiml"
+
+- def:
+    name: main
+    return: i32
+    static_off: ["str_cmp"]
+    body:
+      - decl: [options, JoinOptions]
+      - call: [sys.arg_dump, options]
+      - if: [{ eq: [options.positional.len, 0] }, true]
+        then:
+          - print: ["Fehler: join_kit_main.aiml -- <ordner> [--axis h|v] [--size 96] [--span 32] [--first a,b] [--last c]"]
+          - return: 2
+      - decl: [kit, ptr<JoinKit>, { new: JoinKit }]
+      - set: [kit.axis, "${options.axis}"]
+      - set: [kit.size, options.size]
+      - set: [kit.span, options.span]
+      - set: [kit.tile, options.tile]
+      - set: [kit.edge, options.edge]
+      - set: [kit.keep, "${options.keep}"]
+      - set: [kit.unkey_on, options.unkey]
+      - decl: [firsts, list<string>, { call: [options.first.split, ","] }]
+      - decl: [lasts, list<string>, { call: [options.last.split, ","] }]
+      - decl: [folder, path, { at: [options.positional, 0] }]
+      - decl: [entries, list<path>, { call: [io.list_dir, folder] }]
+      - decl: [names, list<string>]
+      - decl: [e_idx, i32, 0]
+      - while:
+          condition: { lt: [e_idx, entries.len] }
+          body:
+            - decl: [entry, path, { at: [entries, e_idx] }]
+            - decl: [file, string, "${entry}"]
+            - if: [{ and: [{ call: [file.ends_with, ".png"] }, { neq: [entry.stem, "vorschau"] }] }, true]
+              then:
+                - call: [names.push, "${entry.stem}"]
+            - set: [e_idx, { +: [e_idx, 1] }]
+      - call: [names.sort]
+      - call: [io.mkdir_all, options.out]
+      # Erst die Randspalte aus dem ersten Mittelteil, dann die Teile in
+      # Reihenfolge: Anfangsstuecke, Mittelteile, Endstuecke.
+      - decl: [row, list<ptr<Picture>>]
+      - decl: [round, i32, 0]
+      - while:
+          condition: { lt: [round, 4] }
+          body:
+            - decl: [n_idx, i32, 0]
+            - while:
+                condition: { lt: [n_idx, names.len] }
+                body:
+                  - decl: [name, string, { at: [names, n_idx] }]
+                  - decl: [side, i32, 0]
+                  - if: [{ call: [firsts.contains, name] }, true]
+                    then:
+                      - set: [side, 1]
+                  - if: [{ call: [lasts.contains, name] }, true]
+                    then:
+                      - set: [side, 2]
+                  # Runde 0: Randspalte; 1: Anfang; 2: Mitte; 3: Ende.
+                  - decl: [wanted, i32, 0]
+                  - if: [{ eq: [round, 1] }, true]
+                    then:
+                      - set: [wanted, 1]
+                  - if: [{ eq: [round, 3] }, true]
+                    then:
+                      - set: [wanted, 2]
+                  - if: [{ and: [{ eq: [side, wanted] }, { or: [{ gt: [round, 0] }, { eq: [kit.strip, null] }] }] }, true]
+                    then:
+                      - decl: [pic, ptr<Picture>, { new: Picture }]
+                      - if: [{ neq: [{ call: [pic.load, "${folder}/${name}.png"] }, 0] }, true]
+                        then:
+                          - print: ["Fehler: ${name}.png nicht lesbar"]
+                          - return: 1
+                      - decl: [part, ptr<Picture>, { call: [kit.shape, pic, side] }]
+                      - if: [{ gt: [round, 0] }, true]
+                        then:
+                          - call: [part.save, "${options.out}/${name}.png"]
+                          - print: ["${name}: ${part.width}x${part.height}"]
+                          - call: [row.push, part]
+                  - set: [n_idx, { +: [n_idx, 1] }]
+            - set: [round, { +: [round, 1] }]
+      # Gras wie tile_path_0 bzw. Meer
+      - decl: [ground, i64, 1250901247]
+      - if: [{ eq: [options.ground, "water"] }, true]
+        then:
+          - set: [ground, 776318975]
+      - decl: [preview, ptr<Picture>, { call: [kit.chain, row, options.zoom, ground] }]
+      - call: [preview.save, "${options.out}/vorschau.png"]
+      - print: ["${row.len} Teile -> ${options.out} (vorschau.png)"]
+      - return: 0

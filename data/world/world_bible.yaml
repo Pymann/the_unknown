@@ -51,6 +51,8 @@ catalogs:
     deco_wagon, deco_well,
     coast_tree_gnarled, coast_tree_red_big, coast_tree_purple, coast_cliff_small,
     coast_grass_golden, coast_cliff_corner, coast_cliff_wide, coast_cliff_a, coast_cliff_b,
+    cliff_wall_a, cliff_wall_b, cliff_wall_crack, cliff_wall_vines, cliff_wall_flowers, cliff_wall_falls,
+    cliff_end_left, cliff_end_right,
     coast_cliff_peninsula, coast_cliff_c, coast_heather, coast_bush_blue, coast_bush_violet,
     coast_rocks_mossy, coast_grass_tall, coast_grass_tuft, coast_grass_lavender, coast_flowers_red,
     coast_flowers_pink, coast_flowers_mixed, coast_bush_berry, coast_bones, coast_skull,

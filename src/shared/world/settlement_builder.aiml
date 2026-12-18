@@ -651,7 +651,10 @@
               then:
                 - set: [pool, ["coast_boulder_a", "coast_boulder_c", "coast_boulder_d", "coast_boulder_f", "coast_rocks_mossy", "coast_grass_golden", "coast_ruin_arch", "coast_ruin_pillars", "coast_heather", "coast_grass_tall"]]
                 - decl: [walls, list<string>, ["coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_c", "coast_cliff_d", "coast_cliff_e", "coast_cliff_flowers", "coast_cliff_vines", "coast_cliff_small", "coast_cliff_corner", "coast_cave_mouth"]]
-                - call: [<.ridges, ask, lines, walls]
+                # Felsruecken: Wand aus dem Klippen-Bausatz (JoinKit), links
+                # Endstueck, rechts Endstueck, dazwischen Mittelteile.
+                - decl: [starts, list<string>, ["cliff_end_left"]]
+                - call: [<.ridges, ask, lines, starts]
                 - decl: [edges, i32, count]
                 - decl: [e_idx, i32, 0]
                 - while:
@@ -778,20 +781,33 @@
             - decl: [base, i32, { at: [start, 1] }]
             - decl: [step, i32, 0]
             - while:
-                condition: { lt: [step, 5] }
+                condition: { lt: [step, 16] }
                 body:
                   - set: [step, { +: [step, 1] }]
                   - decl: [next, list<string>, { call: [joins.partners, last, "east"] }]
                   - decl: [found, string, ""]
                   - decl: [tries, i32, 0]
                   - while:
-                      condition: { and: [{ lt: [tries, 6] }, { gt: [next.len, 0] }, { eq: [found.len, 0] }] }
+                      condition: { and: [{ lt: [tries, 16] }, { gt: [next.len, 0] }, { eq: [found.len, 0] }] }
                       body:
                         - set: [tries, { +: [tries, 1] }]
                         - decl: [pick, string, { at: [next, { call: [<.chance, next.len] }] }]
                         - decl: [size, list<i32>, { call: [<.footprint, pick] }]
                         - decl: [spot, list<i32>, [column, { -: [base, { at: [size, 1] }] }, 0]]
-                        - if: [{ call: [<.edge_fits, ask, lines, pick, spot] }, true]
+                        # Hat die Familie ein Endstueck, kommt es genau dort hin,
+                        # wo der Fels endet; sonst ein Mittelteil.
+                        - decl: [after, i32, { +: [column, { at: [size, 0] }] }]
+                        - decl: [rock_row, string, { at: [lines, { -: [base, 1] }] }]
+                        - decl: [rock_on, bool, false]
+                        - if: [{ lt: [after, rock_row.len] }, true]
+                          then:
+                            - set: [rock_on, { eq: [{ call: [rock_row.substr, after, 1] }, "#"] }]
+                        - decl: [closing, bool, { eq: [{ call: [joins.tileable, pick, "east"] }, false] }]
+                        - decl: [suits, bool, true]
+                        - if: [{ call: [<.has_end, joins, next] }, true]
+                          then:
+                            - set: [suits, { eq: [closing, { eq: [rock_on, false] }] }]
+                        - if: [{ and: [{ eq: [suits, true] }, { call: [<.edge_fits, ask, lines, pick, spot] }] }, true]
                           then:
                             - set: [found, "${pick}"]
                   - if: [{ eq: [found.len, 0] }, true]
@@ -800,6 +816,22 @@
                   - call: [<.place, ask, found, column, { -: [base, { at: [found_size, 1] }] }]
                   - set: [column, { +: [column, { at: [found_size, 0] }] }]
                   - set: [last, "${found}"]
+
+      # Gibt es unter `kinds` ein Endstueck (kein Anschluss nach Osten)?
+      - def:
+          name: has_end
+          access: public
+          args: [[joins, ref<TileJoins>], [kinds, list<string>]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, kinds.len] }
+                body:
+                  - if: [{ eq: [{ call: [joins.tileable, { at: [kinds, idx] }, "east"] }, false] }, true]
+                    then: [{ return: true }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
 
       # Thronsaal 16 x 10: Waende aus "|", Ausgang unten in der Mitte, Thron
       # oben, ein Teppich-Weg dorthin, Tafeln, Regale, Kerzen, eine Truhe.

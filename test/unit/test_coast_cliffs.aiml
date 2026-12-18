@@ -4,7 +4,7 @@
 # und Stegteile, die aneinanderstossen, passen laut TileJoins.
 # Huegel ohne Siedlung: Klippenteile, die nebeneinander stehen (gleiche
 # Unterkante, buendig), passen laut TileJoins nach Osten; in 12 Zonen gibt es
-# mindestens eine Wand aus 3 oder mehr Teilen.
+# mindestens eine Wand aus 6 oder mehr Teilen des Klippen-Bausatzes (cliff_*).
 
 - import: "src/shared/world/zone_generator.aiml"
 - import: "src/shared/world/tile_joins.aiml"
@@ -179,12 +179,12 @@
             - if: [{ gt: [generator.last_error.len, 0] }, true]
               then:
                 - call: [check.fail, "hills seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
-            - decl: [chain_len, i32, { call: [check.neighbours, hill.map, "coast_cliff_", "hills seed ${seed}"] }]
+            - decl: [chain_len, i32, { call: [check.neighbours, hill.map, "cliff_", "hills seed ${seed}"] }]
             - if: [{ gt: [chain_len, walls] }, true]
               then:
                 - set: [walls, chain_len]
             - set: [seed, { +: [seed, 1] }]
-      - if: [{ lt: [walls, 3] }, true]
+      - if: [{ lt: [walls, 6] }, true]
         then:
           - call: [check.fail, "hills: longest cliff wall only ${walls} pieces"]
       - if: [{ gt: [check.failures, 0] }, true]

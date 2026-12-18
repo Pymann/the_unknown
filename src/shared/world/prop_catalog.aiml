@@ -45,7 +45,9 @@
                   "mine_rock_mossy_a", "mine_rock_mossy_b", "mine_rock_mossy_c", "mine_stalagmites_a", "mine_rock_b", "mine_rock_c",
                   "mine_crystal_rock_a", "mine_crystal_rock_b", "mine_bench_a", "mine_frame_c", "mine_post_crane", "mine_ladder_door",
                   "mine_crate_flat", "mine_tent_ore", "mine_stalagmite_a", "mine_stalagmites_b", "mine_crystal_rock_c", "mine_pallet",
-                  "mine_rock_d", "mine_rock_e", "mine_stalagmite_small", "mine_tunnel_track", "mine_cart_gold", "mine_cart_purple"]
+                  "mine_rock_d", "mine_rock_e", "mine_stalagmite_small", "mine_tunnel_track", "mine_cart_gold", "mine_cart_purple",
+                  "cliff_wall_a", "cliff_wall_b", "cliff_wall_crack", "cliff_wall_vines", "cliff_wall_flowers", "cliff_wall_falls",
+                  "cliff_end_left", "cliff_end_right"]
 
       # Je Art: Grundflaeche breite, hoehe (Kacheln), Bild breite, hoehe (px).
       - def:
@@ -79,7 +81,9 @@
                   1, 1, 64, 32, 1, 1, 32, 32, 1, 1, 64, 32, 1, 1, 32, 64, 1, 1, 64, 64, 1, 1, 64, 64,
                   2, 1, 64, 96, 2, 1, 96, 96, 1, 1, 64, 64, 2, 1, 64, 64, 1, 1, 64, 64, 1, 1, 32, 64,
                   1, 1, 64, 32, 2, 1, 64, 64, 1, 1, 32, 64, 1, 1, 64, 64, 2, 1, 64, 96, 1, 1, 64, 32,
-                  1, 1, 32, 32, 1, 1, 64, 64, 1, 1, 32, 32, 3, 1, 96, 64, 1, 1, 64, 64, 1, 1, 64, 64]
+                  1, 1, 32, 32, 1, 1, 64, 64, 1, 1, 32, 32, 3, 1, 96, 64, 1, 1, 64, 64, 1, 1, 64, 64,
+                  1, 1, 32, 96, 1, 1, 32, 96, 1, 1, 32, 96, 1, 1, 32, 96, 1, 1, 32, 96, 1, 1, 32, 96,
+                  1, 1, 32, 96, 1, 1, 32, 96]
 
       - def:
           name: has

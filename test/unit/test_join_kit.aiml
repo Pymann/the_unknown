@@ -1,0 +1,128 @@
+# Unit-Test: JoinKit (doc/spec/asset_prep.md §14).  Zwei "Saeulen" mit Kontur
+# und verschiedenen Farben, wie ChatGPT sie malt, werden auf 96 px Hoehe und
+# 32 px Breite gebracht; danach sind ihre Fugenspalten gleich, das Endstueck
+# behaelt seine Aussenkante, Achse v arbeitet ueber Zeilen.
+
+- import: "src/shared/assetprep/join_kit.aiml"
+
+- class:
+    name: JoinCase
+    members:
+      - [failures, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: expect
+          access: public
+          args: [[good, bool], [text, string]]
+          body:
+            - if: [{ eq: [good, false] }, true]
+              then:
+                - print: ["FAIL ${text}"]
+                - set: [<.failures, { +: [<.failures, 1] }]
+
+      # Saeule wide x high mitten in einem groesseren Bild, Kontur 1 px dunkel.
+      - def:
+          name: pillar
+          access: public
+          args: [[wide, i32], [high, i32], [fill, i64]]
+          return: ptr<Picture>
+          body:
+            - decl: [pic, ptr<Picture>, { new: Picture }]
+            - call: [pic.blank, { +: [wide, 10] }, { +: [high, 10] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, high] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, wide] }
+                      body:
+                        - decl: [rgba, i64, fill]
+                        - if: [{ or: [{ eq: [col, 0] }, { eq: [col, { -: [wide, 1] }] }] }, true]
+                          then:
+                            - set: [rgba, 286331391]
+                        # Muster je Zeile, damit die Fugenspalten Inhalt haben
+                        - if: [{ eq: [{ "%": [row, 7] }, 0] }, true]
+                          then:
+                            - set: [rgba, 2863311615]
+                        - call: [pic.put, { +: [col, 5] }, { +: [row, 5] }, rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: pic
+
+      # Gleiche Spalte `left_col` von `one` und `right_col` von `two`?
+      - def:
+          name: same_column
+          access: public
+          args: [[one, ref<Picture>], [left_col, i32], [two, ref<Picture>], [right_col, i32]]
+          return: bool
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, one.height] }
+                body:
+                  - if: [{ neq: [{ call: [one.color, left_col, row] }, { call: [two.color, right_col, row] }] }, true]
+                    then: [{ return: false }]
+                  - set: [row, { +: [row, 1] }]
+            - return: true
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<JoinCase>, { new: JoinCase }]
+      - decl: [kit, ptr<JoinKit>, { new: JoinKit }]
+      - set: [kit.size, 96]
+      - set: [kit.span, 32]
+      - set: [kit.edge, 2]
+      # Saeule A 40 x 80 (rot), B 44 x 90 (blau), Endstueck C 40 x 80 (gruen)
+      - decl: [raw_a, ptr<Picture>, { call: [check.pillar, 40, 80, 3425907711] }]
+      - decl: [raw_b, ptr<Picture>, { call: [check.pillar, 44, 90, 869059839] }]
+      - decl: [raw_c, ptr<Picture>, { call: [check.pillar, 40, 80, 864433407] }]
+      - decl: [box, list<i32>, { call: [kit.bounds, raw_a] }]
+      - call: [check.expect, { and: [{ eq: [{ at: [box, 0] }, 5] }, { eq: [{ at: [box, 2] }, 40] }, { eq: [{ at: [box, 3] }, 80] }] }, "bounds of pillar A"]
+      - decl: [part_a, ptr<Picture>, { call: [kit.shape, raw_a, 0] }]
+      - decl: [part_b, ptr<Picture>, { call: [kit.shape, raw_b, 0] }]
+      - decl: [end_c, ptr<Picture>, { call: [kit.shape, raw_c, 1] }]
+      - call: [check.expect, { and: [{ eq: [part_a.width, 32] }, { eq: [part_a.height, 96] }] }, "size A ${part_a.width}x${part_a.height}"]
+      - call: [check.expect, { and: [{ eq: [part_b.width, 32] }, { eq: [part_b.height, 96] }] }, "size B ${part_b.width}x${part_b.height}"]
+      # A rechts an B links und B rechts an A links: gleiche Fugenspalten
+      - call: [check.expect, { call: [check.same_column, part_a, 31, part_b, 0] }, "seam A|B"]
+      - call: [check.expect, { call: [check.same_column, part_b, 31, part_a, 0] }, "seam B|A"]
+      - call: [check.expect, { call: [check.same_column, end_c, 31, part_a, 0] }, "seam end|A"]
+      # Endstueck links: Aussenkante (Kontur) bleibt, keine Fugenspalte
+      - call: [check.expect, { eq: [{ call: [check.same_column, end_c, 0, part_a, 0] }, false] }, "left end keeps its outer edge"]
+      - call: [check.expect, { eq: [{ call: [end_c.color, 0, 52] }, 286331391] }, "left end outline stays"]
+      # Mittelteil ohne Kontur an den Seiten (mittig geschnitten)
+      - call: [check.expect, { neq: [{ call: [part_a.color, 15, 52] }, 286331391] }, "middle has no outline inside"]
+      # Achse v: Teile uebereinander, Fugenzeilen gleich
+      - decl: [tall, ptr<JoinKit>, { new: JoinKit }]
+      - set: [tall.axis, "v"]
+      - set: [tall.size, 48]
+      - set: [tall.span, 64]
+      - decl: [raw_d, ptr<Picture>, { call: [check.pillar, 50, 80, 3425907711] }]
+      - decl: [raw_e, ptr<Picture>, { call: [check.pillar, 55, 90, 869059839] }]
+      - decl: [deck_d, ptr<Picture>, { call: [tall.shape, raw_d, 0] }]
+      - decl: [deck_e, ptr<Picture>, { call: [tall.shape, raw_e, 0] }]
+      - call: [check.expect, { and: [{ eq: [deck_d.width, 48] }, { eq: [deck_d.height, 64] }] }, "axis v size ${deck_d.width}x${deck_d.height}"]
+      - decl: [rows_match, bool, true]
+      - decl: [col, i32, 0]
+      - while:
+          condition: { lt: [col, 48] }
+          body:
+            - if: [{ neq: [{ call: [deck_d.color, col, 63] }, { call: [deck_e.color, col, 0] }] }, true]
+              then:
+                - set: [rows_match, false]
+            - set: [col, { +: [col, 1] }]
+      - call: [check.expect, rows_match, "axis v seam rows"]
+      # Magenta-Reste nur mit unkey_on
+      - decl: [pink, ptr<Picture>, { call: [check.pillar, 40, 80, 4278255615] }]
+      - set: [kit.unkey_on, 1]
+      - decl: [clean, ptr<Picture>, { call: [kit.shape, pink, 0] }]
+      - call: [check.expect, { eq: [{ call: [clean.channel, 15, 52, 3] }, 0] }, "magenta removed with unkey"]
+      - if: [{ gt: [check.failures, 0] }, true]
+        then:
+          - print: ["test_join_kit: ${check.failures} failures"]
+          - return: 1
+      - print: ["test_join_kit: ok"]
+      - return: 0

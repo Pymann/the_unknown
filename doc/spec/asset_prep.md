@@ -277,3 +277,43 @@ aiml src/tools/asset_prep_main.aiml -- doc/assets/mine_sheet_source.png --pixel 
   die Felsen im Wasser (Wasser als Grund) und die zwei Minen-Szenenbilder.
 - Ergebnis: 58 Klippen-/Küstenteile `coast_*`, 104 Minenteile `mine_*`
   (`PropCatalog`, `src/shared/world/prop_catalog.aiml`).
+
+## 14. Bausätze kachelbar machen: JoinKit (18.12.2026)
+
+Nikolai: „Ja versuche es und zeige mir die Vorschaus.“  ChatGPT malt auch mit
+Bausatz-Prompt (doc/spec/tile_joins.md) jedes Teil als freistehende Säule mit
+Kontur an allen Seiten; nebeneinander entsteht an jeder Fuge eine Kerbe.
+`JoinKit` (src/shared/assetprep/join_kit.aiml) richtet die Teile danach aus:
+
+1. knapp um den Inhalt schneiden,
+2. quer zur Fuge auf `--size` Pixel bringen (pixelgenau, Seitenverhältnis bleibt),
+3. längs auf `--span` Pixel schneiden (0 = nächstes Vielfaches der Kachel);
+   Mittelteile mittig (`--keep middle`) oder ab Anfang (`--keep start`, Stege:
+   das untere Pfostenpaar fällt weg, das nächste Teil bringt seins mit),
+   Endstücke (`--first`, `--last`) behalten ihre Außenseite,
+4. Fugen angleichen: die ersten und letzten `--edge` Spalten (Achse `v`:
+   Zeilen) jedes Teils werden dieselbe Randspalte aus dem ersten Mittelteil.
+   Die Außenseite eines Endstücks bleibt.
+5. optional `--unkey 1`: Magenta-Reste in Taschen (unter Seilen, hinter
+   Bannern) durchsichtig machen; nicht bei lila Teilen.
+
+```bash
+aiml src/tools/asset_prep_main.aiml -- klippen.png --pad 0 --out /tmp/set
+aiml src/tools/join_kit_main.aiml -- /tmp/set/klippen --axis h --size 96 --span 32 \
+     --first klippen_06 --last klippen_07 --out /tmp/kit
+aiml src/tools/join_kit_main.aiml -- /tmp/set/steg --axis v --size 48 --span 64 \
+     --keep start --unkey 1 --last steg_04 --ground water --out /tmp/steg
+```
+
+Ergebnis: je Teil `<out>/<name>.png` und `vorschau.png` (Anfangsstücke,
+Mittelteile, Endstücke aneinander, auf Gras oder Wasser).
+
+Erster Satz im Spiel: der Klippen-Bausatz aus Nikolais Sheet, 8 Teile zu
+32 × 96 px (`cliff_wall_a`, `_b`, `_crack`, `_vines`, `_flowers`, `_falls`,
+`cliff_end_left`, `cliff_end_right`; PropCatalog, TileJoins-Familie
+`cliff_wall`, Weltbibel).  `SettlementBuilder.ridges` beginnt jeden Felsrücken
+mit `cliff_end_left`; `edge_chain` setzt Mittelteile und das rechte Endstück
+genau dort, wo der Fels endet.
+
+Test: `test/unit/test_join_kit.aiml` (Größe, gleiche Fugenspalten in beide
+Richtungen, Endstück behält Kontur, Achse v, Magenta-Reste).
