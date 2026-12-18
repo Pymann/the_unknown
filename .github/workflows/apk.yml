@@ -20,8 +20,8 @@ env:
   # Fingerabdruck von android/debug.keystore; jede APK muss damit signiert
   # sein, sonst laesst sie sich nicht ueber die installierte App spielen.
   APK_CERT_SHA256: f923b3d03ad1f7aa27e612a178665c9d014afb4663b00c07c75b3d983222c364
-  # v2.0.0.22 enthaelt den Schema-Generator mit pointer/merge (aiml PR 166).
-  AIML_VERSION: v2.0.0.22
+  # v2.0.0.24 contains the managed asset cache and transaction APIs (AIML PR 170).
+  AIML_VERSION: v2.0.0.24
   # Gesetzt: aiml aus dem gruenen CI-Lauf dieses masterv2-Commits statt aus dem
   # Release (Artefakt aiml-linux-x86_64, gleicher Aufbau wie das Release).
   # Leer = Release AIML_VERSION.
@@ -49,7 +49,7 @@ jobs:
             tar xzf /tmp/aiml-art/aiml-*-linux-x86_64.tar.gz -C /tmp
             paket=$(ls -d /tmp/aiml-git-*-linux-x86_64 | head -1)
           else
-            curl -sSL -o /tmp/aiml.tgz "https://github.com/Pymann/aiml/releases/download/${AIML_VERSION}/aiml-${AIML_VERSION}-linux-x86_64.tar.gz"
+            curl -fsSL -o /tmp/aiml.tgz "https://github.com/Pymann/aiml/releases/download/${AIML_VERSION}/aiml-${AIML_VERSION}-linux-x86_64.tar.gz"
             tar xzf /tmp/aiml.tgz -C /tmp
             paket="/tmp/aiml-${AIML_VERSION}-linux-x86_64"
           fi
@@ -58,13 +58,16 @@ jobs:
           cp -a --update=none "$paket/lib/." "$HOME/aiml-venv/lib/"
           "$HOME/aiml-venv/bin/aiml" --version
 
-      # Unit-Tests ohne Display (KI gegen lokale Mock-Server, kein Netz).
-      - name: Unit-Tests
+      # Unit and integration tests without a display; AI uses local mocks.
+      - name: Unit and integration tests
         run: |
           . "$HOME/aiml-venv/env"
           fehler=0
-          for t in test/unit/test_*.aiml; do
-            if out=$(aiml --asset-roots=assets "$t" 2>&1); then echo "ok    $t"; else echo "FAIL  $t"; echo "$out" | tail -20; fehler=$((fehler + 1)); fi
+          for t in test/unit/test_*.aiml test/integration/test_*.aiml; do
+            data_home=$(mktemp -d)
+            mkdir -p "$data_home/aiml"
+            if out=$(XDG_DATA_HOME="$data_home" aiml --asset-roots=assets "$t" 2>&1); then echo "ok    $t"; else echo "FAIL  $t"; echo "$out" | tail -20; fehler=$((fehler + 1)); fi
+            rm -rf "$data_home"
           done
           exit "$fehler"
 
