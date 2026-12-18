@@ -1,0 +1,72 @@
+- import: "src/shared/craft/craft_resolver.aiml"
+
+- class:
+    name: FixtureCraftPredictor
+    implements: [CraftTagPredictor]
+    members:
+      - [calls, i32, 0, { access: public }]
+      - [fail, bool, false, { access: public }]
+    methods:
+      - def:
+          name: predict
+          args: [[input, CraftTagInput]]
+          return: CraftTagOutput
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [out, CraftTagOutput]
+            - if: [{ or: [{ eq: [<.fail, true] }, { neq: [input.inputs.len, 1] }, { neq: [input.rank, 2] }] }, true]
+              then: [{ return: out }]
+            - set: [out.ok, true]
+            - set: [out.tags, ["model_tag", "sharp"]]
+            - return: out
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [resolver, ptr<CraftResolver>, { new: CraftResolver }]
+      - decl: [predictor, ptr<FixtureCraftPredictor>, { new: FixtureCraftPredictor }]
+      - decl: [ore, CraftDefinition]
+      - set: [ore.definition_id, "ore"]
+      - set: [ore.name, "Iron ore"]
+      - set: [ore.quality, 1]
+      - set: [ore.tags, ["metal"]]
+      - set: [ore.elementary, true]
+      - decl: [ingredient, CraftIngredient]
+      - set: [ingredient.definition, ore]
+      - set: [ingredient.count, 2]
+      - decl: [request, CraftRequest]
+      - call: [request.inputs.push, ingredient]
+      - set: [request.recipe.recipe_id, "sword_recipe"]
+      - set: [request.recipe.skill_id, "smithing"]
+      - decl: [need, CraftComponent]
+      - set: [need.definition_id, "ore"]
+      - set: [need.count, 2]
+      - call: [request.recipe.inputs.push, need]
+      - decl: [spec, CraftOutputSpec]
+      - set: [spec.definition_id, "sword"]
+      - set: [spec.name, "Sword"]
+      - set: [spec.quality, 3]
+      - set: [spec.count, 1]
+      - call: [request.recipe.outputs.push, spec]
+      - set: [request.skill.skill_id, "smithing"]
+      - set: [request.skill.rank, 2]
+      - set: [request.skill.guaranteed_tags, ["sharp", "fine", "heavy"]]
+      - decl: [result, CraftResult, { call: [resolver.resolve, request] }]
+      - if: [{ eq: [result.ok, true] }, true]
+        then: [{ return: 1 }]
+      - set: [resolver.predictor, predictor]
+      - set: [result, { call: [resolver.resolve, request] }]
+      - if: [{ or: [{ eq: [result.ok, false] }, { neq: [result.outputs.len, 1] }] }, true]
+        then: [{ return: 2 }]
+      - decl: [product, CraftIngredient, { at: [result.outputs, 0] }]
+      - if: [{ or: [{ neq: [product.definition.definition_id, "sword"] }, { neq: [product.definition.quality, 3] }, { neq: [product.count, 1] }, { neq: [product.definition.components.len, 1] }, { neq: [product.definition.tags.len, 3] }] }, true]
+        then: [{ return: 3 }]
+      - if: [{ or: [{ eq: [{ call: [product.definition.tags.contains, "fine"] }, 0] }, { eq: [{ call: [product.definition.tags.contains, "model_tag"] }, 0] }, { eq: [{ call: [product.definition.tags.contains, "sharp"] }, 0] }] }, true]
+        then: [{ return: 4 }]
+      - set: [predictor.fail, true]
+      - set: [result, { call: [resolver.resolve, request] }]
+      - if: [{ or: [result.ok, { neq: [result.outputs.len, 0] }] }, true]
+        then: [{ return: 5 }]
+      - print: ["craft tag resolution PASS"]
+      - return: 0
