@@ -46,5 +46,8 @@
       - decl: [missing, TrainingTrack, { call: [server.training.get, book, "missing"] }]
       - if: [{ neq: [{ call: [server.training.rank, missing] }, 0] }, true]
         then: [{ return: 9 }]
+      - decl: [progression, CharacterProgression, { call: [server.progression.load, "missing"] }]
+      - if: [{ neq: [progression.character_id.len, 0] }, true]
+        then: [{ return: 10 }]
       - return: 0
 
