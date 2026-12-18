@@ -89,3 +89,11 @@ Acceptance replay of an already accepted quest known to the local QuestBook
 must preserve unsaved local progress; it must not reload an older server
 snapshot. The following episode must receive actual prior completion memory
 in the provider request (not just in a standalone memory reader).
+
+Compatibility: an unbound legacy GameStory host (AiClient.character_id is
+empty) continues using the original dialogue/quest generator. A configured
+player slot uses the durable personal episode path. Keep the existing
+`test_ai_conversation.aiml` unchanged; verify both old and new paths with the
+released AIML compiler. The original conversation test covers gather tasks,
+cache, multi-turn dialogue and persuasion-scaled rewards, and is not a
+substitute for the new personal-episode integration test.
