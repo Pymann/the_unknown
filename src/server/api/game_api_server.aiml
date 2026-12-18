@@ -21,6 +21,7 @@
 - import: "src/server/pixellab/pixellab_gateway.aiml"
 - import: "src/server/guild/guild_keeper.aiml"
 - import: "src/server/generation/episode_quest_service.aiml"
+- import: "src/server/generation/character_progression_commands.aiml"
 
 - class:
     name: GameApiServer
@@ -39,6 +40,7 @@
       - [now_ms,     i32, 0, { access: public }]
       - [episode_worker, ref<EpisodeQuestService>, null, { access: public }]
       - [npc_story, ref<NpcPublicStory>, null, { access: public }]
+      - [progression_commands, ref<CharacterProgressionCommands>, null, { access: public }]
     methods:
       # Nach der Wahl des Backends: gespeicherte Welt laden.
       - def:
@@ -167,6 +169,8 @@
             - call: [resp.character_ids.push, "${req.character_id}"]
             - call: [resp.states.push, state]
             - set: [resp.found, { gt: [state.name.len, 0] }]
+            - if: [{ and: [resp.found, { neq: [<.progression_commands, null] }] }, true]
+              then: [{ set: [resp.movement_profile, { call: [<.progression_commands.movement_profile, req.character_id] }] }]
             - return: resp
 
       # Umzug (Stufe 2c): Fakten aus einem alten SaveState nach
