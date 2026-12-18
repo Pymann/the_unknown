@@ -1,0 +1,48 @@
+# Haus-Generator: setzt aus den Bausatzteilen (doc/assets/house_kit/) Hausbilder
+# zusammen.  Beschreibung: doc/spec/house_kit.md.
+#
+#   aiml src/tools/house_kit_main.aiml -- --out assets/map --count 8
+#
+# Schreibt <out>/obj_<prefix>_<n>.png (Seed = seed + n) und je Haus eine Zeile
+# `art breite hoehe kacheln_breit tuerspalte` fuer den VillageCatalog.
+
+- import: "src/shared/assetprep/house_kit.aiml"
+
+- model:
+    name: HouseKitOptions
+    fields:
+      - [positional, list<string>, []]
+      - [kit, string, "doc/assets/house_kit"]
+      - [out, string, "house_out"]
+      - [count, i32, 8]
+      - [seed, i32, 1]
+      - [prefix, string, "kit_house"]
+      - [given, list<string>, []]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [options, HouseKitOptions]
+      - call: [sys.arg_dump, options]
+      - decl: [maker, ptr<HouseKit>, { new: HouseKit }]
+      - set: [maker.kit, "${options.kit}"]
+      - call: [io.mkdir_all, options.out]
+      - decl: [n_idx, i32, 0]
+      - while:
+          condition: { lt: [n_idx, options.count] }
+          body:
+            - decl: [name, string, "${options.prefix}_${n_idx}"]
+            - decl: [house, KitHouse, { call: [maker.build, { +: [options.seed, n_idx] }, name] }]
+            - if: [{ gt: [maker.error.len, 0] }, true]
+              then:
+                - print: ["Fehler: ${maker.error}"]
+                - return: 1
+            - decl: [file, string, "${options.out}/obj_${name}.png"]
+            - if: [{ neq: [{ call: [maker.picture.save, file] }, 0] }, true]
+              then:
+                - print: ["Fehler: ${file} nicht geschrieben"]
+                - return: 1
+            - print: ["${name} ${maker.picture.width} ${maker.picture.height} ${house.tiles_wide} ${house.door_column}"]
+            - set: [n_idx, { +: [n_idx, 1] }]
+      - return: 0

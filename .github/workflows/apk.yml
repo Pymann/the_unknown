@@ -1,12 +1,17 @@
 # Baut den Client als WASM und packt ihn in eine Android-App (WebView).
-# Ergebnis: Artefakt "the_unknown-apk" und, auf main, die Vorab-Version
-# "apk-neu" mit the_unknown.apk zum Herunterladen aufs Telefon.
+# Laeuft nur bei Pull Requests (und von Hand), nicht bei Pushes.
+# Ergebnis: Artefakt "the_unknown-apk" und die Vorab-Version "apk-neu" mit
+# der APK des zuletzt gebauten PRs zum Herunterladen aufs Telefon.
+#
+# - Entwurfs-PRs bauen nicht (erst bei "Ready for review").
+# - Reine Doku-Aenderungen (doc/, *.md) loesen keinen Lauf aus.
+# - Ein neuer Push auf den PR bricht dessen laufenden Bau ab.
 name: APK
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["doc/**", "**.md"]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +34,7 @@ env:
 
 jobs:
   apk:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -125,15 +131,17 @@ jobs:
           path: the_unknown.apk
 
       - name: Vorab-Version apk-neu aktualisieren
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          QUELL_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           if ! gh release view apk-neu >/dev/null 2>&1; then
             gh release create apk-neu --prerelease --target "$GITHUB_SHA" \
               --title "The Unknown: Spielstand zum Ausprobieren" \
-              --notes "Wird bei jedem Push auf main neu gebaut. the_unknown.apk aufs Telefon laden und installieren (Installation aus unbekannten Quellen erlauben)."
+              --notes "Wird bei jedem PR-Bau neu gebaut. the_unknown.apk aufs Telefon laden und installieren (Installation aus unbekannten Quellen erlauben)."
           fi
+          quelle="${QUELL_SHA::7}"; [ -n "$PR_NR" ] && quelle="PR ${PR_NR}, ${quelle}"
           gh release upload apk-neu the_unknown.apk --clobber
           code=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2" dump badging the_unknown.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
-          gh release edit apk-neu --notes "Gebaut aus ${GITHUB_SHA::7} (Lauf ${GITHUB_RUN_NUMBER}, versionCode ${code}). the_unknown.apk aufs Telefon laden und ueber die vorhandene App installieren (Installation aus unbekannten Quellen erlauben)."
+          gh release edit apk-neu --notes "Gebaut aus ${quelle} (Lauf ${GITHUB_RUN_NUMBER}, versionCode ${code}). the_unknown.apk aufs Telefon laden und ueber die vorhandene App installieren (Installation aus unbekannten Quellen erlauben)."

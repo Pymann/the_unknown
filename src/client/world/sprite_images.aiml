@@ -1,7 +1,7 @@
 # Eigene Bilder fuer Gegner und Kartenobjekte (Platzhalter).
 #
 #   EnemyImages   assets/map/enemy_<art> (PixelLab): Skelett, Wolf (64 px,
-#                 vier Blickrichtungen, Laufen und Biss nach Osten/Westen),
+#                 vier Blickrichtungen, Laufen und Biss in alle vier),
 #                 Knochenfuerst (Boss, 128 px); aus Nikolais Figurenblatt
 #                 Riesenspinne und Wegelagerer mit vier Blickrichtungen
 #                 (enemy_<art>_<south|east|north|west>).  Gildenkaempfer
@@ -21,6 +21,8 @@
 # Gibt es kein eigenes Bild, malt die Grafik wie bisher den Platzhalter.
 
 - import: "src/client/world/settlement_images.aiml"
+- import: "src/shared/world/village_catalog.aiml"
+- import: "src/shared/world/prop_catalog.aiml"
 
 - class:
     name: EnemyImages
@@ -112,8 +114,8 @@
           access: public
           return: list<i32>
           body:
-            # Wolf (PixelLab, 17.12.2026): Laufen und Biss nach Osten je 8
-            # Bilder, Westen gespiegelt; Norden/Sueden und Tod: Standbild.
+            # Wolf (PixelLab, 17./18.12.2026): Laufen und Biss nach Osten,
+            # Norden und Sueden je 8 Bilder, Westen gespiegelt; Tod: Standbild.
             - return: [96, 84, 4, 4, 4, 74, 68, 6, 3, 2, 90, 82, 6, 3, 3, 64, 62, 8, 8, 1]
 
       - def:
@@ -168,6 +170,14 @@
             - decl: [more, ptr<SettlementImages>, { new: SettlementImages }]
             - decl: [extra, list<string>, { call: [more.kinds] }]
             - call: [all.extend, extra]
+            # Haeuser und Dorf-Beiwerk (VillageCatalog)
+            - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [homes, list<string>, { call: [village.kinds] }]
+            - call: [all.extend, homes]
+            # Klippen, Kueste, Mine (PropCatalog)
+            - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+            - decl: [wild, list<string>, { call: [props.kinds] }]
+            - call: [all.extend, wild]
             - return: all
 
       - def:
@@ -179,6 +189,26 @@
             - decl: [more, ptr<SettlementImages>, { new: SettlementImages }]
             - decl: [extra, list<i32>, { call: [more.sizes] }]
             - call: [all.extend, extra]
+            - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [homes, list<string>, { call: [village.kinds] }]
+            - decl: [h_idx, i32, 0]
+            - while:
+                condition: { lt: [h_idx, homes.len] }
+                body:
+                  - decl: [home, string, { at: [homes, h_idx] }]
+                  - call: [all.push, { call: [village.image_width, home] }]
+                  - call: [all.push, { call: [village.image_height, home] }]
+                  - set: [h_idx, { +: [h_idx, 1] }]
+            - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+            - decl: [wild, list<string>, { call: [props.kinds] }]
+            - decl: [p_idx, i32, 0]
+            - while:
+                condition: { lt: [p_idx, wild.len] }
+                body:
+                  - decl: [prop, string, { at: [wild, p_idx] }]
+                  - call: [all.push, { call: [props.image_width, prop] }]
+                  - call: [all.push, { call: [props.image_height, prop] }]
+                  - set: [p_idx, { +: [p_idx, 1] }]
             - return: all
 
       - def:

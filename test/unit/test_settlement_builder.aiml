@@ -3,6 +3,11 @@
 # MapValidator, der Hafen hat Meer ohne Ausgang dorthin, begehbare Stege
 # ("+", erreichbar vom Land) und Schiffe; die Burg hat den Bergfried mit Tuer
 # in den Thronsaal (Innenraum besteht den MapValidator), Torhaus begehbar.
+# Das Dorf hat Haeuserreihen: jede Tuerkachel (aus dem VillageCatalog) liegt
+# in der untersten Reihe, die Kachel davor ist Weg und erreichbar.
+# Die Mine hat genau einen Stolleneingang, dessen Vorderkachel erreichbar
+# ist, Loren und Geraet davor, Erz und Felsen ringsum.  Zonen ohne Siedlung
+# bekommen Teile aus dem Klippen-Sheet (wild_lay).
 # Alle neuen Arten stehen im Katalog der Weltbibel (der Server prueft damit).
 
 - import: "src/shared/world/zone_generator.aiml"
@@ -201,6 +206,80 @@
               then:
                 - call: [<.fail, "${label}: no great hall"]
 
+      - def:
+          name: village
+          access: public
+          args: [[ask, WorldFragment], [label, string]]
+          body:
+            - decl: [map, TileMap, ask.map]
+            - if: [{ eq: [{ call: [ask.zone.zone_tags.contains, "village"] }, false] }, true]
+              then:
+                - call: [<.fail, "${label}: no village tag"]
+            - decl: [catalog, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [seen, list<i32>, { call: [<.reach, map, { "/": [map.width, 2] }, { "/": [map.height, 2] }] }]
+            - decl: [homes, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - decl: [column, i32, { call: [catalog.door_column, obj.kind] }]
+                  - if: [{ ge: [column, 0] }, true]
+                    then:
+                      - set: [homes, { +: [homes, 1] }]
+                      - if: [{ or: [{ neq: [obj.door_dx, column] }, { neq: [obj.door_dy, { -: [obj.height, 1] }] }] }, true]
+                        then:
+                          - call: [<.fail, "${label}: ${obj.kind} door ${obj.door_dx},${obj.door_dy}, catalog column ${column}"]
+                      - decl: [front_y, i32, { +: [obj.pos_y, obj.height] }]
+                      - decl: [front_x, i32, { +: [obj.pos_x, column] }]
+                      - decl: [line, string, { at: [map.ground, front_y] }]
+                      - if: [{ neq: [{ call: [line.substr, front_x, 1] }, "="] }, true]
+                        then:
+                          - call: [<.fail, "${label}: ${obj.kind} door does not face the street"]
+                      - if: [{ eq: [{ at: [seen, { +: [{ "*": [front_y, map.width] }, front_x] }] }, 0] }, true]
+                        then:
+                          - call: [<.fail, "${label}: ${obj.kind} door not reachable"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ lt: [homes, 4] }, true]
+              then:
+                - call: [<.fail, "${label}: only ${homes} houses"]
+            - if: [{ neq: [{ call: [<.count_kind, map, "deco_well"] }, 1] }, true]
+              then:
+                - call: [<.fail, "${label}: not exactly one well"]
+
+      - def:
+          name: mine
+          access: public
+          args: [[ask, WorldFragment], [label, string]]
+          body:
+            - decl: [map, TileMap, ask.map]
+            - if: [{ eq: [{ call: [ask.zone.zone_tags.contains, "mine"] }, false] }, true]
+              then:
+                - call: [<.fail, "${label}: no mine tag"]
+            - if: [{ neq: [{ call: [<.count_kind, map, "mine_tunnel_track"] }, 1] }, true]
+              then:
+                - call: [<.fail, "${label}: not exactly one tunnel entrance"]
+            - if: [{ lt: [{ call: [<.count_kind, map, "mine_cart_"] }, 2] }, true]
+              then:
+                - call: [<.fail, "${label}: fewer than 2 carts"]
+            - decl: [stone, i32, { +: [{ call: [<.count_kind, map, "mine_crystal_rock"] }, { call: [<.count_kind, map, "mine_ore_"] }, { call: [<.count_kind, map, "mine_rock_"] }] }]
+            - if: [{ lt: [stone, 6] }, true]
+              then:
+                - call: [<.fail, "${label}: only ${stone} rocks and ores"]
+            - decl: [seen, list<i32>, { call: [<.reach, map, { "/": [map.width, 2] }, { "/": [map.height, 2] }] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ eq: [obj.kind, "mine_tunnel_track"] }, true]
+                    then:
+                      - decl: [front, i32, { +: [{ "*": [{ +: [obj.pos_y, obj.height] }, map.width] }, obj.pos_x, 1] }]
+                      - if: [{ eq: [{ at: [seen, front] }, 0] }, true]
+                        then:
+                          - call: [<.fail, "${label}: tunnel entrance not reachable"]
+                  - set: [idx, { +: [idx, 1] }]
+
 - def:
     name: main
     return: i32
@@ -227,10 +306,26 @@
               then:
                 - call: [check.fail, "castle seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
             - call: [check.castle, keep, "castle seed ${seed} (${out})"]
+            - set: [generator.settlement_force, "village"]
+            - decl: [town, WorldFragment, { call: [generator.generate, { +: [{ "*": [seed, 7727] }, 5] }, "start_town", out] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - call: [check.fail, "village seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
+            - call: [check.village, town, "village seed ${seed} (${out})"]
+            - set: [generator.settlement_force, "mine"]
+            - decl: [pit, WorldFragment, { call: [generator.generate, { +: [{ "*": [seed, 6151] }, 9] }, "start_town", out] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - call: [check.fail, "mine seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
+            - call: [check.mine, pit, "mine seed ${seed} (${out})"]
+            - set: [generator.settlement_force, ""]
             - set: [seed, { +: [seed, 1] }]
       # Ohne Zwang: es gibt sie ab und zu, aber nicht immer.
       - decl: [castles, i32, 0]
       - decl: [harbors, i32, 0]
+      - decl: [villages, i32, 0]
+      - decl: [mines, i32, 0]
+      - decl: [wild, i32, 0]
       - set: [seed, 1]
       - while:
           condition: { le: [seed, 60] }
@@ -242,16 +337,31 @@
             - if: [{ call: [ask.zone.zone_tags.contains, "harbor"] }, true]
               then:
                 - set: [harbors, { +: [harbors, 1] }]
+            - if: [{ call: [ask.zone.zone_tags.contains, "village"] }, true]
+              then:
+                - set: [villages, { +: [villages, 1] }]
+            - if: [{ call: [ask.zone.zone_tags.contains, "mine"] }, true]
+              then:
+                - set: [mines, { +: [mines, 1] }]
+            - if: [{ gt: [{ call: [check.count_kind, ask.map, "coast_"] }, 0] }, true]
+              then:
+                - set: [wild, { +: [wild, 1] }]
             - set: [seed, { +: [seed, 1] }]
-      - if: [{ or: [{ eq: [castles, 0] }, { eq: [harbors, 0] }, { gt: [{ +: [castles, harbors] }, 30] }] }, true]
+      - if: [{ or: [{ eq: [castles, 0] }, { eq: [harbors, 0] }, { eq: [villages, 0] }, { eq: [mines, 0] }, { gt: [{ +: [castles, harbors, villages, mines] }, 30] }, { lt: [wild, 20] }] }, true]
         then:
-          - call: [check.fail, "60 zones: ${castles} castles, ${harbors} harbors"]
+          - call: [check.fail, "60 zones: ${castles} castles, ${harbors} harbors, ${villages} villages, ${mines} mines, ${wild} with cliffs and coast props"]
       # Weltbibel: jede neue Art im Katalog (WorldValidator auf dem Server).
       - decl: [bible_file, file_handle, { call: [io.open, "data/world/world_bible.yaml", "r"] }]
       - decl: [bible, string, { call: [io.read_all, bible_file] }]
       - call: [io.close, bible_file]
       - decl: [builder, ptr<SettlementBuilder>, { new: SettlementBuilder }]
       - decl: [parts, list<string>, { call: [builder.parts] }]
+      - decl: [village_kinds, ptr<VillageCatalog>, { new: VillageCatalog }]
+      - decl: [homes, list<string>, { call: [village_kinds.kinds] }]
+      - call: [parts.extend, homes]
+      - decl: [prop_kinds, ptr<PropCatalog>, { new: PropCatalog }]
+      - decl: [wild_kinds, list<string>, { call: [prop_kinds.kinds] }]
+      - call: [parts.extend, wild_kinds]
       - decl: [idx, i32, 0]
       - while:
           condition: { lt: [idx, parts.len] }
@@ -265,5 +375,5 @@
         then:
           - print: ["test_settlement_builder: ${check.failures} failures"]
           - return: 1
-      - print: ["test_settlement_builder: ok (${castles} castles, ${harbors} harbors in 60 zones)"]
+      - print: ["test_settlement_builder: ok (${castles} castles, ${harbors} harbors, ${villages} villages, ${mines} mines, ${wild} wild in 60 zones)"]
       - return: 0
