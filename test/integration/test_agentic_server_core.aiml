@@ -26,5 +26,14 @@
       - decl: [grid, list<i32>, { call: [server.asset_layout.solid_raster, layout] }]
       - if: [{ neq: [grid.len, 16] }, true]
         then: [{ return: 5 }]
+      - decl: [map, TileMap]
+      - set: [map.width, 1]
+      - set: [map.height, 1]
+      - set: [map.ground, ["."]]
+      - decl: [gates, list<MovementGate>]
+      - decl: [profile, MovementProfile]
+      - decl: [route, MovementRoute]
+      - if: [{ eq: [{ call: [server.movement_gate.reachable, map, gates, profile, route] }, false] }, true]
+        then: [{ return: 6 }]
       - return: 0
 
