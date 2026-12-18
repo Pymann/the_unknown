@@ -22,10 +22,11 @@
 - import: "src/server/guild/guild_keeper.aiml"
 - import: "src/server/generation/episode_quest_service.aiml"
 - import: "src/server/generation/character_progression_commands.aiml"
+- import: "src/server/generation/skill_evolution_service.aiml"
 
 - class:
     name: GameApiServer
-    implements: [GameApi, EpisodeApi]
+    implements: [GameApi, EpisodeApi, EvolutionApi]
     members:
       - [world,      ref<WorldService>,        null, { access: public }]
       - [characters, ref<CharacterRepository>, null, { access: public }]
@@ -41,6 +42,7 @@
       - [episode_worker, ref<EpisodeQuestService>, null, { access: public }]
       - [npc_story, ref<NpcPublicStory>, null, { access: public }]
       - [progression_commands, ref<CharacterProgressionCommands>, null, { access: public }]
+      - [evolution, ref<SkillEvolutionService>, null, { access: public }]
     methods:
       # Nach der Wahl des Backends: gespeicherte Welt laden.
       - def:
@@ -677,3 +679,25 @@
           return: EpisodeStatus
           body:
             - return: { call: [<.episode_worker.accept, req] }
+
+      # ── Skill-Evolution (EvolutionApi) ─────────────────────────────────
+      - def:
+          name: evolution_get
+          args: [[req, EvolutionReq]]
+          return: EvolutionResp
+          body:
+            - return: { call: [<.evolution.view, req.character_id] }
+
+      - def:
+          name: evolution_use
+          args: [[req, EvolutionReq]]
+          return: EvolutionResp
+          body:
+            - return: { call: [<.evolution.use, req, <.now_ms] }
+
+      - def:
+          name: evolution_commit
+          args: [[req, EvolutionReq]]
+          return: EvolutionResp
+          body:
+            - return: { call: [<.evolution.commit, req] }

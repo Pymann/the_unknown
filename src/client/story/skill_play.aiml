@@ -22,6 +22,7 @@
 - import: "src/shared/combat/enemy.aiml"
 - import: "src/shared/player/attribute_table.aiml"
 - import: "src/client/story/skill_combat.aiml"
+- import: "src/client/story/skill_evolution_play.aiml"
 
 - class:
     name: SkillPlay
@@ -40,6 +41,8 @@
       # the last skill learned (tests, HUD)
       - [last,      Skill, null, { access: public }]
       - [combat,    ptr<SkillCombat>, null, { access: public }]
+      # Skill-Evolution (busy 2: die KI schreibt evolution.writing)
+      - [evolution, ptr<SkillEvolutionPlay>, null, { access: public }]
     methods:
       - def:
           name: setup
@@ -49,6 +52,9 @@
             - call: [<.kit.rules.ready, <.state]
             - set: [<.combat, { new: SkillCombat }]
             - set: [<.combat.kit, <.kit]
+            - set: [<.evolution, { new: SkillEvolutionPlay }]
+            - call: [<.evolution.setup]
+            - set: [<.evolution.writer.kit, <.kit]
 
       # A saved state (SaveState.skills); an old save brings an empty one.
       - def:
@@ -61,6 +67,11 @@
             - set: [<.combat.shown, -1]
             - call: [<.combat.cools.clear]
             - call: [<.kit.effects.buffs.clear]
+            # the server's valid evolved versions (character_id set by GameUi)
+            - call: [<.evolution.pend_skills.clear]
+            - call: [<.evolution.pend_counts.clear]
+            - set: [<.evolution.link, <.link]
+            - decl: [grown, string, { call: [<.evolution.load, <.state] }]
 
       - def:
           name: school_title
@@ -176,6 +187,15 @@
           args: [[stats, ref<CharacterStats>]]
           return: string
           body:
+            - decl: [spot, i32, 0]
+            - while:
+                condition: { lt: [spot, <.state.skills.len] }
+                body:
+                  - decl: [known, Skill, { at: [<.state.skills, spot] }]
+                  - if: [{ eq: [known.use, SkillUse.passive] }, true]
+                    then:
+                      - call: [<.evolution.count, known, 1]
+                  - set: [spot, { +: [spot, 1] }]
             - decl: [amount, i32, { call: [<.effect, "heal.after_victory"] }]
             - if: [{ le: [amount, 0] }, true]
               then:
@@ -227,7 +247,11 @@
           args: [[slot, i32], [world, ref<WorldScene>], [field, ref<CombatField>], [stats, ref<CharacterStats>]]
           return: string
           body:
-            - return: { call: [<.combat.press, <.state, slot, world, field, stats] }
+            - decl: [said, string, { call: [<.combat.press, <.state, slot, world, field, stats] }]
+            - if: [{ ge: [<.combat.fired, 0] }, true]
+              then:
+                - call: [<.evolution.count, { at: [<.state.skills, <.combat.fired] }, 1]
+            - return: said
 
       - def:
           name: frame
@@ -380,7 +404,7 @@
           args: [[now_ms, i32]]
           return: string
           body:
-            - if: [{ eq: [<.busy, 1] }, true]
+            - if: [{ gt: [<.busy, 0] }, true]
               then:
                 - if: [{ eq: [{ call: [<.ai_client.done] }, false] }, true]
                   then:
@@ -389,11 +413,21 @@
                 - if: [{ neq: [{ call: [<.ai_client.finished_kind] }, "skill_generate"] }, true]
                   then:
                     - return: ""
+                - decl: [was, i32, <.busy]
                 - set: [<.busy, 0]
+                - if: [{ eq: [was, 2] }, true]
+                  then:
+                    - return: { call: [<.evolution_answer, { call: [<.ai_client.collect] }] }
                 - return: { call: [<.answer, { call: [<.ai_client.collect] }] }
+            # link is set by the caller after setup
+            - set: [<.evolution.link, <.link]
+            - decl: [news, string, { call: [<.evolution.flush, now_ms, <.state] }]
+            - if: [{ gt: [news.len, 0] }, true]
+              then:
+                - return: news
             - if: [{ eq: [<.asks.len, 0] }, true]
               then:
-                - return: ""
+                - return: { call: [<.evolution_tick, now_ms] }
             # the AI is busy with something else: wait for it
             - decl: [ready, bool, { call: [<.ai_client.ready] }]
             - if: [{ and: [{ eq: [ready, true] }, { neq: [<.ai_client.state, 0] }] }, true]
@@ -409,3 +443,51 @@
                     - set: [<.busy, 1]
                     - return: ""
             - return: { call: [<.keep, { call: [<.kit.templates.make, <.current] }] }
+
+      # Eine wartende Stufe schreiben: KI (Schluessel des Spielers) oder Vorlage.
+      - def:
+          name: evolution_tick
+          access: public
+          args: [[now_ms, i32]]
+          return: string
+          body:
+            - if: [{ eq: [<.evolution.due.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [ready, bool, { call: [<.ai_client.ready] }]
+            - if: [{ and: [{ eq: [ready, true] }, { neq: [<.ai_client.state, 0] }] }, true]
+              then:
+                - return: ""
+            - call: [<.evolution.take]
+            - decl: [base, Skill, <.evolution.writing.current]
+            - decl: [stage, i32, { +: [<.evolution.writing.stage, 1] }]
+            - if: [{ eq: [ready, true] }, true]
+              then:
+                - decl: [job, AiJob, { call: [<.evolution.writer.job, base, stage, <.hero_text] }]
+                - if: [{ call: [<.ai_client.start, job, now_ms] }, true]
+                  then:
+                    - set: [<.busy, 2]
+                    - return: ""
+            - return: { call: [<.evolution.commit, { call: [<.evolution.writer.fallback, base, stage] }, <.state] }
+
+      # Die Antwort der KI auf eine Stufe; unbrauchbar: die Vorlage.
+      - def:
+          name: evolution_answer
+          access: public
+          args: [[res, AiResult]]
+          return: string
+          body:
+            - decl: [base, Skill, <.evolution.writing.current]
+            - decl: [stage, i32, { +: [<.evolution.writing.stage, 1] }]
+            - decl: [sources, list<string>, ["ai", "cache"]]
+            - if: [{ eq: [{ call: [sources.contains, res.source] }, false] }, true]
+              then:
+                - return: { call: [<.evolution.commit, { call: [<.evolution.writer.fallback, base, stage] }, <.state] }
+            - decl: [wrong, list<string>]
+            - decl: [codec, ptr<SkillWireCodec>, { new: SkillWireCodec }]
+            - decl: [skill, Skill, { call: [codec.skill_json, res.json, wrong] }]
+            - if: [{ gt: [wrong.len, 0] }, true]
+              then:
+                - return: { call: [<.evolution.commit, { call: [<.evolution.writer.fallback, base, stage] }, <.state] }
+            - return: { call: [<.evolution.commit, skill, <.state] }
+

@@ -1,0 +1,39 @@
+# EvolutionApi: Skill-Evolution im Spiel (doc/spec/combat_skill_evolution.md,
+# "Im Spiel").  Zusaetzliche Schnittstelle neben GameApi, wie EpisodeApi.
+#
+#   evolution_get     Stand aller Kampf-Skills des Charakters
+#   evolution_use     der Client meldet Einsaetze eines Skills (aktiv: je
+#                     Druck auf die Leiste, passiv: je gewonnenem Kampf); ein
+#                     neuer Skill wird dabei gelernt.  Der Server zaehlt nur,
+#                     was plausibel ist (gelernt, Abklingzeit, Hoechstzahl).
+#   evolution_commit  die weiterentwickelte Fassung (KI oder Vorlage) fuer
+#                     die naechste Stufe; der Server prueft sie (gleicher
+#                     Skill, gleiche Schule, Art, Element, Rolle, Signatur,
+#                     SkillValidator) und speichert sie.
+#
+# Erfahrung oder Stufen selbst kann der Client nicht setzen.
+
+- import: "src/shared/api/evolution_view.aiml"
+
+- model:
+    name: EvolutionReq
+    fields:
+      - [character_id, string]
+      - [skill, Skill]
+      # evolution_use: Zahl der Einsaetze seit der letzten Meldung
+      - [uses, i32]
+      # evolution_commit: die Stufe, die `skill` werden soll (1..4)
+      - [stage, i32]
+
+- model:
+    name: EvolutionResp
+    fields:
+      - [error, string]
+      - [views, list<EvolutionView>]
+
+- interface:
+    name: EvolutionApi
+    methods:
+      - [evolution_get, [[req, EvolutionReq]], EvolutionResp]
+      - [evolution_use, [[req, EvolutionReq]], EvolutionResp]
+      - [evolution_commit, [[req, EvolutionReq]], EvolutionResp]

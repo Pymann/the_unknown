@@ -1,0 +1,213 @@
+# SkillEvolutionPlay: Skill-Evolution im laufenden Spiel
+# (doc/spec/combat_skill_evolution.md, "Im Spiel").
+#
+#   count    ein Einsatz: aktiver Skill je Druck auf die Leiste, passiver je
+#            gewonnenem Kampf; Handwerk und Mechanik zaehlen nicht
+#   flush    alle flush_ms die gesammelten Einsaetze an den Server
+#            (evolution_use); er zaehlt nur, was plausibel ist
+#   load     beim Laden: die gueltigen Fassungen des Servers uebernehmen
+#   due      Skills, deren naechste Stufe auf ihre Fassung wartet; SkillPlay
+#            laesst sie von der KI schreiben oder nimmt die Vorlage
+#            (SkillEvolutionWriter) und reicht sie mit commit ein
+#
+# Stufen und Zaehler fuehrt allein der Server; der Client zeigt nur an.
+
+- import: "src/client/net/server_link.aiml"
+- import: "src/shared/skill/skill_evolution_writer.aiml"
+
+- class:
+    name: SkillEvolutionPlay
+    members:
+      - [link, ref<ServerLink>, null, { access: public }]
+      - [writer, ptr<SkillEvolutionWriter>, null, { access: public }]
+      - [character_id, string, "", { access: public }]
+      # gesammelte Einsaetze seit der letzten Meldung
+      - [pend_skills, list<Skill>, [], { access: public }]
+      - [pend_counts, list<i32>, [], { access: public }]
+      - [last_flush, i32, -1, { access: public }]
+      - [flush_ms, i32, 5000, { access: public }]
+      # Stand vom Server; due = bereit fuer die naechste Stufe
+      - [views, list<EvolutionView>, [], { access: public }]
+      - [due, list<EvolutionView>, [], { access: public }]
+      # die Stufe, die gerade geschrieben wird
+      - [writing, EvolutionView, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - set: [<.writer, { new: SkillEvolutionWriter }]
+
+      - def:
+          name: counts
+          access: public
+          args: [[skill, Skill]]
+          return: bool
+          body:
+            - if: [{ eq: [skill.skill_id.len, 0] }, true]
+              then:
+                - return: false
+            - return: { or: [{ eq: [skill.use, SkillUse.active] }, { eq: [skill.use, SkillUse.passive] }] }
+
+      - def:
+          name: count
+          access: public
+          static_off: [str_cmp]
+          args: [[skill, Skill], [times, i32]]
+          body:
+            - if: [{ or: [{ eq: [{ call: [<.counts, skill] }, false] }, { le: [times, 0] }] }, true]
+              then:
+                - return: null
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.pend_skills.len] }
+                body:
+                  - decl: [known, Skill, { at: [<.pend_skills, idx] }]
+                  - if: [{ eq: [known.skill_id, skill.skill_id] }, true]
+                    then:
+                      - idx: [<.pend_counts, idx, { +: [{ at: [<.pend_counts, idx] }, times] }]
+                      - return: null
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.pend_skills.push, skill]
+            - call: [<.pend_counts.push, times]
+
+      # Die Fassungen des Servers in den Zustand; Zeile fuer das HUD.
+      - def:
+          name: adopt
+          access: public
+          static_off: [str_cmp]
+          args: [[resp, EvolutionResp], [state, ref<CharacterSkills>]]
+          return: string
+          body:
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [said, list<string>]
+            - decl: [was_due, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.due.len] }
+                body:
+                  - decl: [old, EvolutionView, { at: [<.due, idx] }]
+                  - call: [was_due.push, "${old.skill_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.views, resp.views]
+            - call: [<.due.clear]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, resp.views.len] }
+                body:
+                  - decl: [one, EvolutionView, { at: [resp.views, idx] }]
+                  - if: [{ and: [{ eq: [one.ready, true] }, { neq: [one.skill_id, <.writing.skill_id] }] }, true]
+                    then:
+                      - call: [<.due.push, one]
+                      - if: [{ eq: [{ call: [was_due.contains, one.skill_id] }, false] }, true]
+                        then:
+                          - call: [said.push, "${one.current.name} is ready to grow ..."]
+                  - if: [{ gt: [one.stage, 0] }, true]
+                    then:
+                      - decl: [spot, i32, 0]
+                      - while:
+                          condition: { lt: [spot, state.skills.len] }
+                          body:
+                            - decl: [mine, Skill, { at: [state.skills, spot] }]
+                            - if: [{ eq: [mine.skill_id, one.skill_id] }, true]
+                              then:
+                                - decl: [mine_text, string, { call: [sys.serialize, mine] }]
+                                - decl: [theirs, Skill, one.current]
+                                - decl: [new_text, string, { call: [sys.serialize, theirs] }]
+                                - if: [{ neq: [mine_text, new_text] }, true]
+                                  then:
+                                    # eine eigene Kopie (der Stand ist nur geliehen)
+                                    - decl: [fresh, Skill, { call: [sys.deserialize, new_text, "Skill"] }]
+                                    - idx: [state.skills, spot, fresh]
+                            - set: [spot, { +: [spot, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { call: [said.join, " "] }
+
+      - def:
+          name: load
+          access: public
+          args: [[state, ref<CharacterSkills>]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [<.link, null] }, { eq: [<.character_id.len, 0] }] }, true]
+              then:
+                - return: ""
+            - call: [<.due.clear]
+            - decl: [req, EvolutionReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - return: { call: [<.adopt, { call: [<.link.evolution_get, req] }, state] }
+
+      # Gesammelte Einsaetze melden (hoechstens alle flush_ms).
+      - def:
+          name: flush
+          access: public
+          args: [[now_ms, i32], [state, ref<CharacterSkills>]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [<.link, null] }, { eq: [<.character_id.len, 0] }, { eq: [<.pend_skills.len, 0] }] }, true]
+              then:
+                - return: ""
+            - if: [{ and: [{ ge: [<.last_flush, 0] }, { lt: [{ -: [now_ms, <.last_flush] }, <.flush_ms] }] }, true]
+              then:
+                - return: ""
+            - set: [<.last_flush, now_ms]
+            - decl: [said, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.pend_skills.len] }
+                body:
+                  - decl: [req, EvolutionReq]
+                  - set: [req.character_id, "${<.character_id}"]
+                  - set: [req.skill, { at: [<.pend_skills, idx] }]
+                  - set: [req.uses, { cast: [{ call: [math.min, 20, { at: [<.pend_counts, idx] }] }, i32] }]
+                  - decl: [line, string, { call: [<.adopt, { call: [<.link.evolution_use, req] }, state] }]
+                  - if: [{ gt: [line.len, 0] }, true]
+                    then:
+                      - call: [said.push, line]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.pend_skills.clear]
+            - call: [<.pend_counts.clear]
+            - return: { call: [said.join, " "] }
+
+      # Die naechste wartende Stufe nach `writing`; false = keine.
+      - def:
+          name: take
+          access: public
+          return: bool
+          body:
+            - if: [{ eq: [<.due.len, 0] }, true]
+              then:
+                - return: false
+            - set: [<.writing, { at: [<.due, 0] }]
+            - call: [<.due.remove, 0]
+            - return: true
+
+      # Eine Fassung fuer `writing` einreichen; lehnt der Server sie ab, die
+      # Vorlage.  Zeile fuer das HUD.
+      - def:
+          name: commit
+          access: public
+          args: [[skill, Skill], [state, ref<CharacterSkills>]]
+          return: string
+          body:
+            - decl: [base, Skill, <.writing.current]
+            - decl: [stage, i32, { +: [<.writing.stage, 1] }]
+            - decl: [req, EvolutionReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - set: [req.skill, { call: [<.writer.keep, base, skill] }]
+            - set: [req.stage, stage]
+            - decl: [resp, EvolutionResp, { call: [<.link.evolution_commit, req] }]
+            - set: [<.writing.skill_id, ""]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - call: [log.warn, "[skills] evolution of ${base.name} rejected: ${resp.error}"]
+                - set: [req.skill, { call: [<.writer.fallback, base, stage] }]
+                - set: [resp, { call: [<.link.evolution_commit, req] }]
+                - if: [{ gt: [resp.error.len, 0] }, true]
+                  then:
+                    - return: ""
+            - call: [<.adopt, resp, state]
+            - decl: [grown, Skill, req.skill]
+            - return: "${base.name} grows into ${grown.name}. ${grown.description}"

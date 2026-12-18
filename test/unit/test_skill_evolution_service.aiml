@@ -1,0 +1,132 @@
+# SkillEvolutionService: Einsaetze melden (Lernen, Plausibilitaet), Stufe
+# bereit bei 100, neue Fassung annehmen bzw. ablehnen.
+- import: "src/server/generation/skill_evolution_service.aiml"
+
+- def:
+    name: fireball
+    return: Skill
+    body:
+      - decl: [skill, Skill]
+      - set: [skill.skill_id, "fireball"]
+      - set: [skill.name, "Fireball"]
+      - set: [skill.description, "A small sphere of fire."]
+      - set: [skill.story, "Learned through study."]
+      - set: [skill.school, SkillSchool.elemental]
+      - set: [skill.use, SkillUse.active]
+      - set: [skill.role, SkillRole.damage]
+      - set: [skill.element, SkillElement.fire]
+      - set: [skill.cooldown_s, 8]
+      - set: [skill.tier, 1]
+      - decl: [effect, SkillEffect]
+      - set: [effect.channel, "strike.force"]
+      - set: [effect.amount, 5]
+      - set: [effect.target, EffectTarget.enemy]
+      - call: [skill.effects.push, effect]
+      - return: skill
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [data, ptr<DataStore>, { new: DataStore }]
+      - call: [data.use_memory]
+      - decl: [characters, ptr<CharacterRepository>, { new: CharacterRepository }]
+      - set: [characters.data, data]
+      - decl: [store, ptr<CharacterProgressionStore>, { new: CharacterProgressionStore }]
+      - set: [store.data, data]
+      - set: [store.characters, characters]
+      - decl: [catalog, ptr<SkillCatalog>, { new: SkillCatalog }]
+      - call: [catalog.load_default]
+      - decl: [validator, ptr<SkillValidator>, { new: SkillValidator }]
+      - set: [validator.skill_catalog, catalog]
+      - decl: [combat, ptr<CombatEvolutionRules>, { new: CombatEvolutionRules }]
+      - set: [combat.skills, validator]
+      - decl: [training, ptr<TrainingRules>, { new: TrainingRules }]
+      - decl: [commands, ptr<CharacterProgressionCommands>, { new: CharacterProgressionCommands }]
+      - set: [commands.progression, store]
+      - set: [commands.combat_evolution, combat]
+      - set: [commands.training, training]
+      - decl: [service, ptr<SkillEvolutionService>, { new: SkillEvolutionService }]
+      - set: [service.progression_commands, commands]
+      - set: [service.progression, store]
+      - set: [service.combat_evolution, combat]
+
+      - decl: [req, EvolutionReq]
+      - set: [req.character_id, "a"]
+      - set: [req.skill, { call: [fireball] }]
+      - set: [req.uses, 20]
+      # unbekannter Charakter
+      - decl: [resp, EvolutionResp, { call: [service.use, req, 0] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 1 }]
+      - decl: [state, SaveState]
+      - set: [state.name, "A"]
+      - call: [characters.state_write, "a", state]
+      # zu viele Einsaetze in einer Meldung
+      - set: [req.uses, 21]
+      - set: [resp, { call: [service.use, req, 0] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 2 }]
+      # erste Meldung: Skill wird gelernt, hoechstens 3 zaehlen
+      - set: [req.uses, 20]
+      - set: [resp, { call: [service.use, req, 0] }]
+      - if: [{ or: [{ neq: [resp.error.len, 0] }, { neq: [resp.views.len, 1] }] }, true]
+        then: [{ return: 3 }]
+      - decl: [one, EvolutionView, { at: [resp.views, 0] }]
+      - if: [{ or: [{ neq: [one.uses, 3] }, { neq: [one.stage, 0] }, { neq: [one.next_at, 100] }, one.ready] }, true]
+        then: [{ return: 4 }]
+      # 1 s spaeter bei 8 s Abklingzeit: nur 1 zaehlt
+      - set: [resp, { call: [service.use, req, 1000] }]
+      - set: [one, { at: [resp.views, 0] }]
+      - if: [{ neq: [one.uses, 4] }, true]
+        then: [{ return: 5 }]
+      # mit genug Zeit je 20: 4 + 5 * 20 = 104
+      - decl: [now, i32, 1000]
+      - decl: [round, i32, 0]
+      - while:
+          condition: { lt: [round, 5] }
+          body:
+            - set: [now, { +: [now, 200000] }]
+            - set: [resp, { call: [service.use, req, now] }]
+            - set: [round, { +: [round, 1] }]
+      - set: [one, { at: [resp.views, 0] }]
+      - if: [{ or: [{ neq: [one.uses, 104] }, { eq: [one.ready, false] }] }, true]
+        then: [{ return: 6 }]
+      # falsche Stufe und unveraenderte Fassung werden abgelehnt
+      - decl: [next, Skill, { call: [fireball] }]
+      - decl: [ask, EvolutionReq]
+      - set: [ask.character_id, "a"]
+      - set: [ask.skill, next]
+      - set: [ask.stage, 2]
+      - set: [resp, { call: [service.commit, ask] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 7 }]
+      - set: [ask.stage, 1]
+      - set: [resp, { call: [service.commit, ask] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 8 }]
+      # andere Art der Wirkung wird abgelehnt
+      - set: [next.role, SkillRole.heal]
+      - set: [ask.skill, next]
+      - set: [resp, { call: [service.commit, ask] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 9 }]
+      # staerkere Fassung wird angenommen
+      - set: [next, { call: [fireball] }]
+      - set: [next.name, "Fireball I"]
+      - decl: [stronger, SkillEffect, { at: [next.effects, 0] }]
+      - set: [stronger.amount, 6]
+      - idx: [next.effects, 0, stronger]
+      - set: [ask.skill, next]
+      - set: [resp, { call: [service.commit, ask] }]
+      - if: [{ neq: [resp.error.len, 0] }, true]
+        then: [{ return: 10 }]
+      - set: [one, { at: [resp.views, 0] }]
+      - decl: [now_effect, SkillEffect, { at: [one.current.effects, 0] }]
+      - if: [{ or: [{ neq: [one.stage, 1] }, { neq: [one.next_at, 1000] }, one.ready, { neq: [now_effect.amount, 6] }] }, true]
+        then: [{ return: 11 }]
+      # Ansicht ueber get
+      - set: [resp, { call: [service.view, "a"] }]
+      - if: [{ neq: [resp.views.len, 1] }, true]
+        then: [{ return: 12 }]
+      - return: 0

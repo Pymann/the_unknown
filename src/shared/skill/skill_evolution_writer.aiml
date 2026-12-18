@@ -1,0 +1,129 @@
+# SkillEvolutionWriter: die weiterentwickelte Fassung eines Kampf-Skills
+# (doc/spec/combat_skill_evolution.md, "Im Spiel").
+#
+#   job       AiJob `skill_generate` fuer die KI (Schluessel des Spielers):
+#             Kontext ist die bisherige Fassung (Namen statt Zahlen); der
+#             Server prueft die Antwort mit dem SkillValidator, beim Speichern
+#             (evolution_commit) noch einmal mit CombatEvolutionRules
+#   fallback  ohne KI: dieselbe Fassung, die Wirkungen um etwa 10 % staerker,
+#             soweit Kanal-Hoechstwert und Budget der Stufe es zulassen, sonst
+#             eine kuerzere Abklingzeit; der Name traegt die Stufe ("+1".."+4")
+#   keep      eine Antwort der KI auf den Grundskill festlegen: Id, Schule,
+#             Art, Element, Rolle, Kreatur, Form und Stufe bleiben
+#
+# `kit` verdrahtet der Aufrufer (SkillPlay).
+
+- import: "src/shared/skill/skill_kit.aiml"
+
+- class:
+    name: SkillEvolutionWriter
+    members:
+      - [kit, ref<SkillKit>, null, { access: public }]
+    methods:
+      - def:
+          name: label
+          access: public
+          args: [[base, Skill], [stage, i32]]
+          return: string
+          body:
+            - decl: [plain, string, "${base.name}"]
+            - decl: [mark, i32, { call: [plain.index_of, " +"] }]
+            - if: [{ ge: [mark, 0] }, true]
+              then:
+                - set: [plain, { call: [plain.substr, 0, mark] }]
+            - return: "${plain} +${stage}"
+
+      # Das Unveraenderliche aus `base` (CombatEvolutionRules.evolve).
+      - def:
+          name: keep
+          access: public
+          args: [[base, Skill], [written, Skill]]
+          return: Skill
+          body:
+            - decl: [out, Skill, written]
+            - set: [out.skill_id, "${base.skill_id}"]
+            - set: [out.school, base.school]
+            - set: [out.use, base.use]
+            - set: [out.element, base.element]
+            - set: [out.role, base.role]
+            - set: [out.creature, base.creature]
+            - set: [out.form, base.form]
+            - set: [out.tier, base.tier]
+            - set: [out.source, base.source]
+            - set: [out.source_ref, "${base.source_ref}"]
+            - set: [out.origin, base.origin]
+            - return: out
+
+      - def:
+          name: passes
+          access: public
+          args: [[skill, Skill]]
+          return: bool
+          body:
+            - decl: [wrong, list<string>, { call: [<.kit.skills.skill_check, skill] }]
+            - return: { eq: [wrong.len, 0] }
+
+      # Ohne KI.  Immer eine Fassung, die sich von `base` unterscheidet.
+      - def:
+          name: fallback
+          access: public
+          args: [[base, Skill], [stage, i32]]
+          return: Skill
+          body:
+            - decl: [out, Skill, base]
+            - set: [out.name, { call: [<.label, base, stage] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, base.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [out.effects, idx] }]
+                  - decl: [row, SkillChannel, { call: [<.kit.skill_catalog.channel, effect.channel] }]
+                  - decl: [more, i32, { cast: [{ call: [math.max, 1, { "/": [effect.amount, 10] }] }, i32] }]
+                  - decl: [amount, i32, { +: [effect.amount, more] }]
+                  - if: [{ and: [{ gt: [row.max, 0] }, { gt: [amount, row.max] }] }, true]
+                    then:
+                      - set: [amount, row.max]
+                  - if: [{ gt: [amount, effect.amount] }, true]
+                    then:
+                      - decl: [tried, Skill, out]
+                      - decl: [stronger, SkillEffect, effect]
+                      - set: [stronger.amount, amount]
+                      - idx: [tried.effects, idx, stronger]
+                      - if: [{ call: [<.passes, tried] }, true]
+                        then:
+                          - set: [out, tried]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [out_text, string, { call: [sys.serialize, out] }]
+            - decl: [renamed, Skill, base]
+            - set: [renamed.name, "${out.name}"]
+            - decl: [base_text, string, { call: [sys.serialize, renamed] }]
+            - decl: [same, bool, { eq: [out_text, base_text] }]
+            - if: [{ and: [{ eq: [same, true] }, { eq: [out.use, SkillUse.active] }] }, true]
+              then:
+                - decl: [quicker, Skill, out]
+                - set: [quicker.cooldown_s, { -: [out.cooldown_s, { cast: [{ call: [math.max, 1, { "/": [out.cooldown_s, 10] }] }, i32] }] }]
+                - if: [{ call: [<.passes, quicker] }, true]
+                  then:
+                    - set: [out, quicker]
+            - return: out
+
+      # Die KI schreibt die Fassung fuer Stufe `stage`.
+      - def:
+          name: job
+          access: public
+          args: [[base, Skill], [stage, i32], [player_text, string]]
+          return: AiJob
+          body:
+            - decl: [cat, ref<SkillCatalog>, <.kit.skill_catalog]
+            - decl: [codec, ptr<SkillWireCodec>, { new: SkillWireCodec }]
+            - decl: [wire, SkillWire, { call: [codec.skill_out, base] }]
+            - decl: [task, AiJob]
+            - set: [task.kind, "skill_generate"]
+            - set: [task.cache_key, ""]
+            # kein JSON vorne: der Server prueft mit skill_check
+            - set: [task.context, "Evolution stage ${stage} of this skill: ${{ call: [sys.serialize, wire] }}"]
+            - decl: [budget, i32, { call: [cat.budget, base.tier, base.use] }]
+            - decl: [channels, string, { call: [cat.channel_text] }]
+            - set: [task.task, "The character has used this skill often; it evolves to stage ${stage} of 4. Write the evolved skill. Keep skill_id, school, use, element, role, creature, form, tier, source and the way it works (same material, same kind of delivery). Make it stronger or wider within the budget of ${budget} % (an effect costs amount/max in %, times 1.5 on group or area): raise amounts, shorten the cooldown (${cat.cooldown_min}..${cat.cooldown_max} s for active skills) or add an effect, at most ${cat.effects_max} effects, each channel once, from these channels:\n${channels}Give it a new name that shows the growth and a new description; 'story' is one sentence on how use shaped it."]
+            - set: [task.input, "${player_text}"]
+            - return: task

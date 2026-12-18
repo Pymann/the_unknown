@@ -1,0 +1,139 @@
+# Unit test Skill-Evolution im Spiel (doc/spec/combat_skill_evolution.md,
+# "Im Spiel"): ein Druck auf die Leiste zaehlt, ein gewonnener Kampf zaehlt
+# fuer passive Skills; die Meldung lernt den Skill auf dem Server; bei 100
+# Einsaetzen wartet Stufe I, ohne Schluessel schreibt die Vorlage sie, der
+# Server nimmt sie an, der Client uebernimmt sie, auch nach dem Laden.
+
+- import: "src/client/story/game_story.aiml"
+- import: "src/client/story/skill_play.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: template
+    args: [[play, ref<SkillPlay>], [use, SkillUse], [skill_id, string]]
+    return: Skill
+    body:
+      - decl: [ctx, SkillContext]
+      - set: [ctx.school, SkillSchool.martial]
+      - set: [ctx.use, use]
+      - set: [ctx.tier, 1]
+      - set: [ctx.level, 1]
+      - decl: [skill, Skill, { call: [play.kit.templates.make, ctx] }]
+      - set: [skill.skill_id, "${skill_id}"]
+      - return: skill
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - decl: [hero, SaveState]
+      - set: [hero.name, "Brom"]
+      - call: [story.link.server.characters.state_write, "tu_", hero]
+      - decl: [play, ptr<SkillPlay>, { new: SkillPlay }]
+      - call: [play.setup]
+      - set: [play.ai_client, story.ai_client]
+      - set: [play.link, story.link]
+      - set: [play.evolution.character_id, "tu_"]
+      - decl: [blow, Skill, { call: [template, play, SkillUse.active, "sk_1_martial_1"] }]
+      # eine eigene Kopie in den Zustand (push nimmt den Wert)
+      - call: [play.state.skills.push, { call: [template, play, SkillUse.active, "sk_1_martial_1"] }]
+      - call: [play.state.skills.push, { call: [template, play, SkillUse.passive, "sk_2_martial_1"] }]
+      - decl: [bar, list<string>, { call: [play.bar_symbols] }]
+
+      # ein Druck auf die Leiste
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, ask, 0]
+      - call: [scene.spots, 13, 3, "west"]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - decl: [stats, CharacterStats]
+      - set: [stats.level, 3]
+      - decl: [said, string, { call: [play.press, 0, scene, field, stats] }]
+      - if: [{ or: [{ neq: [play.combat.fired, 0] }, { neq: [play.evolution.pend_counts.len, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "press not counted: '${said}'"] }] }]
+      # noch einmal: Abklingzeit, kein Einsatz
+      - set: [said, { call: [play.press, 0, scene, field, stats] }]
+      - if: [{ or: [{ neq: [play.combat.fired, -1] }, { neq: [{ at: [play.evolution.pend_counts, 0] }, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "a press on cooldown counted"] }] }]
+      # ein gewonnener Kampf: der passive Skill
+      - set: [said, { call: [play.after_victory, stats] }]
+      - if: [{ neq: [play.evolution.pend_counts.len, 2] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "passive skill not counted after a victory"] }] }]
+
+      # die Meldung lernt beide auf dem Server
+      - set: [said, { call: [play.tick, 100] }]
+      - if: [{ or: [{ neq: [play.evolution.views.len, 2] }, { neq: [play.evolution.pend_skills.len, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "first report: ${play.evolution.views.len} views"] }] }]
+      - decl: [first, EvolutionView, { at: [play.evolution.views, 0] }]
+      - if: [{ or: [{ neq: [first.uses, 1] }, { neq: [first.next_at, 100] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "first view: ${first.uses} uses"] }] }]
+      # zu frueh: nichts wird gemeldet
+      - call: [play.evolution.count, blow, 5]
+      - set: [said, { call: [play.tick, 200] }]
+      - if: [{ neq: [play.evolution.pend_skills.len, 1] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "reported before flush_ms"] }] }]
+
+      # viele Kaempfe spaeter: Stufe I wartet
+      - decl: [now, i32, 200]
+      - decl: [round, i32, 0]
+      - decl: [ready_line, string, ""]
+      - while:
+          condition: { lt: [round, 6] }
+          body:
+            - call: [play.evolution.count, blow, 20]
+            - set: [now, { +: [now, 700000] }]
+            # der Server zaehlt nach seiner eigenen Uhr
+            - call: [story.link.server.api.tick, now]
+            - set: [said, { call: [play.evolution.flush, now, play.state] }]
+            - if: [{ gt: [said.len, 0] }, true]
+              then:
+                - set: [ready_line, said]
+            - set: [round, { +: [round, 1] }]
+      - if: [{ or: [{ eq: [{ call: [ready_line.contains, "ready to grow"] }, false] }, { neq: [play.evolution.due.len, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "stage I not due: '${ready_line}'"] }] }]
+
+      # ohne Schluessel: die Vorlage, der Server nimmt sie an
+      - set: [said, { call: [play.tick, { +: [now, 10] }] }]
+      - decl: [grown, Skill, { at: [play.state.skills, 0] }]
+      - if: [{ eq: [{ call: [said.contains, "grows into"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "evolution not written: '${said}'"] }] }]
+      - if: [{ or: [{ eq: [{ call: [grown.name.contains, "+1"] }, false] }, { neq: [grown.skill_id, "sk_1_martial_1"] }, { neq: [play.evolution.due.len, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "evolved skill in the state: ${grown.name}"] }] }]
+      - set: [first, { at: [play.evolution.views, 0] }]
+      - if: [{ or: [{ neq: [first.stage, 1] }, { neq: [first.next_at, 1000] }, first.ready] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "server stage after commit: ${first.stage}"] }] }]
+
+      # ein alter Spielstand bringt die Grundform; der Server die gueltige Fassung
+      - decl: [old, CharacterSkills, play.state]
+      - idx: [old.skills, 0, blow]
+      - call: [play.adopt, old]
+      - set: [grown, { at: [play.state.skills, 0] }]
+      - if: [{ eq: [{ call: [grown.name.contains, "+1"] }, false] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "evolved version not adopted on load: ${grown.name}"] }] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["skill evolution play: all good"]
+      - return: red
