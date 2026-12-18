@@ -251,6 +251,62 @@
             - set: [<.notices, empty]
             - return: out
 
+      # Synchronize an explicit server-owned offer without running legacy
+      # accept (which would add a second copy and apply local claims).
+      - def:
+          name: accept_episode
+          access: public
+          args: [[req, EpisodePollReq]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.link, null] }, { neq: [req.character_id, <.character_id] }] }, true]
+              then: [{ return: false }]
+            - decl: [prior, EpisodeStatus, { call: [<.link.episode_poll, req] }]
+            - if: [{ eq: [prior.state, EpisodeState.offered] }, true]
+              then:
+                - decl: [save_req, ProgressSaveReq]
+                - set: [save_req.character_id, "${<.character_id}"]
+                - set: [save_req.book.quests, <.quests]
+                - set: [save_req.book.states, <.states]
+                - decl: [saved, ProgressResp, { call: [<.link.quests_save, save_req] }]
+                - if: [{ neq: [saved.success, 1] }, true]
+                  then: [{ return: false }]
+            - decl: [status, EpisodeStatus, { call: [<.link.episode_accept, req] }]
+            - if: [{ neq: [status.state, EpisodeState.accepted] }, true]
+              then: [{ return: false }]
+            - decl: [known, bool, { call: [<.knows, status.quest.quest_id] }]
+            # The local book may contain progress not yet saved on the server.
+            # An accepted replay must not replace it with an older snapshot.
+            - if: [{ eq: [known, true] }, true]
+              then: [{ return: true }]
+            - decl: [query, CharacterRef]
+            - set: [query.character_id, "${<.character_id}"]
+            - decl: [loaded, ProgressResp, { call: [<.link.quests_load, query] }]
+            - if: [{ or: [{ neq: [loaded.success, 1] }, { neq: [loaded.book.quests.len, loaded.book.states.len] }] }, true]
+              then: [{ return: false }]
+            - decl: [found, bool, false]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, loaded.book.quests.len] }
+                body:
+                  - decl: [quest, Quest, { at: [loaded.book.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [loaded.book.states, idx] }]
+                  - if: [{ and: [{ eq: [quest.quest_id, status.quest.quest_id] }, { eq: [progress.quest_id, quest.quest_id] }] }, true]
+                    then: [{ set: [found, true] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [found, false] }, true]
+              then: [{ return: false }]
+            - set: [<.quests, loaded.book.quests]
+            - set: [<.states, loaded.book.states]
+            - if: [{ eq: [known, false] }, true]
+              then:
+                - call: [<.notices.push, "New quest: ${status.quest.title}"]
+                - decl: [subjects, list<string>]
+                - call: [subjects.push, status.quest.quest_id]
+                - call: [subjects.push, status.quest.quest_giver_npc]
+                - call: [<.chronicle, "quest_accepted", "", subjects, "Took on the quest '${status.quest.title}'."]
+            - return: true
+
       - def:
           name: write
           access: public
@@ -282,3 +338,4 @@
             - set: [<.quests, none]
             - set: [<.states, none_states]
             - call: [<.write]
+
