@@ -54,7 +54,7 @@
         then: [{ return: 1 }]
       - decl: [layout, AssetLayout, { call: [pair, "tree", "b", 0, 1] }]
       - decl: [validator, ptr<AssetLayoutValidator>, { new: AssetLayoutValidator }]
-      - set: [validator.catalog, catalog]
+      - set: [validator.asset_placement, catalog]
       - decl: [grid, list<i32>, { call: [validator.solid_raster, layout] }]
       - if: [{ neq: [grid.len, 16] }, true]
         then: [{ return: 2 }]
