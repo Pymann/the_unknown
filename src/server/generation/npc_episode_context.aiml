@@ -1,3 +1,4 @@
+- import: "src/server/generation/npc_public_story.aiml"
 - import: "src/server/store/character_repository.aiml"
 - import: "src/server/ai/chronicle_keeper.aiml"
 - import: "src/server/ai/memory_recall.aiml"
@@ -21,6 +22,7 @@
       - [attributes, list<AttributeValue>]
       - [skill_focus, list<i32>]
       - [memory, string]
+      - [public_story, string]
 
 - class:
     name: NpcEpisodeContextReader
@@ -28,6 +30,7 @@
       - [characters, ref<CharacterRepository>, null, { access: public }]
       - [chronicle, ref<ChronicleKeeper>, null, { access: public }]
       - [world, ref<WorldService>, null, { access: public }]
+      - [npc_story, ref<NpcPublicStory>, null, { access: public }]
     methods:
       - def:
           name: read
@@ -57,6 +60,8 @@
                   - set: [idx, { +: [idx, 1] }]
             - if: [{ eq: [result.valid, false] }, true]
               then: [{ return: result }]
+            - if: [{ neq: [<.npc_story, null] }, true]
+              then: [{ set: [result.public_story, { call: [<.npc_story.render, query.zone_id, query.npc_id] }] }]
             - set: [result.race, "${state.race}"]
             - if: [{ eq: [state.has_stats, true] }, true]
               then:
@@ -87,3 +92,4 @@
             - if: [{ le: [memory.len, cap] }, true]
               then: [{ set: [result.memory, "${memory}"] }]
             - return: result
+
