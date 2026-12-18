@@ -1,0 +1,37 @@
+# TrainingApi: Training mechanischer Skills im Spiel
+# (doc/spec/craft_skill_training.md, "Im Spiel").  Zusaetzlich zu GameApi.
+#
+#   training_get    Stand aller Trainings und das MovementProfile
+#   training_learn  ein mechanischer Skill des Charakters (req.skill); hat er
+#                   einen Kanal mit fester Id (swim -> swimming, climb ->
+#                   climbing), beginnt dessen Training (Rang 1)
+#   training_use    Anwendungen eines Trainings (req.skill_id, req.uses 1..20);
+#                   der Server zaehlt nur, was nach seiner Uhr moeglich ist
+#
+# EP oder Raenge selbst kann der Client nicht setzen.
+
+- import: "src/shared/api/training_view.aiml"
+- import: "src/shared/skill/skill_state.aiml"
+- import: "src/shared/world/movement_gate.aiml"
+
+- model:
+    name: TrainingReq
+    fields:
+      - [character_id, string]
+      - [skill, Skill]
+      - [skill_id, string]
+      - [uses, i32]
+
+- model:
+    name: TrainingResp
+    fields:
+      - [error, string]
+      - [views, list<TrainingView>]
+      - [movement_profile, MovementProfile]
+
+- interface:
+    name: TrainingApi
+    methods:
+      - [training_get, [[req, TrainingReq]], TrainingResp]
+      - [training_learn, [[req, TrainingReq]], TrainingResp]
+      - [training_use, [[req, TrainingReq]], TrainingResp]

@@ -158,6 +158,7 @@
             - set: [<.story.quest_book.character_id, "${prefix}"]
             - set: [<.story.ai_client.character_id, "${prefix}"]
             - set: [<.skill_play.evolution.character_id, "${prefix}"]
+            - set: [<.skill_play.training.character_id, "${prefix}"]
             - call: [<.story.quest_book.quests.clear]
             - call: [<.story.quest_book.states.clear]
             - call: [<.story.quest_book.read]
@@ -780,6 +781,11 @@
                 - call: [<.pad.tick]
             - call: [<.world.control, <.pad.active, <.pad.rich_x, <.pad.rich_y]
             - call: [<.world_notice, { call: [<.world.tick, { cast: [<.start.layout.design_b, f32] }, { cast: [<.start.layout.design_h, f32] }] }]
+            # Training: Wasser und Fels, die der Held betritt
+            - if: [{ gt: [<.world.entered_ground.len, 0] }, true]
+              then:
+                - call: [<.skill_play.training.count, <.world.entered_ground]
+                - set: [<.world.entered_ground, ""]
             - call: [<.world_notice, { call: [<.travel.tick, <.world, { call: [engine.dt] }] }]
             - call: [<.world_notice, { call: [<.drum.tick, <.world, <.travel, <.inventory, <.story.quest_book, <.start.layout] }]
             - call: [<.check_place]
@@ -861,6 +867,12 @@
             - call: [<.story.link.pump, <.ai_clock_ms]
             - set: [<.skill_play.hero_text, "${<.hero.name}, ${<.hero.race}"]
             - call: [<.skill_say, { call: [<.skill_play.tick, <.ai_clock_ms] }]
+            # ein neuer Rang im Training: die Welt laesst den Helden weiter
+            - if: [{ eq: [<.skill_play.training.profile_new, 1] }, true]
+              then:
+                - set: [<.skill_play.training.profile_new, 0]
+                - set: [<.store.movement_profile, <.skill_play.training.profile]
+                - call: [<.world.movement_profile_set, <.skill_play.training.profile]
             - decl: [trade_choice, i32, { call: [<.trade_window.tick] }]
             - if: [{ eq: [trade_choice, 1] }, true]
               then:

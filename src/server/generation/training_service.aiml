@@ -1,0 +1,251 @@
+# TrainingService: Training mechanischer Skills im Spiel (TrainingApi,
+# doc/spec/craft_skill_training.md, "Im Spiel").
+#
+# Die Zahlen (EP je Anwendung, Unterricht, Online-Sekunde, Rang-Schwellen,
+# Mindestabstand zweier Anwendungen) und welche Kanaele ein festes Training
+# haben, stehen in data/world/world_bible.yaml, Abschnitt `training`.
+# Gelernt wird nur aus einem mechanischen Skill, den der SkillValidator
+# annimmt; Anwendungen zaehlen hoechstens 1 + Zeit / Abstand seit der letzten
+# Meldung (erste Meldung 3, je Meldung hoechstens 20).  Gespeichert wird ueber
+# CharacterProgressionCommands (Revision gegen Wiederholung).
+
+- import: "src/shared/api/training_api.aiml"
+- import: "src/server/generation/character_progression_commands.aiml"
+
+- class:
+    name: TrainingService
+    members:
+      - [progression_commands, ref<CharacterProgressionCommands>, null, { access: public }]
+      - [progression, ref<CharacterProgressionStore>, null, { access: public }]
+      - [training, ref<TrainingRules>, null, { access: public }]
+      - [skills, ref<SkillValidator>, null, { access: public }]
+      - [application_xp, i32, 0, { access: public }]
+      - [teaching_xp, i32, 0, { access: public }]
+      - [online_xp_per_second, i32, 0, { access: public }]
+      - [thresholds, list<i32>, [], { access: public }]
+      - [gap_ms, i32, 1000, { access: public }]
+      # Kanal -> feste Id
+      - [channels, list<string>, [], { access: public }]
+      - [ids, list<string>, [], { access: public }]
+      - [report_keys, list<string>, [], { access: public }]
+      - [report_times, list<i32>, [], { access: public }]
+    methods:
+      - def:
+          name: number
+          args: [[node, ref<yaml_node>], [name, string], [preset, i32]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, node, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: preset
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [sec, ref<yaml_node>, { call: [yaml.get, root, "training"] }]
+            - if: [{ neq: [{ call: [yaml.kind, sec] }, yaml.mapping] }, true]
+              then:
+                - call: [log.warn, "[training] ${path}: section 'training' is missing"]
+                - return: null
+            - set: [<.application_xp, { call: [<.number, sec, "application_xp", 0] }]
+            - set: [<.teaching_xp, { call: [<.number, sec, "teaching_xp", 0] }]
+            - set: [<.online_xp_per_second, { call: [<.number, sec, "online_xp_per_second", 0] }]
+            - set: [<.gap_ms, { call: [<.number, sec, "application_gap_ms", 1000] }]
+            - call: [<.thresholds.clear]
+            - decl: [steps, ref<yaml_node>, { call: [yaml.get, sec, "thresholds"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, steps] }] }
+                body:
+                  - decl: [value, string, { call: [yaml.scalar, { call: [yaml.item, steps, idx] }] }]
+                  - call: [<.thresholds.push, { call: [value.parse_i32] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.channels.clear]
+            - call: [<.ids.clear]
+            - decl: [pairs, ref<yaml_node>, { call: [yaml.get, sec, "mechanics"] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, pairs] }] }
+                body:
+                  - decl: [pair, ref<yaml_node>, { call: [yaml.item, pairs, idx] }]
+                  - call: [<.channels.push, { call: [yaml.scalar, { call: [yaml.item, pair, 0] }] }]
+                  - call: [<.ids.push, { call: [yaml.scalar, { call: [yaml.item, pair, 1] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: policy
+          access: public
+          args: [[skill_id, string]]
+          return: TrainingPolicy
+          body:
+            - decl: [out, TrainingPolicy]
+            - set: [out.skill_id, "${skill_id}"]
+            - set: [out.kind, TrainingKind.mechanic]
+            - set: [out.thresholds, <.thresholds]
+            - set: [out.application_xp, <.application_xp]
+            - set: [out.teaching_xp, <.teaching_xp]
+            - set: [out.online_xp_per_second, <.online_xp_per_second]
+            - return: out
+
+      # Die feste Id eines mechanischen Skills ("" = keine).
+      - def:
+          name: fixed_id
+          access: public
+          args: [[skill, Skill]]
+          return: string
+          body:
+            - if: [{ neq: [skill.use, SkillUse.mechanic] }, true]
+              then:
+                - return: ""
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, skill.effects.len] }
+                body:
+                  - decl: [effect, SkillEffect, { at: [skill.effects, idx] }]
+                  - decl: [spot, i32, { call: [<.channels.index_of, effect.channel] }]
+                  - if: [{ ge: [spot, 0] }, true]
+                    then:
+                      - return: { at: [<.ids, spot] }
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      - def:
+          name: view
+          access: public
+          args: [[character_id, string]]
+          return: TrainingResp
+          body:
+            - decl: [resp, TrainingResp]
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, snapshot.training.rows.len] }
+                body:
+                  - decl: [track, TrainingTrack, { call: [sys.deserialize, { at: [snapshot.training.rows, idx] }, "TrainingTrack"] }]
+                  - decl: [one, TrainingView]
+                  - set: [one.skill_id, "${track.policy.skill_id}"]
+                  - set: [one.experience, track.experience]
+                  - decl: [rank, i32, { call: [<.training.rank, track] }]
+                  - set: [one.rank, rank]
+                  - if: [{ le: [rank, track.policy.thresholds.len] }, true]
+                    then:
+                      - set: [one.next_at, { at: [track.policy.thresholds, { -: [rank, 1] }] }]
+                  - call: [resp.views.push, one]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [resp.movement_profile, { call: [<.progression_commands.movement_profile, character_id] }]
+            - return: resp
+
+      - def:
+          name: learn
+          access: public
+          args: [[req, TrainingReq]]
+          return: TrainingResp
+          body:
+            - decl: [resp, TrainingResp]
+            - decl: [skill, Skill, req.skill]
+            - decl: [fixed, string, { call: [<.fixed_id, skill] }]
+            - if: [{ eq: [fixed.len, 0] }, true]
+              then:
+                - set: [resp.error, "no training for this skill"]
+                - return: resp
+            - decl: [wrong, list<string>, { call: [<.skills.skill_check, skill] }]
+            - if: [{ gt: [wrong.len, 0] }, true]
+              then:
+                - set: [resp.error, "skill not accepted"]
+                - return: resp
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, req.character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            - decl: [track, TrainingTrack, { call: [<.training.get, snapshot.training, fixed] }]
+            - if: [{ eq: [track.policy.skill_id.len, 0] }, true]
+              then:
+                - if: [{ eq: [{ call: [<.progression_commands.learn_training, req.character_id, snapshot.revision, { call: [<.policy, fixed] }] }, false] }, true]
+                  then:
+                    - set: [resp.error, "training not stored"]
+                    - return: resp
+            - return: { call: [<.view, req.character_id] }
+
+      # Wie viele der gemeldeten Anwendungen zaehlen.
+      - def:
+          name: allowed
+          access: public
+          args: [[key, string], [now_ms, i32]]
+          return: i32
+          body:
+            - decl: [spot, i32, { call: [<.report_keys.index_of, key] }]
+            - decl: [step, i32, <.gap_ms]
+            - if: [{ lt: [step, 1] }, true]
+              then:
+                - set: [step, 1]
+            - decl: [room, i32, 3]
+            - if: [{ ge: [spot, 0] }, true]
+              then:
+                - decl: [since, i32, { -: [now_ms, { at: [<.report_times, spot] }] }]
+                - if: [{ lt: [since, 0] }, true]
+                  then:
+                    - set: [since, 0]
+                - set: [room, { +: [1, { "/": [since, step] }] }]
+                - idx: [<.report_times, spot, now_ms]
+              else:
+                - call: [<.report_keys.push, key]
+                - call: [<.report_times.push, now_ms]
+            - if: [{ gt: [room, 20] }, true]
+              then:
+                - set: [room, 20]
+            - return: room
+
+      - def:
+          name: use
+          access: public
+          args: [[req, TrainingReq], [now_ms, i32]]
+          return: TrainingResp
+          body:
+            - decl: [resp, TrainingResp]
+            - if: [{ or: [{ lt: [req.uses, 1] }, { gt: [req.uses, 20] }, { eq: [{ call: [<.ids.contains, req.skill_id] }, false] }] }, true]
+              then:
+                - set: [resp.error, "uses must be 1..20 for a known training"]
+                - return: resp
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, req.character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            - decl: [track, TrainingTrack, { call: [<.training.get, snapshot.training, req.skill_id] }]
+            - if: [{ eq: [track.policy.skill_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "training not learned"]
+                - return: resp
+            - decl: [count, i32, req.uses]
+            - decl: [room, i32, { call: [<.allowed, "${req.character_id}/${req.skill_id}", now_ms] }]
+            - if: [{ gt: [count, room] }, true]
+              then:
+                - set: [count, room]
+            - decl: [done, i32, 0]
+            - while:
+                condition: { lt: [done, count] }
+                body:
+                  - decl: [now_rev, CharacterProgression, { call: [<.progression.load, req.character_id] }]
+                  - if: [{ eq: [{ call: [<.progression_commands.record_training, req.character_id, now_rev.revision, req.skill_id, TrainingEvent.application] }, false] }, true]
+                    then:
+                      - set: [resp.error, "use not recorded"]
+                      - return: resp
+                  - set: [done, { +: [done, 1] }]
+            - return: { call: [<.view, req.character_id] }

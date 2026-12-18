@@ -16,7 +16,7 @@
 
 - class:
     name: ServerLink
-    implements: [GameApi, EpisodeApi, EvolutionApi]
+    implements: [GameApi, EpisodeApi, EvolutionApi, TrainingApi]
     members:
       - [server, ptr<ServerCore>, null, { access: public }]
       - [calls,  i32, 0, { access: public }]
@@ -434,3 +434,39 @@
             - decl: [server_resp, EvolutionResp, { call: [<.server.api.evolution_commit, server_req] }]
             - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
             - return: { call: [sys.deserialize, wire_out, "EvolutionResp"] }
+
+      - def:
+          name: training_get
+          args: [[req, TrainingReq]]
+          return: TrainingResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, TrainingReq, { call: [sys.deserialize, wire_in, "TrainingReq"] }]
+            - decl: [server_resp, TrainingResp, { call: [<.server.api.training_get, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "TrainingResp"] }
+
+      - def:
+          name: training_learn
+          args: [[req, TrainingReq]]
+          return: TrainingResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, TrainingReq, { call: [sys.deserialize, wire_in, "TrainingReq"] }]
+            - decl: [server_resp, TrainingResp, { call: [<.server.api.training_learn, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "TrainingResp"] }
+
+      - def:
+          name: training_use
+          args: [[req, TrainingReq]]
+          return: TrainingResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, TrainingReq, { call: [sys.deserialize, wire_in, "TrainingReq"] }]
+            - decl: [server_resp, TrainingResp, { call: [<.server.api.training_use, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "TrainingResp"] }

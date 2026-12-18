@@ -563,3 +563,16 @@ defense:
     - [skeleton, wolf, skeleton, wolf]
     - [bone_lord, skeleton, skeleton]
   reward_gold:   60
+
+# Training mechanischer Skills (doc/spec/craft_skill_training.md, "Im Spiel").
+# Startwerte von Nikolai bestaetigt (18.12.2026).
+training:
+  application_xp: 10          # EP je Anwendung (eine betretene Kachel)
+  teaching_xp: 50             # EP je Unterricht (noch kein Lehrer im Spiel)
+  online_xp_per_second: 1     # nur der gewaehlte Handwerks-/Ernte-Skill
+  thresholds: [100, 500, 2000, 10000]   # Rang 2..5 ab so vielen EP
+  application_gap_ms: 300     # Server: hoechstens eine Anwendung je so viele ms
+  # Kanal eines mechanischen Skills -> feste Id des Trainings (MovementProfile)
+  mechanics:
+    - [swim, swimming]
+    - [climb, climbing]

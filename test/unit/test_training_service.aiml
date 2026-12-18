@@ -1,0 +1,113 @@
+# TrainingService: Zahlen aus der Weltbibel, Lernen aus einem mechanischen
+# Skill (swim -> swimming), Anwendungen mit Kappung, Raenge und
+# MovementProfile.
+- import: "src/server/generation/training_service.aiml"
+
+- def:
+    name: goat_step
+    args: [[channel, string]]
+    return: Skill
+    body:
+      - decl: [skill, Skill]
+      - set: [skill.skill_id, "sk_1_transformation_1"]
+      - set: [skill.name, "Goat Step"]
+      - set: [skill.description, "Rock is a road to you now."]
+      - set: [skill.story, "Learned in the hills."]
+      - set: [skill.school, SkillSchool.transformation]
+      - set: [skill.use, SkillUse.mechanic]
+      - set: [skill.role, SkillRole.none]
+      - set: [skill.element, SkillElement.earth]
+      - set: [skill.tier, 1]
+      - decl: [effect, SkillEffect]
+      - set: [effect.channel, "${channel}"]
+      - set: [effect.amount, 1]
+      - set: [effect.target, EffectTarget.self]
+      - call: [skill.effects.push, effect]
+      - return: skill
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [data, ptr<DataStore>, { new: DataStore }]
+      - call: [data.use_memory]
+      - decl: [characters, ptr<CharacterRepository>, { new: CharacterRepository }]
+      - set: [characters.data, data]
+      - decl: [store, ptr<CharacterProgressionStore>, { new: CharacterProgressionStore }]
+      - set: [store.data, data]
+      - set: [store.characters, characters]
+      - decl: [catalog, ptr<SkillCatalog>, { new: SkillCatalog }]
+      - call: [catalog.load_default]
+      - decl: [validator, ptr<SkillValidator>, { new: SkillValidator }]
+      - set: [validator.skill_catalog, catalog]
+      - decl: [combat, ptr<CombatEvolutionRules>, { new: CombatEvolutionRules }]
+      - set: [combat.skills, validator]
+      - decl: [training, ptr<TrainingRules>, { new: TrainingRules }]
+      - decl: [commands, ptr<CharacterProgressionCommands>, { new: CharacterProgressionCommands }]
+      - set: [commands.progression, store]
+      - set: [commands.combat_evolution, combat]
+      - set: [commands.training, training]
+      - decl: [service, ptr<TrainingService>, { new: TrainingService }]
+      - call: [service.load_default]
+      - set: [service.progression_commands, commands]
+      - set: [service.progression, store]
+      - set: [service.training, training]
+      - set: [service.skills, validator]
+
+      # Zahlen aus data/world/world_bible.yaml
+      - if: [{ or: [{ neq: [service.application_xp, 10] }, { neq: [service.thresholds.len, 4] }, { neq: [service.ids.len, 2] }, { neq: [service.gap_ms, 300] }] }, true]
+        then: [{ return: 1 }]
+      - decl: [state, SaveState]
+      - set: [state.name, "A"]
+      - call: [characters.state_write, "a", state]
+
+      # ein Skill ohne festes Training und ein Kampf-Skill lernen nichts
+      - decl: [req, TrainingReq]
+      - set: [req.character_id, "a"]
+      - set: [req.skill, { call: [goat_step, "travel.speed"] }]
+      - decl: [resp, TrainingResp, { call: [service.learn, req] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 2 }]
+      # ohne Training zaehlt keine Anwendung
+      - set: [req.skill_id, "climbing"]
+      - set: [req.uses, 5]
+      - set: [resp, { call: [service.use, req, 0] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 3 }]
+      # Klettern lernen: Rang 1
+      - set: [req.skill, { call: [goat_step, "climb"] }]
+      - set: [resp, { call: [service.learn, req] }]
+      - if: [{ or: [{ gt: [resp.error.len, 0] }, { neq: [resp.views.len, 1] }, { neq: [resp.movement_profile.climbing_rank, 1] }, { neq: [resp.movement_profile.swimming_rank, 0] }] }, true]
+        then: [{ return: 4 }]
+      # zweimal lernen aendert nichts
+      - set: [resp, { call: [service.learn, req] }]
+      - if: [{ neq: [resp.views.len, 1] }, true]
+        then: [{ return: 5 }]
+      # erste Meldung: hoechstens 3 zaehlen (30 EP)
+      - set: [req.uses, 20]
+      - set: [resp, { call: [service.use, req, 0] }]
+      - decl: [one, TrainingView, { at: [resp.views, 0] }]
+      - if: [{ or: [{ neq: [one.experience, 30] }, { neq: [one.rank, 1] }, { neq: [one.next_at, 100] }] }, true]
+        then: [{ return: 6 }]
+      # 600 ms spaeter: 1 + 2 = 3 (60 EP)
+      - set: [resp, { call: [service.use, req, 600] }]
+      - set: [one, { at: [resp.views, 0] }]
+      - if: [{ neq: [one.experience, 60] }, true]
+        then: [{ return: 7 }]
+      # viel spaeter zweimal je 20: 60 + 400 = 460 -> Rang 2
+      - set: [resp, { call: [service.use, req, 100000] }]
+      - set: [resp, { call: [service.use, req, 200000] }]
+      - set: [one, { at: [resp.views, 0] }]
+      - if: [{ or: [{ neq: [one.experience, 460] }, { neq: [one.rank, 2] }, { neq: [one.next_at, 500] }, { neq: [resp.movement_profile.climbing_rank, 2] }] }, true]
+        then: [{ return: 8 }]
+      # ungueltige Zahl und unbekanntes Training
+      - set: [req.uses, 21]
+      - set: [resp, { call: [service.use, req, 300000] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 9 }]
+      - set: [req.uses, 1]
+      - set: [req.skill_id, "flying"]
+      - set: [resp, { call: [service.use, req, 300000] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 10 }]
+      - return: 0

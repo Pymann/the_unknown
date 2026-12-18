@@ -18,7 +18,8 @@ combat effects that widen the walkable-terrain string. NPC footprints remain
 blocked. Invalid gate grids fail closed to a default collision raster, not an
 effect-widened grid. Rebuild the hero grid on map change, profile update, and
 NPC placement. Hero step consumes it only on a gated map. Skill rank is read at
-character load; online training/learning refresh is a future gameplay event.
+character load and refreshed whenever a TrainingApi answer brings a new
+profile (craft_skill_training.md, "Im Spiel").
 No movement RPC trust/online multiplayer position enforcement is claimed.
 
 Tests use the real ServerLink JSON round-trip and WorldScene with graphics
