@@ -84,9 +84,13 @@
       - class: GenerationPlanner
         instance: generation
 
+      - class: NpcPublicStory
+        instance: npc_story
+        sees: [data, world]
+
       - class: NpcEpisodeContextReader
         instance: episode_context
-        sees: [characters, chronicle, world]
+        sees: [characters, chronicle, world, npc_story]
 
       - class: GameApiServer
         instance: api
@@ -94,5 +98,5 @@
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story]
 
