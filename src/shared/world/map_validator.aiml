@@ -355,7 +355,15 @@
               then:
                 - call: [<.transition_check, error, map]
             - call: [<.object_check, error, map, place_ids]
+            # Optional skill gates are validated without opening the baseline routes.
+            - if: [{ and: [{ eq: [error.len, prior] }, { gt: [map.movement_gates.len, 0] }] }, true]
+              then:
+                - decl: [profile, MovementProfile]
+                - decl: [gate_grid, list<i32>, { call: [<.collision.grid_for_profile, map, profile] }]
+                - if: [{ eq: [gate_grid.len, 0] }, true]
+                  then: [{ call: [error.push, "Invalid movement gates (terrain, rank, duplicate or object overlap)"] }]
             # Erst bei sauberer Form lohnt die Erreichbarkeit.
             - if: [{ eq: [error.len, prior] }, true]
               then:
                 - call: [<.reachability_check, error, map, exits]
+
