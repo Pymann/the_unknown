@@ -20,3 +20,29 @@ Initial local-server slice:
 - Tests: same public marker for two different characters, no cross-NPC leak, invalid NPC and conflicting replay rejected, idempotent append, shared story present in actual text-provider prompt, personal recall isolated.
 
 The current slice does not automatically publish completed private quests as world canon, change NPC roles, kill or resurrect NPCs, or advance worlds without players. Those are authoritative world state transitions requiring their own validation and event producers.
+
+## Canonical world-generation events
+
+When the existing fragment_submit commits a new zone, the server verifies
+that the old and new zones are both stored in WorldService and their exits
+link to each other in opposite directions. Only then derive a public route
+fact for the NPCs in both zones. Use stable IDs `route:<direction>` and
+summaries with canonical zone IDs, not generated free text or player IDs.
+Unaccepted fragments, failed generation and unrelated requests do not cause
+story events. Existing-zone winner replays reconcile the already committed
+route, never the losing draft. Startup reconciliation repairs missing derived
+events from stored reciprocal links (also covers pre-feature saves). A failed
+story write must not roll back or report failure for an already committed
+world fragment; the event is recoverable on replay/startup. No extra AI call.
+
+Zone-plan requests through the existing AI interface read bounded public
+history from the canonical source zone, appending at most 800 characters of
+NPC public events, with duplicate route summaries suppressed. The cache key
+incorporates the public context fingerprint when nonempty; an empty legacy
+cache key stays empty. No new public client endpoint, no changes to legacy
+fragment/AI request or response models. This does not turn private quests
+into public story or alter player skill focuses.
+
+Verification: valid attachment, invalid fragment without reciprocal exit,
+first-winner replay, recovery of missing public event, duplicate suppression,
+public context/cache variation and absence of additional provider dispatch.
