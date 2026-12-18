@@ -14,12 +14,19 @@
 #           "castle_hall" mit Innenraum), ein Weg fuehrt von der Tuer zur Mitte,
 #           durch das Torhaus in der Vordermauer.  Im Hof Loewen, Feuerschalen,
 #           Banner, Brunnen; davor ein Uebungsplatz.
+#   village Eine Dorfstrasse durch die Mitte, eine zweite weiter suedlich.
+#           Haeuser (VillageCatalog) stehen in Reihen noerdlich der Strassen,
+#           die gemalte Tuer zeigt nach Sueden auf die Strasse; die
+#           Tuerkachel kommt aus dem Katalog (door_dx/door_dy), die Tuer
+#           bleibt zu (has_door false), bis ein Haus einen Innenraum bekommt.
+#           Brunnen, Laternen, Wagen, Fass, Kisten, Blumen und Baeume dazwischen.
 #
 # Alles sind Daten (Bodenzeichen, MapObject); die Zone geht danach wie jede
 # andere durch den MapValidator.  `reserved` merkt sich, wo Bilder ueber
 # ihre Grundflaeche hinausragen, damit dort keine Baeume wachsen.
 
 - import: "src/shared/world/world_fragment.aiml"
+- import: "src/shared/world/village_catalog.aiml"
 
 - class:
     name: SettlementBuilder
@@ -122,7 +129,8 @@
             - decl: [spot, i32, { call: [all.index_of, kind] }]
             - if: [{ lt: [spot, 0] }, true]
               then:
-                - return: [1, 1, 1]
+                - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+                - return: { call: [village.footprint, kind] }
             - decl: [nums, list<i32>, { call: [<.numbers] }]
             - decl: [base, i32, { "*": [spot, 3] }]
             - return: [{ at: [nums, base] }, { at: [nums, { +: [base, 1] }] }, { at: [nums, { +: [base, 2] }] }]
@@ -324,6 +332,9 @@
             - if: [{ eq: [kind, "castle"] }, true]
               then:
                 - call: [<.castle_lay, ask, lines]
+            - if: [{ eq: [kind, "village"] }, true]
+              then:
+                - call: [<.village_lay, ask, lines]
 
       # Hafen: Meer, Stege, Boote, Schiffe, Kai.
       - def:
@@ -540,6 +551,87 @@
             - decl: [anywhere, list<i32>, [2, 2, { -: [<.width, 4] }, { -: [<.height, 3] }]]
             - call: [<.scatter, ask, lines, { at: [ruins, { call: [<.chance, 3] }] }, anywhere, "."]
             - call: [ask.zone.zone_tags.push, "castle"]
+
+      # Dorf: Strassen, Haeuserreihen noerdlich davon, Beiwerk.
+      - def:
+          name: village_lay
+          access: public
+          args: [[ask, ref<WorldFragment>], [lines, list<string>]]
+          body:
+            - decl: [main_row, i32, { "/": [<.height, 2] }]
+            - decl: [street, list<i32>, [2, main_row, { -: [<.width, 4] }, 1]]
+            - call: [<.fill, lines, street, "=", 0]
+            - call: [<.house_row, ask, lines, street]
+            - decl: [south_row, i32, { +: [main_row, 9] }]
+            - if: [{ lt: [{ +: [south_row, 3] }, <.height] }, true]
+              then:
+                - decl: [lane, list<i32>, [4, south_row, { -: [<.width, 8] }, 1]]
+                - call: [<.fill, lines, lane, "=", 0]
+                - call: [<.path_to_middle, lines, { +: [{ "/": [<.width, 2] }, 3] }, south_row]
+                - call: [<.house_row, ask, lines, lane]
+            # Platz suedlich der Hauptstrasse: Brunnen, Wegweiser, Stand, Wagen.
+            - decl: [square, list<i32>, [{ -: [{ "/": [<.width, 2] }, 6] }, { +: [main_row, 1] }, { +: [{ "/": [<.width, 2] }, 6] }, { +: [main_row, 4] }]]
+            - decl: [middle, list<string>, ["deco_well", "deco_signpost", "potion_tent", "deco_wagon", "deco_barrels", "deco_crates", "deco_sack", "deco_statue"]]
+            - decl: [m_idx, i32, 0]
+            - while:
+                condition: { lt: [m_idx, middle.len] }
+                body:
+                  - call: [<.scatter, ask, lines, { at: [middle, m_idx] }, square, "."]
+                  - set: [m_idx, { +: [m_idx, 1] }]
+            # Laternen an der Hauptstrasse, alle 7 Kacheln auf der Suedseite.
+            - decl: [lamp_x, i32, 4]
+            - while:
+                condition: { lt: [lamp_x, { -: [<.width, 4] }] }
+                body:
+                  - decl: [spot, list<i32>, [lamp_x, { +: [main_row, 1] }, 1, 1]]
+                  - if: [{ call: [<.free, ask, lines, spot, ".", 1] }, true]
+                    then:
+                      - call: [<.place, ask, "deco_lantern", lamp_x, { +: [main_row, 1] }]
+                  - set: [lamp_x, { +: [lamp_x, 7] }]
+            # Ueberall: Blumen, Bueschen, Hecken, Baeume, Felsen.
+            - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 2] }, { -: [<.height, 2] }]]
+            - decl: [green, list<string>, ["deco_flower_a", "deco_flower_b", "deco_flower_c", "deco_flower_d", "deco_bush", "deco_hedge", "deco_tree_red", "deco_pine", "deco_pine_big", "deco_tree_dead", "deco_rocks", "deco_fence"]]
+            - decl: [plants, i32, { "*": [green.len, 2] }]
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, plants] }
+                body:
+                  - call: [<.scatter, ask, lines, { at: [green, { "%": [g_idx, green.len] }] }, anywhere, "."]
+                  - set: [g_idx, { +: [g_idx, 1] }]
+            - call: [ask.zone.zone_tags.push, "village"]
+
+      # Haeuser von West nach Ost noerdlich der Strasse `street` [x, y, breite,
+      # 1]: die unterste Reihe der Grundflaeche liegt direkt ueber der Strasse,
+      # jedes Haus ganz innerhalb ihrer Breite, die Tuerkachel (aus dem
+      # Katalog) zeigt auf sie.
+      - def:
+          name: house_row
+          access: public
+          args: [[ask, ref<WorldFragment>], [lines, list<string>], [street, list<i32>]]
+          body:
+            - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [homes, list<string>, { call: [village.houses] }]
+            - decl: [row, i32, { at: [street, 1] }]
+            - decl: [right, i32, { +: [{ at: [street, 0] }, { at: [street, 2] }] }]
+            - decl: [column, i32, { at: [street, 0] }]
+            - while:
+                condition: { lt: [column, right] }
+                body:
+                  - decl: [kind, string, { at: [homes, { call: [<.chance, homes.len] }] }]
+                  - decl: [size, list<i32>, { call: [<.footprint, kind] }]
+                  - decl: [top, i32, { -: [row, { at: [size, 1] }] }]
+                  - decl: [rect, list<i32>, [column, top, { at: [size, 0] }, { at: [size, 1] }]]
+                  - decl: [image_top, i32, { -: [row, { at: [size, 2] }] }]
+                  - if: [{ and: [{ ge: [image_top, 0] }, { le: [{ +: [column, { at: [size, 0] }] }, right] }, { call: [<.free, ask, lines, rect, ".", 1] }] }, true]
+                    then:
+                      - decl: [spot, i32, { call: [<.place, ask, kind, column, top] }]
+                      - decl: [home, MapObject, { at: [ask.map.objects, spot] }]
+                      - set: [home.door_dx, { call: [village.door_column, kind] }]
+                      - set: [home.door_dy, { -: [{ at: [size, 1] }, 1] }]
+                      - idx: [ask.map.objects, spot, home]
+                      - set: [column, { +: [column, { +: [{ at: [size, 0] }, { +: [1, { call: [<.chance, 2] }] }] }] }]
+                    else:
+                      - set: [column, { +: [column, 1] }]
 
       # Thronsaal 16 x 10: Waende aus "|", Ausgang unten in der Mitte, Thron
       # oben, ein Teppich-Weg dorthin, Tafeln, Regale, Kerzen, eine Truhe.

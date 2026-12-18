@@ -236,3 +236,23 @@ Werkzeug gelaufen:
 - **Objekt-Sheet** (`obj_*`): Quelle mit Alphakanal; Saum- und Taschen-Fix
   greifen dort nicht, die Ausgabe ist bitgleich mit der vorigen.
 - **Bodenkacheln**: deckend, Modus `tiles` stellt nichts frei; unveraendert.
+
+## 12. Häuser-Sheet (18.12.2026)
+
+Nikolais Sheet mit Häusern, Bausatz, Böden und Beiwerk
+(`doc/assets/village_sheet_source.png`, 1536 × 1024, weiche Alpha-Maske).
+Geschnitten mit Rahmen, damit Beschriftungen und Rauch draußen bleiben:
+
+```
+aiml src/tools/asset_prep_main.aiml -- doc/assets/village_sheet_source.png --pixel 2 --boxes doc/assets/boxes/village_sheet.txt
+```
+
+- Pixel 2 statt der gemessenen 4: die Häuser sind mit halben Pixeln gemalt;
+  Pixel 4 verliert Fenstersprossen und Steinfugen.
+- `--boxes` schneidet jetzt jeden Rahmen mit FrameTrim nach: Stücke vom
+  Nachbarn am Rahmenrand (die Blume neben dem roten Baum) fallen weg
+  (Test `boxes_run`).
+- Ins Spiel kamen 12 Häuser und das Zelt, 24 Beiwerk-Teile
+  (`assets/map/obj_<art>.png`, Liste im `VillageCatalog`).  Bausatzteile gehen
+  an den Haus-Generator (`doc/spec/house_kit.md`).  Die Bodenstücke sind
+  44 px groß und nicht nahtlos; sie sind nicht im Spiel.

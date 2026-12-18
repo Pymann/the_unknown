@@ -27,6 +27,7 @@ catalogs:
   place_types:  [square, inn, merchant, forge, temple, ruin, camp, cave_entrance, lookout, castle_hall]
   roles:     [host, merchant, guard, scholar, wanderer, craftsman, hermit]
   # castle_keep .. wreck_debris: castles and harbors (SettlementBuilder)
+  # house_cottage .. deco_well: villages (VillageCatalog, SettlementBuilder)
   object_kinds: [house, tree, fence, well, rock, stall, jetty, bar_counter, table, barrel, crate, chest, mushroom, herb, berry, cave, portal, gate, standing_stone, dead_tree, crystal, brazier, brazier_cold, stele,
     castle_keep, castle_gatehouse, castle_tower_flag, castle_tower, castle_tower_plain,
     castle_wall, castle_wall_short, castle_wall_low, castle_wall_windows, castle_wall_banner,
@@ -39,7 +40,14 @@ catalogs:
     lamp_post, anchor_banner, rowboat, rowboat_long, rowboat_oars, boat_small, boat_flat,
     boat_dinghy, pier_rail, pier_long, pier_short, pier_wide, pier_post, pier_corner, pier_broken,
     pier_wreck, quay_steps, ship_galleon, ship_ghost, ship_warship, ship_cog, ship_sloop,
-    wreck_large, wreck_hull, wreck_bow, wreck_mast, wreck_ribs, wreck_planks, wreck_debris]
+    wreck_large, wreck_hull, wreck_bow, wreck_mast, wreck_ribs, wreck_planks, wreck_debris,
+    house_cottage, house_tavern, house_chapel, house_smithy, house_thatched, house_two_storey,
+    house_keep, house_small_south, house_small_north, house_small_east, house_small_west, potion_tent,
+    kit_house_0, kit_house_1, kit_house_2, kit_house_3, kit_house_4, kit_house_5, kit_house_6, kit_house_7,
+    deco_anvil, deco_arch, deco_banner, deco_barrels, deco_bush, deco_crates, deco_crystal, deco_fence,
+    deco_flower_a, deco_flower_b, deco_flower_c, deco_flower_d, deco_hedge, deco_lantern, deco_pine,
+    deco_pine_big, deco_rocks, deco_sack, deco_signpost, deco_statue, deco_tree_dead, deco_tree_red,
+    deco_wagon, deco_well]
 
 limits:
   zone_description_max: 1200
