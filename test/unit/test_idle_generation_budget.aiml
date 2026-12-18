@@ -13,6 +13,7 @@
 
 - def:
     name: main
+    static_off: [str_cmp]
     return: i32
     body:
       - decl: [data, ptr<DataStore>, { new: DataStore }]
@@ -72,5 +73,12 @@
       - set: [work, { call: [queue.reserve, budget] }]
       - if: [{ neq: [work.candidate_id, "fireball"] }, true]
         then: [{ return: 9 }]
+      - decl: [book, IdleQueueBook, { call: [reopen.load] }]
+      - decl: [first, IdleCandidate, { call: [sys.deserialize, { at: [book.rows, 0] }, "IdleCandidate"] }]
+      - decl: [second, IdleCandidate, { call: [sys.deserialize, { at: [book.rows, 1] }, "IdleCandidate"] }]
+      - if: [{ or: [{ neq: [first.state, IdleCandidateState.reserved] }, { neq: [second.state, IdleCandidateState.ready] }, { neq: [second.result_ref, "asset_v1"] }, { neq: [book.text_used, 1] }, { neq: [book.daily_art_used, 1000] }, { neq: [book.monthly_art_used, 1000] }] }, true]
+        then: [{ return: 10 }]
+      - if: [{ call: [queue.enqueue, { call: [art, "tree"] }] }, true]
+        then: [{ return: 11 }]
       - print: ["idle generation budget PASS"]
       - return: 0
