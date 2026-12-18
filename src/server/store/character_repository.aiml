@@ -195,6 +195,7 @@
             - call: [<.data.remove, "character_zones", character_id]
             - call: [<.data.remove, "quest_books", character_id]
             - call: [<.data.remove, "character_facts", character_id]
+            - call: [<.data.remove, "character_progression", character_id]
             - decl: [list_of, SlotListOf]
             - decl: [known, list<string>, { call: [<.ids] }]
             - decl: [idx, i32, 0]
