@@ -1,3 +1,5 @@
+- import: "src/shared/assets/asset_version.aiml"
+
 # File-backed metadata. No GPU handle is exposed to gameplay/AI.
 - model:
     name: ManagedAssetVersion
@@ -37,6 +39,24 @@
             - call: [<.ids.push, asset.version_id]
             - call: [<.records.push, { call: [sys.serialize, asset] }]
             - return: true
+
+      # Only the version ID and renderer metadata cross this boundary.
+      # The resolved local file path is supplied by the trusted client.
+      - def:
+          name: add_placement_version
+          access: public
+          args: [[asset, AssetPlacementVersion], [path, string]]
+          return: bool
+          body:
+            - decl: [render, ManagedAssetVersion]
+            - set: [render.version_id, asset.version_id]
+            - set: [render.path, path]
+            - set: [render.kind, asset.kind]
+            - set: [render.style, asset.style]
+            - set: [render.width, asset.pixel_width]
+            - set: [render.height, asset.pixel_height]
+            - set: [render.tags, asset.tags]
+            - return: { call: [<.add_version, render] }
 
       - def:
           name: resolve
@@ -89,3 +109,4 @@
           return: i32
           body:
             - return: { call: [gl.asset_evict, max_bytes, idle_ms] }
+
