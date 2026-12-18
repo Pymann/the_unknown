@@ -5,3 +5,11 @@ AiService configures the selected adapter while idle, clears credentials from th
 Generated content still passes the same existing validator and cache. No model-specific cache split is needed for already validated reusable canonical responses; personal episodes keep their own identity. The actual live API services and client settings UI are not exercised by test fixtures. An HTTP mock integration test must prove output flows through the validator and normalized usage to the token ledger.
 
 Implementation note: passing a class-owned provider pointer as a dynamic interface argument into the line produced an AIML 2.0.0.24 runtime crash. Moving that interface boundary to the codec/encoded wire data keeps the stable provider contract and avoids a compiler change. Both adapters passed the full local HTTP mock through the client, server validation and usage ledger.
+
+## Im Spiel
+
+Das Menue hat neben "AI KEY (DIALOGS)" einen Knopf mit dem Namen des Anbieters; Tippen wechselt Claude -> OpenAI -> Gemini -> Claude (`AiProviderChoice`, `src/client/net/ai_provider_choice.aiml`).
+
+- Jeder Anbieter hat seinen eigenen Schluessel des Spielers, nur im Speicher des Geraets: `claude_key` (wie bisher), `openai_key`, `gemini_key`. Die Wahl steht unter `ai_provider`; ohne Wahl gilt Claude. Das Feld darunter speichert oder (leer + OK) entfernt den Schluessel des gewaehlten Anbieters.
+- Das Modell fuer OpenAI und Gemini steht in `data/world/world_bible.yaml` unter `ai.providers` (Stand 18.12.2026: `gpt-6-luna`, `gemini-3.6-flash`, aus den Modell-Seiten der Anbieter). Claude nimmt weiter die Modelle je Art aus `ai.kinds`.
+- `AiProviderChoice.apply` gibt Anbieter, Modell und Schluessel an den AiClient; jeder Auftrag (ai_submit, Episoden) traegt sie wie oben beschrieben. Server, Validator und Cache bleiben unveraendert.

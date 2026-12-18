@@ -1,0 +1,79 @@
+# Unit test AiProviderChoice (doc/spec/text_provider_dispatch.md, "Im
+# Spiel"): Modelle aus der Weltbibel, Wahl im Geraetespeicher, je Anbieter
+# ein eigener Schluessel, der AiClient bekommt Anbieter, Modell, Schluessel.
+
+- import: "src/client/net/ai_provider_choice.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    static_off: [str_cmp]
+    body:
+      - decl: [red, i32, 0]
+      - decl: [old_choice, string, { call: [storage.get, "ai_provider", ""] }]
+      - decl: [old_claude, string, { call: [storage.get, "claude_key", ""] }]
+      - decl: [old_openai, string, { call: [storage.get, "openai_key", ""] }]
+      - call: [storage.set, "ai_provider", ""]
+      - call: [storage.set, "claude_key", "claude-test"]
+      - call: [storage.set, "openai_key", ""]
+      - decl: [client, ptr<AiClient>, { new: AiClient }]
+      - decl: [choice, ptr<AiProviderChoice>, { new: AiProviderChoice }]
+      - call: [choice.load_default]
+      - decl: [open_model, string, { at: [choice.models, 1] }]
+      - decl: [gem_model, string, { at: [choice.models, 2] }]
+      - if: [{ or: [{ eq: [open_model.len, 0] }, { eq: [gem_model.len, 0] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "models from the world bible"] }] }]
+      # ohne Wahl: Claude mit seinem Schluessel
+      - call: [choice.restore]
+      - call: [choice.apply, client, ""]
+      - if: [{ or: [{ neq: [client.provider, TextProviderKind.claude] }, { neq: [client.key, "claude-test"] }, { neq: [client.provider_model, ""] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "claude by default"] }] }]
+      # weiter zu OpenAI: noch kein Schluessel, Modell aus der Bibel
+      - call: [choice.next]
+      - call: [choice.apply, client, ""]
+      - if: [{ or: [{ neq: [client.provider, TextProviderKind.openai] }, { call: [client.has_key] }, { neq: [client.provider_model, open_model] }, { neq: [{ call: [choice.title] }, "OpenAI"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "openai chosen"] }] }]
+      - call: [choice.apply, client, "sk-open-test"]
+      - if: [{ or: [{ neq: [{ call: [storage.get, "openai_key", ""] }, "sk-open-test"] }, { neq: [{ call: [storage.get, "claude_key", ""] }, "claude-test"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "openai key stored apart"] }] }]
+      # die Wahl ueberlebt einen Neustart
+      - decl: [again, ptr<AiProviderChoice>, { new: AiProviderChoice }]
+      - call: [again.restore]
+      - if: [{ neq: [again.current, TextProviderKind.openai] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "choice not restored"] }] }]
+      # Gemini, dann wieder Claude
+      - call: [choice.next]
+      - call: [choice.apply, client, ""]
+      - if: [{ or: [{ neq: [client.provider, TextProviderKind.gemini] }, { neq: [client.provider_model, gem_model] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "gemini chosen"] }] }]
+      - call: [choice.next]
+      - call: [choice.apply, client, ""]
+      - if: [{ or: [{ neq: [client.provider, TextProviderKind.claude] }, { neq: [client.key, "claude-test"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "back to claude"] }] }]
+      # entfernen trifft nur den gewaehlten
+      - call: [choice.forget, client]
+      - if: [{ or: [{ call: [client.has_key] }, { neq: [{ call: [storage.get, "openai_key", ""] }, "sk-open-test"] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "forget hit the wrong key"] }] }]
+      - call: [storage.set, "ai_provider", old_choice]
+      - call: [storage.set, "claude_key", old_claude]
+      - call: [storage.set, "openai_key", old_openai]
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["ai provider choice: all good"]
+      - return: red

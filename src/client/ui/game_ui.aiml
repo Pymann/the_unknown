@@ -267,9 +267,10 @@
             - call: [<.quest_world_spots, true]
             - return: 1
 
-      # Aktion aus dem Menue (GameMenu.takt): 2 = Claude-Key uebernehmen
-      # ("" = entfernen), 3 = KI on/off, 4 = PixelLab-Key, 5 = speichern,
-      # 6 = Kartengrafik wechseln (gespeichert unter tu_graphics).
+      # Aktion aus dem Menue (GameMenu.takt): 2 = KI-Key des gewaehlten
+      # Anbieters uebernehmen ("" = entfernen), 3 = KI on/off, 4 = PixelLab-Key,
+      # 5 = speichern, 6 = Kartengrafik wechseln (gespeichert unter
+      # tu_graphics), 7 = Gilden, 8 = KI-Anbieter wechseln (ai_provider).
       - def:
           name: menu_action
           access: public
@@ -279,12 +280,12 @@
               then:
                 - if: [{ eq: [<.menu.claude_input.len, 0] }, true]
                   then:
-                    - call: [storage.set, "claude_key", ""]
-                    - call: [<.story.ai_client.key_set, ""]
-                    - call: [<.hud.report, "Claude key removed."]
+                    - call: [<.claude_adopt, ""]
+                    - call: [<.providers.forget, <.story.ai_client]
+                    - call: [<.hud.report, "${{ call: [<.providers.title] }} key removed."]
                   else:
                     - call: [<.claude_adopt, <.menu.claude_input]
-                    - call: [<.hud.report, "Claude key saved."]
+                    - call: [<.hud.report, "${{ call: [<.providers.title] }} key saved."]
                 - set: [<.menu.claude_input, ""]
             - if: [{ eq: [action, 3] }, true]
               then:
@@ -321,6 +322,12 @@
               then:
                 - call: [<.window_open, 8]
                 - return: null
+            - if: [{ eq: [action, 8] }, true]
+              then:
+                - call: [<.claude_adopt, ""]
+                - call: [<.providers.next]
+                - call: [<.providers.apply, <.story.ai_client, ""]
+                - call: [<.hud.report, "AI provider: ${{ call: [<.providers.title] }}."]
             - call: [<.menu_present]
 
       # Wegstein-Fenster: MARK/GO; nach einem Sprung schliessen (schreibt).
