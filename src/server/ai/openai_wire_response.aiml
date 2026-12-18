@@ -1,0 +1,21 @@
+- import: "src/server/ai/openai_wire_output.aiml"
+
+- model:
+    name: OpenAiCachedInput
+    fields:
+      - [cached_tokens, i64]
+
+- model:
+    name: OpenAiUsage
+    fields:
+      - [input_tokens, i64]
+      - [output_tokens, i64]
+      - [input_tokens_details, OpenAiCachedInput]
+
+- model:
+    name: OpenAiResponse
+    fields:
+      - [status, string]
+      - [incomplete_details, OpenAiIncomplete]
+      - [output, list<OpenAiOutputItem>]
+      - [usage, OpenAiUsage]
