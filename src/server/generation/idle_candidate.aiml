@@ -1,0 +1,17 @@
+- enum:
+    name: IdleCandidateKind
+    values: [skill, asset]
+
+- enum:
+    name: IdleCandidateState
+    values: [pending, reserved, ready, rejected]
+
+- model:
+    name: IdleCandidate
+    fields:
+      - [candidate_id, string]
+      - [kind, IdleCandidateKind]
+      - [state, IdleCandidateState]
+      - [text_calls, i32]
+      - [art_milli, i32]
+      - [result_ref, string]
