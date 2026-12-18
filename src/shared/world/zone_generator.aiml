@@ -470,6 +470,7 @@
               else:
                 - set: [<.builder.width, <.width]
                 - set: [<.builder.height, <.height]
+                - set: [<.builder.core, []]
                 - call: [<.builder.sow, { +: [{ "*": [seed, 19] }, 7] }]
                 - call: [<.builder.wild_lay, ask, lines, ask.zone.terrain, { "*": [{ +: [3, { call: [<.chance, 3] }] }, <.area] }]
             - call: [<.path_cut_out, lines]
@@ -506,6 +507,9 @@
                     then:
                       - set: [free, false]
                   - if: [{ call: [<.builder.reserved_at, tree_x, tree_y] }, true]
+                    then:
+                      - set: [free, false]
+                  - if: [{ call: [<.builder.in_core, tree_x, tree_y] }, true]
                     then:
                       - set: [free, false]
                   - if: [{ eq: [free, true] }, true]

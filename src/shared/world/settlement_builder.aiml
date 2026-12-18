@@ -45,6 +45,11 @@
       # Meerseite (harbor): "south" oder "north"
       - [sea_side, string, "", { access: public }]
       - [count,    i32, 0, { access: public }]
+      # Siedlungskern [x, y, breite, hoehe] (leer = keiner): dort keine Fels-
+      # und Dichtwaldflecken und keine Zufallsbaeume des ZoneGenerators.
+      - [core,     list<i32>, null, { access: public }]
+      # true: scatter meidet den Kern (Baeume, Felsen am Dorfrand)
+      - [avoid_core, bool, false, { access: public }]
     methods:
       - def:
           name: chance
@@ -271,6 +276,59 @@
             - call: [<.reserved.push, { -: [{ +: [row, { at: [size, 1] }] }, image_top] }]
             - return: { -: [ask.map.objects.len, 1] }
 
+      # Liegt das Rechteck [x, y, breite, hoehe] ganz oder teilweise im Kern?
+      - def:
+          name: core_touch
+          access: public
+          args: [[rect, list<i32>]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.core, null] }, { lt: [<.core.len, 4] }] }, true]
+              then: [{ return: false }]
+            - decl: [left, i32, { at: [<.core, 0] }]
+            - decl: [top, i32, { at: [<.core, 1] }]
+            - decl: [right, i32, { +: [left, { at: [<.core, 2] }] }]
+            - decl: [bottom, i32, { +: [top, { at: [<.core, 3] }] }]
+            - return: { and: [{ lt: [{ at: [rect, 0] }, right] }, { gt: [{ +: [{ at: [rect, 0] }, { at: [rect, 2] }] }, left] }, { lt: [{ at: [rect, 1] }, bottom] }, { gt: [{ +: [{ at: [rect, 1] }, { at: [rect, 3] }] }, top] }] }
+
+      # Kachel (x, y) im Kern?
+      - def:
+          name: in_core
+          access: public
+          args: [[column, i32], [row, i32]]
+          return: bool
+          body:
+            - return: { call: [<.core_touch, [column, row, 1, 1]] }
+
+      # Kern setzen (auf die Karte beschnitten) und dort Fels ("#"), Sumpfwasser ("~") und
+      # Dichtwald ("^") zu Gras machen; Wege bleiben.  (Der Hafen setzt keinen Kern.)
+      - def:
+          name: core_set
+          access: public
+          args: [[lines, list<string>], [rect, list<i32>]]
+          body:
+            - decl: [left, i32, { call: [math.max, 0, { at: [rect, 0] }] }]
+            - decl: [top, i32, { call: [math.max, 0, { at: [rect, 1] }] }]
+            - decl: [right, i32, { call: [math.min, <.width, { +: [{ at: [rect, 0] }, { at: [rect, 2] }] }] }]
+            - decl: [bottom, i32, { call: [math.min, <.height, { +: [{ at: [rect, 1] }, { at: [rect, 3] }] }] }]
+            - set: [<.core, [left, top, { -: [right, left] }, { -: [bottom, top] }]]
+            - decl: [rough, string, "#^~"]
+            - decl: [row, i32, top]
+            - while:
+                condition: { lt: [row, bottom] }
+                body:
+                  - decl: [column, i32, left]
+                  - while:
+                      condition: { lt: [column, right] }
+                      body:
+                        - decl: [here, string, { call: [<.at, lines, column, row] }]
+                        - if: [{ and: [{ eq: [here.len, 1] }, { eq: [{ call: [rough.contains, here] }, 1] }] }, true]
+                          then:
+                            - decl: [one_cell, list<i32>, [column, row, 1, 1]]
+                            - call: [<.fill, lines, one_cell, ".", 0]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
       # Bis zu 40 Versuche: links oben zufaellig in area [x0, y0, x1, y1).
       - def:
           name: scatter
@@ -292,7 +350,8 @@
                   - decl: [column, i32, { +: [{ at: [area, 0] }, { call: [<.chance, span_x] }] }]
                   - decl: [row, i32, { +: [{ at: [area, 1] }, { call: [<.chance, span_y] }] }]
                   - decl: [rect, list<i32>, [column, row, { at: [size, 0] }, { at: [size, 1] }]]
-                  - if: [{ call: [<.free, ask, lines, rect, allowed, 1] }, true]
+                  - decl: [blocked, bool, { and: [{ eq: [<.avoid_core, true] }, { call: [<.core_touch, rect] }] }]
+                  - if: [{ and: [{ eq: [blocked, false] }, { call: [<.free, ask, lines, rect, allowed, 1] }] }, true]
                     then:
                       - call: [<.place, ask, kind, column, row]
                       - return: true
@@ -336,6 +395,8 @@
           static_off: ["str_cmp"]
           args: [[ask, ref<WorldFragment>], [lines, list<string>], [kind, string], [arrival, string]]
           body:
+            - set: [<.core, []]
+            - set: [<.avoid_core, false]
             - if: [{ eq: [kind, "harbor"] }, true]
               then:
                 - call: [<.harbor_lay, ask, lines, arrival]
@@ -510,6 +571,8 @@
             - decl: [wall_y, i32, { +: [keep_y, 10] }]
             - decl: [court, list<i32>, [{ -: [keep_x, 3] }, 1, 15, { +: [wall_y, 1] }]]
             - call: [<.fill, lines, court, ".", 1]
+            - decl: [core_rect, list<i32>, [{ -: [keep_x, 4] }, 0, 17, { +: [wall_y, 8] }]]
+            - call: [<.core_set, lines, core_rect]
             - decl: [keep, i32, { call: [<.place, ask, "castle_keep", keep_x, keep_y] }]
             - decl: [hall, Place]
             - set: [hall.place_id, "${ask.zone.zone_id}_castle_hall"]
@@ -565,58 +628,111 @@
             - call: [<.scatter, ask, lines, { at: [ruins, { call: [<.chance, 3] }] }, anywhere, "."]
             - call: [ask.zone.zone_tags.push, "castle"]
 
-      # Dorf: Strassen, Haeuserreihen noerdlich davon, Beiwerk.
+      # Dorf (doc/spec/village_generation.md): ein kompakter Ort in der Mitte
+      # statt Zeilen ueber die ganze Breite.  Hauptstrasse ueber zwei Drittel
+      # der Breite, je eine Gasse 8 Reihen noerdlich und suedlich (wenn Platz
+      # ist), mit Querwegen verbunden; jede Haeuserreihe steht noerdlich ihrer
+      # Strasse, die Tuer zeigt auf sie.  Suedlich der Hauptstrasse ein
+      # gepflasterter Platz mit Brunnen, Stand und Wagen am Rand.  In den
+      # Luecken zwischen den Haeusern Hecken, Zaeune und Blumen; Baeume und
+      # Felsen nur am Rand.  Der Kern bleibt frei von Fels- und Waldflecken.
       - def:
           name: village_lay
           access: public
           args: [[ask, ref<WorldFragment>], [lines, list<string>]]
           body:
             - decl: [main_row, i32, { "/": [<.height, 2] }]
-            - decl: [street, list<i32>, [2, main_row, { -: [<.width, 4] }, 1]]
-            - call: [<.fill, lines, street, "=", 0]
-            - call: [<.house_row, ask, lines, street]
-            - decl: [south_row, i32, { +: [main_row, 9] }]
-            - if: [{ lt: [{ +: [south_row, 3] }, <.height] }, true]
+            - decl: [span, i32, { "/": [{ "*": [<.width, 2] }, 3] }]
+            - if: [{ lt: [span, 24] }, true]
               then:
-                - decl: [lane, list<i32>, [4, south_row, { -: [<.width, 8] }, 1]]
-                - call: [<.fill, lines, lane, "=", 0]
-                - call: [<.path_to_middle, lines, { +: [{ "/": [<.width, 2] }, 3] }, south_row]
-                - call: [<.house_row, ask, lines, lane]
-            # Platz suedlich der Hauptstrasse: Brunnen, Wegweiser, Stand, Wagen.
-            - decl: [square, list<i32>, [{ -: [{ "/": [<.width, 2] }, 6] }, { +: [main_row, 1] }, { +: [{ "/": [<.width, 2] }, 6] }, { +: [main_row, 4] }]]
-            - decl: [middle, list<string>, ["deco_well", "deco_signpost", "potion_tent", "deco_wagon", "deco_barrels", "deco_crates", "deco_sack", "deco_statue"]]
+                - set: [span, { -: [<.width, 4] }]
+            - decl: [left, i32, { "/": [{ -: [<.width, span] }, 2] }]
+            - decl: [mid, i32, { "/": [<.width, 2] }]
+            - decl: [north_row, i32, { -: [main_row, 8] }]
+            - decl: [south_row, i32, { +: [main_row, 8] }]
+            - decl: [has_north, bool, { ge: [{ -: [north_row, 6] }, 1] }]
+            - decl: [has_south, bool, { lt: [{ +: [south_row, 2] }, <.height] }]
+            - decl: [top, i32, { -: [main_row, 6] }]
+            - if: [{ eq: [has_north, true] }, true]
+              then:
+                - set: [top, { -: [north_row, 6] }]
+            - decl: [bottom, i32, { +: [main_row, 5] }]
+            - if: [{ eq: [has_south, true] }, true]
+              then:
+                - set: [bottom, { +: [south_row, 2] }]
+            - decl: [core_rect, list<i32>, [{ -: [left, 2] }, top, { +: [span, 4] }, { -: [bottom, top] }]]
+            - call: [<.core_set, lines, core_rect]
+            # Strassen und Querwege zuerst: Haeuser stehen nur auf Gras.
+            - decl: [street, list<i32>, [left, main_row, span, 1]]
+            - call: [<.fill, lines, street, "=", 0]
+            - decl: [lane_n, list<i32>, [{ +: [left, 3] }, north_row, { -: [span, 6] }, 1]]
+            - decl: [lane_s, list<i32>, [{ +: [left, 3] }, south_row, { -: [span, 6] }, 1]]
+            - if: [{ eq: [has_north, true] }, true]
+              then:
+                - call: [<.fill, lines, lane_n, "=", 0]
+                - decl: [cross_n, list<i32>, [{ +: [mid, 5] }, north_row, 1, { -: [main_row, north_row] }]]
+                - call: [<.fill, lines, cross_n, "=", 0]
+            - if: [{ eq: [has_south, true] }, true]
+              then:
+                - call: [<.fill, lines, lane_s, "=", 0]
+                - decl: [cross_s, list<i32>, [{ -: [mid, 6] }, main_row, 1, { -: [south_row, main_row] }]]
+                - call: [<.fill, lines, cross_s, "=", 0]
+            # Platz: 7 x 2 gepflastert, Brunnen in der Mitte.
+            - decl: [plaza, list<i32>, [{ -: [mid, 3] }, { +: [main_row, 1] }, 7, 2]]
+            - call: [<.fill, lines, plaza, "=", 0]
+            - call: [<.place, ask, "deco_well", { -: [mid, 1] }, { +: [main_row, 1] }]
+            - call: [<.house_row, ask, lines, street]
+            - if: [{ eq: [has_north, true] }, true]
+              then:
+                - call: [<.house_row, ask, lines, lane_n]
+            - if: [{ eq: [has_south, true] }, true]
+              then:
+                - call: [<.house_row, ask, lines, lane_s]
+            # Rund um den Platz: Wegweiser, Stand, Wagen, Faesser, Kisten, Statue.
+            - decl: [ring, list<i32>, [{ -: [mid, 8] }, { +: [main_row, 1] }, { +: [mid, 8] }, { +: [main_row, 4] }]]
+            - decl: [middle, list<string>, ["deco_signpost", "potion_tent", "deco_wagon", "deco_barrels", "deco_crates", "deco_sack", "deco_statue", "deco_anvil"]]
             - decl: [m_idx, i32, 0]
             - while:
                 condition: { lt: [m_idx, middle.len] }
                 body:
-                  - call: [<.scatter, ask, lines, { at: [middle, m_idx] }, square, "."]
+                  - call: [<.scatter, ask, lines, { at: [middle, m_idx] }, ring, "."]
                   - set: [m_idx, { +: [m_idx, 1] }]
-            # Laternen an der Hauptstrasse, alle 7 Kacheln auf der Suedseite.
-            - decl: [lamp_x, i32, 4]
+            # Laternen an der Hauptstrasse, alle 6 Kacheln auf der Suedseite.
+            - decl: [lamp_x, i32, { +: [left, 1] }]
             - while:
-                condition: { lt: [lamp_x, { -: [<.width, 4] }] }
+                condition: { lt: [lamp_x, { +: [left, span] }] }
                 body:
                   - decl: [spot, list<i32>, [lamp_x, { +: [main_row, 1] }, 1, 1]]
                   - if: [{ call: [<.free, ask, lines, spot, ".", 1] }, true]
                     then:
                       - call: [<.place, ask, "deco_lantern", lamp_x, { +: [main_row, 1] }]
-                  - set: [lamp_x, { +: [lamp_x, 7] }]
-            # Ueberall: Blumen, Bueschen, Hecken, Baeume, Felsen.
+                  - set: [lamp_x, { +: [lamp_x, 6] }]
+            # Im Ort nur Kleines; Baeume und Felsen am Rand ausserhalb des Kerns.
+            - decl: [inside, list<i32>, [{ at: [<.core, 0] }, { at: [<.core, 1] }, { +: [{ at: [<.core, 0] }, { at: [<.core, 2] }] }, { +: [{ at: [<.core, 1] }, { at: [<.core, 3] }] }]]
+            - decl: [small, list<string>, ["deco_flower_a", "deco_flower_b", "deco_flower_c", "deco_flower_d", "deco_bush"]]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, { "*": [small.len, 2] }] }
+                body:
+                  - call: [<.scatter, ask, lines, { at: [small, { "%": [s_idx, small.len] }] }, inside, "."]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - set: [<.avoid_core, true]
             - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 2] }, { -: [<.height, 2] }]]
-            - decl: [green, list<string>, ["deco_flower_a", "deco_flower_b", "deco_flower_c", "deco_flower_d", "deco_bush", "deco_hedge", "deco_tree_red", "deco_pine", "deco_pine_big", "deco_tree_dead", "deco_rocks", "deco_fence"]]
-            - decl: [plants, i32, { "*": [green.len, 2] }]
+            - decl: [green, list<string>, ["deco_tree_red", "deco_pine", "deco_pine_big", "deco_tree_dead", "deco_rocks", "deco_hedge", "deco_bush", "deco_pine"]]
             - decl: [g_idx, i32, 0]
             - while:
-                condition: { lt: [g_idx, plants] }
+                condition: { lt: [g_idx, { "*": [green.len, 2] }] }
                 body:
                   - call: [<.scatter, ask, lines, { at: [green, { "%": [g_idx, green.len] }] }, anywhere, "."]
                   - set: [g_idx, { +: [g_idx, 1] }]
+            - set: [<.avoid_core, false]
             - call: [ask.zone.zone_tags.push, "village"]
 
       # Haeuser von West nach Ost noerdlich der Strasse `street` [x, y, breite,
       # 1]: die unterste Reihe der Grundflaeche liegt direkt ueber der Strasse,
       # jedes Haus ganz innerhalb ihrer Breite, die Tuerkachel (aus dem
-      # Katalog) zeigt auf sie.
+      # Katalog) zeigt auf sie.  Danach kommen in die Luecken an der Strasse
+      # Hecke oder Zaun (2 Kacheln) bzw. Blumen oder Busch (1 Kachel).
       - def:
           name: house_row
           access: public
@@ -627,6 +743,8 @@
             - decl: [row, i32, { at: [street, 1] }]
             - decl: [right, i32, { +: [{ at: [street, 0] }, { at: [street, 2] }] }]
             - decl: [column, i32, { at: [street, 0] }]
+            - decl: [gaps, list<i32>]
+            - decl: [last_end, i32, -1]
             - while:
                 condition: { lt: [column, right] }
                 body:
@@ -637,14 +755,37 @@
                   - decl: [image_top, i32, { -: [row, { at: [size, 2] }] }]
                   - if: [{ and: [{ ge: [image_top, 0] }, { le: [{ +: [column, { at: [size, 0] }] }, right] }, { call: [<.free, ask, lines, rect, ".", 1] }] }, true]
                     then:
+                      - if: [{ ge: [last_end, 0] }, true]
+                        then:
+                          - call: [gaps.push, last_end]
+                          - call: [gaps.push, { -: [column, last_end] }]
                       - decl: [spot, i32, { call: [<.place, ask, kind, column, top] }]
                       - decl: [home, MapObject, { at: [ask.map.objects, spot] }]
                       - set: [home.door_dx, { call: [village.door_column, kind] }]
                       - set: [home.door_dy, { -: [{ at: [size, 1] }, 1] }]
                       - idx: [ask.map.objects, spot, home]
+                      - set: [last_end, { +: [column, { at: [size, 0] }] }]
                       - set: [column, { +: [column, { +: [{ at: [size, 0] }, { +: [1, { call: [<.chance, 2] }] }] }] }]
                     else:
                       - set: [column, { +: [column, 1] }]
+            - decl: [small, list<string>, ["deco_flower_a", "deco_flower_b", "deco_flower_c", "deco_bush"]]
+            - decl: [wide, list<string>, ["deco_hedge", "deco_fence"]]
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, gaps.len] }
+                body:
+                  - decl: [gap_x, i32, { at: [gaps, g_idx] }]
+                  - decl: [gap_w, i32, { at: [gaps, { +: [g_idx, 1] }] }]
+                  - decl: [pick, string, { at: [small, { call: [<.chance, small.len] }] }]
+                  - if: [{ ge: [gap_w, 2] }, true]
+                    then:
+                      - set: [pick, { at: [wide, { call: [<.chance, wide.len] }] }]
+                  - decl: [garden, list<i32>, { call: [<.footprint, pick] }]
+                  - decl: [g_rect, list<i32>, [gap_x, { -: [row, 1] }, { at: [garden, 0] }, 1]]
+                  - if: [{ call: [<.free, ask, lines, g_rect, ".", 0] }, true]
+                    then:
+                      - call: [<.place, ask, pick, gap_x, { -: [row, 1] }]
+                  - set: [g_idx, { +: [g_idx, 2] }]
 
       # Mine: Stolleneingang mit Gleis oben, Weg zur Mitte, davor der
       # Arbeitsplatz mit Loren, Kisten, Fass, Winde, Zelt und Erz; Felsen und
@@ -657,7 +798,20 @@
             - decl: [gate_x, i32, { +: [{ -: [{ "/": [<.width, 2] }, 8] }, { call: [<.chance, 4] }] }]
             - decl: [gate_y, i32, 3]
             - decl: [size, list<i32>, { call: [<.footprint, "mine_tunnel_track"] }]
-            - decl: [yard, list<i32>, [{ -: [gate_x, 2] }, 1, { +: [{ at: [size, 0] }, 4] }, 5]]
+            - decl: [yard, list<i32>, [{ -: [gate_x, 2] }, gate_y, { +: [{ at: [size, 0] }, 4] }, 3]]
+            - decl: [core_rect, list<i32>, [{ -: [gate_x, 7] }, 0, { +: [{ at: [size, 0] }, 14] }, { "/": [<.height, 2] }]]
+            - call: [<.core_set, lines, core_rect]
+            # Felsband am Nordrand: der Stollen ist in den Berg geschlagen.
+            # Je Spalte 2 bis 4 Reihen Fels, Wege bleiben.
+            - decl: [band_x, i32, 0]
+            - while:
+                condition: { lt: [band_x, <.width] }
+                body:
+                  - decl: [band, list<i32>, [band_x, 0, 1, { +: [2, { call: [<.chance, 3] }] }]]
+                  - call: [<.fill, lines, band, "#", 1]
+                  - set: [band_x, { +: [band_x, 1] }]
+            - decl: [behind, list<i32>, [{ -: [gate_x, 1] }, 0, { +: [{ at: [size, 0] }, 2] }, gate_y]]
+            - call: [<.fill, lines, behind, "#", 1]
             - call: [<.fill, lines, yard, ".", 1]
             - call: [<.place, ask, "mine_tunnel_track", gate_x, gate_y]
             - call: [<.path_to_middle, lines, { +: [gate_x, 1] }, { +: [gate_y, { at: [size, 1] }] }]
@@ -670,8 +824,8 @@
                 body:
                   - call: [<.scatter, ask, lines, { at: [gear, g_idx] }, work, "."]
                   - set: [g_idx, { +: [g_idx, 1] }]
-            # Felsen, Erz und Kristalle in der ganzen Zone.
-            - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 3] }, { -: [<.height, 2] }]]
+            # Felsen, Erz und Kristalle in der oberen Haelfte, nahe am Berg.
+            - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 3] }, { +: [{ "/": [<.height, 2] }, 3] }]]
             - decl: [stone, list<string>, ["mine_crystal_rock_a", "mine_crystal_rock_b", "mine_crystal_rock_c", "mine_ore_gold_vein", "mine_ore_blue", "mine_ore_gold", "mine_ore_rock", "mine_rock_b", "mine_rock_c", "mine_stalagmites_a", "mine_stalagmites_b", "mine_stalagmite_a", "mine_rock_mossy_a", "mine_rock_mossy_c", "mine_crystal_cluster"]]
             - decl: [rocks, i32, { "*": [stone.len, 2] }]
             - decl: [s_idx, i32, 0]
@@ -685,6 +839,9 @@
       # Gelaende ohne Siedlung: ein paar Teile aus dem Klippen-Sheet je
       # Bodenart (Huegel: Klippen und Felsen, Wald: Baeume und Bluehendes,
       # Sumpf: tote Baeume, Knochen, Graeber).  `count` je Flaecheneinheit.
+      # Huegel: die Haelfte davon sind Klippen und Hoehlenmuender an der
+      # Suedkante der Felsflaechen (edge_place), so dass die Felsen wie
+      # Hochflaechen mit Felswand aussehen statt einzelner Saeulen im Gras.
       - def:
           name: wild_lay
           access: public
@@ -692,19 +849,55 @@
           args: [[ask, ref<WorldFragment>], [lines, list<string>], [terrain, string], [count, i32]]
           body:
             - decl: [pool, list<string>, ["coast_tree_red_big", "coast_tree_purple", "coast_tree_fruit", "coast_pine_tall", "coast_bush_berry", "coast_bush_blue", "coast_bush_violet", "coast_flowers_red", "coast_flowers_pink", "coast_flowers_mixed", "coast_grass_tall", "coast_heather", "coast_boulder_b", "coast_rocks_mossy"]]
+            - decl: [loose, i32, count]
             - if: [{ eq: [terrain, "hills"] }, true]
               then:
-                - set: [pool, ["coast_cliff_corner", "coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_c", "coast_cliff_flowers", "coast_cliff_vines", "coast_cliff_small", "coast_cliff_peninsula", "coast_boulder_a", "coast_boulder_c", "coast_boulder_d", "coast_boulder_f", "coast_rocks_mossy", "coast_grass_golden", "coast_ruin_arch", "coast_ruin_pillars", "coast_cave_mouth"]]
+                - set: [pool, ["coast_boulder_a", "coast_boulder_c", "coast_boulder_d", "coast_boulder_f", "coast_rocks_mossy", "coast_grass_golden", "coast_ruin_arch", "coast_ruin_pillars", "coast_heather", "coast_grass_tall"]]
+                - decl: [walls, list<string>, ["coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_c", "coast_cliff_d", "coast_cliff_e", "coast_cliff_flowers", "coast_cliff_vines", "coast_cliff_small", "coast_cliff_corner", "coast_cave_mouth"]]
+                - decl: [edges, i32, { "*": [count, 2] }]
+                - decl: [e_idx, i32, 0]
+                - while:
+                    condition: { lt: [e_idx, edges] }
+                    body:
+                      - call: [<.edge_place, ask, lines, { at: [walls, { call: [<.chance, walls.len] }] }]
+                      - set: [e_idx, { +: [e_idx, 1] }]
             - if: [{ eq: [terrain, "swamp"] }, true]
               then:
                 - set: [pool, ["coast_tree_gnarled", "coast_tree_gnarled", "coast_bones", "coast_skull", "coast_grave_a", "coast_grave_b", "coast_grave_cross", "coast_heather", "coast_grass_tuft", "coast_grass_lavender", "coast_statue_hooded", "coast_ruin_gate", "coast_boulder_small", "coast_fence_b"]]
             - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 4] }, { -: [<.height, 3] }]]
             - decl: [w_idx, i32, 0]
             - while:
-                condition: { lt: [w_idx, count] }
+                condition: { lt: [w_idx, loose] }
                 body:
                   - call: [<.scatter, ask, lines, { at: [pool, { call: [<.chance, pool.len] }] }, anywhere, "."]
                   - set: [w_idx, { +: [w_idx, 1] }]
+
+      # Teil `kind` an die Suedkante einer Felsflaeche: die Grundflaeche liegt
+      # ganz auf Fels ("#"), die Reihe darunter ist Gras ("."), kein Objekt
+      # daneben.  Bis zu 60 Versuche; true = gestellt.
+      - def:
+          name: edge_place
+          access: public
+          args: [[ask, ref<WorldFragment>], [lines, list<string>], [kind, string]]
+          return: bool
+          body:
+            - decl: [size, list<i32>, { call: [<.footprint, kind] }]
+            - decl: [wide, i32, { at: [size, 0] }]
+            - decl: [high, i32, { at: [size, 1] }]
+            - decl: [attempt, i32, 0]
+            - while:
+                condition: { lt: [attempt, 60] }
+                body:
+                  - set: [attempt, { +: [attempt, 1] }]
+                  - decl: [column, i32, { +: [1, { call: [<.chance, { -: [<.width, { +: [wide, 1] }] }] }] }]
+                  - decl: [row, i32, { +: [1, { call: [<.chance, { -: [<.height, { +: [high, 2] }] }] }] }]
+                  - decl: [rect, list<i32>, [column, row, wide, high]]
+                  - decl: [below, list<i32>, [column, { +: [row, high] }, wide, 1]]
+                  - if: [{ and: [{ ge: [{ -: [{ +: [row, high] }, { at: [size, 2] }] }, 0] }, { call: [<.free, ask, lines, rect, "#", 1] }, { call: [<.free, ask, lines, below, ".", 0] }] }, true]
+                    then:
+                      - call: [<.place, ask, kind, column, row]
+                      - return: true
+            - return: false
 
       # Thronsaal 16 x 10: Waende aus "|", Ausgang unten in der Mitte, Thron
       # oben, ein Teppich-Weg dorthin, Tafeln, Regale, Kerzen, eine Truhe.

@@ -260,3 +260,29 @@ Seit dem Häuser-Sheet gibt es neue Hausbilder ohne PixelLab:
   Wald Bäume, Büsche, Blumen; Sumpf knorrige Bäume, Knochen, Gräber, Statue.
 - Tests: `test_prop_catalog`, Mine und `wild_lay` in `test_settlement_builder`,
   UI `test_mine_walk` (`logs/ui/mine_*.png`).
+
+## Erste Qualitätsrunde mit dem Landschafts-CLI (18.12.2026)
+
+Bewertet mit `src/tools/landscape_main.aiml` (`doc/spec/landscape_cli.md`):
+
+- **Siedlungskern:** `SettlementBuilder.core` ist das Rechteck des Orts.
+  `core_set` macht dort Fels, Sumpfwasser und Dichtwald zu Gras, und der
+  `ZoneGenerator` setzt dort keine Zufallsbäume.  Dorf, Burg und Mine setzen
+  einen Kern, der Hafen nicht (sein Meer bleibt).
+- **Dorf kompakt:** Hauptstraße über zwei Drittel der Breite, je eine Gasse 8
+  Reihen nördlich und südlich (wenn Platz ist), mit Querwegen verbunden; drei
+  Häuserreihen mit Tür zur Straße.  Südlich der Hauptstraße ein gepflasterter
+  Platz (7 × 2) mit Brunnen, Wegweiser, Stand, Wagen und Fässern ringsum.  In
+  den Lücken zwischen den Häusern Hecke oder Zaun (2 Kacheln) bzw. Blumen oder
+  Busch (1 Kachel).  Bäume und Felsen nur außerhalb des Kerns
+  (`avoid_core`).
+- **Klippen an Felskanten:** In Hügelzonen stellt `edge_place` Klippen und
+  Höhlenmünder an die Südkante der Felsflächen (Grundfläche auf Fels, Reihe
+  darunter Gras), statt sie einzeln ins Gras zu setzen.
+- **Mine im Berg:** Felsband am Nordrand (2 bis 4 Reihen), der Stollen sitzt
+  davor; Erz und Kristalle nur in der oberen Hälfte.
+- **Tests:** `test_settlement_builder` prüft im Dorfkern: kein Fels, Wasser
+  oder Dichtwald, keine Zufallsbäume, mindestens 8 Häuser.
+
+Offen: Häuser einer Reihe stehen noch sehr gleichmäßig; Gärten hinter den
+Häusern, Felder am Dorfrand; Hafen und Burg nutzen den Rest der Zone noch nicht.
