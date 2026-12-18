@@ -1,0 +1,14 @@
+- import: "src/shared/craft/craft_recipe.aiml"
+
+- model:
+    name: CraftRequest
+    fields:
+      - [recipe, CraftRecipe]
+      - [skill, CraftSkillSpec]
+      - [inputs, list<CraftIngredient>]
+
+- model:
+    name: CraftResult
+    fields:
+      - [success, bool]
+      - [outputs, list<CraftIngredient>]
