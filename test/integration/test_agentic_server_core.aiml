@@ -17,4 +17,8 @@
         then: [{ return: 2 }]
       - if: [{ neq: [server.claude.state, 0] }, true]
         then: [{ return: 3 }]
+      - decl: [placement, AssetPlacementBook, { call: [server.asset_placement.load] }]
+      - if: [{ neq: [placement.version, 1] }, true]
+        then: [{ return: 4 }]
       - return: 0
+
