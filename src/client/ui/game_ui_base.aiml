@@ -1,0 +1,628 @@
+# GameUiBase: Zustand der Spieloberflaeche (alle Mitglieder) und die
+# Grundbausteine, die GameUi (game_ui.aiml) benutzt: Speichern, Werte
+# anzeigen, Taten und Belohnungen, Quest-Ereignisse, Zonenwechsel.
+# Abgeteilt, weil game_ui.aiml an die Dateigrenze (1499 Zeilen) stiess;
+# GameUi erbt alles (spec/19, extends).
+#
+# GameUi: haelt alle Bildschirme zusammen und schaltet zwischen ihnen.
+#
+# Zustand 0: Charaktererstellung.  Zustand 1: im Spiel, HUD sichtbar; Beutel,
+# Held und Karte oeffnen je ein Fenster (nochmal tippen oder X schliesst),
+# Reden oeffnet das Conversation mit dem NPC am Place (GameStory: Templates,
+# QuestBook, Validator).  Nichts davon haelt das Spiel an: die Fenster
+# nehmen nur in ihrer Flaeche die Eingaben (set_input_blocking), Kampfanzeige,
+# Angriffsladung und Meldungen laufen weiter (Regel in doc/spec/ui_style.md).
+#
+# Daten (Character, Werte, Inventory, Zonen) kommen von aussen: aus DemoData
+# und vom Server (GameApi ueber `story.link`, heute im selben Prozess).
+
+- import: "src/client/ui/ui_start.aiml"
+- import: "src/client/ui/character_creation.aiml"
+- import: "src/client/ui/character_choice.aiml"
+- import: "src/client/ui/hud.aiml"
+- import: "src/client/ui/inventory_view.aiml"
+- import: "src/client/ui/character_sheet.aiml"
+- import: "src/client/ui/game_menu.aiml"
+- import: "src/client/ui/dialog_box.aiml"
+- import: "src/client/ui/zone_map.aiml"
+- import: "src/client/ui/quest_log.aiml"
+- import: "src/client/ui/combat_display.aiml"
+- import: "src/client/world/zone_travel.aiml"
+- import: "src/client/world/quest_world.aiml"
+- import: "src/client/world/game_storage.aiml"
+- import: "src/client/ui/control_pad.aiml"
+- import: "src/client/story/game_story.aiml"
+- import: "src/client/ui/trade_window.aiml"
+- import: "src/shared/player/attribute_table.aiml"
+- import: "src/shared/player/social_rules.aiml"
+- import: "src/client/ui/attribute_points.aiml"
+- import: "src/client/world/special_places.aiml"
+- import: "src/client/ui/skill_sheet.aiml"
+- import: "src/client/world/way_marks.aiml"
+- import: "src/client/ui/waystone_window.aiml"
+- import: "src/client/ui/sky_drum_window.aiml"
+- import: "src/client/world/world_events.aiml"
+
+- class:
+    name: GameUiBase
+    members:
+      - [start,      ptr<UiStart>, null, { access: public }]
+      - [painter,      ptr<FramePainter>, null, { access: public }]
+      - [symbols,    ptr<PixelSymbols>, null, { access: public }]
+      - [creation, ptr<CharacterCreation>, null, { access: public }]
+      - [hud,        ptr<Hud>, null, { access: public }]
+      - [inventory_window, ptr<InventoryView>, null, { access: public }]
+      - [sheet,      ptr<CharacterSheet>, null, { access: public }]
+      - [menu,      ptr<GameMenu>, null, { access: public }]
+      - [dialog,     ptr<DialogBox>, null, { access: public }]
+      - [map,      ptr<ZoneMap>, null, { access: public }]
+      - [quest_log,   ptr<QuestLog>, null, { access: public }]
+      - [choice,       ptr<CharacterChoice>, null, { access: public }]
+      - [slots,      list<string>, null, { access: public }]
+      - [combat,      ptr<CombatDisplay>, null, { access: public }]
+      - [charge,     ptr<AttackCharge>, null, { access: public }]
+      - [field,       ptr<CombatField>, null, { access: public }]
+      - [hero_combat, ptr<HeroCombat>, null, { access: public }]
+      - [hero_flash, f32, 0.0, { access: public }]
+      - [quest_world, ptr<QuestWorld>, null, { access: public }]
+      - [inventory,   ptr<Inventory>, null, { access: public }]
+      - [hero,       Character, null, { access: public }]
+      - [stats,      CharacterStats, null, { access: public }]
+      - [zones,      list<Zone>, null, { access: public }]
+      - [state,    i32, 0, { access: public }]
+      - [open,      i32, -1, { access: public }]
+      - [last_roll, i32, -1, { access: public }]
+      - [dialog_step, i32, 0, { access: public }]
+      - [world,       ptr<WorldScene>, null, { access: public }]
+      - [travel,      ptr<ZoneTravel>, null, { access: public }]
+      - [store,   ptr<GameStorage>, null, { access: public }]
+      - [storage_clock, f32, 0.0, { access: public }]
+      - [remembered_x,  i32, -1, { access: public }]
+      - [remembered_y,  i32, -1, { access: public }]
+      - [pad,        ptr<ControlPad>, null, { access: public }]
+      - [story,      ptr<GameStory>, null, { access: public }]
+      - [place_prior, string, "", { access: public }]
+      # Spielzeit in ms fuer KI und Server (Zeitlimit, Wartezeiten)
+      - [ai_clock_ms, i32, 0, { access: public }]
+      # Handel und Sonderorte (Nikolai, 13.12.2026)
+      - [trade,     ptr<TradeLogic>, null, { access: public }]
+      - [trade_window, ptr<TradeWindow>, null, { access: public }]
+      - [special,     ptr<SpecialPlaces>, null, { access: public }]
+      # Index der Antwort "Lass uns handeln." im Dialog, -1 = keine
+      - [trade_answer, i32, -1, { access: public }]
+      - [gold_shown, i32, -1, { access: public }]
+      # NPC, neben dem der Held zuletzt stand (Gruss), und angetippter NPC
+      - [npc_greeted, string, "", { access: public }]
+      - [npc_target,   string, "", { access: public }]
+      # attributes: start values, growth through deeds, effects among people
+      - [attributes, ptr<AttributeRules>, null, { access: public }]
+      - [social,     ptr<SocialRules>, null, { access: public }]
+      # second step of character creation: 5 free points
+      - [points,     ptr<AttributePoints>, null, { access: public }]
+      # skills: insights, lore items, the AI writing them; focus sliders (SKILLS)
+      - [skill_play,  ptr<SkillPlay>, null, { access: public }]
+      - [skill_sheet, ptr<SkillSheet>, null, { access: public }]
+      # quest arrow at the hero, portal labels (WayMarks)
+      - [way,        ptr<WayMarks>, null, { access: public }]
+      - [waystone,   ptr<WaystoneWindow>, null, { access: public }]
+      - [drum,       ptr<SkyDrum>, null, { access: public }]
+      # village raids, guild battles, the guild window (WorldEvents)
+      - [events,     ptr<WorldEvents>, null, { access: public }]
+    methods:
+      # Haendler-Waren aus der Weltbibel, Sonderorte, KI-Zonenplaene.
+      # The hero's attributes among people: prices at the merchant, how NPCs
+      # take them in AI dialogs, quest reward gold (SocialRules).
+      - def:
+          name: social_apply
+          access: public
+          body:
+            - if: [{ eq: [<.social, null] }, true]
+              then:
+                - return: null
+            - if: [{ neq: [<.trade, null] }, true]
+              then:
+                - set: [<.trade.buy_percent, { -: [{ call: [<.social.buy_percent, <.stats] }, { call: [<.skill_play.effect, "trade.price"] }] }]
+                - set: [<.trade.sell_percent, { +: [{ call: [<.social.sell_percent, <.stats] }, { call: [<.skill_play.effect, "trade.price"] }] }]
+            - set: [<.story.conversation.social_line, { call: [<.social.context_line, <.stats] }]
+            - set: [<.story.conversation.reward_share, { +: [{ call: [<.social.percent, { call: [<.social.persuasion, <.stats] }, <.social.npc, <.social.reward_spread] }, { call: [<.skill_play.effect, "persuasion"] }] }]
+
+      # A deed trains attributes (AttributeRules, `deeds:` in the world
+      # bible); what rose is reported.
+      - def:
+          name: deed
+          access: public
+          args: [[action, string]]
+          body:
+            - if: [{ eq: [<.attributes, null] }, true]
+              then:
+                - return: null
+            - decl: [risen, list<string>, { call: [<.skill_play.practice, <.attributes, <.stats, action] }]
+            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+            - decl: [said, string, { call: [table.risen_text, <.stats, risen, "Practice pays off"] }]
+            - if: [{ gt: [said.len, 0] }, true]
+              then:
+                - call: [<.hud.report, said]
+            - call: [<.skill_say, { call: [<.skill_play.deed, action, <.stats, <.hero.race] }]
+
+      # A line from the skills (insight, lore found, new skill) for the HUD;
+      # whatever changed is saved right away.
+      - def:
+          name: skill_say
+          access: public
+          args: [[text, string]]
+          body:
+            - if: [{ gt: [text.len, 0] }, true]
+              then:
+                - call: [<.hud.report, text]
+                - call: [<.stat_show]
+                - call: [<.progress_remember]
+
+      - def:
+          name: trade_build
+          access: public
+          body:
+            - set: [<.trade, { new: TradeLogic }]
+            - call: [<.trade.load_default]
+            - set: [<.trade_window, { new: TradeWindow }]
+            - call: [<.trade_window.build, <.painter, <.symbols]
+            - set: [<.trade_window.trade, <.trade]
+            - set: [<.trade_window.inv, <.inventory]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.trade.goods.len] }
+                body:
+                  - call: [<.trade_window.things.push, { call: [<.story.templates.item, { at: [<.trade.goods, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [<.special, { new: SpecialPlaces }]
+            - call: [<.special.puzzle_setup, <.story.ai_client]
+            - set: [<.quest_world.puzzles, <.special.puzzles]
+            - set: [<.travel.ai_client, <.story.ai_client]
+            - set: [<.travel.link, <.story.link]
+            - set: [<.travel.ai_enabled, true]
+
+      # Nach dem Laden der Voelker (race_add) aufrufen.
+      - def:
+          name: creation_show
+          access: public
+          body:
+            - call: [<.creation.build, <.painter, <.start.layout]
+
+      - def:
+          name: zone_name
+          access: public
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.zones.len] }
+                body:
+                  - decl: [zone, Zone, { at: [<.zones, idx] }]
+                  - if: [{ eq: [zone.zone_id, <.hero.zone_id] }, true]
+                    then:
+                      - return: zone.name
+                  - set: [idx, { +: [idx, 1] }]
+            # geladen, aber noch nicht in der Zonenliste: der Name aus dem Fragment
+            - if: [{ and: [{ eq: [<.world.fragment.zone.zone_id, <.hero.zone_id] }, { gt: [<.hero.zone_id.len, 0] }] }, true]
+              then:
+                - return: "${<.world.fragment.zone.name}"
+            - return: "Unknown"
+
+      # Position (klein, oft) schreiben.  Drinnen zaehlt der Platz vor der Tuer.
+      - def:
+          name: progress_save
+          access: public
+          body:
+            - decl: [progress, SaveState]
+            - set: [progress.name, "${<.hero.name}"]
+            - set: [progress.race, "${<.hero.race}"]
+            - set: [progress.zone_id, "${<.world.fragment.zone.zone_id}"]
+            - set: [progress.facing, "${<.world.hero.facing}"]
+            - if: [{ lt: [<.world.place_idx, 0] }, true]
+              then:
+                - set: [progress.column, { call: [<.world.hero.column] }]
+                - set: [progress.row, { call: [<.world.hero.row] }]
+              else:
+                - set: [progress.column, <.world.back_x]
+                - set: [progress.row, <.world.back_y]
+            - set: [<.remembered_x, progress.column]
+            - set: [<.remembered_y, progress.row]
+            - set: [progress.has_inventory, true]
+            - set: [progress.bag, <.inventory.bag]
+            - set: [progress.equipment, <.inventory.equipment]
+            - set: [progress.gold, <.inventory.gold]
+            - set: [progress.has_stats, true]
+            - set: [progress.stats, <.stats]
+            - set: [progress.skills, <.skill_play.state]
+            - set: [progress.waypoints, <.waystone.points]
+            - call: [<.store.progress_write, progress]
+            - call: [<.store.facts_write, <.story.facts.facts]
+
+      # Beutel, Ausruestung und Fakten aus einem gelesenen Stand; ein alter
+      # Stand ohne sie behaelt, was die Demo-Daten eingetragen haben.
+      - def:
+          name: progress_adopt
+          access: public
+          args: [[progress, SaveState]]
+          body:
+            - if: [{ eq: [progress.has_stats, true] }, true]
+              then:
+                - set: [<.stats, progress.stats]
+                - call: [<.attributes.fill_missing, <.stats]
+            - call: [<.skill_play.adopt, progress.skills]
+            - call: [<.waystone.adopt, progress.waypoints]
+            - if: [{ eq: [progress.has_inventory, false] }, true]
+              then:
+                - return: null
+            - set: [<.inventory.bag, progress.bag]
+            - set: [<.inventory.equipment, progress.equipment]
+            - set: [<.inventory.gold, progress.gold]
+            - call: [<.waystone.ensure, <.inventory]
+            # Fakten vom Server (ein alter Stand ist dort schon umgezogen)
+            - decl: [known_facts, list<WorldFact>, { call: [<.store.facts_read] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, known_facts.len] }
+                body:
+                  - decl: [fact, WorldFact, { at: [known_facts, idx] }]
+                  - call: [<.story.facts.set, fact.kind, fact.subject_id, fact.value, fact.zone_id, fact.source]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Nach Reward, Geschenk oder Umruesten sofort schreiben (nur im Spiel).
+      - def:
+          name: progress_remember
+          access: public
+          body:
+            - if: [{ and: [{ eq: [<.state, 1] }, { gt: [<.hero.name.len, 0] }] }, true]
+              then:
+                - call: [<.progress_save]
+
+      # Alles: Zonen und Position.
+      - def:
+          name: save
+          access: public
+          body:
+            - call: [<.travel.remember, <.world.fragment]
+            - call: [<.store.zone_write, <.travel.fragments]
+            - call: [<.progress_save]
+            - call: [<.story.quest_book.write]
+
+      # Im Spiel alle 2 s: Position schreiben, wenn der Held weitergegangen ist.
+      - def:
+          name: storage_tick
+          access: public
+          body:
+            # Frisch gemalte Kachelsaetze legt der Server selbst ab.
+            - set: [<.travel.new_sentence, ""]
+            - set: [<.storage_clock, { +: [<.storage_clock, { call: [engine.dt] }] }]
+            - if: [{ lt: [<.storage_clock, 2.0] }, true]
+              then:
+                - return:
+            - set: [<.storage_clock, 0.0]
+            - decl: [column, i32, { call: [<.world.hero.column] }]
+            - decl: [row, i32, { call: [<.world.hero.row] }]
+            - if: [{ or: [{ neq: [column, <.remembered_x] }, { neq: [row, <.remembered_y] }] }, true]
+              then:
+                - call: [<.progress_save]
+
+      # PixelLab-Schluessel: neu eingegeben -> im Browser-Speicher ablegen,
+      # sonst den gespeicherten nehmen.  Er geht nur mit einem Malauftrag an
+      # den Server (tileset_order), der ihn an api.pixellab.ai weitergibt und
+      # nicht speichert (CLAUDE.md: Schluessel gehoeren dem Spieler).
+      - def:
+          name: key_adopt
+          access: public
+          body:
+            - decl: [new, string, <.creation.key]
+            - if: [{ gt: [new.len, 0] }, true]
+              then:
+                - call: [storage.set, "pixellab_key", new]
+              else:
+                - set: [new, { call: [storage.get, "pixellab_key", ""] }]
+            - set: [<.travel.key, new]
+            - set: [<.travel.reference, { call: [io.read_asset, "grass_reference"] }]
+
+      # Claude-Schluessel: neu eingegeben -> am Geraet ablegen (localStorage),
+      # sonst den gespeicherten nehmen.  Er geht nur mit einem KI-Auftrag an
+      # den Server (ai_submit), der ihn an api.anthropic.com weitergibt und
+      # nicht speichert; nie angezeigt oder geloggt.  "claude_off" = "1"
+      # schaltet die KI-Dialoge ab.
+      - def:
+          name: claude_adopt
+          access: public
+          args: [[new, string]]
+          body:
+            - decl: [key, string, "${new}"]
+            - if: [{ gt: [key.len, 0] }, true]
+              then:
+                - call: [storage.set, "claude_key", key]
+              else:
+                - set: [key, { call: [storage.get, "claude_key", ""] }]
+            - call: [<.story.ai_client.key_set, key]
+            - decl: [off, string, { call: [storage.get, "claude_off", ""] }]
+            - set: [<.story.ai_client.enabled, { neq: [off, "1"] }]
+
+      - def:
+          name: menu_present
+          access: public
+          body:
+            - decl: [has_pixellab, bool, { gt: [<.travel.key.len, 0] }]
+            - call: [<.menu.present, { call: [<.story.ai_client.has_key] }, <.story.ai_client.enabled, has_pixellab, <.world.view.graphics_name]
+
+      # Meldung der Welt auswerten: "@ausgang:<richtung>" startet den
+      # Zonenwechsel, alles andere geht ans HUD.
+      - def:
+          name: world_notice
+          access: public
+          args: [[notice, string]]
+          body:
+            - if: [{ eq: [notice.len, 0] }, true]
+              then:
+                - return:
+            - decl: [text, string, notice]
+            - if: [{ eq: [{ call: [notice.substr, 0, 6] }, "@exit:"] }, true]
+              then:
+                - decl: [seed, i32, { call: [math.random_int, 1, 2000000000] }]
+                - set: [text, { call: [<.travel.break_open, <.world, { call: [notice.substr, 6] }, seed] }]
+            - if: [{ gt: [text.len, 0] }, true]
+              then:
+                - call: [<.hud.report, text]
+            - call: [<.zone_follow]
+
+      # Nach einem Zonenwechsel: Held, Zonenliste und HUD auf die neue Zone.
+      - def:
+          name: zone_follow
+          access: public
+          body:
+            - if: [{ eq: [<.travel.new_zone, 0] }, true]
+              then:
+                - return:
+            - if: [{ eq: [<.travel.waits, 1] }, true]
+              then:
+                - return:
+            - set: [<.travel.new_zone, 0]
+            - decl: [zone, Zone, <.world.fragment.zone]
+            - set: [<.hero.zone_id, "${zone.zone_id}"]
+            - decl: [idx, i32, 0]
+            - decl: [already_there, bool, false]
+            - while:
+                condition: { lt: [idx, <.zones.len] }
+                body:
+                  - decl: [other, Zone, { at: [<.zones, idx] }]
+                  - if: [{ eq: [other.zone_id, zone.zone_id] }, true]
+                    then:
+                      - set: [already_there, true]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [already_there, false] }, true]
+              then:
+                - call: [<.zones.push, zone]
+                - decl: [subjects, list<string>]
+                - call: [subjects.push, "${zone.zone_id}"]
+                - call: [<.story.quest_book.chronicle, "zone_found", zone.zone_id, subjects, "Found ${zone.name}."]
+            - call: [<.hud.fill, <.hero, <.stats, zone.name]
+            - call: [<.story.facts.off_fragment, <.world.fragment]
+            - call: [<.quest_event, "go_to", zone.zone_id]
+            - call: [<.save]
+
+      # Alle bekannten Zonen fuer die Karte: die gemerkten Fragmente (mit den
+      # aktuellen Ausgaengen) und was sonst bekannt ist (Demo, Server).
+      # Nebenbei die Portal-/Gate-Verbindungen fuer die Karte eintragen.
+      - def:
+          name: map_zones
+          access: public
+          return: list<Zone>
+          body:
+            - call: [<.travel.remember, <.world.fragment]
+            - decl: [all, list<Zone>]
+            - decl: [ids, list<string>]
+            - call: [<.map.left_from.clear]
+            - call: [<.map.left_to.clear]
+            - decl: [passages, list<string>, ["portal", "gate"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.travel.fragments.len] }
+                body:
+                  - decl: [ask, WorldFragment, { at: [<.travel.fragments, idx] }]
+                  - call: [all.push, ask.zone]
+                  - call: [ids.push, "${ask.zone.zone_id}"]
+                  # Portale und Tore mit bekanntem Ziel fuer "zum anderen Ende"
+                  - decl: [o_idx, i32, 0]
+                  - while:
+                      condition: { lt: [o_idx, ask.map.objects.len] }
+                      body:
+                        - decl: [obj, MapObject, { at: [ask.map.objects, o_idx] }]
+                        - if: [{ and: [{ call: [passages.contains, obj.kind] }, { gt: [obj.door_target_place_id.len, 0] }] }, true]
+                          then:
+                            - call: [<.map.left_from.push, "${ask.zone.zone_id}"]
+                            - call: [<.map.left_to.push, "${obj.door_target_place_id}"]
+                        - set: [o_idx, { +: [o_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, <.zones.len] }
+                body:
+                  - decl: [zone, Zone, { at: [<.zones, idx] }]
+                  - if: [{ eq: [{ call: [ids.contains, zone.zone_id] }, false] }, true]
+                    then:
+                      - call: [all.push, zone]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: all
+
+      # Bildschirmpunkt (Design-Koordinaten) eines Kartenpunkts.
+      - def:
+          name: up_screen_x
+          access: public
+          args: [[map_x, f32]]
+          return: f32
+          body:
+            - return: { -: [map_x, <.world.view.camera_x] }
+
+      - def:
+          name: up_screen_y
+          access: public
+          args: [[map_y, f32]]
+          return: f32
+          body:
+            - return: { -: [map_y, <.world.view.camera_y] }
+
+      # Skill 2: Heiltrank aus dem Beutel, fuellt alle Vorraete.
+      - def:
+          name: drink
+          access: public
+          body:
+            - if: [{ call: [<.inventory.consume, "healing_potion"] }, true]
+              then:
+                - call: [<.hero_combat.fill_up, <.stats]
+                - call: [<.stat_show]
+                - call: [<.hud.report, "You drink a healing potion. Tastes of mint."]
+                - call: [<.progress_remember]
+              else:
+                - call: [<.hud.report, "No healing potion in the bag."]
+
+      # Gold je nach Stufe; manchmal dazu ein Heiltrank.
+      - def:
+          name: loot
+          access: public
+          args: [[foe, Enemy]]
+          body:
+            - decl: [gold, i32, { call: [<.trade.loot_gold, foe.level] }]
+            - set: [<.inventory.gold, { +: [<.inventory.gold, gold] }]
+            - call: [<.hud.report, "${foe.name} is defeated. +${gold} gold"]
+            - if: [{ lt: [{ call: [math.random_int, 0, 100] }, { +: [25, { "*": [foe.level, 5] }] }] }, true]
+              then:
+                - decl: [full, string, { call: [<.inventory.pick_up, { call: [<.story.templates.item, "healing_potion"] }] }]
+                - if: [{ eq: [full.len, 0] }, true]
+                  then:
+                    - call: [<.hud.report, "${foe.name} is defeated. +${gold} gold and a healing potion"]
+            - call: [<.skill_say, { call: [<.skill_play.loot, foe, <.inventory, <.stats, <.hero.race] }]
+
+      - def:
+          name: stat_show
+          access: public
+          body:
+            - call: [<.hud.fill, <.hero, <.stats, { call: [<.zone_name] }]
+
+      # Held ohnmaechtig: Vorraete voll, wieder auf die Beine nahe der
+      # Kartenmitte, die Enemy lassen kurz von ihm ab.
+      - def:
+          name: faint
+          access: public
+          body:
+            - call: [<.hero_combat.fill_up, <.stats]
+            - decl: [slot, list<i32>, { call: [<.world.free_near, { "/": [<.world.map.width, 2] }, { "/": [<.world.map.height, 2] }] }]
+            - call: [<.world.hero.up_tile, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+            - call: [<.field.retreat, 8.0]
+            - call: [<.hud.report, "Everything goes black. When you wake up, the enemies leave you alone for a moment."]
+            - call: [<.progress_remember]
+
+      - def:
+          name: quest_world_report
+          access: public
+          body:
+            - decl: [texts, list<string>, { call: [<.quest_world.notice_collect] }]
+            - if: [{ gt: [texts.len, 0] }, true]
+              then:
+                - call: [<.hud.report, { call: [texts.join, " "] }]
+
+      # Ereignis fuer das QuestBook (go_to, besiege ...); Reward und
+      # Meldungen gleich ausgeben.
+      - def:
+          name: quest_event
+          access: public
+          args: [[kind, string], [target_id, string]]
+          body:
+            # examine and gather are deeds too (other kinds train nothing)
+            - call: [<.deed, kind]
+            - call: [<.grant_reward, { call: [<.story.quest_book.event, kind, target_id] }]
+            # a defeated enemy may leave what a quest gathers (wolf pelt ...)
+            - if: [{ eq: [kind, "defeat"] }, true]
+              then:
+                - decl: [drop, string, { call: [<.quest_world.drop_for, target_id, <.story.quest_book] }]
+                - if: [{ gt: [drop.len, 0] }, true]
+                  then:
+                    - call: [<.quest_world_report]
+                    - call: [<.quest_event, "gather", drop]
+            - call: [<.quest_notices]
+            - call: [<.story.quest_book.write]
+
+      # Gegenstaende und Gold der Reward in den Beutel.
+      - def:
+          name: grant_reward
+          access: public
+          args: [[done, list<Quest>]]
+          body:
+            - decl: [q_idx, i32, 0]
+            - while:
+                condition: { lt: [q_idx, done.len] }
+                body:
+                  - decl: [quest, Quest, { at: [done, q_idx] }]
+                  - decl: [g_idx, i32, 0]
+                  - while:
+                      condition: { lt: [g_idx, quest.reward.item_ids.len] }
+                      body:
+                        - call: [<.inventory.pick_up, { call: [<.story.templates.item, { at: [quest.reward.item_ids, g_idx] }] }]
+                        - set: [g_idx, { +: [g_idx, 1] }]
+                  - if: [{ gt: [quest.reward.gold, 0] }, true]
+                    then:
+                      - set: [<.inventory.gold, { +: [<.inventory.gold, quest.reward.gold] }]
+                      - call: [<.story.quest_book.notices.push, "+${quest.reward.gold} Gold"]
+                  # attributes: +1 per entry of attribute_ids, then practice
+                  - decl: [a_idx, i32, 0]
+                  - while:
+                      condition: { lt: [a_idx, quest.reward.attribute_ids.len] }
+                      body:
+                        - decl: [field, string, { at: [quest.reward.attribute_ids, a_idx] }]
+                        - if: [{ call: [<.attributes.grant, <.stats, field, 1] }, true]
+                          then:
+                            - decl: [table, ptr<AttributeTable>, { new: AttributeTable }]
+                            - decl: [title, string, { call: [table.title, field] }]
+                            - call: [<.story.quest_book.notices.push, "+1 ${title}"]
+                        - set: [a_idx, { +: [a_idx, 1] }]
+                  - call: [<.deed, "quest_done"]
+                  - set: [q_idx, { +: [q_idx, 1] }]
+            - if: [{ gt: [done.len, 0] }, true]
+              then:
+                - call: [<.progress_remember]
+
+      - def:
+          name: gift_give
+          access: public
+          body:
+            - decl: [ids, list<string>, { call: [<.story.conversation.gift_collect] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, ids.len] }
+                body:
+                  - decl: [thing, Item, { call: [<.story.templates.item, { at: [ids, idx] }] }]
+                  - call: [<.inventory.pick_up, thing]
+                  - call: [<.hud.report, "Received: ${thing.name}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [ids.len, 0] }, true]
+              then:
+                - call: [<.progress_remember]
+
+      # Meldungen des QuestBuchs ans HUD (die letzte bleibt stehen).
+      - def:
+          name: quest_notices
+          access: public
+          body:
+            - decl: [list_of, list<string>, { call: [<.story.quest_book.collect] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, list_of.len] }
+                body:
+                  - call: [<.hud.report, { at: [list_of, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Place betreten zaehlt fuer "go_to".
+      - def:
+          name: check_place
+          access: public
+          body:
+            - decl: [place, string, { call: [<.world.place_id] }]
+            - if: [{ eq: [place, <.place_prior] }, true]
+              then:
+                - return: null
+            - set: [<.place_prior, "${place}"]
+            - if: [{ gt: [place.len, 0] }, true]
+              then:
+                - call: [<.quest_event, "go_to", place]
