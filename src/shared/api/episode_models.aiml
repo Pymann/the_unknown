@@ -1,3 +1,4 @@
+- import: "src/shared/api/text_provider_choice.aiml"
 - import: "src/shared/story/quest.aiml"
 
 - enum:
@@ -12,6 +13,8 @@
       - [zone_id, string]
       - [npc_id, string]
       - [api_key, string]
+      - [provider, TextProviderKind]
+      - [provider_model, string]
 
 - model:
     name: EpisodePollReq
