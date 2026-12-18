@@ -4,11 +4,7 @@
 # Der ZoneGenerator ruft ihn in `build` nach den Wegen und vor dem Glaetten.
 # Er legt Boden und Objekte deterministisch aus dem Seed:
 #
-#   harbor  Ein Drittel der Karte wird Meer (im Sueden, ausser man kommt von
-#           dort, dann im Norden; auf der Meerseite gibt es keinen Ausgang).
-#           Begehbare Stege ("+", Objekte pier_*) ragen ins Wasser, daneben
-#           Ruderboote, draussen Schiffe, manchmal ein Wrack.  Am Kai
-#           Leuchtturm, Kran, Hafenhaus, Marktstaende, Kisten, Netze, Laternen.
+#   harbor  eigener Baumeister: HarborBuilder (harbor_builder.aiml).
 #   castle  Die Burg (castle_keep) steht oben in einer Ecke, abseits der Wege
 #           von den Ausgaengen.  Ihre Tuer fuehrt in den Thronsaal (Place
 #           "castle_hall" mit Innenraum), ein Weg fuehrt von der Tuer zur Mitte,
@@ -20,8 +16,8 @@
 #           Tuerkachel kommt aus dem Katalog (door_dx/door_dy), die Tuer
 #           bleibt zu (has_door false), bis ein Haus einen Innenraum bekommt.
 #           Brunnen, Laternen, Wagen, Fass, Kisten, Blumen und Baeume dazwischen.
-#   mine    Stolleneingang mit Gleis oben, Weg zur Mitte, davor Loren,
-#           Kisten, Winde, Zelt; Erz, Felsen und Kristalle ringsum (PropCatalog).
+#   mine    eigener Baumeister: MineBuilder (mine_builder.aiml), mit
+#           Stollen-Innenraum hinter der Tuer des Eingangs.
 #
 # Ohne Siedlung legt `wild_lay` je Bodenart ein paar Teile aus dem
 # Klippen-Sheet (Klippen auf Huegeln, Graeber im Sumpf, Bluehendes im Wald).
@@ -33,6 +29,7 @@
 - import: "src/shared/world/world_fragment.aiml"
 - import: "src/shared/world/village_catalog.aiml"
 - import: "src/shared/world/prop_catalog.aiml"
+- import: "src/shared/world/tile_joins.aiml"
 
 - class:
     name: SettlementBuilder
@@ -397,163 +394,12 @@
           body:
             - set: [<.core, []]
             - set: [<.avoid_core, false]
-            - if: [{ eq: [kind, "harbor"] }, true]
-              then:
-                - call: [<.harbor_lay, ask, lines, arrival]
             - if: [{ eq: [kind, "castle"] }, true]
               then:
                 - call: [<.castle_lay, ask, lines]
             - if: [{ eq: [kind, "village"] }, true]
               then:
                 - call: [<.village_lay, ask, lines]
-            - if: [{ eq: [kind, "mine"] }, true]
-              then:
-                - call: [<.mine_lay, ask, lines]
-
-      # Hafen: Meer, Stege, Boote, Schiffe, Kai.
-      - def:
-          name: harbor_lay
-          access: public
-          args: [[ask, ref<WorldFragment>], [lines, list<string>], [arrival, string]]
-          body:
-            - set: [<.sea_side, { call: [<.sea_for, arrival] }]
-            - decl: [depth, i32, { "/": [<.height, 3] }]
-            # Meer: [sea_top, sea_end); Kai: band_top .. band_end (7 Reihen)
-            - decl: [sea_top, i32, { -: [<.height, depth] }]
-            - decl: [band_top, i32, { -: [sea_top, 7] }]
-            - decl: [step, i32, 1]
-            - decl: [shore, i32, sea_top]
-            - if: [{ eq: [<.sea_side, "north"] }, true]
-              then:
-                - set: [sea_top, 0]
-                - set: [band_top, depth]
-                - set: [step, -1]
-                - set: [shore, { -: [depth, 1] }]
-            - decl: [sea_rect, list<i32>, [0, sea_top, <.width, depth]]
-            - call: [<.fill, lines, sea_rect, "~", 0]
-            - decl: [band_rect, list<i32>, [0, band_top, <.width, 7]]
-            - call: [<.fill, lines, band_rect, ".", 1]
-            # Kai-Reihe direkt am Wasser
-            - decl: [quay, i32, { -: [shore, step] }]
-            # Stege: 2 bis 3 (breite Zonen 3 bis 4), je 2 bis 3 Abschnitte.
-            - decl: [piers, i32, { +: [2, { call: [<.chance, 2] }, { "/": [<.width, 64] }] }]
-            - decl: [share, i32, { "/": [<.width, piers] }]
-            - decl: [boats, list<string>, ["rowboat", "rowboat_long", "rowboat_oars", "boat_small", "boat_flat", "boat_dinghy"]]
-            - decl: [first_pier, i32, 1]
-            - decl: [p_idx, i32, 0]
-            - while:
-                condition: { lt: [p_idx, piers] }
-                body:
-                  - decl: [pier_x, i32, { +: [{ "*": [p_idx, share] }, 3, { call: [<.chance, { -: [share, 7] }] }] }]
-                  - if: [{ eq: [p_idx, 0] }, true]
-                    then:
-                      - set: [first_pier, pier_x]
-                  - decl: [length, i32, { +: [2, { call: [<.chance, 2] }] }]
-                  - decl: [k_idx, i32, 0]
-                  - while:
-                      condition: { lt: [k_idx, length] }
-                      body:
-                        - decl: [top, i32, { +: [shore, { "*": [k_idx, 2] }] }]
-                        - if: [{ eq: [step, -1] }, true]
-                          then:
-                            - set: [top, { -: [shore, { +: [{ "*": [k_idx, 2] }, 1] }] }]
-                        - decl: [kind, string, "pier_short"]
-                        - if: [{ eq: [{ "%": [{ +: [k_idx, p_idx] }, 2] }, 1] }, true]
-                          then:
-                            - set: [kind, "pier_post"]
-                        - if: [{ eq: [k_idx, { -: [length, 1] }] }, true]
-                          then:
-                            - set: [kind, "pier_rail"]
-                        - decl: [deck, list<i32>, [pier_x, top, 2, 2]]
-                        - call: [<.fill, lines, deck, "+", 0]
-                        - call: [<.place, ask, kind, pier_x, top]
-                        # Boot am Steg (Wasser rechts oder links)
-                        - if: [{ lt: [{ call: [<.chance, 100] }, 55] }, true]
-                          then:
-                            - decl: [boat, string, { at: [boats, { call: [<.chance, boats.len] }] }]
-                            - decl: [size, list<i32>, { call: [<.footprint, boat] }]
-                            - decl: [boat_x, i32, { +: [pier_x, 2] }]
-                            - if: [{ eq: [{ call: [<.chance, 2] }, 1] }, true]
-                              then:
-                                - set: [boat_x, { -: [pier_x, { at: [size, 0] }] }]
-                            - decl: [rect, list<i32>, [boat_x, { +: [top, 1] }, { at: [size, 0] }, 1]]
-                            - if: [{ call: [<.free, ask, lines, rect, "~", 0] }, true]
-                              then:
-                                - call: [<.place, ask, boat, boat_x, { +: [top, 1] }]
-                        - set: [k_idx, { +: [k_idx, 1] }]
-                  - set: [p_idx, { +: [p_idx, 1] }]
-            # Draussen auf dem Meer: Schiffe, selten ein Geisterschiff, manchmal ein Wrack.
-            - decl: [far_top, i32, { +: [shore, 3] }]
-            - decl: [far_end, i32, { -: [<.height, 2] }]
-            - if: [{ eq: [step, -1] }, true]
-              then:
-                - set: [far_top, 1]
-                - set: [far_end, { -: [shore, 3] }]
-            - decl: [sea_area, list<i32>, [1, far_top, { -: [<.width, 7] }, far_end]]
-            - decl: [ships, list<string>, ["ship_cog", "ship_sloop", "ship_galleon", "ship_warship"]]
-            - decl: [s_idx, i32, 0]
-            - while:
-                condition: { lt: [s_idx, { +: [1, { "/": [<.width, 48] }] }] }
-                body:
-                  - decl: [ship, string, { at: [ships, { call: [<.chance, ships.len] }] }]
-                  - if: [{ lt: [{ call: [<.chance, 100] }, 12] }, true]
-                    then:
-                      - set: [ship, "ship_ghost"]
-                  # Das erste Schiff liegt vor dem ersten Steg vor Anker.
-                  - decl: [placed, bool, false]
-                  - if: [{ eq: [s_idx, 0] }, true]
-                    then:
-                      - decl: [near, list<i32>, [{ call: [math.max, 1, { -: [first_pier, 3] }] }, far_top, { +: [first_pier, 4] }, far_end]]
-                      - set: [placed, { call: [<.scatter, ask, lines, ship, near, "~"] }]
-                  - if: [{ eq: [placed, false] }, true]
-                    then:
-                      - call: [<.scatter, ask, lines, ship, sea_area, "~"]
-                  - set: [s_idx, { +: [s_idx, 1] }]
-            - if: [{ lt: [{ call: [<.chance, 100] }, 45] }, true]
-              then:
-                - decl: [wrecks, list<string>, ["wreck_large", "wreck_hull"]]
-                - call: [<.scatter, ask, lines, { at: [wrecks, { call: [<.chance, 2] }] }, sea_area, "~"]
-                - decl: [bits, list<string>, ["wreck_bow", "wreck_mast", "wreck_ribs", "wreck_planks", "wreck_debris", "pier_broken", "pier_wreck"]]
-                - decl: [b_idx, i32, 0]
-                - while:
-                    condition: { lt: [b_idx, 2] }
-                    body:
-                      - decl: [beach, list<i32>, [1, band_top, { -: [<.width, 4] }, { +: [band_top, 6] }]]
-                      - call: [<.scatter, ask, lines, { at: [bits, { call: [<.chance, bits.len] }] }, beach, "."]
-                      - set: [b_idx, { +: [b_idx, 1] }]
-            # Kai: Leuchtturm an einem Ende, Kran am Wasser, dann der Rest.
-            - decl: [tower_x, i32, 1]
-            - if: [{ eq: [{ call: [<.chance, 2] }, 1] }, true]
-              then:
-                - set: [tower_x, { -: [<.width, 3] }]
-            - decl: [tower_rect, list<i32>, [tower_x, quay, 2, 1]]
-            - if: [{ call: [<.free, ask, lines, tower_rect, ".", 1] }, true]
-              then:
-                - call: [<.place, ask, "lighthouse", tower_x, quay]
-            - decl: [crane_area, list<i32>, [2, quay, { -: [<.width, 5] }, { +: [quay, 1] }]]
-            - call: [<.scatter, ask, lines, "harbor_crane", crane_area, "."]
-            - call: [<.scatter, ask, lines, "harbor_hoist", crane_area, "."]
-            - decl: [quay_kinds, list<string>, ["bollards", "bollard", "lamp_post", "bollard", "anchor"]]
-            - decl: [q_idx, i32, 0]
-            - while:
-                condition: { lt: [q_idx, { "/": [<.width, 6] }] }
-                body:
-                  - decl: [quay_area, list<i32>, [1, quay, { -: [<.width, 3] }, { +: [quay, 1] }]]
-                  - call: [<.scatter, ask, lines, { at: [quay_kinds, { call: [<.chance, quay_kinds.len] }] }, quay_area, "."]
-                  - set: [q_idx, { +: [q_idx, 1] }]
-            - decl: [land_top, i32, band_top]
-            - if: [{ eq: [step, -1] }, true]
-              then:
-                - set: [land_top, { +: [band_top, 2] }]
-            - decl: [land, list<i32>, [1, land_top, { -: [<.width, 4] }, { +: [land_top, 4] }]]
-            - decl: [goods, list<string>, ["harbor_house", "fish_stall", "meat_stall", "crate_stack", "barrels", "sacks", "cargo", "fish_rack", "net_fence", "net_posts", "lamp_post", "anchor_banner", "harbor_house", "anchor_gate"]]
-            - decl: [g_idx, i32, 0]
-            - while:
-                condition: { lt: [g_idx, goods.len] }
-                body:
-                  - call: [<.scatter, ask, lines, { at: [goods, g_idx] }, land, "."]
-                  - set: [g_idx, { +: [g_idx, 1] }]
-            - call: [ask.zone.zone_tags.push, "harbor"]
 
       # Burg: Bergfried mit Thronsaal, Vordermauer mit Torhaus, Hof, Uebungsplatz.
       - def:
@@ -787,55 +633,6 @@
                       - call: [<.place, ask, pick, gap_x, { -: [row, 1] }]
                   - set: [g_idx, { +: [g_idx, 2] }]
 
-      # Mine: Stolleneingang mit Gleis oben, Weg zur Mitte, davor der
-      # Arbeitsplatz mit Loren, Kisten, Fass, Winde, Zelt und Erz; Felsen und
-      # Kristalle ringsum.
-      - def:
-          name: mine_lay
-          access: public
-          args: [[ask, ref<WorldFragment>], [lines, list<string>]]
-          body:
-            - decl: [gate_x, i32, { +: [{ -: [{ "/": [<.width, 2] }, 8] }, { call: [<.chance, 4] }] }]
-            - decl: [gate_y, i32, 3]
-            - decl: [size, list<i32>, { call: [<.footprint, "mine_tunnel_track"] }]
-            - decl: [yard, list<i32>, [{ -: [gate_x, 2] }, gate_y, { +: [{ at: [size, 0] }, 4] }, 3]]
-            - decl: [core_rect, list<i32>, [{ -: [gate_x, 7] }, 0, { +: [{ at: [size, 0] }, 14] }, { "/": [<.height, 2] }]]
-            - call: [<.core_set, lines, core_rect]
-            # Felsband am Nordrand: der Stollen ist in den Berg geschlagen.
-            # Je Spalte 2 bis 4 Reihen Fels, Wege bleiben.
-            - decl: [band_x, i32, 0]
-            - while:
-                condition: { lt: [band_x, <.width] }
-                body:
-                  - decl: [band, list<i32>, [band_x, 0, 1, { +: [2, { call: [<.chance, 3] }] }]]
-                  - call: [<.fill, lines, band, "#", 1]
-                  - set: [band_x, { +: [band_x, 1] }]
-            - decl: [behind, list<i32>, [{ -: [gate_x, 1] }, 0, { +: [{ at: [size, 0] }, 2] }, gate_y]]
-            - call: [<.fill, lines, behind, "#", 1]
-            - call: [<.fill, lines, yard, ".", 1]
-            - call: [<.place, ask, "mine_tunnel_track", gate_x, gate_y]
-            - call: [<.path_to_middle, lines, { +: [gate_x, 1] }, { +: [gate_y, { at: [size, 1] }] }]
-            # Arbeitsplatz zwischen Eingang und Mitte.
-            - decl: [work, list<i32>, [{ -: [gate_x, 6] }, { +: [gate_y, 2] }, { +: [gate_x, 10] }, { -: [{ "/": [<.height, 2] }, 1] }]]
-            - decl: [gear, list<string>, ["mine_cart_coal", "mine_cart_gold", "mine_cart_purple", "mine_cart_empty", "mine_crates", "mine_barrels", "mine_ore_crate_sacks", "mine_winch_bucket", "mine_tent", "mine_tent_ore", "mine_table_wide", "mine_banner", "mine_pickaxe", "mine_shovel", "mine_barrel", "mine_crate_small", "mine_scaffold_a"]]
-            - decl: [g_idx, i32, 0]
-            - while:
-                condition: { lt: [g_idx, gear.len] }
-                body:
-                  - call: [<.scatter, ask, lines, { at: [gear, g_idx] }, work, "."]
-                  - set: [g_idx, { +: [g_idx, 1] }]
-            # Felsen, Erz und Kristalle in der oberen Haelfte, nahe am Berg.
-            - decl: [anywhere, list<i32>, [1, 2, { -: [<.width, 3] }, { +: [{ "/": [<.height, 2] }, 3] }]]
-            - decl: [stone, list<string>, ["mine_crystal_rock_a", "mine_crystal_rock_b", "mine_crystal_rock_c", "mine_ore_gold_vein", "mine_ore_blue", "mine_ore_gold", "mine_ore_rock", "mine_rock_b", "mine_rock_c", "mine_stalagmites_a", "mine_stalagmites_b", "mine_stalagmite_a", "mine_rock_mossy_a", "mine_rock_mossy_c", "mine_crystal_cluster"]]
-            - decl: [rocks, i32, { "*": [stone.len, 2] }]
-            - decl: [s_idx, i32, 0]
-            - while:
-                condition: { lt: [s_idx, rocks] }
-                body:
-                  - call: [<.scatter, ask, lines, { at: [stone, { "%": [s_idx, stone.len] }] }, anywhere, "."]
-                  - set: [s_idx, { +: [s_idx, 1] }]
-            - call: [ask.zone.zone_tags.push, "mine"]
-
       # Gelaende ohne Siedlung: ein paar Teile aus dem Klippen-Sheet je
       # Bodenart (Huegel: Klippen und Felsen, Wald: Baeume und Bluehendes,
       # Sumpf: tote Baeume, Knochen, Graeber).  `count` je Flaecheneinheit.
@@ -854,7 +651,8 @@
               then:
                 - set: [pool, ["coast_boulder_a", "coast_boulder_c", "coast_boulder_d", "coast_boulder_f", "coast_rocks_mossy", "coast_grass_golden", "coast_ruin_arch", "coast_ruin_pillars", "coast_heather", "coast_grass_tall"]]
                 - decl: [walls, list<string>, ["coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_c", "coast_cliff_d", "coast_cliff_e", "coast_cliff_flowers", "coast_cliff_vines", "coast_cliff_small", "coast_cliff_corner", "coast_cave_mouth"]]
-                - decl: [edges, i32, { "*": [count, 2] }]
+                - call: [<.ridges, ask, lines, walls]
+                - decl: [edges, i32, count]
                 - decl: [e_idx, i32, 0]
                 - while:
                     condition: { lt: [e_idx, edges] }
@@ -872,9 +670,58 @@
                   - call: [<.scatter, ask, lines, { at: [pool, { call: [<.chance, pool.len] }] }, anywhere, "."]
                   - set: [w_idx, { +: [w_idx, 1] }]
 
+      # Huegel: 1 bis 2 Felsruecken je Flaecheneinheit, 8 bis 15 Kacheln breit,
+      # 3 Reihen tief, mit gerader Suedkante; daran eine Klippenwand aus
+      # passenden Teilen (erstes Teil links, dann edge_chain nach Osten).
+      - def:
+          name: ridges
+          access: public
+          args: [[ask, ref<WorldFragment>], [lines, list<string>], [walls, list<string>]]
+          body:
+            - decl: [area, i32, { "/": [{ "*": [<.width, <.height] }, 300] }]
+            - if: [{ lt: [area, 1] }, true]
+              then:
+                - set: [area, 1]
+            - decl: [count, i32, { +: [area, { call: [<.chance, { +: [area, 1] }] }] }]
+            - decl: [r_idx, i32, 0]
+            - while:
+                condition: { lt: [r_idx, count] }
+                body:
+                  - set: [r_idx, { +: [r_idx, 1] }]
+                  - decl: [wide, i32, { +: [8, { call: [<.chance, 8] }] }]
+                  - if: [{ lt: [<.width, { +: [wide, 4] }] }, true]
+                    then: [{ return: null }]
+                  - decl: [left, i32, { +: [1, { call: [<.chance, { -: [<.width, { +: [wide, 2] }] }] }] }]
+                  - decl: [room, i32, { -: [<.height, 7] }]
+                  - if: [{ lt: [room, 1] }, true]
+                    then: [{ return: null }]
+                  - decl: [top, i32, { +: [1, { call: [<.chance, room] }] }]
+                  - decl: [ridge, list<i32>, [left, top, wide, 3]]
+                  - decl: [lawn, list<i32>, [left, { +: [top, 3] }, wide, 1]]
+                  - if: [{ call: [<.free, ask, lines, ridge, ".#^", 1] }, true]
+                    then:
+                      - call: [<.fill, lines, ridge, "#", 1]
+                      - call: [<.fill, lines, lawn, ".", 1]
+                      - decl: [tries, i32, 0]
+                      - decl: [done, bool, false]
+                      - while:
+                          condition: { and: [{ lt: [tries, 8] }, { eq: [done, false] }] }
+                          body:
+                            - set: [tries, { +: [tries, 1] }]
+                            - decl: [kind, string, { at: [walls, { call: [<.chance, walls.len] }] }]
+                            - decl: [size, list<i32>, { call: [<.footprint, kind] }]
+                            - decl: [spot, list<i32>, [left, { -: [{ +: [top, 3] }, { at: [size, 1] }] }, 1]]
+                            - if: [{ call: [<.edge_fits, ask, lines, kind, spot] }, true]
+                              then:
+                                - call: [<.place, ask, kind, left, { at: [spot, 1] }]
+                                - decl: [start, list<i32>, [{ +: [left, { at: [size, 0] }] }, { +: [top, 3] }]]
+                                - call: [<.edge_chain, ask, lines, kind, start]
+                                - set: [done, true]
+
       # Teil `kind` an die Suedkante einer Felsflaeche: die Grundflaeche liegt
       # ganz auf Fels ("#"), die Reihe darunter ist Gras ("."), kein Objekt
-      # daneben.  Bis zu 60 Versuche; true = gestellt.
+      # daneben.  Bis zu 60 Versuche.  Danach setzt edge_chain die Wand nach
+      # Osten mit passenden Teilen fort (TileJoins).  true = gestellt.
       - def:
           name: edge_place
           access: public
@@ -891,13 +738,68 @@
                   - set: [attempt, { +: [attempt, 1] }]
                   - decl: [column, i32, { +: [1, { call: [<.chance, { -: [<.width, { +: [wide, 1] }] }] }] }]
                   - decl: [row, i32, { +: [1, { call: [<.chance, { -: [<.height, { +: [high, 2] }] }] }] }]
-                  - decl: [rect, list<i32>, [column, row, wide, high]]
-                  - decl: [below, list<i32>, [column, { +: [row, high] }, wide, 1]]
-                  - if: [{ and: [{ ge: [{ -: [{ +: [row, high] }, { at: [size, 2] }] }, 0] }, { call: [<.free, ask, lines, rect, "#", 1] }, { call: [<.free, ask, lines, below, ".", 0] }] }, true]
+                  - decl: [spot, list<i32>, [column, row, 1]]
+                  - if: [{ call: [<.edge_fits, ask, lines, kind, spot] }, true]
                     then:
                       - call: [<.place, ask, kind, column, row]
+                      - decl: [start, list<i32>, [{ +: [column, wide] }, { +: [row, high] }]]
+                      - call: [<.edge_chain, ask, lines, kind, start]
                       - return: true
             - return: false
+
+      # Passt `kind` mit linker oberer Ecke spot [x, y, abstand] an eine
+      # Felskante?  abstand: Mindestabstand zu anderen Objekten (0 = Nachbar).
+      - def:
+          name: edge_fits
+          access: public
+          args: [[ask, ref<WorldFragment>], [lines, list<string>], [kind, string], [spot, list<i32>]]
+          return: bool
+          body:
+            - decl: [size, list<i32>, { call: [<.footprint, kind] }]
+            - decl: [column, i32, { at: [spot, 0] }]
+            - decl: [row, i32, { at: [spot, 1] }]
+            - decl: [rect, list<i32>, [column, row, { at: [size, 0] }, { at: [size, 1] }]]
+            - decl: [below, list<i32>, [column, { +: [row, { at: [size, 1] }] }, { at: [size, 0] }, 1]]
+            - if: [{ lt: [{ -: [{ +: [row, { at: [size, 1] }] }, { at: [size, 2] }] }, 0] }, true]
+              then: [{ return: false }]
+            - return: { and: [{ call: [<.free, ask, lines, rect, "#", { at: [spot, 2] }] }, { call: [<.free, ask, lines, below, ".", 0] }] }
+
+      # Wand nach Osten fortsetzen: ab start [x, unterkante + 1] je Schritt
+      # ein Teil, das laut TileJoins oestlich an das vorige passt und mit
+      # gleicher Unterkante auf die Felskante passt; bis zu 5 Teile.
+      - def:
+          name: edge_chain
+          access: public
+          args: [[ask, ref<WorldFragment>], [lines, list<string>], [kind, string], [start, list<i32>]]
+          body:
+            - decl: [joins, ptr<TileJoins>, { new: TileJoins }]
+            - decl: [last, string, "${kind}"]
+            - decl: [column, i32, { at: [start, 0] }]
+            - decl: [base, i32, { at: [start, 1] }]
+            - decl: [step, i32, 0]
+            - while:
+                condition: { lt: [step, 5] }
+                body:
+                  - set: [step, { +: [step, 1] }]
+                  - decl: [next, list<string>, { call: [joins.partners, last, "east"] }]
+                  - decl: [found, string, ""]
+                  - decl: [tries, i32, 0]
+                  - while:
+                      condition: { and: [{ lt: [tries, 6] }, { gt: [next.len, 0] }, { eq: [found.len, 0] }] }
+                      body:
+                        - set: [tries, { +: [tries, 1] }]
+                        - decl: [pick, string, { at: [next, { call: [<.chance, next.len] }] }]
+                        - decl: [size, list<i32>, { call: [<.footprint, pick] }]
+                        - decl: [spot, list<i32>, [column, { -: [base, { at: [size, 1] }] }, 0]]
+                        - if: [{ call: [<.edge_fits, ask, lines, pick, spot] }, true]
+                          then:
+                            - set: [found, "${pick}"]
+                  - if: [{ eq: [found.len, 0] }, true]
+                    then: [{ return: null }]
+                  - decl: [found_size, list<i32>, { call: [<.footprint, found] }]
+                  - call: [<.place, ask, found, column, { -: [base, { at: [found_size, 1] }] }]
+                  - set: [column, { +: [column, { at: [found_size, 0] }] }]
+                  - set: [last, "${found}"]
 
       # Thronsaal 16 x 10: Waende aus "|", Ausgang unten in der Mitte, Thron
       # oben, ein Teppich-Weg dorthin, Tafeln, Regale, Kerzen, eine Truhe.

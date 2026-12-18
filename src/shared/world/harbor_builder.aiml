@@ -1,0 +1,252 @@
+# HarborBuilder: Hafenzone (doc/spec/settlements.md, doc/spec/tile_joins.md).
+# Ein Drittel der Karte ist Meer, im Sueden, ausser man kommt von dort.
+#
+# Kueste (Nikolai, 18.12.2026: „dass so eine kueste komplett gerade ist sieht
+# komisch aus“): je Spalte weicht die Wasserlinie um -2 bis +3 Reihen von der
+# Grundlinie ab, als Zufallsweg (Buchten und Landzungen).  An den Stegen und
+# zwei Spalten daneben bleibt sie auf der Grundlinie, damit jeder Steg am Kai
+# beginnt.  Wege bleiben (Damm), die Randreihe auf der Meerseite ist immer
+# Wasser.
+#
+# Stege: 2 bis 4 Ketten aus Nord-Sued-Teilen, die laut TileJoins aneinander
+# passen (pier_short, pier_rail, pier_post), oft mit breitem Kopf (pier_wide)
+# am Ende.  Boote liegen neben den Stegen, Schiffe draussen, Kai und Waren
+# dahinter.  Nutzt die Hilfen des SettlementBuilder (Zufall, fill, place,
+# free, scatter).
+
+- import: "src/shared/world/settlement_builder.aiml"
+- import: "src/shared/world/tile_joins.aiml"
+
+- class:
+    name: HarborBuilder
+    members:
+      # Grundlinie: erste Meerreihe (Sueden) bzw. letzte Meerreihe (Norden)
+      - [shore, i32, 0, { access: public }]
+      # je Spalte die Abweichung der Wasserlinie (positiv = Bucht ins Land)
+      - [offsets, list<i32>, null, { access: public }]
+      # linke Spalte je Steg
+      - [pier_columns, list<i32>, null, { access: public }]
+    methods:
+      - def:
+          name: near_pier
+          access: public
+          args: [[column, i32]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.pier_columns.len] }
+                body:
+                  - decl: [left, i32, { at: [<.pier_columns, idx] }]
+                  - if: [{ and: [{ ge: [column, { -: [left, 2] }] }, { le: [column, { +: [left, 4] }] }] }, true]
+                    then: [{ return: true }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      # Wasserlinie je Spalte und Meer fuellen.
+      - def:
+          name: coast
+          access: public
+          static_off: ["str_cmp"]
+          args: [[build, ref<SettlementBuilder>], [lines, list<string>], [depth, i32]]
+          body:
+            - set: [<.offsets, []]
+            - decl: [drift, i32, 0]
+            - decl: [column, i32, 0]
+            - while:
+                condition: { lt: [column, build.width] }
+                body:
+                  - if: [{ lt: [{ call: [build.chance, 100] }, 45] }, true]
+                    then:
+                      - set: [drift, { +: [drift, { -: [{ call: [build.chance, 3] }, 1] }] }]
+                  - if: [{ gt: [drift, 3] }, true]
+                    then:
+                      - set: [drift, 3]
+                  - if: [{ lt: [drift, -2] }, true]
+                    then:
+                      - set: [drift, -2]
+                  - decl: [here, i32, drift]
+                  - if: [{ call: [<.near_pier, column] }, true]
+                    then:
+                      - set: [here, 0]
+                  - call: [<.offsets.push, here]
+                  - decl: [cell, list<i32>, [column, { -: [<.shore, here] }, 1, { +: [{ -: [build.height, <.shore] }, here] }]]
+                  - if: [{ eq: [build.sea_side, "north"] }, true]
+                    then:
+                      - set: [cell, [column, 0, 1, { +: [{ +: [<.shore, 1] }, here] }]]
+                  - call: [build.fill, lines, cell, "~", 1]
+                  - set: [column, { +: [column, 1] }]
+
+      # Ein Steg ab Spalte `pier_x`: Kette aus passenden Teilen ins Meer.
+      - def:
+          name: pier
+          access: public
+          static_off: ["str_cmp"]
+          args: [[build, ref<SettlementBuilder>], [ask, ref<WorldFragment>], [lines, list<string>], [pier_x, i32]]
+          body:
+            - decl: [joins, ptr<TileJoins>, { new: TileJoins }]
+            - decl: [seaward, string, "south"]
+            - decl: [step, i32, 1]
+            - if: [{ eq: [build.sea_side, "north"] }, true]
+              then:
+                - set: [seaward, "north"]
+                - set: [step, -1]
+            - decl: [narrow, list<string>, ["pier_short", "pier_rail", "pier_post"]]
+            - decl: [kind, string, { at: [narrow, { call: [build.chance, narrow.len] }] }]
+            - decl: [length, i32, { +: [2, { call: [build.chance, 2] }] }]
+            - decl: [boats, list<string>, ["rowboat", "rowboat_long", "rowboat_oars", "boat_small", "boat_flat", "boat_dinghy"]]
+            - decl: [edge, i32, <.shore]
+            - decl: [k_idx, i32, 0]
+            - while:
+                condition: { lt: [k_idx, length] }
+                body:
+                  - decl: [size, list<i32>, { call: [build.footprint, kind] }]
+                  - decl: [top, i32, edge]
+                  - if: [{ eq: [step, -1] }, true]
+                    then:
+                      - set: [top, { -: [edge, { -: [{ at: [size, 1] }, 1] }] }]
+                  - decl: [deck, list<i32>, [pier_x, top, { at: [size, 0] }, { at: [size, 1] }]]
+                  - call: [build.fill, lines, deck, "+", 0]
+                  - call: [build.place, ask, kind, pier_x, top]
+                  # Boot am Steg (Wasser rechts oder links)
+                  - if: [{ lt: [{ call: [build.chance, 100] }, 55] }, true]
+                    then:
+                      - decl: [boat, string, { at: [boats, { call: [build.chance, boats.len] }] }]
+                      - decl: [boat_size, list<i32>, { call: [build.footprint, boat] }]
+                      - decl: [boat_x, i32, { +: [pier_x, { at: [size, 0] }] }]
+                      - if: [{ eq: [{ call: [build.chance, 2] }, 1] }, true]
+                        then:
+                          - set: [boat_x, { -: [pier_x, { at: [boat_size, 0] }] }]
+                      - decl: [rect, list<i32>, [boat_x, { +: [top, 1] }, { at: [boat_size, 0] }, 1]]
+                      - if: [{ call: [build.free, ask, lines, rect, "~", 0] }, true]
+                        then:
+                          - call: [build.place, ask, boat, boat_x, { +: [top, 1] }]
+                  - set: [edge, { +: [edge, { "*": [step, { at: [size, 1] }] }] }]
+                  # naechstes Teil: ein Partner in Richtung Meer; am Ende oft der breite Kopf
+                  - decl: [next, list<string>, { call: [joins.partners, kind, seaward] }]
+                  - decl: [pick, list<string>]
+                  - decl: [n_idx, i32, 0]
+                  - while:
+                      condition: { lt: [n_idx, next.len] }
+                      body:
+                        - decl: [one, string, { at: [next, n_idx] }]
+                        - if: [{ call: [narrow.contains, one] }, true]
+                          then:
+                            - call: [pick.push, one]
+                        - set: [n_idx, { +: [n_idx, 1] }]
+                  - set: [kind, { at: [pick, { call: [build.chance, pick.len] }] }]
+                  - if: [{ and: [{ eq: [k_idx, { -: [length, 2] }] }, { lt: [{ call: [build.chance, 100] }, 50] }, { call: [joins.fits, { at: [narrow, 0] }, seaward, "pier_wide"] }] }, true]
+                    then:
+                      - set: [kind, "pier_wide"]
+                  - set: [k_idx, { +: [k_idx, 1] }]
+
+      - def:
+          name: lay
+          access: public
+          static_off: ["str_cmp"]
+          args: [[build, ref<SettlementBuilder>], [ask, ref<WorldFragment>], [lines, list<string>], [arrival, string]]
+          body:
+            - set: [build.sea_side, { call: [build.sea_for, arrival] }]
+            - decl: [depth, i32, { "/": [build.height, 3] }]
+            # Grundlinie und Kai-Band (7 Reihen) an Land.
+            - set: [<.shore, { -: [build.height, depth] }]
+            - decl: [band_top, i32, { -: [<.shore, 7] }]
+            - decl: [step, i32, 1]
+            - if: [{ eq: [build.sea_side, "north"] }, true]
+              then:
+                - set: [<.shore, { -: [depth, 1] }]
+                - set: [band_top, depth]
+                - set: [step, -1]
+            - decl: [band_rect, list<i32>, [0, band_top, build.width, 7]]
+            - call: [build.fill, lines, band_rect, ".", 1]
+            # Stege: 2 bis 3 (breite Zonen 3 bis 4), Spalten zuerst.
+            - decl: [piers, i32, { +: [2, { call: [build.chance, 2] }, { "/": [build.width, 64] }] }]
+            - decl: [share, i32, { "/": [build.width, piers] }]
+            - set: [<.pier_columns, []]
+            - decl: [p_idx, i32, 0]
+            - while:
+                condition: { lt: [p_idx, piers] }
+                body:
+                  - call: [<.pier_columns.push, { +: [{ "*": [p_idx, share] }, 3, { call: [build.chance, { -: [share, 7] }] }] }]
+                  - set: [p_idx, { +: [p_idx, 1] }]
+            - call: [<.coast, build, lines, depth]
+            - decl: [quay, i32, { -: [<.shore, step] }]
+            - set: [p_idx, 0]
+            - while:
+                condition: { lt: [p_idx, piers] }
+                body:
+                  - call: [<.pier, build, ask, lines, { at: [<.pier_columns, p_idx] }]
+                  - set: [p_idx, { +: [p_idx, 1] }]
+            - decl: [first_pier, i32, { at: [<.pier_columns, 0] }]
+            # Draussen auf dem Meer: Schiffe, selten ein Geisterschiff, manchmal ein Wrack.
+            - decl: [far_top, i32, { +: [<.shore, 5] }]
+            - decl: [far_end, i32, { -: [build.height, 2] }]
+            - if: [{ eq: [step, -1] }, true]
+              then:
+                - set: [far_top, 1]
+                - set: [far_end, { -: [<.shore, 5] }]
+            - decl: [sea_area, list<i32>, [1, far_top, { -: [build.width, 7] }, far_end]]
+            - decl: [ships, list<string>, ["ship_cog", "ship_sloop", "ship_galleon", "ship_warship"]]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, { +: [1, { "/": [build.width, 48] }] }] }
+                body:
+                  - decl: [ship, string, { at: [ships, { call: [build.chance, ships.len] }] }]
+                  - if: [{ lt: [{ call: [build.chance, 100] }, 12] }, true]
+                    then:
+                      - set: [ship, "ship_ghost"]
+                  # Das erste Schiff liegt vor dem ersten Steg vor Anker.
+                  - decl: [placed, bool, false]
+                  - if: [{ eq: [s_idx, 0] }, true]
+                    then:
+                      - decl: [near, list<i32>, [{ call: [math.max, 1, { -: [first_pier, 3] }] }, far_top, { +: [first_pier, 4] }, far_end]]
+                      - set: [placed, { call: [build.scatter, ask, lines, ship, near, "~"] }]
+                  - if: [{ eq: [placed, false] }, true]
+                    then:
+                      - call: [build.scatter, ask, lines, ship, sea_area, "~"]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - if: [{ lt: [{ call: [build.chance, 100] }, 45] }, true]
+              then:
+                - decl: [wrecks, list<string>, ["wreck_large", "wreck_hull"]]
+                - call: [build.scatter, ask, lines, { at: [wrecks, { call: [build.chance, 2] }] }, sea_area, "~"]
+                - decl: [bits, list<string>, ["wreck_bow", "wreck_mast", "wreck_ribs", "wreck_planks", "wreck_debris", "pier_broken", "pier_wreck"]]
+                - decl: [b_idx, i32, 0]
+                - while:
+                    condition: { lt: [b_idx, 2] }
+                    body:
+                      - decl: [beach, list<i32>, [1, band_top, { -: [build.width, 4] }, { +: [band_top, 6] }]]
+                      - call: [build.scatter, ask, lines, { at: [bits, { call: [build.chance, bits.len] }] }, beach, "."]
+                      - set: [b_idx, { +: [b_idx, 1] }]
+            # Kai: Leuchtturm an einem Ende, Kran am Wasser, dann der Rest.
+            - decl: [tower_x, i32, 1]
+            - if: [{ eq: [{ call: [build.chance, 2] }, 1] }, true]
+              then:
+                - set: [tower_x, { -: [build.width, 3] }]
+            - decl: [tower_rect, list<i32>, [tower_x, quay, 2, 1]]
+            - if: [{ call: [build.free, ask, lines, tower_rect, ".", 1] }, true]
+              then:
+                - call: [build.place, ask, "lighthouse", tower_x, quay]
+            - decl: [crane_area, list<i32>, [2, quay, { -: [build.width, 5] }, { +: [quay, 1] }]]
+            - call: [build.scatter, ask, lines, "harbor_crane", crane_area, "."]
+            - call: [build.scatter, ask, lines, "harbor_hoist", crane_area, "."]
+            - decl: [quay_kinds, list<string>, ["bollards", "bollard", "lamp_post", "bollard", "anchor"]]
+            - decl: [q_idx, i32, 0]
+            - while:
+                condition: { lt: [q_idx, { "/": [build.width, 6] }] }
+                body:
+                  - decl: [quay_area, list<i32>, [1, quay, { -: [build.width, 3] }, { +: [quay, 1] }]]
+                  - call: [build.scatter, ask, lines, { at: [quay_kinds, { call: [build.chance, quay_kinds.len] }] }, quay_area, "."]
+                  - set: [q_idx, { +: [q_idx, 1] }]
+            - decl: [land_top, i32, band_top]
+            - if: [{ eq: [step, -1] }, true]
+              then:
+                - set: [land_top, { +: [band_top, 2] }]
+            - decl: [land, list<i32>, [1, land_top, { -: [build.width, 4] }, { +: [land_top, 4] }]]
+            - decl: [goods, list<string>, ["harbor_house", "fish_stall", "meat_stall", "crate_stack", "barrels", "sacks", "cargo", "fish_rack", "net_fence", "net_posts", "lamp_post", "anchor_banner", "harbor_house", "anchor_gate"]]
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, goods.len] }
+                body:
+                  - call: [build.scatter, ask, lines, { at: [goods, g_idx] }, land, "."]
+                  - set: [g_idx, { +: [g_idx, 1] }]
+            - call: [ask.zone.zone_tags.push, "harbor"]

@@ -27,7 +27,9 @@ aus 10 % einen Hafen, jeweils mindestens 48 × 36 Kacheln groß.  Den Boden und
 die Bauten legt `SettlementBuilder` (src/shared/world/settlement_builder.aiml),
 deterministisch aus dem Seed.  Danach geht die Zone wie jede andere durch den
 MapValidator, und der Server prüft sie mit dem Katalog aus der Weltbibel
-(`object_kinds`, Ortstyp `castle_hall`).
+(`object_kinds`, Ortstypen `castle_hall` und `mine_shaft`).  Hafen und Mine
+haben eigene Baumeister: `HarborBuilder` und `MineBuilder`
+(doc/spec/tile_joins.md, doc/spec/village_generation.md).
 
 ```mermaid
 flowchart TD

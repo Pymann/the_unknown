@@ -1,0 +1,135 @@
+# TileJoins: welche Kartenteile sich in welche Richtung aneinanderreihen
+# lassen und womit (Nikolai, 18.12.2026: „einen eintrag der sagt ob das
+# element tileable ist in bestimmter richtung und mit welchen teilen es
+# zusammenpasst“; doc/spec/tile_joins.md).
+#
+# Je Art vier Anschluesse in der Reihenfolge Nord, Ost, Sued, West.  Ein
+# Anschluss ist eine Familie (z. B. "pier") oder "" (geschlossen).  Zwei Teile
+# passen in Richtung d zusammen, wenn der Anschluss von A in Richtung d und der
+# von B in der Gegenrichtung dieselbe, nicht leere Familie sind.  Die Teile
+# liegen dabei buendig an der Grundflaeche: Nord/Sued linksbuendig, Ost/West
+# mit gemeinsamer Unterkante.  Was hier nicht steht, ist nicht kachelbar.
+#
+# Dieselben Eintraege werden spaeter zu Ports und Joins im
+# AssetPlacementCatalog (doc/spec/asset_placement_catalog.md).
+#
+# Klippen: "cliff" sind die hohen Waende (Bild 96 px), "cliff_low" die
+# niedrigen (64 px); nur gleich hohe Waende stehen nebeneinander.
+
+- class:
+    name: TileJoins
+    methods:
+      # Arten mit Anschluessen.
+      - def:
+          name: kinds
+          access: public
+          return: list<string>
+          body:
+            - return: ["pier_short", "pier_rail", "pier_post", "pier_wide", "pier_long", "pier_corner",
+                  "castle_tower", "castle_tower_plain", "castle_tower_flag", "castle_wall", "castle_wall_short",
+                  "castle_wall_low", "castle_wall_windows", "castle_wall_banner", "castle_wall_arch", "castle_gatehouse",
+                  "castle_fence", "net_fence", "net_posts", "deco_fence", "deco_hedge", "coast_fence_a", "coast_fence_b",
+                  "mine_rail_straight", "mine_rail_straight_b", "mine_rail_short", "mine_rail_cross", "mine_rail_bumper",
+                  "mine_tunnel_track", "mine_tunnel_rails", "mine_rock_wall_a", "mine_rock_wall_b", "mine_plank_wall",
+                  "coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_c", "coast_cliff_d", "coast_cliff_e",
+                  "coast_cliff_f", "coast_cliff_g", "coast_cliff_h", "coast_cliff_i", "coast_cliff_flowers",
+                  "coast_cliff_vines", "coast_cliff_small", "coast_cliff_gap"]
+
+      # Je Art "nord,ost,sued,west" (gleiche Reihenfolge wie kinds).
+      - def:
+          name: sockets
+          access: public
+          return: list<string>
+          body:
+            - return: ["pier,,pier,", "pier,,pier,", "pier,,pier,", "pier,,pier,", ",pier_ew,,pier_ew", "pier,,pier,pier_ew",
+                  ",wall,,wall", ",wall,,wall", ",wall,,wall", ",wall,,wall", ",wall,,wall",
+                  ",wall,,wall", ",wall,,wall", ",wall,,wall", ",wall,,wall", ",wall,,wall",
+                  ",iron_fence,,iron_fence", ",net,,net", ",net,,net", ",fence,,fence", ",hedge,,hedge", ",fence,,fence", ",fence,,fence",
+                  "rail,,rail,", "rail,,rail,", "rail,,rail,", "rail,rail,rail,rail", "rail,,,",
+                  ",,rail,", ",,rail,", ",rock_wall,,rock_wall", ",rock_wall,,rock_wall", ",plank,,plank",
+                  ",cliff_low,,cliff_low", ",cliff,,cliff", ",cliff_low,,cliff_low", ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff",
+                  ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff",
+                  ",cliff,,cliff", ",cliff_low,,cliff_low", ",cliff,,cliff"]
+
+      # Platz der Richtung: north 0, east 1, south 2, west 3, sonst -1.
+      - def:
+          name: side
+          access: public
+          static_off: ["str_cmp"]
+          args: [[direction, string]]
+          return: i32
+          body:
+            - decl: [all, list<string>, ["north", "east", "south", "west"]]
+            - return: { call: [all.index_of, direction] }
+
+      - def:
+          name: opposite
+          access: public
+          args: [[direction, string]]
+          return: string
+          body:
+            - decl: [all, list<string>, ["north", "east", "south", "west"]]
+            - decl: [spot, i32, { call: [<.side, direction] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then: [{ return: "" }]
+            - return: { at: [all, { "%": [{ +: [spot, 2] }, 4] }] }
+
+      # Familie des Anschlusses von `kind` in Richtung `direction`; "" = keiner.
+      - def:
+          name: socket
+          access: public
+          args: [[kind, string], [direction, string]]
+          return: string
+          body:
+            - decl: [all, list<string>, { call: [<.kinds] }]
+            - decl: [spot, i32, { call: [all.index_of, kind] }]
+            - decl: [way, i32, { call: [<.side, direction] }]
+            - if: [{ or: [{ lt: [spot, 0] }, { lt: [way, 0] }] }, true]
+              then: [{ return: "" }]
+            - decl: [rows, list<string>, { call: [<.sockets] }]
+            - decl: [row, string, { at: [rows, spot] }]
+            - decl: [parts, list<string>, { call: [row.split, ","] }]
+            - if: [{ le: [parts.len, way] }, true]
+              then: [{ return: "" }]
+            - return: { at: [parts, way] }
+
+      # Laesst sich `kind` in Richtung `direction` fortsetzen?
+      - def:
+          name: tileable
+          access: public
+          args: [[kind, string], [direction, string]]
+          return: bool
+          body:
+            - decl: [family, string, { call: [<.socket, kind, direction] }]
+            - return: { gt: [family.len, 0] }
+
+      # Passt `second` in Richtung `direction` an `first`?
+      - def:
+          name: fits
+          access: public
+          args: [[first, string], [direction, string], [second, string]]
+          return: bool
+          body:
+            - decl: [mine, string, { call: [<.socket, first, direction] }]
+            - decl: [theirs, string, { call: [<.socket, second, { call: [<.opposite, direction] }] }]
+            - return: { and: [{ gt: [mine.len, 0] }, { eq: [mine, theirs] }] }
+
+      # Alle Arten, die in Richtung `direction` an `kind` passen.
+      - def:
+          name: partners
+          access: public
+          args: [[kind, string], [direction, string]]
+          return: list<string>
+          body:
+            - decl: [found, list<string>]
+            - decl: [all, list<string>, { call: [<.kinds] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, all.len] }
+                body:
+                  - decl: [other, string, { at: [all, idx] }]
+                  - if: [{ call: [<.fits, kind, direction, other] }, true]
+                    then:
+                      - call: [found.push, other]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: found

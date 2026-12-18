@@ -1,0 +1,155 @@
+# MineBuilder: Minenzone (doc/spec/settlements.md).
+#
+# Nikolai, 18.12.2026: „Das Minengelaende hat irgendwie alles aus dem Inneren
+# vor der Tuer.“  Darum zwei Teile:
+#
+# Draussen: Felsband am Nordrand, der Stolleneingang (mine_tunnel_track) im
+# Fels, ein Weg zur Mitte, davor ein Arbeitsplatz mit dem, was man draussen
+# hat: Loren, Kisten, Faesser, Erzsaecke, Winde, Zelte, Paletten.  Dazu
+# Felsbrocken und Erz am Fuss des Bergs.  Keine Kristalle, Tropfsteine,
+# Tische, Schraenke oder Gerueste mehr unter freiem Himmel.
+#
+# Drinnen: der Eingang hat eine Tuer (door_dx 1) zum Ort "<zone>_mine_shaft"
+# (Ortstyp mine_shaft) mit eigenem Innenraum (shaft_map): Stollen 18 x 12,
+# Felswaende, Ausgang unten in der Mitte, ein Gleis an der Westwand (Teile
+# laut TileJoins "rail" nord-sued, Prellbock am Suedende), Loren daneben,
+# Erzadern, Kristalle und Tropfsteine an den Waenden, Werkbank, Schrank,
+# Geruest, Leiter, Stuetzpfosten.  Feste Plaetze, die Arten wechseln je Zone.
+
+- import: "src/shared/world/settlement_builder.aiml"
+
+- class:
+    name: MineBuilder
+    members:
+      # Spalte des Stolleneingangs (links)
+      - [gate_x, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: lay
+          access: public
+          args: [[build, ref<SettlementBuilder>], [ask, ref<WorldFragment>], [lines, list<string>]]
+          body:
+            - set: [<.gate_x, { +: [{ -: [{ "/": [build.width, 2] }, 8] }, { call: [build.chance, 4] }] }]
+            - decl: [gate_x, i32, <.gate_x]
+            - decl: [gate_y, i32, 3]
+            - decl: [size, list<i32>, { call: [build.footprint, "mine_tunnel_track"] }]
+            - decl: [yard, list<i32>, [{ -: [gate_x, 2] }, gate_y, { +: [{ at: [size, 0] }, 4] }, 3]]
+            - decl: [core_rect, list<i32>, [{ -: [gate_x, 7] }, 0, { +: [{ at: [size, 0] }, 14] }, { "/": [build.height, 2] }]]
+            - call: [build.core_set, lines, core_rect]
+            # Felsband am Nordrand: je Spalte 2 bis 4 Reihen Fels, Wege bleiben.
+            - decl: [band_x, i32, 0]
+            - while:
+                condition: { lt: [band_x, build.width] }
+                body:
+                  - decl: [band, list<i32>, [band_x, 0, 1, { +: [2, { call: [build.chance, 3] }] }]]
+                  - call: [build.fill, lines, band, "#", 1]
+                  - set: [band_x, { +: [band_x, 1] }]
+            - decl: [behind, list<i32>, [{ -: [gate_x, 1] }, 0, { +: [{ at: [size, 0] }, 2] }, gate_y]]
+            - call: [build.fill, lines, behind, "#", 1]
+            - call: [build.fill, lines, yard, ".", 1]
+            - decl: [gate, i32, { call: [build.place, ask, "mine_tunnel_track", gate_x, gate_y] }]
+            # Stollen als eigener Ort hinter der Tuer des Eingangs.
+            - decl: [shaft, Place]
+            - set: [shaft.place_id, "${ask.zone.zone_id}_mine_shaft"]
+            - set: [shaft.zone_id, "${ask.zone.zone_id}"]
+            - set: [shaft.place_type, "mine_shaft"]
+            - set: [shaft.name, "the mine shaft"]
+            - set: [shaft.description, "Rails vanish into the dark, ore glitters in the walls, and somewhere water drips."]
+            - set: [shaft.inside, { call: [<.shaft_map, build, shaft.place_id] }]
+            - call: [ask.places.push, shaft]
+            - decl: [door, MapObject, { at: [ask.map.objects, gate] }]
+            - set: [door.has_door, true]
+            - set: [door.door_dx, 1]
+            - set: [door.door_dy, 0]
+            - set: [door.door_target_place_id, "${shaft.place_id}"]
+            - idx: [ask.map.objects, gate, door]
+            - call: [build.path_to_middle, lines, { +: [gate_x, 1] }, { +: [gate_y, { at: [size, 1] }] }]
+            # Arbeitsplatz zwischen Eingang und Mitte: nur, was draussen steht.
+            - decl: [work, list<i32>, [{ -: [gate_x, 6] }, { +: [gate_y, 2] }, { +: [gate_x, 10] }, { -: [{ "/": [build.height, 2] }, 1] }]]
+            - decl: [gear, list<string>, ["mine_cart_coal", "mine_cart_empty", "mine_cart_gold", "mine_crates", "mine_barrels", "mine_ore_crate_sacks", "mine_winch_bucket", "mine_tent", "mine_tent_ore", "mine_pallet", "mine_barrel", "mine_crate_small", "mine_crate_flat"]]
+            - decl: [g_idx, i32, 0]
+            - while:
+                condition: { lt: [g_idx, gear.len] }
+                body:
+                  - call: [build.scatter, ask, lines, { at: [gear, g_idx] }, work, "."]
+                  - set: [g_idx, { +: [g_idx, 1] }]
+            # Felsbrocken und etwas Erz am Fuss des Bergs.
+            - decl: [foot, list<i32>, [1, 2, { -: [build.width, 3] }, { +: [{ "/": [build.height, 2] }, 3] }]]
+            - decl: [stone, list<string>, ["mine_rock_b", "mine_rock_c", "mine_rock_d", "mine_rock_e", "mine_rock_mossy_a", "mine_rock_mossy_b", "mine_rock_mossy_c", "mine_ore_rock", "mine_rock_rubble", "mine_ore_gold"]]
+            - decl: [rocks, i32, { "*": [stone.len, 2] }]
+            - decl: [s_idx, i32, 0]
+            - while:
+                condition: { lt: [s_idx, rocks] }
+                body:
+                  - call: [build.scatter, ask, lines, { at: [stone, { "%": [s_idx, stone.len] }] }, foot, "."]
+                  - set: [s_idx, { +: [s_idx, 1] }]
+            - call: [ask.zone.zone_tags.push, "mine"]
+
+      # Stollen 18 x 12: Waende "|", Boden "_", Ausgang unten in der Mitte
+      # (Spalten 8 und 9).  Gang von dort nach Norden bleibt frei.
+      - def:
+          name: shaft_map
+          access: public
+          static_off: ["str_cmp"]
+          args: [[build, ref<SettlementBuilder>], [ident, string]]
+          return: TileMap
+          body:
+            - decl: [map, TileMap]
+            - set: [map.width, 18]
+            - set: [map.height, 12]
+            - set: [map.skin, "dungeon"]
+            - call: [map.ground.push, "||||||||||||||||||"]
+            - decl: [row, i32, 1]
+            - while:
+                condition: { lt: [row, 11] }
+                body:
+                  - call: [map.ground.push, "|________________|"]
+                  - set: [row, { +: [row, 1] }]
+            - call: [map.ground.push, "||||||||__||||||||"]
+            # Platzhalter: @crystal, @ore, @drip, @rock werden je Zone gewuerfelt.
+            - decl: [crystals, list<string>, ["mine_crystal_purple", "mine_crystal_cluster", "mine_crystal_blue_b", "mine_crystal_purple_b", "mine_crystal_small", "mine_crystal_blue_small"]]
+            - decl: [ores, list<string>, ["mine_ore_gold_vein", "mine_ore_blue", "mine_ore_gold", "mine_ore_rock"]]
+            - decl: [drips, list<string>, ["mine_stalactites_b", "mine_stalactite_c", "mine_stalactites_d", "mine_stalagmites_a", "mine_stalagmite_a", "mine_stalagmites_b", "mine_stalagmite_small"]]
+            - decl: [boulders, list<string>, ["mine_crystal_rock_a", "mine_crystal_rock_b", "mine_crystal_rock_c"]]
+            - decl: [kinds, list<string>, [
+                  "mine_rail_straight", "mine_rail_straight", "mine_rail_straight", "mine_rail_straight", "mine_rail_straight",
+                  "mine_rail_straight", "mine_rail_straight", "mine_rail_straight", "mine_rail_bumper",
+                  "mine_cart_coal", "mine_cart_gold",
+                  "mine_stalactites_a", "@ore", "@crystal", "@ore", "@crystal", "@drip", "mine_ladder",
+                  "mine_cabinet", "mine_table_wide", "mine_bench_a", "mine_scaffold_a", "mine_post_a", "mine_post_b",
+                  "@rock", "@rock", "@drip", "@drip", "mine_crate_small", "mine_pickaxe", "mine_barrel", "@crystal", "@ore"]]
+            - decl: [spots, list<i32>, [
+                  1, 1, 1, 2, 1, 3, 1, 4, 1, 5,
+                  1, 6, 1, 7, 1, 8, 1, 9,
+                  2, 3, 2, 6,
+                  3, 1, 5, 1, 6, 1, 11, 1, 12, 1, 14, 1, 16, 1,
+                  16, 3, 13, 4, 13, 6, 16, 6, 11, 7, 6, 5,
+                  13, 9, 4, 8, 16, 9, 3, 10, 5, 3, 6, 10, 14, 10, 16, 4, 15, 1]]
+            - decl: [k_idx, i32, 0]
+            - while:
+                condition: { lt: [k_idx, kinds.len] }
+                body:
+                  - decl: [kind, string, { at: [kinds, k_idx] }]
+                  - if: [{ eq: [kind, "@crystal"] }, true]
+                    then:
+                      - set: [kind, { at: [crystals, { call: [build.chance, crystals.len] }] }]
+                  - if: [{ eq: [kind, "@ore"] }, true]
+                    then:
+                      - set: [kind, { at: [ores, { call: [build.chance, ores.len] }] }]
+                  - if: [{ eq: [kind, "@drip"] }, true]
+                    then:
+                      - set: [kind, { at: [drips, { call: [build.chance, drips.len] }] }]
+                  - if: [{ eq: [kind, "@rock"] }, true]
+                    then:
+                      - set: [kind, { at: [boulders, { call: [build.chance, boulders.len] }] }]
+                  - decl: [size, list<i32>, { call: [build.footprint, kind] }]
+                  - decl: [obj, MapObject]
+                  - set: [obj.object_id, "${ident}_${kind}_${k_idx}"]
+                  - set: [obj.kind, "${kind}"]
+                  - set: [obj.pos_x, { at: [spots, { "*": [k_idx, 2] }] }]
+                  - set: [obj.pos_y, { at: [spots, { +: [{ "*": [k_idx, 2] }, 1] }] }]
+                  - set: [obj.width, { at: [size, 0] }]
+                  - set: [obj.height, { at: [size, 1] }]
+                  - call: [map.objects.push, obj]
+                  - set: [k_idx, { +: [k_idx, 1] }]
+            - return: map
