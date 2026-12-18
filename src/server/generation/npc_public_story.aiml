@@ -136,3 +136,118 @@
                   - set: [text, "${text}${line}"]
                   - set: [idx, { -: [idx, 1] }]
             - return: text
+
+      # Rebuild a public route fact only from the committed world, never
+      # from the proposed WorldFragment or a player's private chronicle.
+      - def:
+          name: route_members
+          args: [[zone_id, string], [direction, string], [target, string]]
+          return: bool
+          body:
+            - decl: [raw, string, { call: [<.world.zone_text, zone_id] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then: [{ return: false }]
+            - decl: [fragment, WorldFragment, { call: [sys.deserialize, raw, "WorldFragment"] }]
+            - decl: [all_written, bool, true]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [fragment.npcs, idx] }]
+                  - decl: [event, NpcPublicStoryEvent]
+                  - set: [event.event_id, "route:${direction}"]
+                  - set: [event.summary, "A public route ${direction} connects to ${target}."]
+                  - if: [{ eq: [{ call: [<.publish, zone_id, npc.npc_id, event] }, false] }, true]
+                    then: [{ set: [all_written, false] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: all_written
+
+      - def:
+          name: sync_route
+          access: public
+          args: [[zone_id, string], [direction, string], [target, string]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.world, null] }, { eq: [target.len, 0] }, { eq: [zone_id, target] }, { eq: [{ call: [<.local_backend] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [back, string, { call: [<.world.opposite, direction] }]
+            - if: [{ eq: [back.len, 0] }, true]
+              then: [{ return: false }]
+            - decl: [actual, string, { call: [<.world.exit_target, zone_id, direction] }]
+            - decl: [reverse, string, { call: [<.world.exit_target, target, back] }]
+            - if: [{ or: [{ neq: [actual, target] }, { neq: [reverse, zone_id] }] }, true]
+              then: [{ return: false }]
+            - decl: [first, bool, { call: [<.route_members, zone_id, direction, target] }]
+            - decl: [second, bool, { call: [<.route_members, target, back, zone_id] }]
+            - return: { and: [first, second] }
+
+      - def:
+          name: reconcile
+          access: public
+          body:
+            - if: [{ or: [{ eq: [<.world, null] }, { eq: [{ call: [<.local_backend] }, false] }] }, true]
+              then: [{ return: null }]
+            - decl: [zones, list<string>, { call: [<.world.zones.keys] }]
+            - call: [zones.sort]
+            - decl: [idx, i32, 0]
+            - decl: [directions, list<string>, ["north", "east"]]
+            - while:
+                condition: { lt: [idx, zones.len] }
+                body:
+                  - decl: [zone_id, string, { at: [zones, idx] }]
+                  # Each cardinal edge has exactly one north/east end.
+                  - decl: [pos, i32, 0]
+                  - while:
+                      condition: { lt: [pos, directions.len] }
+                      body:
+                        - decl: [direction, string, { at: [directions, pos] }]
+                        - decl: [target, string, { call: [<.world.exit_target, zone_id, direction] }]
+                        - if: [{ gt: [target.len, 0] }, true]
+                          then: [{ call: [<.sync_route, zone_id, direction, target] }]
+                        - set: [pos, { +: [pos, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Local public memories for zone-plan RAG. Shared route facts are
+      # rendered once even when several NPCs have the same event.
+      - def:
+          name: zone_context
+          access: public
+          args: [[zone_id, string]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [<.world, null] }, { eq: [{ call: [<.local_backend] }, false] }] }, true]
+              then: [{ return: "" }]
+            - decl: [raw, string, { call: [<.world.zone_text, zone_id] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then: [{ return: "" }]
+            - decl: [fragment, WorldFragment, { call: [sys.deserialize, raw, "WorldFragment"] }]
+            - decl: [text, string, ""]
+            - decl: [seen_routes, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, fragment.npcs.len] }
+                body:
+                  - decl: [npc, Npc, { at: [fragment.npcs, idx] }]
+                  - decl: [book, NpcPublicStoryBook, { call: [<.load, zone_id, npc.npc_id] }]
+                  - if: [{ eq: [book.version, 1] }, true]
+                    then:
+                      - decl: [pos, i32, { -: [book.events.len, 1] }]
+                      - while:
+                          condition: { ge: [pos, 0] }
+                          body:
+                            - decl: [event, NpcPublicStoryEvent, { at: [book.events, pos] }]
+                            - decl: [safe, string, { call: [event.summary.replace, "<", "&lt;"] }]
+                            - decl: [line, string, "- ${npc.npc_id}: ${safe}\n"]
+                            - if: [{ eq: [{ call: [event.event_id.starts_with, "route:"] }, 1] }, true]
+                              then:
+                                - if: [{ eq: [{ call: [seen_routes.contains, safe] }, 1] }, true]
+                                  then: [{ set: [line, ""] }]
+                                  else:
+                                    - call: [seen_routes.push, safe]
+                                    - set: [line, "- ${safe}\n"]
+                            - if: [{ gt: [{ +: [text.len, line.len] }, 800] }, true]
+                              then: [{ return: text }]
+                            - set: [text, "${text}${line}"]
+                            - set: [pos, { -: [pos, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: text
