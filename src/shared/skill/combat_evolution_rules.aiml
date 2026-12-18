@@ -1,0 +1,209 @@
+- import: "src/shared/skill/combat_evolution_state.aiml"
+- import: "src/shared/skill/skill_validator.aiml"
+
+- class:
+    name: CombatEvolutionRules
+    members:
+      - [skills, ref<SkillValidator>, null, { access: public }]
+      - [fifth_threshold, i32, 0, { access: public }]
+      - [sixth_threshold, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: index_of
+          args: [[book, ref<CombatEvolutionBook>], [skill_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.rows.len] }
+                body:
+                  - decl: [track, CombatEvolutionTrack, { call: [sys.deserialize, { at: [book.rows, idx] }, "CombatEvolutionTrack"] }]
+                  - if: [{ eq: [track.skill_id, skill_id] }, true]
+                    then: [{ return: idx }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: get
+          access: public
+          args: [[book, ref<CombatEvolutionBook>], [skill_id, string]]
+          return: CombatEvolutionTrack
+          body:
+            - decl: [idx, i32, { call: [<.index_of, book, skill_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - decl: [empty, CombatEvolutionTrack]
+                - return: empty
+            - return: { call: [sys.deserialize, { at: [book.rows, idx] }, "CombatEvolutionTrack"] }
+
+      - def:
+          name: save
+          args: [[book, ref<CombatEvolutionBook>], [track, CombatEvolutionTrack]]
+          body:
+            - decl: [idx, i32, { call: [<.index_of, book, track.skill_id] }]
+            - decl: [raw, string, { call: [sys.serialize, track] }]
+            - if: [{ ge: [idx, 0] }, true]
+              then:
+                - idx: [book.rows, idx, raw]
+
+      - def:
+          name: learn
+          access: public
+          args: [[book, ref<CombatEvolutionBook>], [proposal, CombatEvolutionProposal]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.skills, null] }, { neq: [proposal.expected_stage, 0] }, { gt: [proposal.visual_ref.len, 128] }, { ge: [book.rows.len, 25] }, { eq: [proposal.material.len, 0] }, { gt: [proposal.material.len, 64] }, { eq: [proposal.delivery.len, 0] }, { gt: [proposal.delivery.len, 64] }, { and: [{ neq: [proposal.skill.use, SkillUse.active] }, { neq: [proposal.skill.use, SkillUse.passive] }] }, { ge: [{ call: [<.index_of, book, proposal.skill.skill_id] }, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [errors, list<string>, { call: [<.skills.skill_check, proposal.skill] }]
+            - if: [{ gt: [errors.len, 0] }, true]
+              then: [{ return: false }]
+            - decl: [track, CombatEvolutionTrack]
+            - set: [track.skill_id, "${proposal.skill.skill_id}"]
+            - set: [track.material, "${proposal.material}"]
+            - set: [track.delivery, "${proposal.delivery}"]
+            - call: [track.versions.push, { call: [sys.serialize, proposal] }]
+            - call: [book.rows.push, { call: [sys.serialize, track] }]
+            - return: true
+
+      - def:
+          name: threshold
+          args: [[stage, i32]]
+          return: i32
+          body:
+            - decl: [ordinary, list<i32>, [100, 1000, 10000, 50000]]
+            - if: [{ and: [{ ge: [stage, 1] }, { le: [stage, 4] }] }, true]
+              then: [{ return: { at: [ordinary, { -: [stage, 1] }] } }]
+            - if: [{ and: [{ eq: [stage, 5] }, { gt: [<.fifth_threshold, 50000] }] }, true]
+              then: [{ return: <.fifth_threshold }]
+            - if: [{ and: [{ eq: [stage, 6] }, { gt: [<.fifth_threshold, 50000] }, { gt: [<.sixth_threshold, <.fifth_threshold] }] }, true]
+              then: [{ return: <.sixth_threshold }]
+            - return: 0
+
+      - def:
+          name: record_uses
+          access: public
+          args: [[book, ref<CombatEvolutionBook>], [skill_id, string], [count, i32]]
+          return: bool
+          body:
+            - decl: [track, CombatEvolutionTrack, { call: [<.get, book, skill_id] }]
+            - if: [{ or: [{ eq: [track.skill_id.len, 0] }, { le: [count, 0] }, { lt: [track.uses, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [cap, i32, 50000]
+            - if: [{ eq: [track.ultimate, true] }, true]
+              then:
+                - decl: [fifth, i32, { call: [<.threshold, 5] }]
+                - decl: [sixth, i32, { call: [<.threshold, 6] }]
+                - if: [{ gt: [fifth, cap] }, true]
+                  then: [{ set: [cap, fifth] }]
+                - if: [{ gt: [sixth, cap] }, true]
+                  then: [{ set: [cap, sixth] }]
+            - if: [{ ge: [track.uses, cap] }, true]
+              then: [{ return: true }]
+            - decl: [room, i32, { -: [cap, track.uses] }]
+            - if: [{ gt: [count, room] }, true]
+              then: [{ set: [track.uses, cap] }]
+              else: [{ set: [track.uses, { +: [track.uses, count] }] }]
+            - call: [<.save, book, track]
+            - return: true
+
+      - def:
+          name: set_ultimate
+          access: public
+          args: [[book, ref<CombatEvolutionBook>], [skill_id, string], [enabled, bool]]
+          return: bool
+          body:
+            - decl: [track, CombatEvolutionTrack, { call: [<.get, book, skill_id] }]
+            - if: [{ eq: [track.skill_id.len, 0] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [track.ultimate, enabled] }, true]
+              then: [{ return: true }]
+            - if: [{ eq: [enabled, true] }, true]
+              then:
+                - decl: [count, i32, 0]
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { lt: [idx, book.rows.len] }
+                    body:
+                      - decl: [other, CombatEvolutionTrack, { call: [sys.deserialize, { at: [book.rows, idx] }, "CombatEvolutionTrack"] }]
+                      - if: [{ eq: [other.ultimate, true] }, true]
+                        then: [{ set: [count, { +: [count, 1] }] }]
+                      - set: [idx, { +: [idx, 1] }]
+                - if: [{ ge: [count, 3] }, true]
+                  then: [{ return: false }]
+              else:
+                - decl: [retained, list<string>]
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { and: [{ lt: [idx, track.versions.len] }, { lt: [idx, 5] }] }
+                    body:
+                      - call: [retained.push, { at: [track.versions, idx] }]
+                      - set: [idx, { +: [idx, 1] }]
+                - set: [track.versions, retained]
+                - if: [{ gt: [track.uses, 50000] }, true]
+                  then: [{ set: [track.uses, 50000] }]
+            - set: [track.ultimate, enabled]
+            - call: [<.save, book, track]
+            - return: true
+
+      - def:
+          name: next_stage
+          access: public
+          args: [[book, ref<CombatEvolutionBook>], [skill_id, string]]
+          return: i32
+          body:
+            - decl: [track, CombatEvolutionTrack, { call: [<.get, book, skill_id] }]
+            - decl: [stage, i32, track.versions.len]
+            - if: [{ or: [{ eq: [track.skill_id.len, 0] }, { lt: [stage, 1] }, { gt: [stage, 6] }, { and: [{ gt: [stage, 4] }, { eq: [track.ultimate, false] }] }] }, true]
+              then: [{ return: 0 }]
+            - decl: [required, i32, { call: [<.threshold, stage] }]
+            - if: [{ or: [{ eq: [required, 0] }, { lt: [track.uses, required] }] }, true]
+              then: [{ return: 0 }]
+            - return: stage
+
+      - def:
+          name: evolve
+          access: public
+          args: [[book, ref<CombatEvolutionBook>], [skill_id, string], [proposal, CombatEvolutionProposal]]
+          return: bool
+          body:
+            - decl: [stage, i32, { call: [<.next_stage, book, skill_id] }]
+            - if: [{ or: [{ eq: [<.skills, null] }, { eq: [stage, 0] }, { neq: [stage, proposal.expected_stage] }, { gt: [proposal.visual_ref.len, 128] }] }, true]
+              then: [{ return: false }]
+            - decl: [track, CombatEvolutionTrack, { call: [<.get, book, skill_id] }]
+            - decl: [root, CombatEvolutionProposal, { call: [sys.deserialize, { at: [track.versions, 0] }, "CombatEvolutionProposal"] }]
+            - decl: [base, Skill, root.skill]
+            - decl: [previous, CombatEvolutionProposal, { call: [sys.deserialize, { at: [track.versions, { -: [stage, 1] }] }, "CombatEvolutionProposal"] }]
+            - decl: [prior_skill, Skill, previous.skill]
+            - decl: [skill, Skill, proposal.skill]
+            - if: [{ or: [{ neq: [base.skill_id, skill.skill_id] }, { neq: [base.school, skill.school] }, { neq: [base.use, skill.use] }, { neq: [base.element, skill.element] }, { neq: [base.role, skill.role] }, { neq: [base.creature, skill.creature] }, { neq: [base.form, skill.form] }, { neq: [track.material, proposal.material] }, { neq: [track.delivery, proposal.delivery] }] }, true]
+              then: [{ return: false }]
+            - decl: [before, string, { call: [sys.serialize, prior_skill] }]
+            - decl: [after, string, { call: [sys.serialize, skill] }]
+            - if: [{ and: [{ eq: [before, after] }, { eq: [previous.visual_ref, proposal.visual_ref] }] }, true]
+              then: [{ return: false }]
+            - decl: [errors, list<string>, { call: [<.skills.skill_check, skill] }]
+            - if: [{ gt: [errors.len, 0] }, true]
+              then: [{ return: false }]
+            - call: [track.versions.push, { call: [sys.serialize, proposal] }]
+            - call: [<.save, book, track]
+            - return: true
+
+      - def:
+          name: forget
+          access: public
+          args: [[book, ref<CombatEvolutionBook>], [skill_id, string]]
+          return: bool
+          body:
+            - decl: [remove, i32, { call: [<.index_of, book, skill_id] }]
+            - if: [{ lt: [remove, 0] }, true]
+              then: [{ return: false }]
+            - decl: [retained, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.rows.len] }
+                body:
+                  - if: [{ neq: [idx, remove] }, true]
+                    then: [{ call: [retained.push, { at: [book.rows, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [book.rows, retained]
+            - return: true
