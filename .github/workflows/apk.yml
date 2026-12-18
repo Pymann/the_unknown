@@ -1,12 +1,22 @@
 # Baut den Client als WASM und packt ihn in eine Android-App (WebView).
 # Ergebnis: Artefakt "the_unknown-apk" und, auf main, die Vorab-Version
 # "apk-neu" mit the_unknown.apk zum Herunterladen aufs Telefon.
+#
+# Actions-Minuten sind im privaten Repo knapp (Kontingent war leer):
+# - Pull Requests fuehren nur die Unit-Tests aus, kein WASM/APK-Bau,
+#   und Entwurfs-PRs gar nichts (erst bei "Ready for review").
+# - Reine Doku-Aenderungen (doc/, *.md) loesen keinen Lauf aus.
+# - Ein neuer Push bricht den laufenden Lauf desselben Branches ab.
+# - "[skip ci]" in der Commit-Nachricht ueberspringt den Lauf ganz.
 name: APK
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["doc/**", "**.md"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["doc/**", "**.md"]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +39,7 @@ env:
 
 jobs:
   apk:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -69,27 +80,32 @@ jobs:
           exit "$fehler"
 
       - name: emsdk aus dem Cache
+        if: github.event_name != 'pull_request'
         uses: actions/cache@v4
         with:
           path: __exodus_cache
           key: exodus-${{ hashFiles('exodus-web.json') }}-${{ env.AIML_VERSION }}-${{ env.AIML_COMMIT }}
 
       - name: Client als WASM bauen
+        if: github.event_name != 'pull_request'
         run: |
           . "$HOME/aiml-venv/env"
           aiml build -c exodus-web.json
           ls -la out/client_web
 
       - uses: actions/setup-java@v4
+        if: github.event_name != 'pull_request'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
+        if: github.event_name != 'pull_request'
         with:
           gradle-version: "8.10.2"
 
       - name: APK bauen
+        if: github.event_name != 'pull_request'
         run: |
           mkdir -p android/app/src/main/assets/web
           cp out/client_web/client_web.html out/client_web/client_web.js \
@@ -115,6 +131,7 @@ jobs:
       # Artefakt nur als Zugabe: ist das Speicherkontingent des Kontos voll,
       # bleibt die Vorab-Version apk-neu der Weg zur APK.
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         with:
           retention-days: 3
