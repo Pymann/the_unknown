@@ -202,6 +202,33 @@
       - idx: [closed_inside.places, 1, inn_place]
       - set: [red, { +: [red, { call: [one_error, val, closed_inside, "interior closed", "Interior of 'start_town_inn': Exit 'south' has no free tile"] }] }]
 
+      # 12. Tuer laut Katalog (DoorCatalog): ein Haus aus dem Dorf-Katalog
+      #     hat die Tuer dort, wo sein Bild sie malt; eine Art ohne Tuer im
+      #     Bild hat keine.  "house" steht in keinem Bildkatalog (alt).
+      - call: [val.object_kinds.push, "house_cottage"]
+      - call: [val.object_kinds.push, "deco_well"]
+      - decl: [inn_idx, i32, -1]
+      - decl: [town, WorldFragment, { call: [start_town] }]
+      - decl: [scan, i32, 0]
+      - while:
+          condition: { and: [{ lt: [scan, town.map.objects.len] }, { lt: [inn_idx, 0] }] }
+          body:
+            - decl: [probe, MapObject, { at: [town.map.objects, scan] }]
+            - if: [{ eq: [probe.has_door, true] }, true]
+              then:
+                - set: [inn_idx, scan]
+            - set: [scan, { +: [scan, 1] }]
+      - decl: [smithy, WorldFragment, { call: [start_town] }]
+      - decl: [shop, MapObject, { at: [smithy.map.objects, inn_idx] }]
+      - set: [shop.kind, "house_cottage"]
+      - idx: [smithy.map.objects, inn_idx, shop]
+      - set: [red, { +: [red, { call: [one_error, val, smithy, "door off the picture", "must be at 2,2 where the picture of 'house_cottage' has it, not at"] }] }]
+      - decl: [well_door, WorldFragment, { call: [start_town] }]
+      - decl: [deco, MapObject, { at: [well_door.map.objects, inn_idx] }]
+      - set: [deco.kind, "deco_well"]
+      - idx: [well_door.map.objects, inn_idx, deco]
+      - set: [red, { +: [red, { call: [one_error, val, well_door, "door in a picture without one", "a 'deco_well' has no door in its picture"] }] }]
+
       # 11. Fragment ohne Karte (breite 0) bleibt erlaubt.
       - decl: [without, WorldFragment, { call: [start_town] }]
       - set: [without.map.width, 0]

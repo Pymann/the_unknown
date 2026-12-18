@@ -1,0 +1,59 @@
+# DoorCatalog: wo das Bild einer Objektart seine Tuer hat (Spec
+# doc/spec/map_collision.md, "Tuer laut Katalog").  MapValidator prueft damit
+# jede Tuer einer Karte, auf dem Server fuer alles, was ein Client oder ein
+# Modell schickt.
+#
+#   spot(kind, height)  [dx, dy] der Tuer relativ zur Grundflaeche,
+#                       [-1, -1]  die Art hat ein Bild ohne Tuer,
+#                       []        die Art steht in keinem Bildkatalog (alte
+#                                 und erzeugte Arten wie "house"): nur die
+#                                 allgemeinen Regeln (Rand, Ziel) gelten
+#
+# Quellen: VillageCatalog (Tuerspalte in der untersten Reihe), PropCatalog
+# (Kuesten-, Klippen- und Minenteile: keine Tuer ausser dem Stolleneingang),
+# und die Tueren, die SettlementBuilder, MineBuilder und ZoneFurnisher setzen.
+
+- import: "src/shared/world/village_catalog.aiml"
+- import: "src/shared/world/prop_catalog.aiml"
+
+- class:
+    name: DoorCatalog
+    members:
+      - [village, ptr<VillageCatalog>, null, { access: public }]
+      - [props, ptr<PropCatalog>, null, { access: public }]
+    methods:
+      - def:
+          name: spot
+          access: public
+          static_off: [str_cmp]
+          args: [[kind, string], [height, i32]]
+          return: list<i32>
+          body:
+            - if: [{ eq: [<.village, null] }, true]
+              then:
+                - set: [<.village, { new: VillageCatalog }]
+                - set: [<.props, { new: PropCatalog }]
+            - decl: [bottom, i32, { -: [height, 1] }]
+            # Bilder mit fester Tuer
+            - if: [{ eq: [kind, "castle_keep"] }, true]
+              then:
+                - return: [4, 2]
+            - if: [{ eq: [kind, "mine_tunnel_track"] }, true]
+              then:
+                - return: [1, 0]
+            - if: [{ eq: [kind, "cave"] }, true]
+              then:
+                - return: [0, bottom]
+            - if: [{ call: [<.village.has, kind] }, true]
+              then:
+                - decl: [column, i32, { call: [<.village.door_column, kind] }]
+                - if: [{ lt: [column, 0] }, true]
+                  then:
+                    - return: [-1, -1]
+                - return: [column, bottom]
+            - decl: [props, list<string>, { call: [<.props.kinds] }]
+            - if: [{ call: [props.contains, kind] }, true]
+              then:
+                - return: [-1, -1]
+            - decl: [open, list<i32>]
+            - return: open

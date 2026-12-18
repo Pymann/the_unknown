@@ -207,3 +207,14 @@ Wasser.
 - Erzeugte Zonen speichern und mit dem Server teilen; Zonenplan vom
   Sprachmodell statt nur aus dem Seed.
 - Objekte, die nur teilweise blockieren (Baumkrone ueber dem Weg).
+
+## Tuer laut Katalog
+
+Eine Tuer muss dort sitzen, wo das Bild der Objektart sie malt (`DoorCatalog`, `src/shared/world/door_catalog.aiml`). `MapValidator` prueft das bei jeder Karte, auf dem Server fuer alles, was ein Client oder ein Modell schickt (WorldValidator), auch in Innenraeumen.
+
+- Haeuser aus dem `VillageCatalog`: Tuerspalte des Katalogs, unterste Reihe der Grundflaeche. Arten mit Tuerspalte -1 (Beiwerk, `potion_tent`, `house_small_west`) haben keine Tuer.
+- Teile aus dem `PropCatalog` (Kueste, Klippen, Mine) haben keine Tuer, ausser dem Stolleneingang `mine_tunnel_track` (1, 0).
+- `castle_keep` (4, 2) und `cave` (0, unterste Reihe), wie SettlementBuilder und ZoneFurnisher sie setzen.
+- Arten ohne Bildkatalog (`house` der Startstadt, aeltere oder erzeugte Arten) pruefen nur die allgemeinen Regeln (Rand, Kachel davor, Ziel), damit gespeicherte Zonen lesbar bleiben.
+
+Meldungen: "Door of '<id>' must be at x,y where the picture of '<art>' has it, not at x,y" und "Door of '<id>': a '<art>' has no door in its picture".

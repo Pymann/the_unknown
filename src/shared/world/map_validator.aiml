@@ -6,7 +6,8 @@
 #   - Objekte: eindeutige id, Art aus dem Katalog, ganz auf der Karte, keine
 #     Ueberlappung.
 #   - Tuer: am Rand der Grundflaeche, die Kachel davor liegt auf der Karte,
-#     Ziel ist ein Place dieser Zone.
+#     Ziel ist ein Place dieser Zone; bei einer Art mit Bild genau dort, wo
+#     das Bild sie malt (DoorCatalog), eine Art ohne Tuer im Bild hat keine.
 #   - Erreichbarkeit (Flutfuellung ueber freie Kacheln): jeder Ausgang hat eine
 #     freie Kachel an seinem Rand, alle Ausgaenge haengen zusammen, jede Tuer
 #     ist von dort aus erreichbar.
@@ -16,12 +17,14 @@
 # Client seine selbst erzeugten Zonen damit prueft (der Server prueft erneut).
 
 - import: "src/shared/world/world_fragment.aiml"
+- import: "src/shared/world/door_catalog.aiml"
 
 - class:
     name: MapValidator
     members:
       - [object_kinds, list<string>, null, { access: public }]
       - [collision,    ptr<MapCollision>, null, { access: public }]
+      - [doors,        ptr<DoorCatalog>, null, { access: public }]
     methods:
       - def:
           name: line_check
@@ -130,6 +133,20 @@
             - if: [{ eq: [{ call: [place_ids.contains, obj.door_target_place_id] }, false] }, true]
               then:
                 - call: [error.push, "Door of '${obj.object_id}' leads to unknown place '${obj.door_target_place_id}'"]
+            # Tuer laut Katalog: dort, wo das Bild sie malt
+            - if: [{ eq: [<.doors, null] }, true]
+              then:
+                - set: [<.doors, { new: DoorCatalog }]
+            - decl: [spot, list<i32>, { call: [<.doors.spot, obj.kind, obj.height] }]
+            - if: [{ eq: [spot.len, 2] }, true]
+              then:
+                - if: [{ lt: [{ at: [spot, 0] }, 0] }, true]
+                  then:
+                    - call: [error.push, "Door of '${obj.object_id}': a '${obj.kind}' has no door in its picture"]
+                  else:
+                    - if: [{ or: [{ neq: [obj.door_dx, { at: [spot, 0] }] }, { neq: [obj.door_dy, { at: [spot, 1] }] }] }, true]
+                      then:
+                        - call: [error.push, "Door of '${obj.object_id}' must be at ${{ at: [spot, 0] }},${{ at: [spot, 1] }} where the picture of '${obj.kind}' has it, not at ${obj.door_dx},${obj.door_dy}"]
 
       # Freie Randkacheln einer Kartenseite (0 nord, 1 ost, 2 sued, 3 west),
       # als Indizes ins Raster.
