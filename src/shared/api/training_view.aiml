@@ -1,0 +1,11 @@
+# TrainingView: Stand eines trainierten Skills fuer die TrainingApi.
+
+- model:
+    name: TrainingView
+    fields:
+      # feste Id ("swimming", "climbing")
+      - [skill_id, string]
+      - [experience, i32]
+      - [rank, i32]
+      # EP fuer den naechsten Rang (0 = hoechster Rang)
+      - [next_at, i32]

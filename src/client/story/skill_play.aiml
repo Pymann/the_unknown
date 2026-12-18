@@ -23,6 +23,7 @@
 - import: "src/shared/player/attribute_table.aiml"
 - import: "src/client/story/skill_combat.aiml"
 - import: "src/client/story/skill_evolution_play.aiml"
+- import: "src/client/story/skill_training_play.aiml"
 
 - class:
     name: SkillPlay
@@ -43,6 +44,8 @@
       - [combat,    ptr<SkillCombat>, null, { access: public }]
       # Skill-Evolution (busy 2: die KI schreibt evolution.writing)
       - [evolution, ptr<SkillEvolutionPlay>, null, { access: public }]
+      # Training mechanischer Skills (swimming, climbing)
+      - [training, ptr<SkillTrainingPlay>, null, { access: public }]
     methods:
       - def:
           name: setup
@@ -55,6 +58,7 @@
             - set: [<.evolution, { new: SkillEvolutionPlay }]
             - call: [<.evolution.setup]
             - set: [<.evolution.writer.kit, <.kit]
+            - set: [<.training, { new: SkillTrainingPlay }]
 
       # A saved state (SaveState.skills); an old save brings an empty one.
       - def:
@@ -72,6 +76,11 @@
             - call: [<.evolution.pend_counts.clear]
             - set: [<.evolution.link, <.link]
             - decl: [grown, string, { call: [<.evolution.load, <.state] }]
+            - set: [<.training.link, <.link]
+            - call: [<.training.pend_ids.clear]
+            - call: [<.training.pend_counts.clear]
+            - call: [<.training.views.clear]
+            - call: [<.training.learn_all, <.state]
 
       - def:
           name: school_title
@@ -421,6 +430,11 @@
                 - return: { call: [<.answer, { call: [<.ai_client.collect] }] }
             # link is set by the caller after setup
             - set: [<.evolution.link, <.link]
+            - set: [<.training.link, <.link]
+            - decl: [trained, string, { call: [<.training.flush, now_ms, <.state] }]
+            - if: [{ gt: [trained.len, 0] }, true]
+              then:
+                - return: trained
             - decl: [news, string, { call: [<.evolution.flush, now_ms, <.state] }]
             - if: [{ gt: [news.len, 0] }, true]
               then:

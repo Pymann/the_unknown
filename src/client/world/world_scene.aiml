@@ -52,6 +52,9 @@
       - [npc_figures, list<i32>, null, { access: public }]
       - [movement_profile, MovementProfile]
       - [hero_grid, list<i32>]
+      # Boden der Kachel, die der Held zuletzt betreten hat ("" = keine neue;
+      # GameUi zaehlt "~" und "#" fuers Training und leert es)
+      - [entered_ground, string, ""]
     methods:
       # Gated maps use the default terrain policy for the hero, not temporary
       # changes to the legacy grid. Keep the current NPC footprints blocked.
@@ -592,6 +595,12 @@
                 - return: ""
             - set: [<.last_x, column]
             - set: [<.last_y, row]
+            - if: [{ lt: [row, <.map.ground.len] }, true]
+              then:
+                - decl: [line, string, { at: [<.map.ground, row] }]
+                - if: [{ lt: [column, line.len] }, true]
+                  then:
+                    - set: [<.entered_ground, { call: [line.substr, column, 1] }]
             - if: [{ lt: [<.place_idx, 0] }, true]
               then:
                 - decl: [door, i32, { call: [<.collision.door_at, <.map, column, row] }]

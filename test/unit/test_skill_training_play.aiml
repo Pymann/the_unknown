@@ -1,0 +1,100 @@
+# Unit test Training im Spiel (doc/spec/craft_skill_training.md, "Im Spiel"):
+# ein Kletter-Skill beginnt beim Laden das Training (Rang 1), betretene
+# Fels-Kacheln zaehlen, ein neuer Rang kommt als MovementProfile zurueck;
+# Wasser ohne Schwimm-Training zaehlt nicht; WorldScene meldet den Boden
+# einer neu betretenen Kachel.
+
+- import: "src/client/story/game_story.aiml"
+- import: "src/client/story/skill_play.aiml"
+
+- def:
+    name: missing
+    args: [[what, string]]
+    return: i32
+    body:
+      - print: ["FAIL ${what}"]
+      - return: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [red, i32, 0]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - decl: [hero, SaveState]
+      - set: [hero.name, "Brom"]
+      - call: [story.link.server.characters.state_write, "tu_", hero]
+      - decl: [play, ptr<SkillPlay>, { new: SkillPlay }]
+      - call: [play.setup]
+      - set: [play.ai_client, story.ai_client]
+      - set: [play.link, story.link]
+      - set: [play.training.character_id, "tu_"]
+
+      # ein Kletter-Skill aus der Vorlage
+      - decl: [ctx, SkillContext]
+      - set: [ctx.school, SkillSchool.transformation]
+      - set: [ctx.use, SkillUse.mechanic]
+      - set: [ctx.tier, 1]
+      - set: [ctx.level, 1]
+      - decl: [goat, Skill, { call: [play.kit.templates.make, ctx] }]
+      - set: [goat.skill_id, "sk_1_transformation_1"]
+      - decl: [saved, CharacterSkills]
+      - call: [saved.skills.push, goat]
+      - call: [play.adopt, saved]
+      - if: [{ or: [{ neq: [{ call: [play.training.rank, "climbing"] }, 1] }, { neq: [play.training.profile.climbing_rank, 1] }, { neq: [play.training.profile_new, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "climbing not learned on load (${play.training.views.len} views)"] }] }]
+      - set: [play.training.profile_new, 0]
+
+      # Wasser ohne Schwimm-Training zaehlt nicht, Fels schon
+      - call: [play.training.count, "~"]
+      - call: [play.training.count, "."]
+      - decl: [step, i32, 0]
+      - while:
+          condition: { lt: [step, 25] }
+          body:
+            - call: [play.training.count, "#"]
+            - set: [step, { +: [step, 1] }]
+      - if: [{ or: [{ neq: [play.training.pend_ids.len, 1] }, { neq: [{ at: [play.training.pend_counts, 0] }, 25] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "counted tiles: ${play.training.pend_ids.len}"] }] }]
+      - call: [story.link.server.api.tick, 1000]
+      - decl: [said, string, { call: [play.tick, 1000] }]
+      - decl: [view, TrainingView, { at: [play.training.views, 0] }]
+      - if: [{ neq: [view.experience, 30] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "first report: ${view.experience} EP"] }] }]
+      # spaeter weitere 20: 230 EP, Rang 2
+      - set: [step, 0]
+      - while:
+          condition: { lt: [step, 20] }
+          body:
+            - call: [play.training.count, "#"]
+            - set: [step, { +: [step, 1] }]
+      - call: [story.link.server.api.tick, 100000]
+      - set: [said, { call: [play.tick, 100000] }]
+      - if: [{ or: [{ eq: [{ call: [said.contains, "climbing grows to rank 2"] }, false] }, { neq: [play.training.profile.climbing_rank, 2] }, { neq: [play.training.profile_new, 1] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "rank 2 not reached: '${said}'"] }] }]
+
+      # WorldScene: der Boden einer neu betretenen Kachel
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, ask, 0]
+      - call: [scene.spots, 13, 3, "west"]
+      - set: [scene.entered_ground, ""]
+      - decl: [notice, string, { call: [scene.step, -1.0, 0.0, 1.0] }]
+      - decl: [column, i32, { call: [scene.hero.column] }]
+      - decl: [row, i32, { call: [scene.hero.row] }]
+      - decl: [line, string, { at: [scene.map.ground, row] }]
+      - decl: [under, string, { call: [line.substr, column, 1] }]
+      - if: [{ or: [{ eq: [scene.entered_ground.len, 0] }, { neq: [scene.entered_ground, under] }] }, true]
+        then:
+          - set: [red, { +: [red, { call: [missing, "entered ground '${scene.entered_ground}' at ${column},${row}"] }] }]
+
+      - if: [{ eq: [red, 0] }, true]
+        then:
+          - print: ["skill training play: all good"]
+      - return: red
