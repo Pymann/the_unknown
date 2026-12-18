@@ -1,0 +1,4 @@
+# The zero value intentionally preserves the legacy Claude protocol.
+- enum:
+    name: TextProviderKind
+    values: [claude, openai, gemini]
