@@ -1,0 +1,21 @@
+- model:
+    name: CraftComponent
+    fields:
+      - [definition_id, string]
+      - [count, i32]
+
+- model:
+    name: CraftDefinition
+    fields:
+      - [definition_id, string]
+      - [name, string]
+      - [quality, i32]
+      - [tags, list<string>]
+      - [elementary, bool]
+      - [components, list<CraftComponent>]
+
+- model:
+    name: CraftIngredient
+    fields:
+      - [definition, CraftDefinition]
+      - [count, i32]
