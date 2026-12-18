@@ -109,11 +109,12 @@
           args: [[req, EpisodeSubmitReq], [now_ms, i32]]
           return: EpisodeStatus
           body:
-            - if: [{ and: [{ gt: [<.owner.len, 0] }, { eq: [req.character_id, <.owner] }, { eq: [req.request_id, <.current.request_id] }] }, true]
-              then: [{ return: <.current }]
             - decl: [poll_req, EpisodePollReq]
             - set: [poll_req.character_id, "${req.character_id}"]
             - set: [poll_req.request_id, "${req.request_id}"]
+            - decl: [stored, EpisodeLedgerEntry, { call: [<.ledger.get, poll_req] }]
+            - if: [{ and: [{ gt: [stored.npc_id.len, 0] }, { or: [{ neq: [stored.npc_id, req.npc_id] }, { neq: [stored.zone_id, req.zone_id] }] }] }, true]
+              then: [{ return: { call: [<.response, EpisodeState.conflict, req.request_id, "Request belongs to a different NPC or zone."] } }]
             - decl: [prior, EpisodeStatus, { call: [<.poll, poll_req] }]
             - if: [{ neq: [prior.state, EpisodeState.unknown] }, true]
               then: [{ return: prior }]
