@@ -42,5 +42,9 @@
       - decl: [result, CraftResult, { call: [server.crafts.resolve, craft] }]
       - if: [{ eq: [result.success, true] }, true]
         then: [{ return: 8 }]
+      - decl: [book, TrainingBook]
+      - decl: [missing, TrainingTrack, { call: [server.training.get, book, "missing"] }]
+      - if: [{ neq: [{ call: [server.training.rank, missing] }, 0] }, true]
+        then: [{ return: 9 }]
       - return: 0
 
