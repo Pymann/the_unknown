@@ -20,5 +20,11 @@
       - decl: [placement, AssetPlacementBook, { call: [server.asset_placement.load] }]
       - if: [{ neq: [placement.version, 1] }, true]
         then: [{ return: 4 }]
+      - decl: [layout, AssetLayout]
+      - set: [layout.width, 4]
+      - set: [layout.height, 4]
+      - decl: [grid, list<i32>, { call: [server.asset_layout.solid_raster, layout] }]
+      - if: [{ neq: [grid.len, 16] }, true]
+        then: [{ return: 5 }]
       - return: 0
 
