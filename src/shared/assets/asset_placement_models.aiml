@@ -1,0 +1,24 @@
+- import: "src/shared/assets/asset_version.aiml"
+
+- model:
+    name: AssetPlacementBatch
+    fields:
+      - [versions, list<AssetPlacementVersion>]
+      - [joins, list<AssetJoin>]
+      - [covers, list<AssetCover>]
+
+# Stored strings keep snapshot records independent of transient models.
+- model:
+    name: AssetPlacementBook
+    fields:
+      - [version, i32]
+      - [versions, list<string>]
+      - [joins, list<string>]
+      - [covers, list<string>]
+
+- model:
+    name: AssetEndpoint
+    fields:
+      - [version_id, string]
+      - [port_id, string]
+      - [pose, AssetPose]
