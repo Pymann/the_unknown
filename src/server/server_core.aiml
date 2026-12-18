@@ -38,6 +38,8 @@
 
 - import: "src/server/store/character_progression_store.aiml"
 
+- import: "src/server/generation/idle_generation_queue.aiml"
+
 - classgroup:
     name: ServerCore
     instances:
@@ -118,6 +120,10 @@
       - class: TrainingRules
         instance: training
 
+      - class: IdleGenerationQueue
+        instance: idle_generation
+        sees: [data]
+
       - class: GenerationPlanner
         instance: generation
 
@@ -135,5 +141,5 @@
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training, progression]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training, progression, idle_generation]
 
