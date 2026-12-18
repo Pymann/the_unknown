@@ -2,6 +2,7 @@
 
 - def:
     name: scenario
+    static_off: [str_cmp]
     args: [[matches, bool]]
     return: i32
     body:
@@ -56,7 +57,8 @@
       - call: [asset.masks.push, mask]
       - decl: [batch, AssetPlacementBatch]
       - call: [batch.versions.push, asset]
-      - if: [{ eq: [{ call: [worker.finish_asset_metadata, "metadata", catalog, batch] }, matches] }, false]
+      - decl: [result, bool, { call: [worker.finish_asset_metadata, "metadata", catalog, batch] }]
+      - if: [{ neq: [result, matches] }, true]
         then: [{ return: 3 }]
       - decl: [stored, AssetPlacementVersion, { call: [catalog.get, manifest.version_id] }]
       - set: [work, { call: [worker.next, true, true] }]
