@@ -438,6 +438,8 @@
             - set: [req.npc_id, "${<.npc.npc_id}"]
             - set: [req.zone_id, "${<.npc.zone_id}"]
             - set: [req.api_key, "${<.ai_client.key}"]
+            - set: [req.provider, <.ai_client.provider]
+            - set: [req.provider_model, "${<.ai_client.provider_model}"]
             - decl: [sync_req, FactSaveReq]
             - set: [sync_req.character_id, "${req.character_id}"]
             - set: [sync_req.facts, <.facts.facts]
