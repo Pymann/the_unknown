@@ -1,0 +1,154 @@
+- import: "src/server/generation/idle_budget.aiml"
+- import: "src/server/store/data_store.aiml"
+
+- class:
+    name: IdleGenerationQueue
+    members:
+      - [data, ref<DataStore>, null, { access: public }]
+    methods:
+      - def:
+          name: load
+          access: public
+          return: IdleQueueBook
+          static_off: [str_cmp]
+          body:
+            - decl: [empty, IdleQueueBook]
+            - if: [{ eq: [<.data, null] }, true]
+              then: [{ return: empty }]
+            - decl: [backend, string, { call: [<.data.label] }]
+            - if: [{ and: [{ neq: [backend, "memory"] }, { neq: [backend, "device"] }] }, true]
+              then: [{ return: empty }]
+            - decl: [raw, string, { call: [<.data.read, "idle_generation", "v1"] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then:
+                - set: [empty.version, 1]
+                - return: empty
+            - if: [{ gt: [raw.len, 131072] }, true]
+              then: [{ return: empty }]
+            - decl: [book, IdleQueueBook, { call: [sys.deserialize, raw, "IdleQueueBook"] }]
+            - if: [{ or: [{ gt: [book.rows.len, 128] }, { lt: [book.text_used, 0] }, { lt: [book.daily_art_used, 0] }, { lt: [book.monthly_art_used, 0] }] }, true]
+              then: [{ return: empty }]
+            - return: book
+
+      - def:
+          name: save
+          args: [[book, IdleQueueBook]]
+          return: bool
+          body:
+            - decl: [raw, string, { call: [sys.serialize, book] }]
+            - if: [{ gt: [raw.len, 131072] }, true]
+              then: [{ return: false }]
+            - call: [<.data.write, "idle_generation", "v1", raw]
+            - decl: [saved, string, { call: [<.data.read, "idle_generation", "v1"] }]
+            - return: { eq: [raw, saved] }
+
+      - def:
+          name: index_of
+          args: [[book, ref<IdleQueueBook>], [ident, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.rows.len] }
+                body:
+                  - decl: [one, IdleCandidate, { call: [sys.deserialize, { at: [book.rows, idx] }, "IdleCandidate"] }]
+                  - if: [{ eq: [one.candidate_id, ident] }, true]
+                    then: [{ return: idx }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: enqueue
+          access: public
+          args: [[candidate, IdleCandidate]]
+          return: bool
+          body:
+            - decl: [book, IdleQueueBook, { call: [<.load] }]
+            - if: [{ or: [{ neq: [book.version, 1] }, { ge: [book.rows.len, 128] }, { eq: [candidate.candidate_id.len, 0] }, { gt: [candidate.candidate_id.len, 128] }, { neq: [candidate.state, IdleCandidateState.pending] }, { neq: [candidate.result_ref.len, 0] }, { lt: [candidate.text_calls, 0] }, { gt: [candidate.text_calls, 32] }, { lt: [candidate.art_milli, 0] }, { gt: [candidate.art_milli, 1000000] }, { and: [{ eq: [candidate.text_calls, 0] }, { eq: [candidate.art_milli, 0] }] }, { ge: [{ call: [<.index_of, book, candidate.candidate_id] }, 0] }] }, true]
+              then: [{ return: false }]
+            - if: [{ and: [{ neq: [candidate.kind, IdleCandidateKind.skill] }, { neq: [candidate.kind, IdleCandidateKind.asset] }] }, true]
+              then: [{ return: false }]
+            - call: [book.rows.push, { call: [sys.serialize, candidate] }]
+            - return: { call: [<.save, book] }
+
+      - def:
+          name: roll
+          args: [[book, ref<IdleQueueBook>], [budget, IdleBudget]]
+          return: bool
+          body:
+            - decl: [month, i32, { "/": [budget.day, 100] }]
+            - decl: [month_no, i32, { "%": [month, 100] }]
+            - decl: [day_no, i32, { "%": [budget.day, 100] }]
+            - if: [{ or: [{ lt: [budget.day, 20000101] }, { gt: [budget.day, 99991231] }, { lt: [month_no, 1] }, { gt: [month_no, 12] }, { lt: [day_no, 1] }, { gt: [day_no, 31] }, { lt: [budget.day, book.day] }, { lt: [budget.text_cap, 0] }, { lt: [budget.monthly_art_cap, 0] }, { lt: [budget.daily_art_cap, 0] }, { lt: [budget.observed_free_art, 0] }] }, true]
+              then: [{ return: false }]
+            - if: [{ gt: [month, { "/": [book.day, 100] }] }, true]
+              then: [{ set: [book.monthly_art_used, 0] }]
+            - if: [{ gt: [budget.day, book.day] }, true]
+              then:
+                - set: [book.day, budget.day]
+                - set: [book.text_used, 0]
+                - set: [book.daily_art_used, 0]
+            - return: true
+
+      - def:
+          name: reserve
+          access: public
+          args: [[budget, IdleBudget]]
+          return: IdleCandidate
+          body:
+            - decl: [empty, IdleCandidate]
+            - if: [{ eq: [budget.idle, false] }, true]
+              then: [{ return: empty }]
+            - decl: [book, IdleQueueBook, { call: [<.load] }]
+            - if: [{ or: [{ neq: [book.version, 1] }, { eq: [{ call: [<.roll, book, budget] }, false] }] }, true]
+              then: [{ return: empty }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.rows.len] }
+                body:
+                  - decl: [one, IdleCandidate, { call: [sys.deserialize, { at: [book.rows, idx] }, "IdleCandidate"] }]
+                  - if: [{ eq: [one.state, IdleCandidateState.pending] }, true]
+                    then:
+                      - decl: [text_fits, bool, { or: [{ eq: [one.text_calls, 0] }, { and: [budget.text_ready, { le: [one.text_calls, { -: [budget.text_cap, book.text_used] }] }] }] }]
+                      - decl: [month_fits, bool, { le: [one.art_milli, { -: [budget.monthly_art_cap, book.monthly_art_used] }] }]
+                      - decl: [daily_fits, bool, { and: [budget.bonus_eligible, { le: [one.art_milli, { -: [budget.daily_art_cap, book.daily_art_used] }] }] }]
+                      - decl: [art_fits, bool, { or: [{ eq: [one.art_milli, 0] }, { and: [budget.art_ready, { le: [one.art_milli, budget.observed_free_art] }, { or: [month_fits, daily_fits] }] }] }]
+                      - if: [{ and: [text_fits, art_fits] }, true]
+                        then:
+                          - set: [book.text_used, { +: [book.text_used, one.text_calls] }]
+                          - if: [{ gt: [one.art_milli, 0] }, true]
+                            then:
+                              - if: [{ eq: [month_fits, true] }, true]
+                                then: [{ set: [book.monthly_art_used, { +: [book.monthly_art_used, one.art_milli] }] }]
+                                else: [{ set: [book.daily_art_used, { +: [book.daily_art_used, one.art_milli] }] }]
+                          - set: [one.state, IdleCandidateState.reserved]
+                          - decl: [raw, string, { call: [sys.serialize, one] }]
+                          - idx: [book.rows, idx, raw]
+                          - if: [{ call: [<.save, book] }, true]
+                            then: [{ return: one }]
+                          - return: empty
+                  - set: [idx, { +: [idx, 1] }]
+            - return: empty
+
+      - def:
+          name: complete
+          access: public
+          args: [[ident, string], [result_ref, string], [valid, bool]]
+          return: bool
+          body:
+            - decl: [book, IdleQueueBook, { call: [<.load] }]
+            - decl: [idx, i32, { call: [<.index_of, book, ident] }]
+            - if: [{ or: [{ neq: [book.version, 1] }, { lt: [idx, 0] }, { and: [valid, { or: [{ eq: [result_ref.len, 0] }, { gt: [result_ref.len, 128] }] }] }] }, true]
+              then: [{ return: false }]
+            - decl: [one, IdleCandidate, { call: [sys.deserialize, { at: [book.rows, idx] }, "IdleCandidate"] }]
+            - if: [{ neq: [one.state, IdleCandidateState.reserved] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [valid, true] }, true]
+              then:
+                - set: [one.state, IdleCandidateState.ready]
+                - set: [one.result_ref, "${result_ref}"]
+              else:
+                - set: [one.state, IdleCandidateState.rejected]
+            - decl: [raw, string, { call: [sys.serialize, one] }]
+            - idx: [book.rows, idx, raw]
+            - return: { call: [<.save, book] }
