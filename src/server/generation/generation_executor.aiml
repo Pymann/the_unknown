@@ -1,5 +1,15 @@
 - import: "src/server/generation/generation_planner.aiml"
 
+- import: "src/server/generation/asset_placement_catalog.aiml"
+
+- model:
+    name: GeneratedAssetArtifact
+    fields:
+      - [version_id, string]
+      - [asset_ref, string]
+      - [pixel_width, i32]
+      - [pixel_height, i32]
+
 - model:
     name: GenerationWork
     fields:
@@ -87,3 +97,66 @@
             - call: [<.results.set, job_id, draft]
             - set: [<.active, ""]
             - return: true
+
+
+      # Only a trusted host may supply the checked art manifest.
+      - def:
+          name: metadata_matches
+          args: [[batch, AssetPlacementBatch], [manifest, GeneratedAssetArtifact]]
+          return: bool
+          body:
+            - if: [{ neq: [batch.versions.len, 1] }, true]
+              then: [{ return: false }]
+            - decl: [asset, AssetPlacementVersion, { at: [batch.versions, 0] }]
+            - if: [{ or: [{ eq: [manifest.version_id.len, 0] }, { neq: [asset.version_id, manifest.version_id] }, { neq: [asset.asset_ref, manifest.asset_ref] }, { neq: [asset.pixel_width, manifest.pixel_width] }, { neq: [asset.pixel_height, manifest.pixel_height] }] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, batch.covers.len] }
+                body:
+                  - decl: [cover, AssetCover, { at: [batch.covers, idx] }]
+                  - if: [{ and: [{ neq: [cover.upper_version, asset.version_id] }, { neq: [cover.lower_version, asset.version_id] }] }, true]
+                    then: [{ return: false }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, batch.joins.len] }
+                body:
+                  - decl: [join, AssetJoin, { at: [batch.joins, idx] }]
+                  - if: [{ and: [{ neq: [join.first_version, asset.version_id] }, { neq: [join.second_version, asset.version_id] }] }, true]
+                    then: [{ return: false }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: finish_asset_metadata
+          access: public
+          args: [[job_id, string], [catalog, ref<AssetPlacementCatalog>], [batch, AssetPlacementBatch]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.plan, null] }, { eq: [catalog, null] }, { neq: [<.active, job_id] }, { eq: [job_id.len, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [job, GenerationJob, { call: [<.plan.get, job_id] }]
+            - if: [{ or: [{ neq: [job.kind, GenerationKind.asset_metadata] }, { neq: [job.state, GenerationState.running] }] }, true]
+              then: [{ return: false }]
+            - if: [{ neq: [job.dependencies.len, 1] }, true]
+              then:
+                - call: [<.finish, job_id, "", false]
+                - return: false
+            - decl: [dep_id, string, { at: [job.dependencies, 0] }]
+            - decl: [art, GenerationJob, { call: [<.plan.get, dep_id] }]
+            - decl: [payload, string, { call: [<.draft, dep_id] }]
+            - if: [{ or: [{ neq: [art.kind, GenerationKind.art] }, { neq: [art.state, GenerationState.validated] }, { eq: [payload.len, 0] }, { gt: [payload.len, 4096] }] }, true]
+              then:
+                - call: [<.finish, job_id, "", false]
+                - return: false
+            - decl: [manifest, GeneratedAssetArtifact, { call: [sys.deserialize, payload, "GeneratedAssetArtifact"] }]
+            - if: [{ eq: [{ call: [<.metadata_matches, batch, manifest] }, false] }, true]
+              then:
+                - call: [<.finish, job_id, "", false]
+                - return: false
+            - if: [{ eq: [{ call: [catalog.register_batch, batch] }, false] }, true]
+              then:
+                - call: [<.finish, job_id, "", false]
+                - return: false
+            - return: { call: [<.finish, job_id, manifest.version_id, true] }
