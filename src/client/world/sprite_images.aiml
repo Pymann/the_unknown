@@ -1,7 +1,7 @@
 # Eigene Bilder fuer Gegner und Kartenobjekte (Platzhalter).
 #
 #   EnemyImages   assets/map/enemy_<art> (PixelLab): Skelett, Wolf (64 px,
-#                 vier Blickrichtungen, Laufen und Biss nach Osten/Westen),
+#                 vier Blickrichtungen, Laufen und Biss in alle vier),
 #                 Knochenfuerst (Boss, 128 px); aus Nikolais Figurenblatt
 #                 Riesenspinne und Wegelagerer mit vier Blickrichtungen
 #                 (enemy_<art>_<south|east|north|west>).  Gildenkaempfer
@@ -112,8 +112,8 @@
           access: public
           return: list<i32>
           body:
-            # Wolf (PixelLab, 17.12.2026): Laufen und Biss nach Osten je 8
-            # Bilder, Westen gespiegelt; Norden/Sueden und Tod: Standbild.
+            # Wolf (PixelLab, 17./18.12.2026): Laufen und Biss nach Osten,
+            # Norden und Sueden je 8 Bilder, Westen gespiegelt; Tod: Standbild.
             - return: [96, 84, 4, 4, 4, 74, 68, 6, 3, 2, 90, 82, 6, 3, 3, 64, 62, 8, 8, 1]
 
       - def:
