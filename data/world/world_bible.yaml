@@ -199,6 +199,11 @@ ai:
     - [zone_plan,      claude-sonnet-5-5, low, 3000, data/schemas/zone_plan.json,  600,  no]
     - [skill_generate, claude-opus-5-5,  low, 3000, data/schemas/skill.json,       600,  no]
     - [puzzle_plan,    claude-sonnet-5-5, low, 3000, data/schemas/puzzle_plan.json, 600,  no]
+  # Andere Anbieter (Menue, Schluessel des Spielers): [anbieter, modell].
+  # Ein Modell fuer alle Arten; Claude nimmt die Modelle aus `kinds`.
+  providers:
+    - [openai, gpt-6-luna]
+    - [gemini, gemini-3.6-flash]
 
 # Combat (doc/spec/character_system.md): enemy kinds with base stats, the
 # behavior from a fixed catalog and limits for everything the AI delivers

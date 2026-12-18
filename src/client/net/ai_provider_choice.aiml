@@ -1,0 +1,135 @@
+# AiProviderChoice: welcher KI-Anbieter die Texte schreibt (Claude, OpenAI,
+# Gemini; doc/spec/text_provider_dispatch.md, "Im Spiel").
+#
+# Jeder Anbieter hat seinen eigenen Schluessel des Spielers, nur im Speicher
+# des Geraets (localStorage): "claude_key", "openai_key", "gemini_key"; die
+# Wahl steht unter "ai_provider".  Das Modell fuer OpenAI und Gemini steht in
+# data/world/world_bible.yaml (ai.providers); Claude nimmt die Modelle je Art
+# vom Server.  `apply` gibt Wahl, Modell und Schluessel an den AiClient, der
+# sie mit jedem Auftrag schickt.  Ein Schluessel wird nie angezeigt oder
+# geloggt.
+
+- import: "src/client/net/ai_client.aiml"
+
+- class:
+    name: AiProviderChoice
+    members:
+      # Modell je Anbieter in der Reihenfolge von TextProviderKind ("" fuer
+      # Claude); load fuellt es
+      - [models, list<string>, [], { access: public }]
+      - [current, TextProviderKind, TextProviderKind.claude, { access: public }]
+    methods:
+      # in der Reihenfolge von TextProviderKind
+      - def:
+          name: names
+          access: public
+          return: list<string>
+          body:
+            - return: ["claude", "openai", "gemini"]
+
+      - def:
+          name: model
+          access: public
+          return: string
+          body:
+            - decl: [spot, i32, <.current]
+            - if: [{ ge: [spot, <.models.len] }, true]
+              then:
+                - return: ""
+            - return: { at: [<.models, spot] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - set: [<.models, ["", "", ""]]
+            - decl: [names, list<string>, { call: [<.names] }]
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [root, ref<yaml_node>, { call: [yaml.root, doc] }]
+            - decl: [rows, ref<yaml_node>, { call: [yaml.get, { call: [yaml.get, root, "ai"] }, "providers"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, rows] }] }
+                body:
+                  - decl: [row, ref<yaml_node>, { call: [yaml.item, rows, idx] }]
+                  - decl: [spot, i32, { call: [names.index_of, { call: [yaml.scalar, { call: [yaml.item, row, 0] }] }] }]
+                  - if: [{ gt: [spot, 0] }, true]
+                    then:
+                      - idx: [<.models, spot, { call: [yaml.scalar, { call: [yaml.item, row, 1] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: title
+          access: public
+          return: string
+          body:
+            - decl: [titles, list<string>, ["Claude", "OpenAI", "Gemini"]]
+            - return: { at: [titles, { cast: [<.current, i32] }] }
+
+      # Speicher-Name des Schluessels des gewaehlten Anbieters.
+      - def:
+          name: key_name
+          access: public
+          return: string
+          body:
+            - decl: [names, list<string>, { call: [<.names] }]
+            - return: "${{ at: [names, { cast: [<.current, i32] }] }}_key"
+
+      # Die gespeicherte Wahl ("" oder unbekannt = Claude).
+      - def:
+          name: restore
+          access: public
+          body:
+            - decl: [names, list<string>, { call: [<.names] }]
+            - decl: [spot, i32, { call: [names.index_of, { call: [storage.get, "ai_provider", ""] }] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - set: [spot, 0]
+            - set: [<.current, spot]
+
+      # Der naechste Anbieter; die Wahl wird gespeichert.
+      - def:
+          name: next
+          access: public
+          body:
+            - decl: [names, list<string>, { call: [<.names] }]
+            - decl: [spot, i32, { +: [{ cast: [<.current, i32] }, 1] }]
+            - if: [{ ge: [spot, names.len] }, true]
+              then:
+                - set: [spot, 0]
+            - set: [<.current, spot]
+            - call: [storage.set, "ai_provider", { at: [names, spot] }]
+
+      # Neuer Schluessel ("" = den gespeicherten nehmen) fuer den gewaehlten
+      # Anbieter an den AiClient.
+      - def:
+          name: apply
+          access: public
+          args: [[client, ref<AiClient>], [new, string]]
+          body:
+            - decl: [name, string, { call: [<.key_name] }]
+            - decl: [key, string, "${new}"]
+            - if: [{ gt: [key.len, 0] }, true]
+              then:
+                - call: [storage.set, name, key]
+              else:
+                - set: [key, { call: [storage.get, name, ""] }]
+            - set: [client.provider, <.current]
+            - set: [client.provider_model, { call: [<.model] }]
+            - call: [client.key_set, key]
+
+      # Schluessel des gewaehlten Anbieters entfernen.
+      - def:
+          name: forget
+          access: public
+          args: [[client, ref<AiClient>]]
+          body:
+            - call: [storage.set, { call: [<.key_name] }, ""]
+            - call: [client.key_set, ""]

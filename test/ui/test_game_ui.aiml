@@ -583,6 +583,24 @@
           - return: 1
       - call: [storage.set, "claude_key", old_key]
       - call: [game.claude_adopt, ""]
+      # KI-Anbieter: der Knopf wechselt zu OpenAI (eigener Schluessel), dann
+      # ueber Gemini zurueck zu Claude
+      - decl: [old_choice, string, { call: [storage.get, "ai_provider", ""] }]
+      - call: [drv.click, game.menu.panel, "button_provider"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ or: [{ neq: [game.story.ai_client.provider, TextProviderKind.openai] }, { neq: [{ call: [storage.get, "ai_provider", ""] }, "openai"] }, { neq: [{ call: [game.menu.panel.text_value, "button_provider"] }, "OpenAI"] }] }, true]
+        then:
+          - print: ["FAIL provider button does not choose OpenAI"]
+          - return: 1
+      - call: [drv.click, game.menu.panel, "button_provider"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.menu.panel, "button_provider"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ neq: [game.story.ai_client.provider, TextProviderKind.claude] }, true]
+        then:
+          - print: ["FAIL provider button does not come back to Claude"]
+          - return: 1
+      - call: [storage.set, "ai_provider", old_choice]
       - call: [drv.click, game.menu.panel, "button_onward"]
       - call: [drv.wait_frames, 1]
       - if: [{ neq: [{ call: [game.menu.panel.get_visible] }, 0] }, true]

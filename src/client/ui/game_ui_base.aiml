@@ -42,6 +42,7 @@
 - import: "src/client/ui/waystone_window.aiml"
 - import: "src/client/ui/sky_drum_window.aiml"
 - import: "src/client/world/world_events.aiml"
+- import: "src/client/net/ai_provider_choice.aiml"
 
 - class:
     name: GameUiBase
@@ -108,6 +109,8 @@
       - [drum,       ptr<SkyDrum>, null, { access: public }]
       # village raids, guild battles, the guild window (WorldEvents)
       - [events,     ptr<WorldEvents>, null, { access: public }]
+      # KI-Anbieter und seine Schluessel (Menue)
+      - [providers,  ptr<AiProviderChoice>, null, { access: public }]
     methods:
       # Haendler-Waren aus der Weltbibel, Sonderorte, KI-Zonenplaene.
       # The hero's attributes among people: prices at the merchant, how NPCs
@@ -321,23 +324,23 @@
             - set: [<.travel.key, new]
             - set: [<.travel.reference, { call: [io.read_asset, "grass_reference"] }]
 
-      # Claude-Schluessel: neu eingegeben -> am Geraet ablegen (localStorage),
-      # sonst den gespeicherten nehmen.  Er geht nur mit einem KI-Auftrag an
-      # den Server (ai_submit), der ihn an api.anthropic.com weitergibt und
-      # nicht speichert; nie angezeigt oder geloggt.  "claude_off" = "1"
+      # KI-Schluessel des gewaehlten Anbieters (AiProviderChoice): neu
+      # eingegeben -> am Geraet ablegen (localStorage), sonst den gespeicherten
+      # nehmen.  Er geht nur mit einem KI-Auftrag an den Server (ai_submit),
+      # der ihn an den Anbieter weitergibt und nicht speichert; nie angezeigt
+      # oder geloggt.  "claude_off" = "1"
       # schaltet die KI-Dialoge ab.
       - def:
           name: claude_adopt
           access: public
           args: [[new, string]]
           body:
-            - decl: [key, string, "${new}"]
-            - if: [{ gt: [key.len, 0] }, true]
+            - if: [{ eq: [<.providers, null] }, true]
               then:
-                - call: [storage.set, "claude_key", key]
-              else:
-                - set: [key, { call: [storage.get, "claude_key", ""] }]
-            - call: [<.story.ai_client.key_set, key]
+                - set: [<.providers, { new: AiProviderChoice }]
+                - call: [<.providers.load_default]
+                - call: [<.providers.restore]
+            - call: [<.providers.apply, <.story.ai_client, new]
             - decl: [off, string, { call: [storage.get, "claude_off", ""] }]
             - set: [<.story.ai_client.enabled, { neq: [off, "1"] }]
 
@@ -347,6 +350,9 @@
           body:
             - decl: [has_pixellab, bool, { gt: [<.travel.key.len, 0] }]
             - call: [<.menu.present, { call: [<.story.ai_client.has_key] }, <.story.ai_client.enabled, has_pixellab, <.world.view.graphics_name]
+            - if: [{ neq: [<.providers, null] }, true]
+              then:
+                - call: [<.menu.provider_show, { call: [<.providers.title] }]
 
       # Meldung der Welt auswerten: "@ausgang:<richtung>" startet den
       # Zonenwechsel, alles andere geht ans HUD.
