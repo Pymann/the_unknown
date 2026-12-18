@@ -1,0 +1,24 @@
+- import: "src/server/generation/idle_candidate.aiml"
+
+- model:
+    name: IdleBudget
+    fields:
+      - [day, i32]
+      - [idle, bool]
+      - [text_ready, bool]
+      - [art_ready, bool]
+      - [text_cap, i32]
+      - [monthly_art_cap, i32]
+      - [daily_art_cap, i32]
+      - [observed_free_art, i32]
+      - [bonus_eligible, bool]
+
+- model:
+    name: IdleQueueBook
+    fields:
+      - [version, i32]
+      - [day, i32]
+      - [text_used, i32]
+      - [daily_art_used, i32]
+      - [monthly_art_used, i32]
+      - [rows, list<string>]
