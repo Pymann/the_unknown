@@ -49,12 +49,12 @@
       - call: [scene.map_set, map]
       - call: [scene.movement_profile_set, store.movement_profile]
       - call: [scene.hero.up_tile, 0, 1, "east"]
-      - decl: [i, i32, 0]
+      - decl: [step_idx, i32, 0]
       - while:
-          condition: { lt: [i, 12] }
+          condition: { lt: [step_idx, 12] }
           body:
             - call: [scene.step, 1.0, 0.0, 0.06]
-            - set: [i, { +: [i, 1] }]
+            - set: [step_idx, { +: [step_idx, 1] }]
       - if: [{ neq: [{ call: [scene.hero.column] }, 0] }, true]
         then: [{ return: 5 }]
       - if: [{ eq: [{ call: [link.server.progression_commands.record_training, "swimmer", 1, "swimming", TrainingEvent.application] }, false] }, true]
@@ -64,12 +64,12 @@
         then: [{ return: 7 }]
       - call: [scene.movement_profile_set, store.movement_profile]
       - call: [scene.hero.up_tile, 0, 1, "east"]
-      - set: [i, 0]
+      - set: [step_idx, 0]
       - while:
-          condition: { lt: [i, 15] }
+          condition: { lt: [step_idx, 15] }
           body:
             - call: [scene.step, 1.0, 0.0, 0.06]
-            - set: [i, { +: [i, 1] }]
+            - set: [step_idx, { +: [step_idx, 1] }]
       - if: [{ or: [{ neq: [{ call: [scene.hero.column] }, 2] }, { neq: [{ at: [scene.grid, 4] }, 1] }] }, true]
         then: [{ return: 8 }]
       - set: [store.prefix, "walker"]
@@ -81,12 +81,12 @@
       - set: [scene.collision.walkable_grounds, ".=:_+~"]
       - call: [scene.map_set, map]
       - call: [scene.hero.up_tile, 0, 1, "east"]
-      - set: [i, 0]
+      - set: [step_idx, 0]
       - while:
-          condition: { lt: [i, 12] }
+          condition: { lt: [step_idx, 12] }
           body:
             - call: [scene.step, 1.0, 0.0, 0.06]
-            - set: [i, { +: [i, 1] }]
+            - set: [step_idx, { +: [step_idx, 1] }]
       - if: [{ neq: [{ call: [scene.hero.column] }, 0] }, true]
         then: [{ return: 10 }]
       - print: ["player movement profile PASS"]
