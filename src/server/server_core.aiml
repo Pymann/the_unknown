@@ -32,6 +32,8 @@
 
 - import: "src/shared/skill/combat_evolution_rules.aiml"
 
+- import: "src/shared/craft/craft_resolver.aiml"
+
 - classgroup:
     name: ServerCore
     instances:
@@ -102,6 +104,9 @@
       - class: MovementGateValidator
         instance: movement_gate
 
+      - class: CraftResolver
+        instance: crafts
+
       - class: GenerationPlanner
         instance: generation
 
@@ -119,5 +124,5 @@
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts]
 
