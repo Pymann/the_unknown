@@ -43,6 +43,10 @@
 - import: "src/server/ai/canon_builder.aiml"
 - import: "src/server/ai/token_ledger.aiml"
 
+- import: "src/shared/api/text_provider_choice.aiml"
+- import: "src/server/ai/openai_text_provider.aiml"
+- import: "src/server/ai/gemini_text_provider.aiml"
+
 - class:
     name: AiService
     members:
@@ -52,6 +56,10 @@
       - [data, ref<DataStore>, null, { access: public }]
       - [cli, ptr<ClaudeClient>, null]
       - [line, ptr<AiLine>, null]
+      - [provider_kind, TextProviderKind, TextProviderKind.claude]
+      - [openai, ptr<OpenAiTextProvider>, null]
+      - [gemini, ptr<GeminiTextProvider>, null]
+      - [provider_test_target, string]
       - [kinds, list<AiKind>, null, { access: public }]
       - [stable, string, "", { access: public }]
       - [time_limit_ms, i32, 20000, { access: public }]
@@ -149,6 +157,8 @@
           body:
             - set: [<.cli, { new: ClaudeClient }]
             - set: [<.line, { new: AiLine }]
+            - set: [<.openai, { new: OpenAiTextProvider }]
+            - set: [<.gemini, { new: GeminiTextProvider }]
             - set: [<.recall, { new: MemoryRecall }]
             - set: [<.sieve, { new: KeywordSieve }]
             - set: [<.ledger, { new: TokenLedger }]
@@ -160,13 +170,67 @@
           access: public
           args: [[key, string]]
           body:
+            - if: [{ neq: [<.provider_kind, TextProviderKind.claude] }, true]
+              then: [{ call: [<.line.wait] }]
+            - set: [<.provider_kind, TextProviderKind.claude]
+            - set: [<.openai.key, ""]
+            - set: [<.gemini.key, ""]
             - set: [<.cli.key, "${key}"]
+
+      - def:
+          name: provider_set
+          access: public
+          args: [[provider, TextProviderKind], [model, string], [key, string]]
+          return: bool
+          body:
+            - if: [{ neq: [<.state, 0] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [provider, TextProviderKind.claude] }, true]
+              then:
+                - call: [<.key_set, key]
+                - return: true
+            - if: [{ and: [{ neq: [provider, TextProviderKind.openai] }, { neq: [provider, TextProviderKind.gemini] }] }, true]
+              then: [{ return: false }]
+            - decl: [rules, ptr<ProviderWireRules>, { new: ProviderWireRules }]
+            - if: [{ and: [{ gt: [key.len, 0] }, { or: [{ eq: [{ call: [rules.safe_token, model, 128] }, false] }, { eq: [{ call: [rules.safe_token, key, 512] }, false] }] }] }, true]
+              then: [{ return: false }]
+            - call: [<.line.wait]
+            - set: [<.cli.key, ""]
+            - set: [<.openai.key, ""]
+            - set: [<.gemini.key, ""]
+            - set: [<.provider_kind, provider]
+            - if: [{ eq: [provider, TextProviderKind.openai] }, true]
+              then:
+                - set: [<.openai.model, "${model}"]
+                - set: [<.openai.key, "${key}"]
+              else:
+                - set: [<.gemini.model, "${model}"]
+                - set: [<.gemini.key, "${key}"]
+            - return: true
+
+      # Trusted local mock only; never connected to the public API.
+      - def:
+          name: provider_target_set
+          access: public
+          args: [[url, string]]
+          body:
+            - if: [{ eq: [url.len, 0] }, true]
+              then:
+                - set: [<.provider_test_target, ""]
+                - return: null
+            - if: [{ and: [{ eq: [{ call: [url.starts_with, "http://127.0.0.1:"] }, 1] }, { eq: [{ call: [url.contains, "@"] }, 0] }] }, true]
+              then: [{ set: [<.provider_test_target, "${url}"] }]
+
 
       - def:
           name: has_key
           access: public
           return: bool
           body:
+            - if: [{ eq: [<.provider_kind, TextProviderKind.openai] }, true]
+              then: [{ return: { gt: [<.openai.key.len, 0] } }]
+            - if: [{ eq: [<.provider_kind, TextProviderKind.gemini] }, true]
+              then: [{ return: { gt: [<.gemini.key.len, 0] } }]
             - return: { gt: [<.cli.key.len, 0] }
 
       # KI kann jetzt etwas liefern: an, Schluessel da, Threads laufen.
@@ -352,7 +416,7 @@
                   then:
                     - call: [<.complete, "template", "", "An earlier fetch is still running."]
                     - return: null
-                - decl: [old, ClaudeResult, { call: [<.line.collect, <.cli, 1] }]
+                - decl: [old, ClaudeResult, { call: [<.collect_active, 1] }]
             - if: [{ and: [{ gt: [<.call_limit, 0] }, { ge: [<.calls_sent, <.call_limit] }] }, true]
               then:
                 - if: [{ and: [{ eq: [<.repaired, 1] }, { gt: [<.last_error.len, 0] }] }, true]
@@ -376,9 +440,56 @@
             - set: [req.input, "${<.job.input}"]
             - set: [req.schema_json, "${entry.schema_json}"]
             - set: [<.calls_sent, { +: [<.calls_sent, 1] }]
-            - call: [<.line.requests, <.cli, req]
+            - decl: [sent, bool, false]
+            - if: [{ eq: [<.provider_kind, TextProviderKind.claude] }, true]
+              then: [{ set: [sent, { call: [<.line.requests, <.cli, req] }] }]
+              else: [{ set: [sent, { call: [<.send_external, req] }] }]
+            - if: [{ and: [{ neq: [<.provider_kind, TextProviderKind.claude] }, { eq: [sent, false] }] }, true]
+              then:
+                - call: [<.complete, "template", "", "Text provider request could not start."]
+                - return: null
             - set: [<.started_ms, now_ms]
             - set: [<.state, 1]
+
+      - def:
+          name: send_external
+          args: [[req, ref<ClaudeJob>]]
+          return: bool
+          body:
+            - decl: [url, string, ""]
+            - decl: [head, string, ""]
+            - decl: [body, string, ""]
+            - if: [{ eq: [<.provider_kind, TextProviderKind.openai] }, true]
+              then:
+                - set: [url, { call: [<.openai.endpoint] }]
+                - set: [head, { call: [<.openai.header_lines, req.model] }]
+                - set: [body, { call: [<.openai.request, req] }]
+              else:
+                - set: [url, { call: [<.gemini.endpoint] }]
+                - set: [head, { call: [<.gemini.header_lines, req.model] }]
+                - set: [body, { call: [<.gemini.request, req] }]
+            - if: [{ and: [{ gt: [url.len, 0] }, { gt: [<.provider_test_target.len, 0] }] }, true]
+              then: [{ set: [url, "${<.provider_test_target}"] }]
+            - return: { call: [<.line.requests_wire, url, head, body] }
+
+      - def:
+          name: collect_active
+          args: [[attempt, i32]]
+          return: ClaudeResult
+          body:
+            - if: [{ eq: [<.provider_kind, TextProviderKind.claude] }, true]
+              then: [{ return: { call: [<.line.collect, <.cli, attempt] } }]
+            - decl: [reply, ProviderHttpReply, { call: [<.line.collect_wire] }]
+            - decl: [res, ClaudeResult]
+            - if: [{ eq: [<.provider_kind, TextProviderKind.openai] }, true]
+              then: [{ set: [res, { call: [<.openai.evaluate, reply.status, reply.body, attempt] }] }]
+              else: [{ set: [res, { call: [<.gemini.evaluate, reply.status, reply.body, attempt] }] }]
+            - if: [{ and: [{ gt: [reply.retry_after.len, 0] }, { gt: [res.wait_s, 0] }] }, true]
+              then:
+                - decl: [seconds, i32, { call: [reply.retry_after.parse_i32] }]
+                - if: [{ gt: [seconds, 0] }, true]
+                  then: [{ set: [res.wait_s, seconds] }]
+            - return: res
 
       # Startet einen Auftrag.  false, wenn noch einer offen ist.
       - def:
@@ -514,7 +625,7 @@
                 - return: null
             - if: [{ call: [<.line.ready] }, true]
               then:
-                - decl: [res, ClaudeResult, { call: [<.line.collect, <.cli, <.attempt] }]
+                - decl: [res, ClaudeResult, { call: [<.collect_active, <.attempt] }]
                 - call: [<.answer_process, res, now_ms]
                 - return: null
             # Nach 1,5 s noch nicht angelaufen: hier laufen keine Threads.
