@@ -34,6 +34,8 @@
 
 - import: "src/shared/craft/craft_resolver.aiml"
 
+- import: "src/shared/craft/training_rules.aiml"
+
 - classgroup:
     name: ServerCore
     instances:
@@ -107,6 +109,9 @@
       - class: CraftResolver
         instance: crafts
 
+      - class: TrainingRules
+        instance: training
+
       - class: GenerationPlanner
         instance: generation
 
@@ -124,5 +129,5 @@
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training]
 
