@@ -35,3 +35,14 @@ nach github.com/Pymann/aiml.
 9. **`sys.serialize` eines Feldes hinter einem Zeiger** (`scene.fragment` mit
    `scene: ptr<WorldScene>`) lieferte 13 unsinnige Zeichen.  Umgehung: erst in
    eine lokale Variable kopieren, dann serialisieren.
+10. **Eigenes Member als Interface-Argument** (18.12.2026, v2.0.0.24).  Eine
+    Klasse gibt ihr Member `<.prov` (`ptr<Konkret>`) an eine Methode mit
+    Parameter `ref<Iface>`: SIGSEGV (addr=nil) beim ersten Interface-Aufruf.
+    Ursache im Compiler: `declaredTypeOfExpr` kennt `<.feld` nicht, der
+    Methodenaufruf baut deshalb keinen Fat-Pointer {obj, vtable} und gibt den
+    nackten Zeiger weiter.  Eine typisierte lokale Variable
+    (`decl: [p, ref<Konkret>, <.prov]`), `obj.prov` von aussen oder ein Member
+    vom Typ `ptr<Iface>` gehen.  Das ist der Absturz, den Codex im
+    AiService/AiLine mit den Wire-Codecs umgangen hat
+    (doc/spec/text_provider_dispatch.md).  Fix mit Regressionstest:
+    https://github.com/Pymann/aiml/pull/172 (lokal nicht gebaut, CI prueft).
