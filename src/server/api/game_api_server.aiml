@@ -532,7 +532,8 @@
               then:
                 - return: { call: [<.ai_status, false] }
             - decl: [stored, bool, { call: [<.facts_for, req.character_id, req.facts] }]
-            - call: [<.claude.key_set, req.api_key]
+            - if: [{ eq: [{ call: [<.claude.provider_set, req.provider, req.provider_model, req.api_key] }, false] }, true]
+              then: [{ return: { call: [<.ai_status, false] } }]
             - set: [<.claude.character_id, "${req.character_id}"]
             - decl: [job, AiJob, req.job]
             - if: [{ and: [{ neq: [<.npc_story, null] }, { eq: [job.kind, "zone_plan"] }] }, true]
