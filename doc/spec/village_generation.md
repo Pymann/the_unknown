@@ -201,8 +201,20 @@ laufen weiter nur durch die alten Regeln.
 6. Später: neue Hausbilder über PixelLab, Startort nach Volk, Darstellung über
    den verwalteten Cache.
 
-## Offen
+## Ohne neue Bilder (Nikolai, 18.12.2026)
 
-- Welche weiteren Hausbilder sollen in den ersten Satz?  Ein einziges
-  Hausbild lässt das Dorf eintönig wirken.  Mindestens drei Varianten mit
-  Tür nach Süden und je eine mit Tür nach Osten und Westen wären gut.
+Für neue PixelLab-Bilder sind keine Tokens übrig.  Der erste Satz kommt
+deshalb nur aus Bildern, die schon in `assets/map/` liegen:
+
+- **Häuser:** `object_house`, `obj_house`, `harbor_house`.  Alle haben die Tür
+  unten.  Der `VillageBuilder` legt Häuser daher nur so, dass ihre Tür nach
+  Süden auf einen Weg zeigt: Häuserreihen stehen nördlich der Wege.
+- **Abwechslung** kommt aus Anordnung und Beiwerk statt aus neuen Häusern:
+  Zäune, Brunnen, Stände, Fässer, Kisten, Säcke, Laternen, Bäume, Felsen.
+- **Spiegeln** wäre eine billige zweite Variante (Tür in der anderen Spalte).
+  `MapView` kann Objekte heute nicht gespiegelt zeichnen.  Eine gespiegelte
+  Version kommt erst dazu, wenn der Renderer das kann; sie bekommt dann eine
+  eigene Versions-ID mit gespiegelter Maske und Tür.
+- Neue Hausbilder (Tür nach Osten, Westen, Norden) kommen später über den Weg
+  aus Abschnitt 2, wenn wieder PixelLab-Guthaben da ist.  Der Builder braucht
+  dafür keine Änderung, nur neue Katalogeinträge.
