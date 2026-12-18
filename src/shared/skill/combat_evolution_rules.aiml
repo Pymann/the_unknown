@@ -67,6 +67,7 @@
 
       - def:
           name: threshold
+          access: public
           args: [[stage, i32]]
           return: i32
           body:

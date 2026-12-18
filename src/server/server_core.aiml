@@ -40,6 +40,7 @@
 
 - import: "src/server/generation/idle_generation_queue.aiml"
 - import: "src/server/generation/character_progression_commands.aiml"
+- import: "src/server/generation/skill_evolution_service.aiml"
 
 - classgroup:
     name: ServerCore
@@ -125,6 +126,10 @@
         instance: progression_commands
         sees: [progression, combat_evolution, training]
 
+      - class: SkillEvolutionService
+        instance: evolution
+        sees: [progression_commands, progression, combat_evolution]
+
       - class: IdleGenerationQueue
         instance: idle_generation
         sees: [data]
@@ -142,9 +147,9 @@
 
       - class: GameApiServer
         instance: api
-        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds, npc_story, episodes.episode_worker, progression_commands]
+        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds, npc_story, episodes.episode_worker, progression_commands, evolution]
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training, progression, idle_generation, progression_commands]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training, progression, idle_generation, progression_commands, evolution]
 

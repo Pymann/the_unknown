@@ -7,3 +7,16 @@ Each stage is a separately approved serialized Skill version; it keeps the base 
 A pure state machine owns these rules, returning success/failure without contacting a model. The authoritative gameplay handler must later persist the returned state in the character save, route validated combat uses into it, and trigger model drafts/asset generation when ready. No combat gameplay or existing SkillBook APIs change in this increment.
 
 Each proposal carries the exact expected evolution stage and optional immutable visual reference. A stale stage or an unchanged mechanical and visual form is rejected. Art references are trusted host inputs and still require asset registry verification at dispatch.
+
+## Im Spiel
+
+Der Kampf laeuft im Client; Stufen und Zaehler fuehrt allein der Server (`SkillEvolutionService`, Schnittstelle `EvolutionApi` neben `GameApi`, `src/shared/api/evolution_api.aiml`).
+
+- **Zaehlen** (`SkillEvolutionPlay.count`): ein aktiver Skill zaehlt je Druck auf die Leiste, der wirklich ausgeloest hat (`SkillCombat.fired`; ein Druck in der Abklingzeit zaehlt nicht), jeder passive Skill je gewonnenem Kampf (`SkillPlay.after_victory`). Handwerk, Ernte und Mechanik zaehlen nicht.
+- **Melden** (`evolution_use`): hoechstens alle 5 s, je Skill 1..20 Einsaetze. Der Server lernt einen neuen Skill beim ersten Einsatz (SkillValidator, hoechstens 25); die Signatur ist `element_<n>` / `use_<n>_role_<n>`. Er zaehlt hoechstens `1 + vergangene Zeit / Abklingzeit` (mindestens 1 s, erste Meldung 3, hoechstens 20) nach seiner eigenen Uhr; die Abklingzeit nimmt er aus der gespeicherten Fassung, nicht aus der Meldung.
+- **Bereit**: erreicht ein Skill 100 / 1.000 / 10.000 / 50.000 Einsaetze, meldet die Antwort `ready`; das HUD sagt "<Name> is ready to grow ...".
+- **Schreiben**: mit dem Schluessel des Spielers schreibt die KI die neue Fassung (AiJob `skill_generate`, `SkillEvolutionWriter.job`; der Kontext ist die bisherige Fassung als Text, der Server prueft die Antwort mit `skill_check`). Ohne Schluessel oder bei unbrauchbarer Antwort nimmt der Client die Vorlage (`SkillEvolutionWriter.fallback`): Name mit "+1".."+4", Wirkungen um etwa 10 % staerker, soweit Kanal-Hoechstwert und Budget der Stufe es zulassen, sonst eine kuerzere Abklingzeit.
+- **Einreichen** (`evolution_commit`): Id, Schule, Art, Element, Rolle, Kreatur, Form und Stufe uebernimmt der Client aus dem Grundskill (`SkillEvolutionWriter.keep`); der Server prueft die Stufe und alles Uebrige mit `CombatEvolutionRules.evolve`. Lehnt er die KI-Fassung ab, reicht der Client die Vorlage ein.
+- **Laden** (`evolution_get`): beim Uebernehmen eines Spielstands ersetzt der Client jeden Skill durch die gueltige Fassung des Servers.
+
+Ultimates (V, VI) und das Vergessen sind noch nicht im Spiel.

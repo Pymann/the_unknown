@@ -1,0 +1,182 @@
+# SkillEvolutionService: Skill-Evolution im Spiel (EvolutionApi,
+# doc/spec/combat_skill_evolution.md "Im Spiel").
+#
+# Der Kampf laeuft im Client.  Er meldet Einsaetze; der Server nimmt nur, was
+# plausibel ist:
+#   - nur aktive und passive Kampf-Skills, die der SkillValidator annimmt
+#     (ein neuer Skill wird beim ersten Einsatz gelernt, hoechstens 25),
+#   - je Meldung 1 bis 20 Einsaetze,
+#   - nicht mehr als 1 + vergangene Zeit / Abklingzeit (mindestens 1 s) seit
+#     der letzten Meldung dieses Skills.
+# Die Stufen (I..IV bei 100, 1000, 10000, 50000 Einsaetzen) und die Pruefung
+# einer neuen Fassung liegen in CombatEvolutionRules; gespeichert wird ueber
+# CharacterProgressionCommands (Revision gegen Wiederholung).
+#
+# Signatur (Material, Art der Wirkung): aus Element bzw. Art und Rolle des
+# Grundskills; eine Weiterentwicklung muss sie behalten.
+
+- import: "src/shared/api/evolution_api.aiml"
+- import: "src/server/generation/character_progression_commands.aiml"
+
+- class:
+    name: SkillEvolutionService
+    members:
+      - [progression_commands, ref<CharacterProgressionCommands>, null, { access: public }]
+      - [progression, ref<CharacterProgressionStore>, null, { access: public }]
+      - [combat_evolution, ref<CombatEvolutionRules>, null, { access: public }]
+      # letzte Meldung je "<charakter>/<skill>" (Zeit in ms)
+      - [report_keys, list<string>, [], { access: public }]
+      - [report_times, list<i32>, [], { access: public }]
+    methods:
+      - def:
+          name: material
+          access: public
+          args: [[skill, Skill]]
+          return: string
+          body:
+            - return: "element_${{ cast: [skill.element, i32] }}"
+
+      - def:
+          name: delivery
+          access: public
+          args: [[skill, Skill]]
+          return: string
+          body:
+            - return: "use_${{ cast: [skill.use, i32] }}_role_${{ cast: [skill.role, i32] }}"
+
+      # Stand aller Kampf-Skills; error, wenn der Charakter unbekannt ist.
+      - def:
+          name: view
+          access: public
+          args: [[character_id, string]]
+          return: EvolutionResp
+          body:
+            - decl: [resp, EvolutionResp]
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, snapshot.combat.rows.len] }
+                body:
+                  - decl: [track, CombatEvolutionTrack, { call: [sys.deserialize, { at: [snapshot.combat.rows, idx] }, "CombatEvolutionTrack"] }]
+                  - decl: [one, EvolutionView]
+                  - set: [one.skill_id, "${track.skill_id}"]
+                  - set: [one.uses, track.uses]
+                  - set: [one.stage, { -: [track.versions.len, 1] }]
+                  - set: [one.next_at, { call: [<.combat_evolution.threshold, track.versions.len] }]
+                  - set: [one.ready, { gt: [{ call: [<.combat_evolution.next_stage, snapshot.combat, track.skill_id] }, 0] }]
+                  - decl: [latest, CombatEvolutionProposal, { call: [sys.deserialize, { at: [track.versions, { -: [track.versions.len, 1] }] }, "CombatEvolutionProposal"] }]
+                  - set: [one.current, latest.skill]
+                  - call: [resp.views.push, one]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: resp
+
+      # Wie viele der gemeldeten Einsaetze zaehlen (Zeit seit der letzten Meldung).
+      - def:
+          name: allowed
+          access: public
+          args: [[key, string], [cooldown_s, i32], [now_ms, i32]]
+          return: i32
+          body:
+            - decl: [spot, i32, { call: [<.report_keys.index_of, key] }]
+            - decl: [step, i32, { "*": [cooldown_s, 1000] }]
+            - if: [{ lt: [step, 1000] }, true]
+              then:
+                - set: [step, 1000]
+            - decl: [room, i32, 3]
+            - if: [{ ge: [spot, 0] }, true]
+              then:
+                - decl: [since, i32, { -: [now_ms, { at: [<.report_times, spot] }] }]
+                - if: [{ lt: [since, 0] }, true]
+                  then:
+                    - set: [since, 0]
+                - set: [room, { +: [1, { "/": [since, step] }] }]
+                - idx: [<.report_times, spot, now_ms]
+              else:
+                - call: [<.report_keys.push, key]
+                - call: [<.report_times.push, now_ms]
+            - if: [{ gt: [room, 20] }, true]
+              then:
+                - set: [room, 20]
+            - return: room
+
+      - def:
+          name: use
+          access: public
+          args: [[req, EvolutionReq], [now_ms, i32]]
+          return: EvolutionResp
+          body:
+            - decl: [resp, EvolutionResp]
+            - decl: [skill, Skill, req.skill]
+            - if: [{ or: [{ lt: [req.uses, 1] }, { gt: [req.uses, 20] }, { eq: [skill.skill_id.len, 0] }] }, true]
+              then:
+                - set: [resp.error, "uses must be 1..20 for a named skill"]
+                - return: resp
+            - if: [{ and: [{ neq: [skill.use, SkillUse.active] }, { neq: [skill.use, SkillUse.passive] }] }, true]
+              then:
+                - set: [resp.error, "only active and passive combat skills evolve"]
+                - return: resp
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, req.character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            - decl: [track, CombatEvolutionTrack, { call: [<.combat_evolution.get, snapshot.combat, skill.skill_id] }]
+            - if: [{ eq: [track.skill_id.len, 0] }, true]
+              then:
+                - decl: [proposal, CombatEvolutionProposal]
+                - set: [proposal.skill, skill]
+                - set: [proposal.material, { call: [<.material, skill] }]
+                - set: [proposal.delivery, { call: [<.delivery, skill] }]
+                - set: [proposal.expected_stage, 0]
+                - if: [{ eq: [{ call: [<.progression_commands.learn_combat, req.character_id, snapshot.revision, proposal] }, false] }, true]
+                  then:
+                    - set: [resp.error, "skill not accepted"]
+                    - return: resp
+                - set: [snapshot, { call: [<.progression.load, req.character_id] }]
+                - set: [track, { call: [<.combat_evolution.get, snapshot.combat, skill.skill_id] }]
+            # Abklingzeit der gespeicherten Fassung, nicht der gemeldeten
+            - decl: [latest, CombatEvolutionProposal, { call: [sys.deserialize, { at: [track.versions, { -: [track.versions.len, 1] }] }, "CombatEvolutionProposal"] }]
+            - decl: [room, i32, { call: [<.allowed, "${req.character_id}/${skill.skill_id}", latest.skill.cooldown_s, now_ms] }]
+            - decl: [count, i32, req.uses]
+            - if: [{ gt: [count, room] }, true]
+              then:
+                - set: [count, room]
+            - if: [{ eq: [{ call: [<.progression_commands.record_combat_uses, req.character_id, snapshot.revision, skill.skill_id, count] }, false] }, true]
+              then:
+                - set: [resp.error, "uses not recorded"]
+                - return: resp
+            - return: { call: [<.view, req.character_id] }
+
+      - def:
+          name: commit
+          access: public
+          args: [[req, EvolutionReq]]
+          return: EvolutionResp
+          body:
+            - decl: [resp, EvolutionResp]
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, req.character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            - decl: [skill, Skill, req.skill]
+            - decl: [track, CombatEvolutionTrack, { call: [<.combat_evolution.get, snapshot.combat, skill.skill_id] }]
+            - decl: [stage, i32, { call: [<.combat_evolution.next_stage, snapshot.combat, skill.skill_id] }]
+            - if: [{ or: [{ eq: [track.skill_id.len, 0] }, { eq: [stage, 0] }, { neq: [stage, req.stage] }] }, true]
+              then:
+                - set: [resp.error, "no evolution due for this stage"]
+                - return: resp
+            - decl: [proposal, CombatEvolutionProposal]
+            - set: [proposal.skill, skill]
+            - set: [proposal.material, "${track.material}"]
+            - set: [proposal.delivery, "${track.delivery}"]
+            - set: [proposal.expected_stage, stage]
+            - if: [{ eq: [{ call: [<.progression_commands.evolve_combat, req.character_id, snapshot.revision, skill.skill_id, proposal] }, false] }, true]
+              then:
+                - set: [resp.error, "evolution rejected"]
+                - return: resp
+            - return: { call: [<.view, req.character_id] }

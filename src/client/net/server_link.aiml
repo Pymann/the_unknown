@@ -16,7 +16,7 @@
 
 - class:
     name: ServerLink
-    implements: [GameApi, EpisodeApi]
+    implements: [GameApi, EpisodeApi, EvolutionApi]
     members:
       - [server, ptr<ServerCore>, null, { access: public }]
       - [calls,  i32, 0, { access: public }]
@@ -398,3 +398,39 @@
             - decl: [server_resp, EpisodeStatus, { call: [<.server.api.episode_accept, server_req] }]
             - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
             - return: { call: [sys.deserialize, wire_out, "EpisodeStatus"] }
+
+      - def:
+          name: evolution_get
+          args: [[req, EvolutionReq]]
+          return: EvolutionResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, EvolutionReq, { call: [sys.deserialize, wire_in, "EvolutionReq"] }]
+            - decl: [server_resp, EvolutionResp, { call: [<.server.api.evolution_get, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "EvolutionResp"] }
+
+      - def:
+          name: evolution_use
+          args: [[req, EvolutionReq]]
+          return: EvolutionResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, EvolutionReq, { call: [sys.deserialize, wire_in, "EvolutionReq"] }]
+            - decl: [server_resp, EvolutionResp, { call: [<.server.api.evolution_use, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "EvolutionResp"] }
+
+      - def:
+          name: evolution_commit
+          args: [[req, EvolutionReq]]
+          return: EvolutionResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, EvolutionReq, { call: [sys.deserialize, wire_in, "EvolutionReq"] }]
+            - decl: [server_resp, EvolutionResp, { call: [<.server.api.evolution_commit, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "EvolutionResp"] }

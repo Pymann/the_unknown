@@ -1,0 +1,17 @@
+# EvolutionView: Stand eines Kampf-Skills fuer die EvolutionApi.
+
+- import: "src/shared/skill/skill_state.aiml"
+
+# Ein Skill mit seinem Stand.  stage 0 = Grundform, 1..4 = I..IV.
+- model:
+    name: EvolutionView
+    fields:
+      - [skill_id, string]
+      - [uses, i32]
+      - [stage, i32]
+      # Einsaetze fuer die naechste Stufe (0 = keine weitere)
+      - [next_at, i32]
+      # true: die naechste Stufe wartet auf ihre Fassung (evolution_commit)
+      - [ready, bool]
+      # die gueltige Fassung der aktuellen Stufe
+      - [current, Skill]

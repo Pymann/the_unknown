@@ -44,6 +44,9 @@
       - [walk_base,  string, ".=:_+", { access: public }]
       # the form the hero has taken ("" = none); the map shows it
       - [form,       string, "", { access: public }]
+      # index into CharacterSkills.skills of the skill the last press fired
+      # (-1: none); SkillPlay counts it for the evolution
+      - [fired,      i32, -1, { access: public }]
     methods:
       # Is this skill used on purpose (a slot on the bar)?
       - def:
@@ -208,6 +211,7 @@
           return: string
           body:
             - set: [<.struck, 0]
+            - set: [<.fired, -1]
             - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.bar.len] }] }, true]
               then:
                 - return: ""
@@ -218,6 +222,7 @@
                 - decl: [left, i32, { cast: [{ call: [math.ceil, wait] }, i32] }]
                 - return: "${skill.name} is not ready yet (${left} s)."
             - idx: [<.cools, slot, { cast: [skill.cooldown_s, f32] }]
+            - set: [<.fired, { at: [<.bar, slot] }]
             # Bild zuerst: ein besiegter Gegner verschwindet beim Schlag.
             - call: [<.visual_play, skill, world, field]
             - decl: [said, list<string>]
