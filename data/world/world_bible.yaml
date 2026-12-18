@@ -28,6 +28,7 @@ catalogs:
   roles:     [host, merchant, guard, scholar, wanderer, craftsman, hermit]
   # castle_keep .. wreck_debris: castles and harbors (SettlementBuilder)
   # house_cottage .. deco_well: villages (VillageCatalog, SettlementBuilder)
+  # coast_* and mine_*: cliffs, coast, ruins and mines (PropCatalog)
   object_kinds: [house, tree, fence, well, rock, stall, jetty, bar_counter, table, barrel, crate, chest, mushroom, herb, berry, cave, portal, gate, standing_stone, dead_tree, crystal, brazier, brazier_cold, stele,
     castle_keep, castle_gatehouse, castle_tower_flag, castle_tower, castle_tower_plain,
     castle_wall, castle_wall_short, castle_wall_low, castle_wall_windows, castle_wall_banner,
@@ -47,7 +48,40 @@ catalogs:
     deco_anvil, deco_arch, deco_banner, deco_barrels, deco_bush, deco_crates, deco_crystal, deco_fence,
     deco_flower_a, deco_flower_b, deco_flower_c, deco_flower_d, deco_hedge, deco_lantern, deco_pine,
     deco_pine_big, deco_rocks, deco_sack, deco_signpost, deco_statue, deco_tree_dead, deco_tree_red,
-    deco_wagon, deco_well]
+    deco_wagon, deco_well,
+    coast_tree_gnarled, coast_tree_red_big, coast_tree_purple, coast_cliff_small,
+    coast_grass_golden, coast_cliff_corner, coast_cliff_wide, coast_cliff_a, coast_cliff_b,
+    coast_cliff_peninsula, coast_cliff_c, coast_heather, coast_bush_blue, coast_bush_violet,
+    coast_rocks_mossy, coast_grass_tall, coast_grass_tuft, coast_grass_lavender, coast_flowers_red,
+    coast_flowers_pink, coast_flowers_mixed, coast_bush_berry, coast_bones, coast_skull,
+    coast_boulder_a, coast_boulder_b, coast_statue_hooded, coast_cliff_flowers, coast_cliff_d,
+    coast_cliff_e, coast_cliff_vines, coast_cliff_stairs, coast_banner, coast_boulder_c,
+    coast_boulder_d, coast_boulder_e, coast_fence_a, coast_fence_b, coast_cliff_f, coast_cliff_g,
+    coast_cliff_h, coast_cliff_i, coast_cave_mouth, coast_ruin_arch, coast_ruin_gate,
+    coast_ruin_stairs, coast_boulder_f, coast_boulder_g, coast_grave_a, coast_grave_b,
+    coast_grave_cross, coast_boulder_h, coast_boulder_small, coast_ruin_pillars, coast_pine_tall,
+    coast_tree_fruit, coast_cliff_gap, coast_mine_entrance, mine_rock_wall_a, mine_pit_frame_a,
+    mine_rock_arch_a, mine_rock_arch_b, mine_rock_wall_b, mine_pit_frame_b, mine_pit_frame_c,
+    mine_stalactites_a, mine_stalactites_b, mine_stalactite_c, mine_stalactites_d,
+    mine_crystal_purple, mine_ore_rock, mine_crystal_purple_b, mine_crystal_cluster,
+    mine_crystal_small, mine_crystal_blue_small, mine_rail_straight, mine_rail_cross,
+    mine_rail_curve_a, mine_rail_curve_b, mine_rail_straight_b, mine_rock_pillar_a,
+    mine_rock_pillar_b, mine_ore_gold_vein, mine_rock_pillar_c, mine_crystal_blue_b, mine_ore_gold,
+    mine_ore_blue, mine_plank_floor, mine_rock_ledge_a, mine_rail_short, mine_rail_stop,
+    mine_rock_rubble, mine_rock_ledge_b, mine_rock_ledge_c, mine_rock_ledge_d, mine_rock_ledge_e,
+    mine_tunnel_entrance, mine_tunnel_rails, mine_scaffold_a, mine_scaffold_b, mine_plank_wall,
+    mine_post_a, mine_post_b, mine_plank_bench, mine_rock_arch_c, mine_rock_arch_d,
+    mine_rock_arch_e, mine_rock_arch_f, mine_cart_empty, mine_cart_coal, mine_cart_small,
+    mine_ladder, mine_beam_long, mine_beam_short, mine_rail_bumper, mine_winch_bucket, mine_frame_a,
+    mine_ladder_b, mine_door_wood_a, mine_door_wood_b, mine_door_wood_c, mine_door_wood_d,
+    mine_winch_hook, mine_frame_b, mine_banner, mine_tent, mine_crates, mine_barrels, mine_table_a,
+    mine_table_wide, mine_table_b, mine_ore_crate_sacks, mine_cabinet, mine_pickaxe, mine_shovel,
+    mine_rope, mine_barrel, mine_crate_small, mine_rock_mossy_a, mine_rock_mossy_b,
+    mine_rock_mossy_c, mine_stalagmites_a, mine_rock_b, mine_rock_c, mine_crystal_rock_a,
+    mine_crystal_rock_b, mine_bench_a, mine_frame_c, mine_post_crane, mine_ladder_door,
+    mine_crate_flat, mine_tent_ore, mine_stalagmite_a, mine_stalagmites_b, mine_crystal_rock_c,
+    mine_pallet, mine_rock_d, mine_rock_e, mine_stalagmite_small, mine_tunnel_track, mine_cart_gold,
+    mine_cart_purple]
 
 limits:
   zone_description_max: 1200

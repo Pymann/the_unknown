@@ -256,3 +256,24 @@ aiml src/tools/asset_prep_main.aiml -- doc/assets/village_sheet_source.png --pix
   (`assets/map/obj_<art>.png`, Liste im `VillageCatalog`).  Bausatzteile gehen
   an den Haus-Generator (`doc/spec/house_kit.md`).  Die Bodenstücke sind
   44 px groß und nicht nahtlos; sie sind nicht im Spiel.
+
+## 13. Klippen- und Minen-Sheet (18.12.2026)
+
+Zwei Sheets ohne Alphakanal auf dunklem Grund (`doc/assets/coast_sheet_source.png`,
+`doc/assets/mine_sheet_source.png`).  Die Rahmen kamen aus einer Maske „Abstand
+zur Grundfarbe > 30“, von Hand benannt und wo Teile zusammenhängen geteilt
+(`doc/assets/boxes/coast_sheet.txt`, `mine_sheet.txt`).
+
+```
+aiml src/tools/asset_prep_main.aiml -- doc/assets/coast_sheet_source.png --pixel 2 --tolerance 16 --step 8 --boxes doc/assets/boxes/coast_sheet.txt
+aiml src/tools/asset_prep_main.aiml -- doc/assets/mine_sheet_source.png --pixel 2 --tolerance 16 --step 8 --boxes doc/assets/boxes/mine_sheet.txt
+```
+
+- Mit der Toleranz aus dem Rand (Vorgabe) lief die Freistellung in dunkle
+  Felsen, Tannennadeln und Baumhöhlen.  `--tolerance 16 --step 8` hält sie.
+- Weggelassen: Laternen (der Lichtschein bleibt als dunkler Fleck), zwei
+  kahle Bäume und die gelbe Tanne (Grund zwischen den Ästen bzw. ein Stück
+  der Nachbartanne bleibt stehen), die Bodenkacheln (nicht im 32er-Raster),
+  die Felsen im Wasser (Wasser als Grund) und die zwei Minen-Szenenbilder.
+- Ergebnis: 58 Klippen-/Küstenteile `coast_*`, 104 Minenteile `mine_*`
+  (`PropCatalog`, `src/shared/world/prop_catalog.aiml`).

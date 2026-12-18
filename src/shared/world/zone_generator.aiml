@@ -47,15 +47,16 @@
       - [area,        i32, 1, { access: public }]
       # 1 = immer 20x15 (Tests mit fester Groesse)
       - [size_fixed,  i32, 0, { access: public }]
-      # "", "castle", "harbor" oder "village" fuer die Zone, die gerade entsteht
+      # "", "castle", "harbor", "village" oder "mine" fuer die Zone, die gerade entsteht
       - [settlement,  string, "", { access: public }]
       - [settlement_force, string, "", { access: public }]
       - [castle_percent, i32, 8, { access: public }]
       - [harbor_percent, i32, 10, { access: public }]
       - [builder,     ptr<SettlementBuilder>, null, { access: public }]
       - [village_percent, i32, 12, { access: public }]
+      - [mine_percent, i32, 8, { access: public }]
     methods:
-      # Burg, Hafen, Dorf oder nichts, aus dem Seed (deterministisch).
+      # Burg, Hafen, Dorf, Mine oder nichts, aus dem Seed (deterministisch).
       - def:
           name: settlement_roll
           access: public
@@ -74,6 +75,10 @@
             - if: [{ and: [{ ge: [roll, town_low] }, { lt: [roll, { +: [town_low, <.village_percent] }] }] }, true]
               then:
                 - set: [<.settlement, "village"]
+            - decl: [mine_low, i32, { +: [town_low, <.village_percent] }]
+            - if: [{ and: [{ ge: [roll, mine_low] }, { lt: [roll, { +: [mine_low, <.mine_percent] }] }] }, true]
+              then:
+                - set: [<.settlement, "mine"]
             - if: [{ gt: [<.settlement_force.len, 0] }, true]
               then:
                 - set: [<.settlement, "${<.settlement_force}"]
@@ -371,6 +376,10 @@
               then:
                 - set: [ask.zone.name, "${front_word}keep"]
                 - set: [ask.zone.description, "A castle rises out of the mist, banners on its towers and a throne hall behind its gate."]
+            - if: [{ eq: [<.settlement, "mine"] }, true]
+              then:
+                - set: [ask.zone.name, "${front_word}delve"]
+                - set: [ask.zone.description, "A mine cut into the rock: rails, carts full of ore and crystals that glow in the dark."]
             - if: [{ eq: [<.settlement, "village"] }, true]
               then:
                 - set: [ask.zone.name, "${front_word}stead"]
@@ -458,6 +467,11 @@
                 - set: [<.builder.height, <.height]
                 - call: [<.builder.sow, { +: [{ "*": [seed, 17] }, 3] }]
                 - call: [<.builder.lay, ask, lines, <.settlement, arrival]
+              else:
+                - set: [<.builder.width, <.width]
+                - set: [<.builder.height, <.height]
+                - call: [<.builder.sow, { +: [{ "*": [seed, 19] }, 7] }]
+                - call: [<.builder.wild_lay, ask, lines, ask.zone.terrain, { "*": [{ +: [3, { call: [<.chance, 3] }] }, <.area] }]
             - call: [<.path_cut_out, lines]
             - decl: [round, i32, 0]
             - while:
@@ -491,7 +505,7 @@
                   - if: [{ call: [<.object_at, ask.map, tree_x, tree_y] }, true]
                     then:
                       - set: [free, false]
-                  - if: [{ and: [{ gt: [<.settlement.len, 0] }, { call: [<.builder.reserved_at, tree_x, tree_y] }] }, true]
+                  - if: [{ call: [<.builder.reserved_at, tree_x, tree_y] }, true]
                     then:
                       - set: [free, false]
                   - if: [{ eq: [free, true] }, true]
@@ -542,6 +556,9 @@
             - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
             - decl: [homes, list<string>, { call: [village.kinds] }]
             - call: [checker.object_kinds.extend, homes]
+            - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+            - decl: [wild, list<string>, { call: [props.kinds] }]
+            - call: [checker.object_kinds.extend, wild]
             - if: [{ eq: [<.enemy_catalog, null] }, true]
               then:
                 - set: [<.enemy_catalog, { new: EnemyCatalog }]

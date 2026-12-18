@@ -633,7 +633,8 @@
                   # Stege und Teppiche liegen flach: immer hinter Figuren.
                   - decl: [flat_test, ptr<SettlementImages>, { new: SettlementImages }]
                   - decl: [sort_foot, i32, foot]
-                  - if: [{ call: [flat_test.flat, obj.kind] }, true]
+                  - decl: [flat_props, ptr<PropCatalog>, { new: PropCatalog }]
+                  - if: [{ or: [{ call: [flat_test.flat, obj.kind] }, { call: [flat_props.flat, obj.kind] }] }, true]
                     then:
                       - set: [sort_foot, -10000]
                   - call: [<.objects.push, inst]

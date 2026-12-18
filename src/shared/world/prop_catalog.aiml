@@ -1,0 +1,144 @@
+# PropCatalog: Kuesten-, Klippen- und Minenteile mit eigenem Bild (Nikolais
+# Sheets "Klippen" und "Minen", 18.12.2026), mit dem Asset-Werkzeug geschnitten
+# (Pixel 2, dunkler Grund, Toleranz 16, auf Kacheln aufgefuellt):
+#
+#   aiml src/tools/asset_prep_main.aiml -- doc/assets/coast_sheet_source.png --pixel 2 --tolerance 16 --step 8 --boxes doc/assets/boxes/coast_sheet.txt
+#   aiml src/tools/asset_prep_main.aiml -- doc/assets/mine_sheet_source.png --pixel 2 --tolerance 16 --step 8 --boxes doc/assets/boxes/mine_sheet.txt
+#
+# Dateien assets/map/obj_<art>.png.  Grundflaeche: Klippen so breit wie das
+# Bild und eine Reihe weniger hoch, Hoehlen, Stolleneingaenge und Ruinen so
+# breit wie das Bild, Baeume 1 oder 2 Kacheln, sonst die Breite der Grafik.
+# Wo was steht, legen SettlementBuilder (Mine) und ZoneGenerator (Gelaende)
+# fest.  test_prop_catalog prueft die Groessen gegen die Dateien.
+
+- class:
+    name: PropCatalog
+    methods:
+      - def:
+          name: kinds
+          access: public
+          return: list<string>
+          body:
+            - return: ["coast_tree_gnarled", "coast_tree_red_big", "coast_tree_purple", "coast_cliff_small", "coast_grass_golden", "coast_cliff_corner",
+                  "coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_peninsula", "coast_cliff_c", "coast_heather",
+                  "coast_bush_blue", "coast_bush_violet", "coast_rocks_mossy", "coast_grass_tall", "coast_grass_tuft", "coast_grass_lavender",
+                  "coast_flowers_red", "coast_flowers_pink", "coast_flowers_mixed", "coast_bush_berry", "coast_bones", "coast_skull",
+                  "coast_boulder_a", "coast_boulder_b", "coast_statue_hooded", "coast_cliff_flowers", "coast_cliff_d", "coast_cliff_e",
+                  "coast_cliff_vines", "coast_cliff_stairs", "coast_banner", "coast_boulder_c", "coast_boulder_d", "coast_boulder_e",
+                  "coast_fence_a", "coast_fence_b", "coast_cliff_f", "coast_cliff_g", "coast_cliff_h", "coast_cliff_i",
+                  "coast_cave_mouth", "coast_ruin_arch", "coast_ruin_gate", "coast_ruin_stairs", "coast_boulder_f", "coast_boulder_g",
+                  "coast_grave_a", "coast_grave_b", "coast_grave_cross", "coast_boulder_h", "coast_boulder_small", "coast_ruin_pillars",
+                  "coast_pine_tall", "coast_tree_fruit", "coast_cliff_gap", "coast_mine_entrance", "mine_rock_wall_a", "mine_pit_frame_a",
+                  "mine_rock_arch_a", "mine_rock_arch_b", "mine_rock_wall_b", "mine_pit_frame_b", "mine_pit_frame_c", "mine_stalactites_a",
+                  "mine_stalactites_b", "mine_stalactite_c", "mine_stalactites_d", "mine_crystal_purple", "mine_ore_rock", "mine_crystal_purple_b",
+                  "mine_crystal_cluster", "mine_crystal_small", "mine_crystal_blue_small", "mine_rail_straight", "mine_rail_cross", "mine_rail_curve_a",
+                  "mine_rail_curve_b", "mine_rail_straight_b", "mine_rock_pillar_a", "mine_rock_pillar_b", "mine_ore_gold_vein", "mine_rock_pillar_c",
+                  "mine_crystal_blue_b", "mine_ore_gold", "mine_ore_blue", "mine_plank_floor", "mine_rock_ledge_a", "mine_rail_short",
+                  "mine_rail_stop", "mine_rock_rubble", "mine_rock_ledge_b", "mine_rock_ledge_c", "mine_rock_ledge_d", "mine_rock_ledge_e",
+                  "mine_tunnel_entrance", "mine_tunnel_rails", "mine_scaffold_a", "mine_scaffold_b", "mine_plank_wall", "mine_post_a",
+                  "mine_post_b", "mine_plank_bench", "mine_rock_arch_c", "mine_rock_arch_d", "mine_rock_arch_e", "mine_rock_arch_f",
+                  "mine_cart_empty", "mine_cart_coal", "mine_cart_small", "mine_ladder", "mine_beam_long", "mine_beam_short",
+                  "mine_rail_bumper", "mine_winch_bucket", "mine_frame_a", "mine_ladder_b", "mine_door_wood_a", "mine_door_wood_b",
+                  "mine_door_wood_c", "mine_door_wood_d", "mine_winch_hook", "mine_frame_b", "mine_banner", "mine_tent",
+                  "mine_crates", "mine_barrels", "mine_table_a", "mine_table_wide", "mine_table_b", "mine_ore_crate_sacks",
+                  "mine_cabinet", "mine_pickaxe", "mine_shovel", "mine_rope", "mine_barrel", "mine_crate_small",
+                  "mine_rock_mossy_a", "mine_rock_mossy_b", "mine_rock_mossy_c", "mine_stalagmites_a", "mine_rock_b", "mine_rock_c",
+                  "mine_crystal_rock_a", "mine_crystal_rock_b", "mine_bench_a", "mine_frame_c", "mine_post_crane", "mine_ladder_door",
+                  "mine_crate_flat", "mine_tent_ore", "mine_stalagmite_a", "mine_stalagmites_b", "mine_crystal_rock_c", "mine_pallet",
+                  "mine_rock_d", "mine_rock_e", "mine_stalagmite_small", "mine_tunnel_track", "mine_cart_gold", "mine_cart_purple"]
+
+      # Je Art: Grundflaeche breite, hoehe (Kacheln), Bild breite, hoehe (px).
+      - def:
+          name: numbers
+          access: public
+          return: list<i32>
+          body:
+            - return: [2, 1, 96, 128, 2, 1, 96, 128, 2, 1, 96, 96, 2, 1, 64, 64, 1, 1, 64, 64, 3, 2, 96, 96,
+                  3, 1, 96, 64, 2, 2, 64, 96, 2, 1, 64, 64, 3, 2, 96, 96, 2, 2, 64, 96, 1, 1, 64, 32,
+                  1, 1, 64, 32, 1, 1, 64, 32, 2, 1, 96, 64, 1, 1, 64, 64, 1, 1, 32, 32, 1, 1, 32, 32,
+                  1, 1, 32, 32, 1, 1, 32, 32, 1, 1, 32, 32, 1, 1, 64, 32, 1, 1, 64, 32, 1, 1, 32, 32,
+                  2, 1, 64, 64, 2, 1, 64, 64, 2, 1, 64, 64, 3, 2, 96, 96, 2, 2, 64, 96, 2, 2, 64, 96,
+                  2, 2, 64, 96, 3, 2, 96, 96, 1, 1, 32, 64, 1, 1, 64, 64, 1, 1, 64, 64, 1, 1, 32, 64,
+                  1, 1, 64, 32, 1, 1, 32, 32, 3, 2, 96, 96, 2, 2, 64, 96, 2, 2, 64, 96, 2, 2, 64, 96,
+                  3, 1, 96, 96, 2, 1, 64, 64, 2, 1, 64, 64, 3, 1, 96, 96, 1, 1, 64, 64, 1, 1, 64, 32,
+                  1, 1, 32, 64, 1, 1, 32, 32, 1, 1, 32, 64, 1, 1, 64, 64, 1, 1, 32, 32, 3, 1, 96, 64,
+                  1, 1, 32, 96, 1, 1, 64, 64, 4, 2, 128, 96, 2, 1, 64, 96, 2, 1, 64, 64, 2, 1, 64, 64,
+                  2, 1, 64, 64, 2, 1, 64, 64, 2, 1, 64, 64, 2, 1, 64, 64, 2, 1, 64, 64, 2, 1, 64, 64,
+                  1, 1, 64, 64, 1, 1, 32, 64, 1, 1, 64, 64, 1, 1, 32, 64, 1, 1, 64, 32, 1, 1, 32, 32,
+                  1, 1, 32, 64, 1, 1, 32, 32, 1, 1, 32, 32, 1, 1, 32, 64, 1, 1, 32, 32, 1, 1, 64, 96,
+                  1, 1, 64, 64, 1, 1, 32, 64, 1, 1, 32, 64, 1, 1, 32, 64, 1, 1, 32, 64, 1, 1, 32, 64,
+                  1, 1, 32, 64, 1, 1, 64, 32, 1, 1, 64, 64, 1, 1, 64, 32, 2, 1, 64, 64, 1, 1, 32, 64,
+                  1, 1, 64, 32, 1, 1, 32, 32, 2, 1, 64, 64, 2, 1, 64, 64, 2, 1, 64, 64, 1, 1, 64, 64,
+                  3, 1, 96, 64, 3, 1, 96, 64, 1, 1, 64, 64, 2, 1, 64, 64, 1, 1, 64, 32, 1, 1, 32, 32,
+                  1, 1, 32, 32, 1, 1, 64, 32, 1, 1, 32, 64, 1, 1, 32, 64, 1, 1, 64, 64, 1, 1, 64, 64,
+                  1, 1, 64, 32, 1, 1, 64, 64, 1, 1, 64, 32, 1, 1, 32, 64, 3, 1, 96, 64, 1, 1, 64, 64,
+                  1, 1, 64, 32, 2, 1, 64, 64, 2, 1, 64, 64, 1, 1, 32, 64, 1, 1, 32, 64, 1, 1, 32, 64,
+                  1, 1, 32, 64, 1, 1, 64, 64, 1, 1, 64, 64, 2, 1, 64, 64, 1, 1, 64, 64, 2, 1, 64, 64,
+                  2, 1, 64, 32, 1, 1, 64, 32, 1, 1, 64, 64, 2, 1, 64, 64, 1, 1, 64, 64, 2, 1, 96, 32,
+                  1, 1, 32, 64, 1, 1, 32, 32, 1, 1, 32, 32, 1, 1, 32, 32, 1, 1, 32, 32, 1, 1, 32, 32,
+                  1, 1, 64, 32, 1, 1, 32, 32, 1, 1, 64, 32, 1, 1, 32, 64, 1, 1, 64, 64, 1, 1, 64, 64,
+                  2, 1, 64, 96, 2, 1, 96, 96, 1, 1, 64, 64, 2, 1, 64, 64, 1, 1, 64, 64, 1, 1, 32, 64,
+                  1, 1, 64, 32, 2, 1, 64, 64, 1, 1, 32, 64, 1, 1, 64, 64, 2, 1, 64, 96, 1, 1, 64, 32,
+                  1, 1, 32, 32, 1, 1, 64, 64, 1, 1, 32, 32, 3, 1, 96, 64, 1, 1, 64, 64, 1, 1, 64, 64]
+
+      - def:
+          name: has
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [all, list<string>, { call: [<.kinds] }]
+            - return: { call: [all.contains, kind] }
+
+      # Wert `field` (0..3, siehe numbers) einer Art; unbekannt: `fallback`.
+      - def:
+          name: value
+          access: public
+          args: [[kind, string], [field, i32], [fallback, i32]]
+          return: i32
+          body:
+            - decl: [all, list<string>, { call: [<.kinds] }]
+            - decl: [spot, i32, { call: [all.index_of, kind] }]
+            - if: [{ lt: [spot, 0] }, true]
+              then:
+                - return: fallback
+            - decl: [nums, list<i32>, { call: [<.numbers] }]
+            - return: { at: [nums, { +: [{ "*": [spot, 4] }, field] }] }
+
+      # [breite, hoehe, bildhoehe] in Kacheln, wie SettlementBuilder.footprint.
+      - def:
+          name: footprint
+          access: public
+          args: [[kind, string]]
+          return: list<i32>
+          body:
+            - decl: [rows, i32, { "/": [{ +: [{ call: [<.value, kind, 3, 32] }, 31] }, 32] }]
+            - return: [{ call: [<.value, kind, 0, 1] }, { call: [<.value, kind, 1, 1] }, rows]
+
+      - def:
+          name: image_width
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - return: { call: [<.value, kind, 2, 32] }
+
+      - def:
+          name: image_height
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - return: { call: [<.value, kind, 3, 32] }
+
+      # Flach am Boden (Schienen, Grubenrand, Bretter): hinter Figuren gezeichnet.
+      - def:
+          name: flat
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [low, list<string>, ["mine_pit_frame_a", "mine_pit_frame_b", "mine_pit_frame_c", "mine_rail_straight", "mine_rail_cross",
+                  "mine_rail_curve_a", "mine_rail_curve_b", "mine_rail_straight_b", "mine_plank_floor", "mine_rail_short",
+                  "mine_rail_stop", "mine_rail_bumper", "mine_pallet"]]
+            - return: { call: [low.contains, kind] }

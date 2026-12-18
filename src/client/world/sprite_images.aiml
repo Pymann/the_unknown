@@ -22,6 +22,7 @@
 
 - import: "src/client/world/settlement_images.aiml"
 - import: "src/shared/world/village_catalog.aiml"
+- import: "src/shared/world/prop_catalog.aiml"
 
 - class:
     name: EnemyImages
@@ -173,6 +174,10 @@
             - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
             - decl: [homes, list<string>, { call: [village.kinds] }]
             - call: [all.extend, homes]
+            # Klippen, Kueste, Mine (PropCatalog)
+            - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+            - decl: [wild, list<string>, { call: [props.kinds] }]
+            - call: [all.extend, wild]
             - return: all
 
       - def:
@@ -194,6 +199,16 @@
                   - call: [all.push, { call: [village.image_width, home] }]
                   - call: [all.push, { call: [village.image_height, home] }]
                   - set: [h_idx, { +: [h_idx, 1] }]
+            - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+            - decl: [wild, list<string>, { call: [props.kinds] }]
+            - decl: [p_idx, i32, 0]
+            - while:
+                condition: { lt: [p_idx, wild.len] }
+                body:
+                  - decl: [prop, string, { at: [wild, p_idx] }]
+                  - call: [all.push, { call: [props.image_width, prop] }]
+                  - call: [all.push, { call: [props.image_height, prop] }]
+                  - set: [p_idx, { +: [p_idx, 1] }]
             - return: all
 
       - def:

@@ -1,0 +1,137 @@
+# UI-Test (headless, xvfb): eine Mine und Huegel mit Klippen im Spiel
+# (Bilddateien, PropCatalog).  Der Held steht vor dem Stolleneingang, dann
+# zwischen Loren und Erz; danach in einer Zone ohne Siedlung neben einem
+# Teil aus dem Klippen-Sheet.
+# Bildschirmfotos: logs/ui/mine_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: MineTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+    methods:
+      # Erstes Objekt der Art `kind` in der aktuellen Karte, sonst -1.
+      - def:
+          name: find
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [map, TileMap, <.game.world.fragment.map]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ eq: [obj.kind, kind] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+- decl: [g_test, ptr<MineTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_test.game.tick]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_test, { new: MineTest }]
+      - set: [g_test.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_test.game.open, 1280, 720, "mine_walk"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_test.game]
+      - call: [g_test.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_test.game]
+      - call: [game.story.link.open, "memory"]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.creation.panel, "name_field"]
+      - call: [drv.type, "Jorun"]
+      - call: [drv.click, game.creation.panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_dexterity"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - decl: [travel, ptr<ZoneTravel>, game.travel]
+      - if: [{ eq: [travel.generator, null] }, true]
+        then:
+          - set: [travel.generator, { new: ZoneGenerator }]
+
+      - set: [travel.generator.settlement_force, "mine"]
+      - decl: [pit, WorldFragment, { call: [travel.generator.generate, 6160, "start_town", "east"] }]
+      - if: [{ eq: [{ call: [pit.zone.zone_tags.contains, "mine"] }, false] }, true]
+        then:
+          - print: ["FAIL no mine generated: ${travel.generator.last_error.len} errors"]
+          - return: 1
+      - decl: [note, string, { call: [travel.enter, game.world, pit, "east"] }]
+      - call: [game.zone_follow]
+      - call: [game.hud.report, "${note}"]
+      - call: [drv.wait_frames, 2]
+      - decl: [gate, i32, { call: [g_test.find, "mine_tunnel_track"] }]
+      - if: [{ lt: [gate, 0] }, true]
+        then:
+          - print: ["FAIL mine without tunnel"]
+          - return: 1
+      - decl: [tunnel, MapObject, { at: [game.world.fragment.map.objects, gate] }]
+      - call: [game.world.spots, { +: [tunnel.pos_x, 1] }, { +: [tunnel.pos_y, { +: [tunnel.height, 1] }] }, "north"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/mine_01_tunnel.png"]
+      - call: [game.world.spots, { +: [tunnel.pos_x, 1] }, { +: [tunnel.pos_y, { +: [tunnel.height, 5] }] }, "south"]
+      - call: [drv.wait_frames, 3]
+      - call: [drv.screenshot, "logs/ui/mine_02_yard.png"]
+      # Huegel ohne Siedlung: Klippen und Felsen.
+      - set: [travel.generator.settlement_force, ""]
+      - decl: [found, bool, false]
+      - decl: [seed, i32, 1]
+      - while:
+          condition: { and: [{ lt: [seed, 80] }, { eq: [found, false] }] }
+          body:
+            - decl: [ask, WorldFragment, { call: [travel.generator.generate, { "*": [seed, 37] }, "start_town", "east"] }]
+            - if: [{ and: [{ eq: [ask.zone.terrain, "hills"] }, { eq: [ask.zone.zone_tags.len, 1] }] }, true]
+              then:
+                - decl: [idx, i32, 0]
+                - while:
+                    condition: { lt: [idx, ask.map.objects.len] }
+                    body:
+                      - decl: [obj, MapObject, { at: [ask.map.objects, idx] }]
+                      - if: [{ and: [{ call: [obj.kind.starts_with, "coast_cliff"] }, { eq: [found, false] }] }, true]
+                        then:
+                          - set: [found, true]
+                          - set: [note, { call: [travel.enter, game.world, ask, "east"] }]
+                          - call: [game.zone_follow]
+                          - call: [drv.wait_frames, 2]
+                          - call: [game.world.spots, obj.pos_x, { +: [obj.pos_y, { +: [obj.height, 1] }] }, "north"]
+                          - call: [drv.wait_frames, 3]
+                          - call: [drv.screenshot, "logs/ui/mine_03_hills_cliff.png"]
+                      - set: [idx, { +: [idx, 1] }]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ eq: [found, false] }, true]
+        then:
+          - print: ["FAIL no hills zone with a cliff in 80 seeds"]
+          - return: 1
+      - print: ["mine walk ok"]
+      - return: 0
