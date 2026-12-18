@@ -1,0 +1,198 @@
+# CraftService: Handwerk im Spiel (CraftApi, doc/spec/crafting_in_game.md).
+#
+# Rezepte und Materialien aus der Weltbibel (CraftBook).  Ein Handwerks-Skill
+# (alchemy, cooking ...) wird beim ersten Herstellen als Training gelernt
+# (TrainingKind.craft, Zahlen wie die Mechanik-Trainings), jedes Herstellen
+# ist eine Anwendung.  Der Rang waehlt die garantierten Tags.  Die uebrigen
+# Tags schreibt das Modell hinter CraftTagPredictor; bis das trainierte
+# DataCreatures-Modell kommt, ist das RandomCraftTagPredictor.
+#
+# Die Materialien fuehrt der Client im Beutel (wie Beute und Gold); der
+# Server nimmt aber nur seine eigenen Definitionen, und das Rezept muss
+# genau passen.
+
+- import: "src/shared/api/craft_api.aiml"
+- import: "src/shared/craft/craft_resolver.aiml"
+- import: "src/shared/craft/random_craft_models.aiml"
+- import: "src/server/generation/training_service.aiml"
+
+- class:
+    name: CraftService
+    members:
+      - [progression_commands, ref<CharacterProgressionCommands>, null, { access: public }]
+      - [progression, ref<CharacterProgressionStore>, null, { access: public }]
+      - [training, ref<TrainingRules>, null, { access: public }]
+      - [trainer, ref<TrainingService>, null, { access: public }]
+      - [book, CraftBook, null, { access: public }]
+      - [model, ptr<RandomCraftTagPredictor>, null, { access: public }]
+      - [resolver, ptr<CraftResolver>, null, { access: public }]
+    methods:
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [loader, ptr<CraftBookLoader>, { new: CraftBookLoader }]
+            - set: [<.book, { call: [loader.load, path] }]
+            - set: [<.model, { new: RandomCraftTagPredictor }]
+            - set: [<.model.words, <.book.tags]
+            - set: [<.resolver, { new: CraftResolver }]
+            # erst eine typisierte Variable, dann an die Schnittstelle (aiml-
+            # Befund 10, doc/issues/backlog/aiml_interface_findings.md)
+            - decl: [chosen, ref<RandomCraftTagPredictor>, <.model]
+            - call: [<.resolver.bind, chosen]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      - def:
+          name: recipe
+          access: public
+          static_off: [str_cmp]
+          args: [[recipe_id, string]]
+          return: CraftRecipe
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.book.recipes.len] }
+                body:
+                  - decl: [one, CraftRecipe, { at: [<.book.recipes, idx] }]
+                  - if: [{ eq: [one.recipe_id, recipe_id] }, true]
+                    then:
+                      - return: one
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [none, CraftRecipe]
+            - return: none
+
+      - def:
+          name: material
+          access: public
+          static_off: [str_cmp]
+          args: [[definition_id, string]]
+          return: CraftDefinition
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.book.materials.len] }
+                body:
+                  - decl: [one, CraftDefinition, { at: [<.book.materials, idx] }]
+                  - if: [{ eq: [one.definition_id, definition_id] }, true]
+                    then:
+                      - return: one
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [none, CraftDefinition]
+            - return: none
+
+      - def:
+          name: guaranteed
+          access: public
+          static_off: [str_cmp]
+          args: [[skill_id, string]]
+          return: CraftSkillSpec
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.book.skills.len] }
+                body:
+                  - decl: [one, CraftSkillSpec, { at: [<.book.skills, idx] }]
+                  - if: [{ eq: [one.skill_id, skill_id] }, true]
+                    then:
+                      - return: one
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [none, CraftSkillSpec]
+            - return: none
+
+      # Antwort mit Buch und den Handwerks-Trainings des Charakters.
+      - def:
+          name: answer
+          access: public
+          args: [[character_id, string]]
+          return: CraftResp
+          body:
+            - decl: [resp, CraftResp]
+            - set: [resp.book, <.book]
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            - decl: [all, TrainingResp, { call: [<.trainer.view, character_id] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, all.views.len] }
+                body:
+                  - decl: [one, TrainingView, { at: [all.views, idx] }]
+                  - decl: [spec, CraftSkillSpec, { call: [<.guaranteed, one.skill_id] }]
+                  - if: [{ gt: [spec.skill_id.len, 0] }, true]
+                    then:
+                      - call: [resp.views.push, one]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: resp
+
+      - def:
+          name: make
+          access: public
+          args: [[req, CraftReq]]
+          return: CraftResp
+          body:
+            - decl: [resp, CraftResp]
+            - decl: [recipe, CraftRecipe, { call: [<.recipe, req.recipe_id] }]
+            - if: [{ or: [{ eq: [recipe.recipe_id.len, 0] }, { gt: [req.inputs.len, 32] }] }, true]
+              then:
+                - set: [resp.error, "unknown recipe"]
+                - return: resp
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, req.character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then:
+                - set: [resp.error, "unknown character"]
+                - return: resp
+            # Handwerks-Skill: beim ersten Mal lernen
+            - decl: [track, TrainingTrack, { call: [<.training.get, snapshot.training, recipe.skill_id] }]
+            - if: [{ eq: [track.policy.skill_id.len, 0] }, true]
+              then:
+                - decl: [policy, TrainingPolicy, { call: [<.trainer.policy, recipe.skill_id] }]
+                - set: [policy.kind, TrainingKind.craft]
+                - if: [{ eq: [{ call: [<.progression_commands.learn_training, req.character_id, snapshot.revision, policy] }, false] }, true]
+                  then:
+                    - set: [resp.error, "craft skill not stored"]
+                    - return: resp
+                - set: [snapshot, { call: [<.progression.load, req.character_id] }]
+                - set: [track, { call: [<.training.get, snapshot.training, recipe.skill_id] }]
+            # die Anfrage mit den eigenen Definitionen
+            - decl: [ask, CraftRequest]
+            - set: [ask.recipe, recipe]
+            - decl: [spec, CraftSkillSpec, { call: [<.guaranteed, recipe.skill_id] }]
+            - decl: [rank, i32, { call: [<.training.rank, track] }]
+            - if: [{ gt: [rank, spec.guaranteed_tags.len] }, true]
+              then:
+                - set: [rank, spec.guaranteed_tags.len]
+            - set: [spec.rank, rank]
+            - set: [ask.skill, spec]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, req.inputs.len] }
+                body:
+                  - decl: [given, CraftComponent, { at: [req.inputs, idx] }]
+                  - decl: [defn, CraftDefinition, { call: [<.material, given.definition_id] }]
+                  - if: [{ eq: [defn.definition_id.len, 0] }, true]
+                    then:
+                      - set: [resp.error, "unknown material '${given.definition_id}'"]
+                      - return: resp
+                  - decl: [part, CraftIngredient]
+                  - set: [part.definition, defn]
+                  - set: [part.count, given.count]
+                  - call: [ask.inputs.push, part]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [result, CraftResult, { call: [<.resolver.resolve, ask] }]
+            - if: [{ eq: [result.success, false] }, true]
+              then:
+                - set: [resp.error, "the materials do not fit the recipe"]
+                - return: resp
+            - decl: [now, CharacterProgression, { call: [<.progression.load, req.character_id] }]
+            - call: [<.progression_commands.record_training, req.character_id, now.revision, recipe.skill_id, TrainingEvent.application]
+            - set: [resp, { call: [<.answer, req.character_id] }]
+            - set: [resp.made, result.outputs]
+            - return: resp

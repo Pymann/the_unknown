@@ -1,0 +1,179 @@
+# IdleWorker: die Leerlauf-Queue im Betrieb (doc/spec/idle_generation_budget.md,
+# "Im Spiel").
+#
+# tick(day, idle): ist kein Spieler da (idle, vom Host), legt er je Tag bis
+# zu `daily_candidates` Skill-Kandidaten an, reserviert einen nach Budget,
+# laesst ihn vom Generator schreiben (IdleCandidateGenerator; heute
+# RandomIdleGenerator), prueft das Ergebnis (Skill: SkillValidator; Asset:
+# Bild im PropCatalog) und legt es unter `idle_result/<id>` ab.  Fertige
+# Kandidaten werden nie automatisch vergeben oder veroeffentlicht.
+#
+# Zahlen: data/world/world_bible.yaml, Abschnitt `idle`.  Kein
+# Spieler-Schluessel; der Zufalls-Generator braucht keinen.
+
+- import: "src/server/generation/idle_generation_queue.aiml"
+- import: "src/server/generation/random_idle_generator.aiml"
+- import: "src/shared/skill/skill_validator.aiml"
+
+- class:
+    name: IdleWorker
+    members:
+      - [idle_generation, ref<IdleGenerationQueue>, null, { access: public }]
+      - [data, ref<DataStore>, null, { access: public }]
+      - [skills, ref<SkillValidator>, null, { access: public }]
+      - [skill_catalog, ref<SkillCatalog>, null, { access: public }]
+      - [random, ptr<RandomIdleGenerator>, null, { access: public }]
+      - [generator, ref<IdleCandidateGenerator>, null, { access: public }]
+      # true, sobald ein Generator gebunden ist (ein Interface-Zeiger laesst
+      # sich nicht mit null vergleichen, aiml-Befund 2)
+      - [bound, bool, false, { access: public }]
+      - [text_cap, i32, 0, { access: public }]
+      - [monthly_art_cap, i32, 0, { access: public }]
+      - [daily_art_cap, i32, 0, { access: public }]
+      - [daily_candidates, i32, 0, { access: public }]
+      # Tag, fuer den die Kandidaten schon angelegt sind
+      - [seeded_day, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: number
+          args: [[node, ref<yaml_node>], [name, string]]
+          return: i32
+          body:
+            - decl: [text, string, { call: [yaml.scalar, { call: [yaml.get, node, name] }] }]
+            - if: [{ eq: [text.len, 0] }, true]
+              then:
+                - return: 0
+            - return: { call: [text.parse_i32] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          body:
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [sec, ref<yaml_node>, { call: [yaml.get, { call: [yaml.root, doc] }, "idle"] }]
+            - set: [<.text_cap, { call: [<.number, sec, "text_cap"] }]
+            - set: [<.monthly_art_cap, { call: [<.number, sec, "monthly_art_cap"] }]
+            - set: [<.daily_art_cap, { call: [<.number, sec, "daily_art_cap"] }]
+            - set: [<.daily_candidates, { call: [<.number, sec, "daily_candidates"] }]
+
+      - def:
+          name: load_default
+          access: public
+          body:
+            - call: [<.load, "data/world/world_bible.yaml"]
+
+      # Der Zufalls-Generator, solange kein anderer gebunden ist.
+      - def:
+          name: ready
+          access: public
+          return: bool
+          body:
+            - if: [{ eq: [<.bound, false] }, true]
+              then:
+                - if: [{ eq: [<.skill_catalog, null] }, true]
+                  then:
+                    - return: false
+                - set: [<.random, { new: RandomIdleGenerator }]
+                - set: [<.random.templates, { new: SkillTemplates }]
+                - set: [<.random.templates.skill_catalog, <.skill_catalog]
+                - call: [<.random.templates.load_default]
+                # typisierte Variable vor der Schnittstelle (aiml-Befund 10)
+                - decl: [chosen, ref<RandomIdleGenerator>, <.random]
+                - call: [<.bind, chosen]
+            - return: true
+
+      - def:
+          name: bind
+          access: public
+          args: [[maker, ref<IdleCandidateGenerator>]]
+          body:
+            - set: [<.generator, maker]
+            - set: [<.bound, true]
+
+      - def:
+          name: budget
+          access: public
+          args: [[day, i32], [idle, bool]]
+          return: IdleBudget
+          body:
+            - decl: [out, IdleBudget]
+            - set: [out.day, day]
+            - set: [out.idle, idle]
+            - set: [out.text_ready, true]
+            - set: [out.art_ready, { or: [{ gt: [<.monthly_art_cap, 0] }, { gt: [<.daily_art_cap, 0] }] }]
+            - set: [out.text_cap, <.text_cap]
+            - set: [out.monthly_art_cap, <.monthly_art_cap]
+            - set: [out.daily_art_cap, <.daily_art_cap]
+            - set: [out.observed_free_art, <.monthly_art_cap]
+            - return: out
+
+      # Kandidaten fuer einen neuen Tag anlegen.
+      - def:
+          name: seed_day
+          access: public
+          args: [[day, i32]]
+          body:
+            - if: [{ le: [day, <.seeded_day] }, true]
+              then:
+                - return: null
+            - set: [<.seeded_day, day]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.daily_candidates] }
+                body:
+                  - decl: [one, IdleCandidate]
+                  - set: [one.candidate_id, "skill_${day}_${idx}"]
+                  - set: [one.kind, IdleCandidateKind.skill]
+                  - set: [one.state, IdleCandidateState.pending]
+                  - set: [one.text_calls, 1]
+                  - call: [<.idle_generation.enqueue, one]
+                  - set: [idx, { +: [idx, 1] }]
+
+      # Ist das Ergebnis brauchbar?  Skill: SkillValidator; Asset: bekanntes Bild.
+      - def:
+          name: valid
+          access: public
+          args: [[kind, IdleCandidateKind], [payload, string]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [payload.len, 0] }, { gt: [payload.len, 65536] }] }, true]
+              then:
+                - return: false
+            - if: [{ eq: [kind, IdleCandidateKind.asset] }, true]
+              then:
+                - if: [{ eq: [{ call: [payload.starts_with, "obj_"] }, 0] }, true]
+                  then:
+                    - return: false
+                - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+                - decl: [kinds, list<string>, { call: [props.kinds] }]
+                - return: { call: [kinds.contains, { call: [payload.substr, 4] }] }
+            - decl: [skill, Skill, { call: [sys.deserialize, payload, "Skill"] }]
+            - decl: [wrong, list<string>, { call: [<.skills.skill_check, skill] }]
+            - return: { eq: [wrong.len, 0] }
+
+      # Ein Schritt.  Rueckgabe: Id des fertigen Kandidaten ("" = nichts).
+      - def:
+          name: tick
+          access: public
+          args: [[day, i32], [idle, bool]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [idle, false] }, { eq: [{ call: [<.ready] }, false] }] }, true]
+              then:
+                - return: ""
+            - call: [<.seed_day, day]
+            - decl: [one, IdleCandidate, { call: [<.idle_generation.reserve, { call: [<.budget, day, idle] }] }]
+            - if: [{ eq: [one.candidate_id.len, 0] }, true]
+              then:
+                - return: ""
+            - decl: [seed, i32, { call: [hash.crc32, one.candidate_id] }]
+            - decl: [made, IdleGenerationOutput, { call: [<.generator.generate, one, seed] }]
+            - decl: [good, bool, { and: [made.success, { call: [<.valid, one.kind, made.payload] }] }]
+            - decl: [ref_name, string, ""]
+            - if: [{ eq: [good, true] }, true]
+              then:
+                - set: [ref_name, "idle_result/${one.candidate_id}"]
+                - call: [<.data.write, "idle_result", one.candidate_id, made.payload]
+            - call: [<.idle_generation.complete, one.candidate_id, ref_name, good]
+            - return: "${one.candidate_id}"

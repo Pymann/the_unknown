@@ -42,6 +42,8 @@
 - import: "src/server/generation/character_progression_commands.aiml"
 - import: "src/server/generation/skill_evolution_service.aiml"
 - import: "src/server/generation/training_service.aiml"
+- import: "src/server/generation/craft_service.aiml"
+- import: "src/server/generation/idle_worker.aiml"
 
 - classgroup:
     name: ServerCore
@@ -136,6 +138,16 @@
         constructor: [load_default]
         sees: [progression_commands, progression, training, skills]
 
+      - class: CraftService
+        instance: workshop
+        constructor: [load_default]
+        sees: [progression_commands, progression, training, trainer]
+
+      - class: IdleWorker
+        instance: idle_worker
+        constructor: [load_default]
+        sees: [idle_generation, data, skills, skill_catalog]
+
       - class: IdleGenerationQueue
         instance: idle_generation
         sees: [data]
@@ -153,9 +165,9 @@
 
       - class: GameApiServer
         instance: api
-        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds, npc_story, episodes.episode_worker, progression_commands, evolution, trainer]
+        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds, npc_story, episodes.episode_worker, progression_commands, evolution, trainer, workshop]
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training, progression, idle_generation, progression_commands, evolution, trainer]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training, progression, idle_generation, progression_commands, evolution, trainer, workshop, idle_worker]
 

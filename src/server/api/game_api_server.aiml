@@ -24,10 +24,11 @@
 - import: "src/server/generation/character_progression_commands.aiml"
 - import: "src/server/generation/skill_evolution_service.aiml"
 - import: "src/server/generation/training_service.aiml"
+- import: "src/server/generation/craft_service.aiml"
 
 - class:
     name: GameApiServer
-    implements: [GameApi, EpisodeApi, EvolutionApi, TrainingApi]
+    implements: [GameApi, EpisodeApi, EvolutionApi, TrainingApi, CraftApi]
     members:
       - [world,      ref<WorldService>,        null, { access: public }]
       - [characters, ref<CharacterRepository>, null, { access: public }]
@@ -45,6 +46,7 @@
       - [progression_commands, ref<CharacterProgressionCommands>, null, { access: public }]
       - [evolution, ref<SkillEvolutionService>, null, { access: public }]
       - [trainer, ref<TrainingService>, null, { access: public }]
+      - [workshop, ref<CraftService>, null, { access: public }]
     methods:
       # Nach der Wahl des Backends: gespeicherte Welt laden.
       - def:
@@ -725,3 +727,18 @@
           return: TrainingResp
           body:
             - return: { call: [<.trainer.use, req, <.now_ms] }
+
+      # ── Handwerk (CraftApi) ────────────────────────────────────────────
+      - def:
+          name: craft_book
+          args: [[req, CraftReq]]
+          return: CraftResp
+          body:
+            - return: { call: [<.workshop.answer, req.character_id] }
+
+      - def:
+          name: craft_make
+          args: [[req, CraftReq]]
+          return: CraftResp
+          body:
+            - return: { call: [<.workshop.make, req] }

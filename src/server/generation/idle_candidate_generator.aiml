@@ -1,0 +1,20 @@
+# IdleCandidateGenerator: die feste Schnittstelle zwischen Leerlauf-Queue und
+# dem, was einen Kandidaten erzeugt (doc/spec/idle_generation_budget.md,
+# "Modell und Generator").  Heute: RandomIdleGenerator (Zufall, ohne Netz);
+# spaeter ein Modell mit server-eigenem Schluessel.  Was geliefert wird, ist
+# Daten: ein Skill als JSON oder ein Bildverweis, und es laeuft durch den
+# Validator, bevor es gespeichert wird.
+
+- import: "src/server/generation/idle_candidate.aiml"
+
+- model:
+    name: IdleGenerationOutput
+    fields:
+      - [success, bool]
+      # skill: ein Skill als JSON (Skill), asset: ein Bildverweis
+      - [payload, string]
+
+- interface:
+    name: IdleCandidateGenerator
+    methods:
+      - [generate, [[candidate, IdleCandidate], [seed, i32]], IdleGenerationOutput]
