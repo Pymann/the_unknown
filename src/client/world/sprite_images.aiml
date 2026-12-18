@@ -21,6 +21,7 @@
 # Gibt es kein eigenes Bild, malt die Grafik wie bisher den Platzhalter.
 
 - import: "src/client/world/settlement_images.aiml"
+- import: "src/shared/world/village_catalog.aiml"
 
 - class:
     name: EnemyImages
@@ -168,6 +169,10 @@
             - decl: [more, ptr<SettlementImages>, { new: SettlementImages }]
             - decl: [extra, list<string>, { call: [more.kinds] }]
             - call: [all.extend, extra]
+            # Haeuser und Dorf-Beiwerk (VillageCatalog)
+            - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [homes, list<string>, { call: [village.kinds] }]
+            - call: [all.extend, homes]
             - return: all
 
       - def:
@@ -179,6 +184,16 @@
             - decl: [more, ptr<SettlementImages>, { new: SettlementImages }]
             - decl: [extra, list<i32>, { call: [more.sizes] }]
             - call: [all.extend, extra]
+            - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [homes, list<string>, { call: [village.kinds] }]
+            - decl: [h_idx, i32, 0]
+            - while:
+                condition: { lt: [h_idx, homes.len] }
+                body:
+                  - decl: [home, string, { at: [homes, h_idx] }]
+                  - call: [all.push, { call: [village.image_width, home] }]
+                  - call: [all.push, { call: [village.image_height, home] }]
+                  - set: [h_idx, { +: [h_idx, 1] }]
             - return: all
 
       - def:

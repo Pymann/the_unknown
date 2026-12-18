@@ -633,7 +633,7 @@
             - call: [<.store, part, dest, name, left, top]
 
       # Knapp um die deckenden Pixel im Rahmen [x, y, breite, hoehe] schneiden
-      # und ablegen.
+      # und ablegen; Reste der Nachbarn am Rahmenrand fallen weg (FrameTrim).
       - def:
           name: store_tight
           access: public
@@ -643,19 +643,27 @@
             - decl: [top, i32, { call: [int_max, 0, { at: [rect, 1] }] }]
             - decl: [right, i32, { call: [int_min, small.width, { +: [{ at: [rect, 0] }, { at: [rect, 2] }] }] }]
             - decl: [bottom, i32, { call: [int_min, small.height, { +: [{ at: [rect, 1] }, { at: [rect, 3] }] }] }]
-            - decl: [from_x, i32, right]
-            - decl: [from_y, i32, bottom]
+            - if: [{ or: [{ le: [right, left] }, { le: [bottom, top] }] }, true]
+              then:
+                - call: [<.note, "${name}: Rahmen ausserhalb des Bilds"]
+                - return: null
+            # Rahmen ausschneiden; was vom Nachbarn am Rand hereinragt, faellt weg.
+            - decl: [inner, ptr<Picture>, { call: [small.crop, left, top, { -: [right, left] }, { -: [bottom, top] }] }]
+            - decl: [trimmer, ptr<FrameTrim>, { new: FrameTrim }]
+            - call: [trimmer.trim, inner]
+            - decl: [from_x, i32, inner.width]
+            - decl: [from_y, i32, inner.height]
             - decl: [to_x, i32, -1]
             - decl: [to_y, i32, -1]
-            - decl: [row, i32, top]
+            - decl: [row, i32, 0]
             - while:
-                condition: { lt: [row, bottom] }
+                condition: { lt: [row, inner.height] }
                 body:
-                  - decl: [col, i32, left]
+                  - decl: [col, i32, 0]
                   - while:
-                      condition: { lt: [col, right] }
+                      condition: { lt: [col, inner.width] }
                       body:
-                        - if: [{ gt: [{ band: [{ call: [small.color, col, row] }, 255] }, 0] }, true]
+                        - if: [{ gt: [{ band: [{ call: [inner.color, col, row] }, 255] }, 0] }, true]
                           then:
                             - set: [from_x, { call: [int_min, from_x, col] }]
                             - set: [from_y, { call: [int_min, from_y, row] }]
@@ -667,8 +675,8 @@
               then:
                 - call: [<.note, "${name}: leer nach dem Freistellen"]
                 - return: null
-            - decl: [part, ptr<Picture>, { call: [small.crop, from_x, from_y, { +: [{ -: [to_x, from_x] }, 1] }, { +: [{ -: [to_y, from_y] }, 1] }] }]
-            - call: [<.store, part, dest, name, from_x, from_y]
+            - decl: [part, ptr<Picture>, { call: [inner.crop, from_x, from_y, { +: [{ -: [to_x, from_x] }, 1] }, { +: [{ -: [to_y, from_y] }, 1] }] }]
+            - call: [<.store, part, dest, name, { +: [left, from_x] }, { +: [top, from_y] }]
 
       # Hinweis ins Protokoll, jeden nur einmal.
       - def:

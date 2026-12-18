@@ -136,3 +136,36 @@
     input_transparent: true
     children:
       - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 288, height: 256 }
+
+# Haeuser und Dorf-Beiwerk (VillageCatalog): Groessen, die es noch nicht gab.
+- prefab:
+    name: MapImage32x64
+    width: 32
+    height: 64
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 64 }
+
+- prefab:
+    name: MapImage32x96
+    width: 32
+    height: 96
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 32, height: 96 }
+
+- prefab:
+    name: MapImage160x128
+    width: 160
+    height: 128
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 160, height: 128 }
+
+- prefab:
+    name: MapImage128x160
+    width: 128
+    height: 160
+    input_transparent: true
+    children:
+      - { name: tile_image, type: sprite, pos_x: 0, pos_y: 0, width: 128, height: 160 }

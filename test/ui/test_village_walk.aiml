@@ -1,0 +1,131 @@
+# UI-Test (headless, xvfb): ein Dorf im Spiel (Bilddateien, VillageCatalog).
+# Der Held steht vor der Tuer eines Hauses an der Hauptstrasse, dann am
+# Brunnen, dann an der zweiten Strasse.  Die Tuerkachel kommt aus dem Katalog;
+# sie muss Weg sein.
+# Bildschirmfotos: logs/ui/village_*.png
+# Requires: display
+
+- import: "@ui_test/ui_test.aiml"
+- import: "src/client/demo_data.aiml"
+
+- class:
+    name: VillageTest
+    members:
+      - [game, ptr<GameUi>, null, { access: public }]
+    methods:
+      # Erstes Objekt der Art `kind` in der aktuellen Karte, sonst -1.
+      - def:
+          name: find
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - decl: [map, TileMap, <.game.world.fragment.map]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ eq: [obj.kind, kind] }, true]
+                    then:
+                      - return: idx
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+- decl: [g_test, ptr<VillageTest>, null, { singleton: true }]
+
+- def:
+    name: app_frame
+    body:
+      - call: [g_test.game.tick]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - set: [g_test, { new: VillageTest }]
+      - set: [g_test.game, { new: GameUi }]
+      - if: [{ neq: [{ call: [g_test.game.open, 1280, 720, "village_walk"] }, 0] }, true]
+        then:
+          - return: 1
+      - decl: [demo, ptr<DemoData>, { new: DemoData }]
+      - call: [demo.fill, g_test.game]
+      - call: [g_test.game.creation_show]
+      - call: [io.mkdir_all, "logs/ui"]
+      - decl: [game, ptr<GameUi>, g_test.game]
+      - call: [game.story.link.open, "memory"]
+      - decl: [drv, ptr<ui_test.UiTest>, { call: [ui_test.open, game.start.window, "post", app_frame] }]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.creation.panel, "name_field"]
+      - call: [drv.type, "Jorun"]
+      - call: [drv.click, game.creation.panel, "button_start"]
+      - call: [drv.wait_frames, 2]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_stamina"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_dexterity"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "plus_strength"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.points.panel, "button_begin"]
+      - call: [drv.wait_frames, 2]
+      - if: [{ neq: [game.state, 1] }, true]
+        then:
+          - print: ["FAIL did not switch into the game"]
+          - return: 1
+      - decl: [travel, ptr<ZoneTravel>, game.travel]
+      - if: [{ eq: [travel.generator, null] }, true]
+        then:
+          - set: [travel.generator, { new: ZoneGenerator }]
+
+      - set: [travel.generator.settlement_force, "village"]
+      - decl: [town, WorldFragment, { call: [travel.generator.generate, 7732, "start_town", "east"] }]
+      - if: [{ eq: [{ call: [town.zone.zone_tags.contains, "village"] }, false] }, true]
+        then:
+          - print: ["FAIL no village generated: ${travel.generator.last_error.len} errors"]
+          - return: 1
+      - decl: [note, string, { call: [travel.enter, game.world, town, "east"] }]
+      - call: [game.zone_follow]
+      - call: [game.hud.report, "${note}"]
+      - call: [drv.wait_frames, 2]
+      - decl: [catalog, ptr<VillageCatalog>, { new: VillageCatalog }]
+      - decl: [map, TileMap, game.world.fragment.map]
+      - decl: [middle_row, i32, { "/": [map.height, 2] }]
+      - decl: [shots, i32, 0]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, map.objects.len] }
+          body:
+            - decl: [obj, MapObject, { at: [map.objects, idx] }]
+            - if: [{ and: [{ ge: [{ call: [catalog.door_column, obj.kind] }, 0] }, { lt: [shots, 2] }] }, true]
+              then:
+                - decl: [door_x, i32, { +: [obj.pos_x, obj.door_dx] }]
+                - decl: [front_y, i32, { +: [obj.pos_y, obj.height] }]
+                - decl: [line, string, { at: [map.ground, front_y] }]
+                - if: [{ neq: [{ call: [line.substr, door_x, 1] }, "="] }, true]
+                  then:
+                    - print: ["FAIL ${obj.kind}: no street in front of the door"]
+                    - return: 1
+                - if: [{ or: [{ eq: [shots, 0] }, { gt: [front_y, middle_row] }] }, true]
+                  then:
+                    - call: [game.world.spots, door_x, front_y, "north"]
+                    - call: [drv.wait_frames, 3]
+                    - call: [drv.screenshot, "logs/ui/village_0${shots}_door_${obj.kind}.png"]
+                    - set: [shots, { +: [shots, 1] }]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ eq: [shots, 0] }, true]
+        then:
+          - print: ["FAIL village without houses"]
+          - return: 1
+      - decl: [well, i32, { call: [g_test.find, "deco_well"] }]
+      - if: [{ ge: [well, 0] }, true]
+        then:
+          - decl: [spring, MapObject, { at: [map.objects, well] }]
+          - call: [game.world.spots, spring.pos_x, { +: [spring.pos_y, 1] }, "north"]
+          - call: [drv.wait_frames, 3]
+          - call: [drv.screenshot, "logs/ui/village_03_well.png"]
+      - print: ["village walk ok (${shots} doors)"]
+      - return: 0

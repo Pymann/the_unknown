@@ -1,0 +1,246 @@
+# HouseKit: baut Hausbilder aus den Bausatzteilen des Haeuser-Sheets
+# (Nikolai, 18.12.2026: "einen lokalen zufaelligen Generator").  Beschreibung:
+# doc/spec/house_kit.md.
+#
+# Die Teile liegen knapp geschnitten in doc/assets/house_kit/ (kit_<teil>.png,
+# Pixel 2, also schon Spielgroesse).  Ein Haus steht auf einem festen Raster:
+#
+#   breite   3 bis 5 Kacheln (32 px), Bild 4 Kacheln hoch
+#   mauer    48 px hoch, unten auf dem Bildrand, 4 px Einzug links und rechts,
+#            aus einem Mauerteil gekachelt (Stein, Bretter, Fachwerk)
+#   dach     roof_long gestreckt: Giebel links, Mittelstueck wiederholt,
+#            rechter Rand; ueberlappt die Mauer um 8 px
+#   tuer     ein Bogentor mittig in der Tuerspalte, unten am Bildrand; die
+#            Tuerspalte ist nie eine Randspalte
+#   fenster  in den uebrigen Spalten (4 von 5), mittig
+#   kamin    hinter dem Dach, ragt oben heraus
+#   spiegeln jedes zweite Haus im Schnitt: Giebel rechts, Tuerspalte gespiegelt
+#
+# Alles aus dem Seed (Park/Miller wie ZoneGenerator), gleiches Ergebnis
+# nativ und in WASM.  Das Ergebnis ist ein Bild plus KitHouse (Groesse und
+# Tuerspalte fuer den Katalog, VillageCatalog).
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/assetprep/int_math.aiml"
+
+- model:
+    name: KitHouse
+    fields:
+      - [name, string, ""]
+      - [tiles_wide, i32, 3]
+      - [tiles_high, i32, 4]
+      # Spalte (Kachel, von links) der Tuer in der untersten Reihe.
+      - [door_column, i32, 1]
+      - [wall, string, ""]
+      - [door, string, ""]
+      - [mirrored, bool, false]
+
+- class:
+    name: HouseKit
+    members:
+      - [kit,     string, "", { access: public }]
+      - [state,   i32, 1, { access: public }]
+      - [error,   string, "", { access: public }]
+      - [picture, ptr<Picture>, null, { access: public }]
+    methods:
+      - def:
+          name: sow
+          access: public
+          args: [[seed, i32]]
+          body:
+            - decl: [small, i32, { "%": [seed, 2147483646] }]
+            - if: [{ lt: [small, 0] }, true]
+              then:
+                - set: [small, { -: [0, small] }]
+            - set: [<.state, { +: [small, 1] }]
+
+      - def:
+          name: chance
+          access: public
+          args: [[limit, i32]]
+          return: i32
+          body:
+            - decl: [high, i32, { "/": [<.state, 127773] }]
+            - decl: [deep, i32, { "%": [<.state, 127773] }]
+            - decl: [new, i32, { -: [{ "*": [16807, deep] }, { "*": [2836, high] }] }]
+            - if: [{ le: [new, 0] }, true]
+              then:
+                - set: [new, { +: [new, 2147483647] }]
+            - set: [<.state, new]
+            - if: [{ lt: [limit, 1] }, true]
+              then:
+                - return: 0
+            - return: { "%": [{ "/": [new, 256] }, limit] }
+
+      - def:
+          name: pick
+          access: public
+          args: [[names, list<string>]]
+          return: string
+          body:
+            - return: { at: [names, { call: [<.chance, names.len] }] }
+
+      # Teil kit_<name>.png laden; fehlt es, bleibt ein leeres 1x1-Bild und
+      # `error` nennt die Datei.
+      - def:
+          name: piece
+          access: public
+          args: [[name, string]]
+          return: ptr<Picture>
+          body:
+            - decl: [part, ptr<Picture>, { new: Picture }]
+            - decl: [file, string, "${<.kit}/kit_${name}.png"]
+            - if: [{ neq: [{ call: [part.load, file] }, 0] }, true]
+              then:
+                - set: [<.error, "Bausatzteil fehlt: ${file}"]
+                - call: [part.blank, 1, 1]
+            - return: part
+
+      # Fuellt `box` [links, oben, breite, hoehe] mit `src` gekachelt; je Rand
+      # `inset` Pixel des Teils bleiben weg (Kontur), nur deckende Pixel.
+      - def:
+          name: tile_into
+          access: public
+          args: [[canvas, ref<Picture>], [src, ref<Picture>], [box, list<i32>], [inset, i32]]
+          body:
+            - decl: [span_x, i32, { call: [int_max, 1, { -: [src.width, { "*": [inset, 2] }] }] }]
+            - decl: [span_y, i32, { call: [int_max, 1, { -: [src.height, { "*": [inset, 2] }] }] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, { at: [box, 3] }] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, { at: [box, 2] }] }
+                      body:
+                        - decl: [rgba, i64, { call: [src.color, { +: [inset, { "%": [col, span_x] }] }, { +: [inset, { "%": [row, span_y] }] }] }]
+                        - if: [{ gt: [{ band: [rgba, 255] }, 0] }, true]
+                          then:
+                            - call: [canvas.put, { +: [{ at: [box, 0] }, col] }, { +: [{ at: [box, 1] }, row] }, rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      # Spalten [from, from + count) von `src` nach (left, top), nur deckend.
+      - def:
+          name: columns_into
+          access: public
+          args: [[canvas, ref<Picture>], [src, ref<Picture>], [span, list<i32>], [left, i32], [top, i32]]
+          body:
+            - decl: [col, i32, 0]
+            - while:
+                condition: { lt: [col, { at: [span, 1] }] }
+                body:
+                  - decl: [row, i32, 0]
+                  - while:
+                      condition: { lt: [row, src.height] }
+                      body:
+                        - decl: [rgba, i64, { call: [src.color, { +: [{ at: [span, 0] }, col] }, row] }]
+                        - if: [{ gt: [{ band: [rgba, 255] }, 0] }, true]
+                          then:
+                            - call: [canvas.put, { +: [left, col] }, { +: [top, row] }, rgba]
+                        - set: [row, { +: [row, 1] }]
+                  - set: [col, { +: [col, 1] }]
+
+      # Dach ueber die ganze Breite `wide`: Giebel (52 px), Mittelstueck so
+      # oft wie noetig, rechter Rand (10 px).
+      - def:
+          name: roof_into
+          access: public
+          args: [[canvas, ref<Picture>], [roof, ref<Picture>], [top, i32], [wide, i32]]
+          body:
+            - decl: [gable, i32, { call: [int_min, 52, { -: [roof.width, 12] }] }]
+            - decl: [edge, i32, 10]
+            - decl: [middle, i32, { call: [int_max, 1, { -: [{ -: [roof.width, gable] }, edge] }] }]
+            - decl: [head, list<i32>, [0, gable]]
+            - call: [<.columns_into, canvas, roof, head, 0, top]
+            - decl: [pos, i32, gable]
+            - while:
+                condition: { lt: [pos, { -: [wide, edge] }] }
+                body:
+                  - decl: [count, i32, { call: [int_min, middle, { -: [{ -: [wide, edge] }, pos] }] }]
+                  - decl: [span, list<i32>, [gable, count]]
+                  - call: [<.columns_into, canvas, roof, span, pos, top]
+                  - set: [pos, { +: [pos, count] }]
+            - decl: [tail, list<i32>, [{ -: [roof.width, edge] }, edge]]
+            - call: [<.columns_into, canvas, roof, tail, { -: [wide, edge] }, top]
+
+      # Teil `part` mittig in Spalte `column` (32 px), Unterkante `bottom`.
+      - def:
+          name: place_in_column
+          access: public
+          args: [[canvas, ref<Picture>], [part, ref<Picture>], [column, i32], [bottom, i32]]
+          body:
+            - decl: [left, i32, { -: [{ +: [{ "*": [column, 32] }, 16] }, { "/": [part.width, 2] }] }]
+            - call: [canvas.paste, part, left, { -: [bottom, part.height] }, 1]
+
+      # Bild waagrecht spiegeln.
+      - def:
+          name: mirror
+          access: public
+          args: [[canvas, ref<Picture>]]
+          body:
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, canvas.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, { "/": [canvas.width, 2] }] }
+                      body:
+                        - decl: [other, i32, { -: [{ -: [canvas.width, 1] }, col] }]
+                        - decl: [left_rgba, i64, { call: [canvas.color, col, row] }]
+                        - call: [canvas.put, col, row, { call: [canvas.color, other, row] }]
+                        - call: [canvas.put, other, row, left_rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+
+      # Ein Haus aus dem Seed; das Bild steht danach in `picture`.
+      - def:
+          name: build
+          access: public
+          args: [[seed, i32], [name, string]]
+          return: KitHouse
+          body:
+            - call: [<.sow, seed]
+            - decl: [house, KitHouse]
+            - set: [house.name, "${name}"]
+            - set: [house.tiles_wide, { +: [3, { call: [<.chance, 3] }] }]
+            - set: [house.tiles_high, 4]
+            - set: [house.door_column, { +: [1, { call: [<.chance, { -: [house.tiles_wide, 2] }] }] }]
+            - set: [house.wall, { call: [<.pick, ["wall_stone", "wall_planks", "wall_braced"]] }]
+            - set: [house.door, { call: [<.pick, ["door_arch_a", "door_arch_b", "door_arch_c", "door_arch_d"]] }]
+            - decl: [wide, i32, { "*": [house.tiles_wide, 32] }]
+            - decl: [high, i32, { "*": [house.tiles_high, 32] }]
+            - decl: [canvas, ptr<Picture>, { new: Picture }]
+            - call: [canvas.blank, wide, high]
+            - decl: [wall_top, i32, { -: [high, 48] }]
+            - decl: [roof, ptr<Picture>, { call: [<.piece, "roof_long"] }]
+            - decl: [roof_top, i32, { -: [{ +: [wall_top, 8] }, roof.height] }]
+            # Kamin hinter dem Dach, rechts vom Giebel.
+            - decl: [chimney, ptr<Picture>, { call: [<.piece, { call: [<.pick, ["chimney", "chimney_short"]] }] }]
+            - decl: [chimney_x, i32, { +: [56, { call: [<.chance, { call: [int_max, 1, { -: [wide, 76] }] }] }] }]
+            - call: [canvas.paste, chimney, chimney_x, { -: [{ +: [roof_top, 16] }, chimney.height] }, 1]
+            - decl: [wall, ptr<Picture>, { call: [<.piece, house.wall] }]
+            - decl: [band, list<i32>, [4, wall_top, { -: [wide, 8] }, 48]]
+            - call: [<.tile_into, canvas, wall, band, 3]
+            - call: [<.roof_into, canvas, roof, roof_top, wide]
+            - decl: [windows, list<string>, ["window_wide", "window_arched", "window_shutter", "window_arched_small"]]
+            - decl: [column, i32, 0]
+            - while:
+                condition: { lt: [column, house.tiles_wide] }
+                body:
+                  - decl: [lit, i32, { call: [<.chance, 5] }]
+                  - if: [{ and: [{ neq: [column, house.door_column] }, { lt: [lit, 4] }] }, true]
+                    then:
+                      - decl: [glass, ptr<Picture>, { call: [<.piece, { call: [<.pick, windows] }] }]
+                      - call: [<.place_in_column, canvas, glass, column, { +: [{ +: [wall_top, 6] }, glass.height] }]
+                  - set: [column, { +: [column, 1] }]
+            - decl: [door, ptr<Picture>, { call: [<.piece, house.door] }]
+            - call: [<.place_in_column, canvas, door, house.door_column, high]
+            - if: [{ eq: [{ call: [<.chance, 2] }, 1] }, true]
+              then:
+                - call: [<.mirror, canvas]
+                - set: [house.mirrored, true]
+                - set: [house.door_column, { -: [{ -: [house.tiles_wide, 1] }, house.door_column] }]
+            - set: [<.picture, canvas]
+            - return: house

@@ -1,0 +1,170 @@
+# Unit-Test: Haeuser und Dorf-Beiwerk (VillageCatalog) und der Haus-Generator
+# (HouseKit, doc/spec/house_kit.md).  Kein GL.
+#
+# - Jede Art hat ihr Bild assets/map/obj_<art>.png in genau der Groesse aus
+#   dem Katalog; ObjectImages kennt sie mit derselben Groesse.
+# - Jedes Haus mit Tuer: Tuerspalte innerhalb der Grundflaeche, die Kachel
+#   der Tuer ist unten gemalt (deckend).
+# - HouseKit baut aus demselben Seed dasselbe Bild, und zwar genau die
+#   Dateien kit_house_<n> im Spiel (Seed 1 + n); die Tuerspalte stimmt mit dem
+#   Katalog ueberein und ist nie eine Randspalte.
+
+- import: "src/client/world/sprite_images.aiml"
+- import: "src/shared/assetprep/house_kit.aiml"
+
+- class:
+    name: CatalogCheck
+    members:
+      - [failures, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: fail
+          access: public
+          args: [[text, string]]
+          body:
+            - print: ["FAIL ${text}"]
+            - set: [<.failures, { +: [<.failures, 1] }]
+
+      # Deckende Pixel in Spalte `column` (32 px), unterste 24 Bildzeilen.
+      - def:
+          name: solid_bottom
+          access: public
+          args: [[pic, ref<Picture>], [column, i32]]
+          return: i32
+          body:
+            - decl: [found, i32, 0]
+            - decl: [row, i32, { -: [pic.height, 24] }]
+            - while:
+                condition: { lt: [row, pic.height] }
+                body:
+                  - decl: [col, i32, { "*": [column, 32] }]
+                  - while:
+                      condition: { lt: [col, { +: [{ "*": [column, 32] }, 32] }] }
+                      body:
+                        - if: [{ gt: [{ call: [pic.channel, col, row, 3] }, 0] }, true]
+                          then:
+                            - set: [found, { +: [found, 1] }]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: found
+
+      - def:
+          name: same
+          access: public
+          args: [[one, ref<Picture>], [two, ref<Picture>]]
+          return: bool
+          body:
+            - if: [{ or: [{ neq: [one.width, two.width] }, { neq: [one.height, two.height] }] }, true]
+              then:
+                - return: false
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, one.height] }
+                body:
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, one.width] }
+                      body:
+                        - if: [{ neq: [{ call: [one.color, col, row] }, { call: [two.color, col, row] }] }, true]
+                          then:
+                            - return: false
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - return: true
+
+      - def:
+          name: images
+          access: public
+          args: [[root, string]]
+          body:
+            - decl: [catalog, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [own, ptr<ObjectImages>, { new: ObjectImages }]
+            - decl: [kinds, list<string>, { call: [catalog.kinds] }]
+            - decl: [nums, list<i32>, { call: [catalog.numbers] }]
+            - if: [{ neq: [nums.len, { "*": [kinds.len, 5] }] }, true]
+              then:
+                - call: [<.fail, "numbers: ${nums.len} values for ${kinds.len} kinds"]
+            - decl: [k_idx, i32, 0]
+            - while:
+                condition: { lt: [k_idx, kinds.len] }
+                body:
+                  - decl: [kind, string, { at: [kinds, k_idx] }]
+                  - decl: [wide, i32, { call: [catalog.image_width, kind] }]
+                  - decl: [high, i32, { call: [catalog.image_height, kind] }]
+                  - decl: [pic, ptr<Picture>, { new: Picture }]
+                  - if: [{ neq: [{ call: [pic.load, "${root}/map/obj_${kind}.png"] }, 0] }, true]
+                    then:
+                      - call: [<.fail, "${kind}: obj_${kind}.png missing"]
+                    else:
+                      - if: [{ or: [{ neq: [pic.width, wide] }, { neq: [pic.height, high] }] }, true]
+                        then:
+                          - call: [<.fail, "${kind}: file ${pic.width}x${pic.height}, catalog ${wide}x${high}"]
+                      - decl: [column, i32, { call: [catalog.door_column, kind] }]
+                      - decl: [size, list<i32>, { call: [catalog.footprint, kind] }]
+                      - if: [{ ge: [column, 0] }, true]
+                        then:
+                          - if: [{ ge: [column, { at: [size, 0] }] }, true]
+                            then:
+                              - call: [<.fail, "${kind}: door column ${column} outside"]
+                          - if: [{ lt: [{ call: [<.solid_bottom, pic, column] }, 200] }, true]
+                            then:
+                              - call: [<.fail, "${kind}: nothing painted at the door"]
+                  - if: [{ or: [{ eq: [{ call: [own.has, kind] }, false] }, { neq: [{ call: [own.width, kind] }, wide] }, { neq: [{ call: [own.height, kind] }, high] }] }, true]
+                    then:
+                      - call: [<.fail, "${kind}: ObjectImages size differs"]
+                  - set: [k_idx, { +: [k_idx, 1] }]
+            - decl: [homes, list<string>, { call: [catalog.houses] }]
+            - if: [{ lt: [homes.len, 18] }, true]
+              then:
+                - call: [<.fail, "only ${homes.len} houses with a door"]
+
+      - def:
+          name: generator
+          access: public
+          args: [[root, string]]
+          body:
+            - decl: [catalog, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [maker, ptr<HouseKit>, { new: HouseKit }]
+            - set: [maker.kit, "doc/${root}/house_kit"]
+            - decl: [n_idx, i32, 0]
+            - while:
+                condition: { lt: [n_idx, 8] }
+                body:
+                  - decl: [name, string, "kit_house_${n_idx}"]
+                  - decl: [house, KitHouse, { call: [maker.build, { +: [1, n_idx] }, name] }]
+                  - if: [{ gt: [maker.error.len, 0] }, true]
+                    then:
+                      - call: [<.fail, "${name}: ${maker.error}"]
+                      - return: null
+                  - decl: [made, ptr<Picture>, { call: [maker.picture.crop, 0, 0, maker.picture.width, maker.picture.height] }]
+                  - decl: [again, KitHouse, { call: [maker.build, { +: [1, n_idx] }, name] }]
+                  - if: [{ or: [{ neq: [again.door_column, house.door_column] }, { eq: [{ call: [<.same, made, maker.picture] }, false] }] }, true]
+                    then:
+                      - call: [<.fail, "${name}: same seed, different house"]
+                  - if: [{ neq: [house.door_column, { call: [catalog.door_column, name] }] }, true]
+                    then:
+                      - call: [<.fail, "${name}: door column ${house.door_column}, catalog ${{ call: [catalog.door_column, name] }}"]
+                  - if: [{ or: [{ lt: [house.door_column, 1] }, { ge: [house.door_column, { -: [house.tiles_wide, 1] }] }] }, true]
+                    then:
+                      - call: [<.fail, "${name}: door in an edge column"]
+                  - decl: [shipped, ptr<Picture>, { new: Picture }]
+                  - call: [shipped.load, "${root}/map/obj_${name}.png"]
+                  - if: [{ eq: [{ call: [<.same, made, shipped] }, false] }, true]
+                    then:
+                      - call: [<.fail, "${name}: obj_${name}.png is not what the generator builds (rerun house_kit_main)"]
+                  - set: [n_idx, { +: [n_idx, 1] }]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<CatalogCheck>, { new: CatalogCheck }]
+      - decl: [root, string, "assets"]
+      - call: [check.images, root]
+      - call: [check.generator, root]
+      - if: [{ gt: [check.failures, 0] }, true]
+        then:
+          - print: ["test_village_catalog: ${check.failures} failures"]
+          - return: 1
+      - print: ["test_village_catalog: ok"]
+      - return: 0

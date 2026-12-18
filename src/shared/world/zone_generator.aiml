@@ -47,14 +47,15 @@
       - [area,        i32, 1, { access: public }]
       # 1 = immer 20x15 (Tests mit fester Groesse)
       - [size_fixed,  i32, 0, { access: public }]
-      # "", "castle" oder "harbor" fuer die Zone, die gerade entsteht
+      # "", "castle", "harbor" oder "village" fuer die Zone, die gerade entsteht
       - [settlement,  string, "", { access: public }]
       - [settlement_force, string, "", { access: public }]
       - [castle_percent, i32, 8, { access: public }]
       - [harbor_percent, i32, 10, { access: public }]
       - [builder,     ptr<SettlementBuilder>, null, { access: public }]
+      - [village_percent, i32, 12, { access: public }]
     methods:
-      # Burg, Hafen oder nichts, aus dem Seed (deterministisch).
+      # Burg, Hafen, Dorf oder nichts, aus dem Seed (deterministisch).
       - def:
           name: settlement_roll
           access: public
@@ -69,6 +70,10 @@
             - if: [{ and: [{ ge: [roll, <.castle_percent] }, { lt: [roll, { +: [<.castle_percent, <.harbor_percent] }] }] }, true]
               then:
                 - set: [<.settlement, "harbor"]
+            - decl: [town_low, i32, { +: [<.castle_percent, <.harbor_percent] }]
+            - if: [{ and: [{ ge: [roll, town_low] }, { lt: [roll, { +: [town_low, <.village_percent] }] }] }, true]
+              then:
+                - set: [<.settlement, "village"]
             - if: [{ gt: [<.settlement_force.len, 0] }, true]
               then:
                 - set: [<.settlement, "${<.settlement_force}"]
@@ -366,6 +371,10 @@
               then:
                 - set: [ask.zone.name, "${front_word}keep"]
                 - set: [ask.zone.description, "A castle rises out of the mist, banners on its towers and a throne hall behind its gate."]
+            - if: [{ eq: [<.settlement, "village"] }, true]
+              then:
+                - set: [ask.zone.name, "${front_word}stead"]
+                - set: [ask.zone.description, "A village in a clearing of the mist: crooked roofs, lit windows and a well in the middle."]
             - if: [{ eq: [<.plan_ready, true] }, true]
               then:
                 - set: [ask.zone.name, "${<.plan.name}"]
@@ -530,6 +539,9 @@
                 - set: [<.builder, { new: SettlementBuilder }]
             - decl: [parts, list<string>, { call: [<.builder.parts] }]
             - call: [checker.object_kinds.extend, parts]
+            - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+            - decl: [homes, list<string>, { call: [village.kinds] }]
+            - call: [checker.object_kinds.extend, homes]
             - if: [{ eq: [<.enemy_catalog, null] }, true]
               then:
                 - set: [<.enemy_catalog, { new: EnemyCatalog }]

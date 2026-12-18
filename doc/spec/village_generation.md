@@ -218,3 +218,33 @@ deshalb nur aus Bildern, die schon in `assets/map/` liegen:
 - Neue Hausbilder (Tür nach Osten, Westen, Norden) kommen später über den Weg
   aus Abschnitt 2, wenn wieder PixelLab-Guthaben da ist.  Der Builder braucht
   dafür keine Änderung, nur neue Katalogeinträge.
+
+## Häuser-Sheet und Haus-Generator (Nikolai, 18.12.2026)
+
+Seit dem Häuser-Sheet gibt es neue Hausbilder ohne PixelLab:
+
+- **Katalog:** `VillageCatalog` (`src/shared/world/village_catalog.aiml`)
+  nennt je Haus Grundfläche, Bildgröße und die Türspalte in der untersten
+  Reihe, so wie das Bild die Tür malt.  Bis PR 88 (`AssetPlacementCatalog`)
+  da ist, ist das der Tür-Port; die Werte ziehen später in
+  `data/assets/placement/village.json` um.
+- **Häuser:** 11 Häuser aus dem Sheet und 8 aus dem Haus-Generator
+  (`doc/spec/house_kit.md`) haben eine Tür; `house_small_west` und das
+  Trankzelt haben keine.
+- **Richtungsvarianten:** Das Sheet zeigt ein kleines Haus von vier Seiten.
+  Jede Ansicht hat ihre sichtbare Tür aber auf der Vorderwand (Süden), in
+  einer anderen Spalte; die Westansicht hat keine.  Häuser mit Tür nach Osten,
+  Westen oder Norden fehlen weiter.
+- **Dorf-Zonen:** `ZoneGenerator.settlement_roll` würfelt neben Burg und Hafen
+  jetzt auch ein Dorf (`village_percent`, 12 %).  `SettlementBuilder.village_lay`
+  legt eine Hauptstraße und eine zweite Straße weiter südlich; Häuser stehen
+  in Reihen nördlich davon, ganz innerhalb der Straßenlänge, die Türkachel
+  (`door_dx`/`door_dy` aus dem Katalog) liegt direkt über der Straße.  Die
+  Türen bleiben zu (`has_door: false`), bis ein Haus einen Innenraum bekommt.
+  Brunnen, Wegweiser, Zelt, Wagen und Fässer stehen auf dem Platz, Laternen an
+  der Straße, Blumen, Büsche und Bäume verteilt.  Das ist ein erster
+  `VillageBuilder` im Sinn von Abschnitt 3, noch ohne Grundstücke, Zäune und
+  Serverprüfung der Türen.
+- **Tests:** `test_village_catalog` (Bilder, Größen, Türspalten, Generator),
+  `test_settlement_builder` (Dorf: jede Tür zeigt auf erreichbare Straße),
+  `test/ui/test_village_walk` (Bildschirmfotos `logs/ui/village_*.png`).
