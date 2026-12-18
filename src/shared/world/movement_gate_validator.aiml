@@ -1,0 +1,112 @@
+- import: "src/shared/world/movement_gate.aiml"
+- import: "src/shared/world/map_validator.aiml"
+
+- model:
+    name: MovementRoute
+    fields:
+      - [start_x, i32]
+      - [start_y, i32]
+      - [target_x, i32]
+      - [target_y, i32]
+
+- class:
+    name: MovementGateValidator
+    methods:
+      - def:
+          name: inside
+          args: [[map, ref<TileMap>], [column, i32], [row, i32]]
+          return: bool
+          body:
+            - return: { and: [{ ge: [column, 0] }, { ge: [row, 0] }, { lt: [column, map.width] }, { lt: [row, map.height] }] }
+
+      - def:
+          name: shape_valid
+          args: [[map, ref<TileMap>], [collision, ref<MapCollision>]]
+          return: bool
+          body:
+            - if: [{ or: [{ le: [map.width, 0] }, { gt: [map.width, 128] }, { le: [map.height, 0] }, { gt: [map.height, 128] }, { neq: [map.ground.len, map.height] }, { gt: [map.objects.len, 512] }] }, true]
+              then: [{ return: false }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, map.height] }
+                body:
+                  - decl: [line, string, { at: [map.ground, row] }]
+                  - if: [{ neq: [line.len, map.width] }, true]
+                    then: [{ return: false }]
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, map.width] }
+                      body:
+                        - if: [{ eq: [{ call: [collision.ground_known, { call: [line.substr, column, 1] }] }, false] }, true]
+                          then: [{ return: false }]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ or: [{ le: [obj.width, 0] }, { le: [obj.height, 0] }, { lt: [obj.pos_x, 0] }, { lt: [obj.pos_y, 0] }, { gt: [obj.width, map.width] }, { gt: [obj.height, map.height] }, { gt: [obj.pos_x, { -: [map.width, obj.width] }] }, { gt: [obj.pos_y, { -: [map.height, obj.height] }] }] }, true]
+                    then: [{ return: false }]
+                  - if: [{ and: [obj.has_door, { or: [{ lt: [obj.door_dx, 0] }, { lt: [obj.door_dy, 0] }, { ge: [obj.door_dx, obj.width] }, { ge: [obj.door_dy, obj.height] }] }] }, true]
+                    then: [{ return: false }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: gate_valid
+          static_off: [str_cmp]
+          args: [[map, ref<TileMap>], [gate, MovementGate]]
+          return: bool
+          body:
+            - if: [{ or: [{ le: [gate.minimum_rank, 0] }, { eq: [{ call: [<.inside, map, gate.column, gate.row] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [line, string, { at: [map.ground, gate.row] }]
+            - decl: [terrain, string, { call: [line.substr, gate.column, 1] }]
+            - if: [{ eq: [{ or: [{ and: [{ eq: [gate.kind, MovementKind.swimming] }, { eq: [terrain, "~"] }] }, { and: [{ eq: [gate.kind, MovementKind.climbing] }, { eq: [terrain, "#"] }] }] }, false] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ and: [{ ge: [gate.column, obj.pos_x] }, { ge: [gate.row, obj.pos_y] }, { lt: [gate.column, { +: [obj.pos_x, obj.width] }] }, { lt: [gate.row, { +: [obj.pos_y, obj.height] }] }] }, true]
+                    then: [{ return: false }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: reachable
+          access: public
+          args: [[map, TileMap], [gates, list<MovementGate>], [profile, MovementProfile], [route, MovementRoute]]
+          return: bool
+          body:
+            - decl: [collision, ptr<MapCollision>, { new: MapCollision }]
+            - if: [{ or: [{ gt: [gates.len, 256] }, { lt: [profile.swimming_rank, 0] }, { lt: [profile.climbing_rank, 0] }, { eq: [{ call: [<.shape_valid, map, collision] }, false] }] }, true]
+              then: [{ return: false }]
+            - if: [{ or: [{ eq: [{ call: [<.inside, map, route.start_x, route.start_y] }, false] }, { eq: [{ call: [<.inside, map, route.target_x, route.target_y] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [grid, list<i32>, { call: [collision.grid, map] }]
+            - decl: [seen, list<i32>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, gates.len] }
+                body:
+                  - decl: [gate, MovementGate, { at: [gates, idx] }]
+                  - if: [{ eq: [{ call: [<.gate_valid, map, gate] }, false] }, true]
+                    then: [{ return: false }]
+                  - decl: [pos, i32, { +: [{ "*": [gate.row, map.width] }, gate.column] }]
+                  - if: [{ or: [{ ge: [{ call: [seen.index_of, pos] }, 0] }, { neq: [{ at: [grid, pos] }, 1] }] }, true]
+                    then: [{ return: false }]
+                  - call: [seen.push, pos]
+                  - if: [{ or: [{ and: [{ eq: [gate.kind, MovementKind.swimming] }, { ge: [profile.swimming_rank, gate.minimum_rank] }] }, { and: [{ eq: [gate.kind, MovementKind.climbing] }, { ge: [profile.climbing_rank, gate.minimum_rank] }] }] }, true]
+                    then: [{ idx: [grid, pos, 0] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [start, i32, { +: [{ "*": [route.start_y, map.width] }, route.start_x] }]
+            - decl: [target, i32, { +: [{ "*": [route.target_y, map.width] }, route.target_x] }]
+            - if: [{ or: [{ neq: [{ at: [grid, start] }, 0] }, { neq: [{ at: [grid, target] }, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [start_tiles, list<i32>, [start]]
+            - decl: [validator, ptr<MapValidator>, { new: MapValidator }]
+            - decl: [reached, list<i32>, { call: [validator.flood, map, grid, start_tiles] }]
+            - return: { eq: [{ at: [reached, target] }, 1] }
