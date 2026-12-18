@@ -252,9 +252,9 @@ Seit dem Häuser-Sheet gibt es neue Hausbilder ohne PixelLab:
 ## Minen und Gelände (Nikolai, 18.12.2026: „Minen und klippen.“)
 
 - `ZoneGenerator.settlement_roll` würfelt auch eine Mine (`mine_percent`, 8 %).
-  `SettlementBuilder.mine_lay`: Stolleneingang mit Gleis oben, Weg zur Mitte,
-  davor Loren, Kisten, Fässer, Winde, Zelte, Werkzeug; Erz, Felsen und
-  Kristalle in der ganzen Zone.  Der Stollen führt noch nirgends hin.
+  Stolleneingang mit Gleis oben, Weg zur Mitte, davor Loren, Kisten, Fässer,
+  Winde, Zelte.  Seit der zweiten Runde (unten) mit Stollen-Innenraum
+  (`MineBuilder`).
 - Zonen ohne Siedlung bekommen über `wild_lay` 3 bis 5 Teile je Flächeneinheit
   aus dem Klippen-Sheet: Hügel Klippenblöcke, Felsen, Ruinen, Höhlenmund;
   Wald Bäume, Büsche, Blumen; Sumpf knorrige Bäume, Knochen, Gräber, Statue.
@@ -286,3 +286,27 @@ Bewertet mit `src/tools/landscape_main.aiml` (`doc/spec/landscape_cli.md`):
 
 Offen: Häuser einer Reihe stehen noch sehr gleichmäßig; Gärten hinter den
 Häusern, Felder am Dorfrand; Hafen und Burg nutzen den Rest der Zone noch nicht.
+
+## Zweite Runde: Anschlüsse, Küste, Stollen (18.12.2026)
+
+- **Anschlüsse:** `TileJoins` sagt je Art, in welche Richtung sie kachelt und
+  womit (doc/spec/tile_joins.md).  Klippenwände an Felsrücken bestehen aus
+  passenden Teilen gleicher Höhe.
+- **Hafen:** eigener Baumeister `HarborBuilder`; Küste mit Buchten und
+  Landzungen, Stege als Ketten passender Teile.
+- **Mine:** eigener Baumeister `MineBuilder` (src/shared/world/mine_builder.aiml).
+  Nikolai: „Das Minengelände hat irgendwie alles aus dem Inneren vor der
+  Tür.“  Der Stolleneingang hat jetzt eine Tür (door_dx 1) zum Ort
+  `<zone>_mine_shaft` (Ortstyp `mine_shaft`, Weltbibel).  Der Innenraum ist
+  18 × 12: Felswände, Ausgang unten in der Mitte, Gleis mit Prellbock an der
+  Westwand, zwei Loren, Erzadern, Kristalle und Tropfsteine an den Wänden,
+  Werkbank, Schrank, Gerüst, Leiter, Stützen; die Arten wechseln je Zone.
+  Draußen stehen nur noch Loren, Kisten, Fässer, Erzsäcke, Winde, Zelte,
+  Paletten sowie Felsbrocken und etwas Erz.
+- **CLI:** Innenräume (Thronsaal, Stollen) werden als
+  `<stem>_<ortstyp>.png` mitgezeichnet.
+- **Tests:** `test_coast_cliffs` (Küste, Stege, Klippenwände);
+  `test_settlement_builder` prüft den Stollen (Ort, gültiger Innenraum, Gleis,
+  Loren, Erz) und dass Kristalle, Tropfsteine, Tische, Schränke, Gerüste,
+  Leitern und Banner nicht draußen stehen.
+

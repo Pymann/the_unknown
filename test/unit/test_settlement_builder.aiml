@@ -324,7 +324,72 @@
                       - if: [{ eq: [{ at: [seen, front] }, 0] }, true]
                         then:
                           - call: [<.fail, "${label}: tunnel entrance not reachable"]
+                      - if: [{ eq: [obj.has_door, false] }, true]
+                        then:
+                          - call: [<.fail, "${label}: tunnel without door"]
+                      - call: [<.shaft, ask, obj.door_target_place_id, label]
+                  # Was in den Stollen gehoert, steht nicht draussen.
+                  - decl: [inner_kinds, list<string>, ["mine_crystal_", "mine_stalact", "mine_stalagm", "mine_table", "mine_cabinet", "mine_scaffold", "mine_ladder", "mine_banner"]]
+                  - decl: [i_idx, i32, 0]
+                  - while:
+                      condition: { lt: [i_idx, inner_kinds.len] }
+                      body:
+                        - if: [{ call: [obj.kind.starts_with, { at: [inner_kinds, i_idx] }] }, true]
+                          then:
+                            - call: [<.fail, "${label}: ${obj.kind} outside the shaft"]
+                        - set: [i_idx, { +: [i_idx, 1] }]
                   - set: [idx, { +: [idx, 1] }]
+
+      # Stollen hinter der Tuer: Ortstyp mine_shaft, Innenraum gueltig,
+      # Gleis und Loren, Erz oder Kristalle.
+      - def:
+          name: shaft
+          access: public
+          static_off: ["str_cmp"]
+          args: [[ask, WorldFragment], [target, string], [label, string]]
+          body:
+            - decl: [found, bool, false]
+            - decl: [p_idx, i32, 0]
+            - while:
+                condition: { lt: [p_idx, ask.places.len] }
+                body:
+                  - decl: [place, Place, { at: [ask.places, p_idx] }]
+                  - if: [{ eq: [place.place_id, target] }, true]
+                    then:
+                      - set: [found, true]
+                      - if: [{ neq: [place.place_type, "mine_shaft"] }, true]
+                        then:
+                          - call: [<.fail, "${label}: tunnel leads to ${place.place_type}"]
+                      - decl: [inner, ptr<MapValidator>, { new: MapValidator }]
+                      - decl: [builder, ptr<SettlementBuilder>, { new: SettlementBuilder }]
+                      - set: [inner.object_kinds, { call: [builder.parts] }]
+                      - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+                      - decl: [prop_kinds, list<string>, { call: [props.kinds] }]
+                      - call: [inner.object_kinds.extend, prop_kinds]
+                      - decl: [bottom, list<ZoneExit>]
+                      - decl: [off, ZoneExit]
+                      - set: [off.direction, "south"]
+                      - call: [bottom.push, off]
+                      - decl: [none, list<string>]
+                      - decl: [error, list<string>]
+                      - call: [inner.check, error, place.inside, bottom, none]
+                      - if: [{ gt: [error.len, 0] }, true]
+                        then:
+                          - call: [<.fail, "${label}: shaft: ${{ at: [error, 0] }}"]
+                      - if: [{ lt: [{ call: [<.count_kind, place.inside, "mine_rail_"] }, 5] }, true]
+                        then:
+                          - call: [<.fail, "${label}: shaft without rails"]
+                      - if: [{ lt: [{ call: [<.count_kind, place.inside, "mine_cart_"] }, 2] }, true]
+                        then:
+                          - call: [<.fail, "${label}: shaft without carts"]
+                      - decl: [glitter, i32, { +: [{ call: [<.count_kind, place.inside, "mine_ore_"] }, { call: [<.count_kind, place.inside, "mine_crystal_"] }] }]
+                      - if: [{ lt: [glitter, 4] }, true]
+                        then:
+                          - call: [<.fail, "${label}: shaft with only ${glitter} ores and crystals"]
+                  - set: [p_idx, { +: [p_idx, 1] }]
+            - if: [{ eq: [found, false] }, true]
+              then:
+                - call: [<.fail, "${label}: tunnel door leads nowhere"]
 
 - def:
     name: main

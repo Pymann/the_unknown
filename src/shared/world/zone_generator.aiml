@@ -26,6 +26,8 @@
 - import: "src/shared/combat/enemy_catalog.aiml"
 - import: "src/shared/world/zone_furnisher.aiml"
 - import: "src/shared/world/settlement_builder.aiml"
+- import: "src/shared/world/harbor_builder.aiml"
+- import: "src/shared/world/mine_builder.aiml"
 
 - class:
     name: ZoneGenerator
@@ -467,6 +469,14 @@
                 - set: [<.builder.height, <.height]
                 - call: [<.builder.sow, { +: [{ "*": [seed, 17] }, 3] }]
                 - call: [<.builder.lay, ask, lines, <.settlement, arrival]
+                - if: [{ eq: [<.settlement, "harbor"] }, true]
+                  then:
+                    - decl: [port, ptr<HarborBuilder>, { new: HarborBuilder }]
+                    - call: [port.lay, <.builder, ask, lines, arrival]
+                - if: [{ eq: [<.settlement, "mine"] }, true]
+                  then:
+                    - decl: [pit, ptr<MineBuilder>, { new: MineBuilder }]
+                    - call: [pit.lay, <.builder, ask, lines]
               else:
                 - set: [<.builder.width, <.width]
                 - set: [<.builder.height, <.height]

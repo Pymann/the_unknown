@@ -24,7 +24,7 @@ race_texts:      # short text for character creation (player-facing)
 catalogs:
   directions: [north, east, south, west]
   terrains:   [riverbank, forest, meadow, hills, mountains, swamp, coast, ruins, cave]
-  place_types:  [square, inn, merchant, forge, temple, ruin, camp, cave_entrance, lookout, castle_hall]
+  place_types:  [square, inn, merchant, forge, temple, ruin, camp, cave_entrance, lookout, castle_hall, mine_shaft]
   roles:     [host, merchant, guard, scholar, wanderer, craftsman, hermit]
   # castle_keep .. wreck_debris: castles and harbors (SettlementBuilder)
   # house_cottage .. deco_well: villages (VillageCatalog, SettlementBuilder)

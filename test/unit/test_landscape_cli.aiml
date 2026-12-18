@@ -66,5 +66,29 @@
                 - print: ["FAIL same seed, different zone (row ${l_idx})"]
                 - return: 7
             - set: [l_idx, { +: [l_idx, 1] }]
+      # Stollen einer Mine: Innenraum wird gezeichnet, alle Arten haben ein Bild.
+      - decl: [digger, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [digger.settlement_force, "mine"]
+      - decl: [pit, WorldFragment, { call: [digger.generate, 4, "start_town", "south"] }]
+      - decl: [shaft, Place]
+      - decl: [p_idx, i32, 0]
+      - while:
+          condition: { lt: [p_idx, pit.places.len] }
+          body:
+            - decl: [place, Place, { at: [pit.places, p_idx] }]
+            - if: [{ call: [place.place_type.starts_with, "mine_shaft"] }, true]
+              then:
+                - set: [shaft, place]
+            - set: [p_idx, { +: [p_idx, 1] }]
+      - if: [{ eq: [shaft.inside.width, 0] }, true]
+        then:
+          - print: ["FAIL mine without shaft place (${pit.places.len} places, ${digger.settlement})"]
+          - return: 8
+      - decl: [inner, ptr<ZonePicture>, { new: ZonePicture }]
+      - call: [inner.paint, shaft.inside]
+      - if: [{ or: [{ neq: [inner.picture.width, { "*": [shaft.inside.width, 32] }] }, { gt: [{ call: [inner.missing_count] }, 0] }] }, true]
+        then:
+          - print: ["FAIL shaft picture"]
+          - return: 9
       - print: ["landscape cli PASS"]
       - return: 0

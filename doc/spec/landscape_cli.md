@@ -24,7 +24,9 @@ aiml src/tools/landscape_main.aiml -- --seed 1 --count 6 --settlement wild --ove
 Ausgabe je Zone: `<out>/zone_<art>_<seed>.png` (32 px je Kachel) und `.txt`
 (Bodenzeichen der `TileMap`, Objekte als `o`, offene Türen als `D`), dazu eine
 Zeile mit Größe, Gelände, Objekt- und Ortszahl und dem Ergebnis des
-`MapValidator`.  Der Rückgabewert zählt ungültige Zonen.
+`MapValidator`.  Orte mit Innenraum (Thronsaal, Stollen) werden zusätzlich als
+`<out>/zone_<art>_<seed>_<ortstyp>.png` gezeichnet.  Der Rückgabewert zählt
+ungültige Zonen.
 
 Den Boden malt `ZonePicture` (`src/tools/zone_picture.aiml`) als Farbe je
 Bodenzeichen mit Schachbrett, nicht mit den Kachelsätzen der MapView; es geht

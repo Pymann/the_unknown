@@ -1,0 +1,195 @@
+# Unit-Test: Kueste, Stege und Klippenwaende (doc/spec/tile_joins.md).
+#
+# Haefen: die Wasserlinie ist nicht gerade (mindestens 3 verschiedene Tiefen),
+# und Stegteile, die aneinanderstossen, passen laut TileJoins.
+# Huegel ohne Siedlung: Klippenteile, die nebeneinander stehen (gleiche
+# Unterkante, buendig), passen laut TileJoins nach Osten; in 12 Zonen gibt es
+# mindestens eine Wand aus 3 oder mehr Teilen.
+
+- import: "src/shared/world/zone_generator.aiml"
+- import: "src/shared/world/tile_joins.aiml"
+
+- class:
+    name: CoastCheck
+    members:
+      - [failures, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: fail
+          access: public
+          args: [[text, string]]
+          body:
+            - print: ["FAIL ${text}"]
+            - set: [<.failures, { +: [<.failures, 1] }]
+
+      # Verschiedene Tiefen der Wasserlinie: je Spalte die Zahl der
+      # Wasserkacheln (Meer im Sueden oder Norden, ganze Karte gezaehlt).
+      - def:
+          name: depths
+          access: public
+          static_off: ["str_cmp"]
+          args: [[map, TileMap]]
+          return: i32
+          body:
+            - decl: [seen, list<i32>]
+            - decl: [column, i32, 0]
+            - while:
+                condition: { lt: [column, map.width] }
+                body:
+                  - decl: [water, i32, 0]
+                  - decl: [row, i32, 0]
+                  - while:
+                      condition: { lt: [row, map.height] }
+                      body:
+                        - decl: [ground, string, { at: [map.ground, row] }]
+                        - if: [{ eq: [{ call: [ground.substr, column, 1] }, "~"] }, true]
+                          then:
+                            - set: [water, { +: [water, 1] }]
+                        - set: [row, { +: [row, 1] }]
+                  - if: [{ eq: [{ call: [seen.contains, water] }, false] }, true]
+                    then:
+                      - call: [seen.push, water]
+                  - set: [column, { +: [column, 1] }]
+            - return: seen.len
+
+      # Alle Paare von Objekten mit Praefix `prefix`, die buendig aneinander
+      # stossen, muessen laut TileJoins passen.  Liefert die laengste Kette
+      # nach Osten (Teile mit gleicher Unterkante).
+      - def:
+          name: neighbours
+          access: public
+          args: [[map, TileMap], [prefix, string], [label, string]]
+          return: i32
+          body:
+            - decl: [joins, ptr<TileJoins>, { new: TileJoins }]
+            - decl: [chain, list<i32>]
+            - decl: [a_idx, i32, 0]
+            - while:
+                condition: { lt: [a_idx, map.objects.len] }
+                body:
+                  - call: [chain.push, 1]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            - decl: [best, i32, 0]
+            - set: [a_idx, 0]
+            - while:
+                condition: { lt: [a_idx, map.objects.len] }
+                body:
+                  - decl: [one, MapObject, { at: [map.objects, a_idx] }]
+                  - if: [{ call: [one.kind.starts_with, prefix] }, true]
+                    then:
+                      - decl: [b_idx, i32, 0]
+                      - while:
+                          condition: { lt: [b_idx, map.objects.len] }
+                          body:
+                            - decl: [two, MapObject, { at: [map.objects, b_idx] }]
+                            - if: [{ and: [{ neq: [a_idx, b_idx] }, { call: [two.kind.starts_with, prefix] }, { call: [joins.tileable, one.kind, "east"] }] }, true]
+                              then:
+                                # two oestlich von one, gleiche Unterkante
+                                - decl: [same_base, bool, { eq: [{ +: [one.pos_y, one.height] }, { +: [two.pos_y, two.height] }] }]
+                                - if: [{ and: [{ eq: [two.pos_x, { +: [one.pos_x, one.width] }] }, { eq: [same_base, true] }] }, true]
+                                  then:
+                                    - if: [{ eq: [{ call: [joins.fits, one.kind, "east", two.kind] }, false] }, true]
+                                      then:
+                                        - call: [<.fail, "${label}: ${one.kind} east of it ${two.kind}"]
+                            - if: [{ and: [{ neq: [a_idx, b_idx] }, { call: [two.kind.starts_with, prefix] }, { call: [joins.tileable, one.kind, "south"] }] }, true]
+                              then:
+                                # two direkt suedlich von one, gleiche linke Spalte
+                                - if: [{ and: [{ eq: [two.pos_y, { +: [one.pos_y, one.height] }] }, { eq: [two.pos_x, one.pos_x] }] }, true]
+                                  then:
+                                    - if: [{ eq: [{ call: [joins.fits, one.kind, "south", two.kind] }, false] }, true]
+                                      then:
+                                        - call: [<.fail, "${label}: ${one.kind} south of it ${two.kind}"]
+                            - set: [b_idx, { +: [b_idx, 1] }]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            # Kettenlaenge nach Osten: wiederholt verlaengern (hoechstens 8 Runden).
+            - decl: [round, i32, 0]
+            - while:
+                condition: { lt: [round, 8] }
+                body:
+                  - set: [round, { +: [round, 1] }]
+                  - set: [a_idx, 0]
+                  - while:
+                      condition: { lt: [a_idx, map.objects.len] }
+                      body:
+                        - decl: [left, MapObject, { at: [map.objects, a_idx] }]
+                        - decl: [c_idx, i32, 0]
+                        - while:
+                            condition: { lt: [c_idx, map.objects.len] }
+                            body:
+                              - decl: [right, MapObject, { at: [map.objects, c_idx] }]
+                              - decl: [flush, bool, { and: [{ eq: [right.pos_x, { +: [left.pos_x, left.width] }] }, { eq: [{ +: [left.pos_y, left.height] }, { +: [right.pos_y, right.height] }] }] }]
+                              - if: [{ and: [{ eq: [flush, true] }, { call: [left.kind.starts_with, prefix] }, { call: [right.kind.starts_with, prefix] }] }, true]
+                                then:
+                                  - decl: [grown, i32, { +: [{ at: [chain, a_idx] }, 1] }]
+                                  - if: [{ gt: [grown, { at: [chain, c_idx] }] }, true]
+                                    then:
+                                      - idx: [chain, c_idx, grown]
+                              - set: [c_idx, { +: [c_idx, 1] }]
+                        - set: [a_idx, { +: [a_idx, 1] }]
+            - set: [a_idx, 0]
+            - while:
+                condition: { lt: [a_idx, chain.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, a_idx] }]
+                  - if: [{ and: [{ call: [obj.kind.starts_with, prefix] }, { gt: [{ at: [chain, a_idx] }, best] }] }, true]
+                    then:
+                      - set: [best, { at: [chain, a_idx] }]
+                  - set: [a_idx, { +: [a_idx, 1] }]
+            - return: best
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<CoastCheck>, { new: CoastCheck }]
+      - decl: [generator, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [ways, list<string>, ["north", "east", "south", "west"]]
+      - decl: [seed, i32, 1]
+      - while:
+          condition: { le: [seed, 8] }
+          body:
+            - set: [generator.settlement_force, "harbor"]
+            - decl: [out, string, { at: [ways, { "%": [seed, 4] }] }]
+            - decl: [port, WorldFragment, { call: [generator.generate, seed, "harbor_${seed}", out] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - call: [check.fail, "harbor seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
+            - decl: [depth_count, i32, { call: [check.depths, port.map] }]
+            - if: [{ lt: [depth_count, 3] }, true]
+              then:
+                - call: [check.fail, "harbor seed ${seed}: straight coast (${depth_count} depths)"]
+            - call: [check.neighbours, port.map, "pier_", "harbor seed ${seed}"]
+            - set: [seed, { +: [seed, 1] }]
+      - set: [generator.settlement_force, ""]
+      - set: [generator.castle_percent, 0]
+      - set: [generator.harbor_percent, 0]
+      - set: [generator.village_percent, 0]
+      - set: [generator.mine_percent, 0]
+      - decl: [plan, ZonePlan]
+      - set: [plan.name, "Testzone"]
+      - set: [plan.terrain, "hills"]
+      - set: [plan.special_place, "none"]
+      - call: [generator.plan_set, plan]
+      - decl: [walls, i32, 0]
+      - set: [seed, 1]
+      - while:
+          condition: { le: [seed, 12] }
+          body:
+            - decl: [hill, WorldFragment, { call: [generator.generate, seed, "hill_${seed}", "south"] }]
+            - if: [{ gt: [generator.last_error.len, 0] }, true]
+              then:
+                - call: [check.fail, "hills seed ${seed}: ${{ at: [generator.last_error, 0] }}"]
+            - decl: [chain_len, i32, { call: [check.neighbours, hill.map, "coast_cliff_", "hills seed ${seed}"] }]
+            - if: [{ gt: [chain_len, walls] }, true]
+              then:
+                - set: [walls, chain_len]
+            - set: [seed, { +: [seed, 1] }]
+      - if: [{ lt: [walls, 3] }, true]
+        then:
+          - call: [check.fail, "hills: longest cliff wall only ${walls} pieces"]
+      - if: [{ gt: [check.failures, 0] }, true]
+        then:
+          - print: ["test_coast_cliffs: ${check.failures} failures"]
+          - return: 1
+      - print: ["test_coast_cliffs: ok (longest cliff wall ${walls} pieces)"]
+      - return: 0

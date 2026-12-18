@@ -1,0 +1,85 @@
+# Unit-Test: TileJoins (doc/spec/tile_joins.md).  Stege reihen sich nur
+# nach Nord/Sued, der lange Steg nur nach Ost/West, die Ecke verbindet beide;
+# Mauern und Klippen nach Ost/West; Passen ist symmetrisch; jede Art mit
+# Anschluessen hat genau vier Eintraege und steht im Bilderkatalog.
+
+- import: "src/shared/world/tile_joins.aiml"
+- import: "src/shared/world/settlement_builder.aiml"
+
+- class:
+    name: JoinCheck
+    members:
+      - [failures, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: expect
+          access: public
+          args: [[good, bool], [text, string]]
+          body:
+            - if: [{ eq: [good, false] }, true]
+              then:
+                - print: ["FAIL ${text}"]
+                - set: [<.failures, { +: [<.failures, 1] }]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<JoinCheck>, { new: JoinCheck }]
+      - decl: [joins, ptr<TileJoins>, { new: TileJoins }]
+      - call: [check.expect, { call: [joins.tileable, "pier_short", "south"] }, "pier_short tiles south"]
+      - call: [check.expect, { eq: [{ call: [joins.tileable, "pier_short", "east"] }, false] }, "pier_short does not tile east"]
+      - call: [check.expect, { call: [joins.fits, "pier_short", "south", "pier_rail"] }, "pier_rail below pier_short"]
+      - call: [check.expect, { eq: [{ call: [joins.fits, "pier_short", "south", "pier_long"] }, false] }, "pier_long is not a north-south piece"]
+      - call: [check.expect, { call: [joins.fits, "pier_long", "east", "pier_long"] }, "pier_long tiles east"]
+      - call: [check.expect, { call: [joins.fits, "pier_corner", "west", "pier_long"] }, "corner joins the long pier"]
+      - call: [check.expect, { call: [joins.fits, "castle_wall", "east", "castle_gatehouse"] }, "gatehouse in the wall"]
+      - call: [check.expect, { call: [joins.fits, "coast_cliff_a", "east", "coast_cliff_c"] }, "high cliffs in a row"]
+      - call: [check.expect, { eq: [{ call: [joins.fits, "coast_cliff_a", "east", "coast_cliff_wide"] }, false] }, "high and low cliff do not mix"]
+      - call: [check.expect, { eq: [{ call: [joins.fits, "coast_cliff_a", "east", "castle_wall"] }, false] }, "cliff and wall do not fit"]
+      - call: [check.expect, { eq: [{ call: [joins.tileable, "house_cottage", "east"] }, false] }, "unknown kind is not tileable"]
+      - call: [check.expect, { call: [joins.fits, "mine_rail_cross", "west", "mine_rail_cross"] }, "rail cross on all sides"]
+      - decl: [below, list<string>, { call: [joins.partners, "pier_post", "south"] }]
+      - call: [check.expect, { eq: [{ call: [below.contains, "pier_wide"] }, true] }, "pier_wide is a partner south of pier_post"]
+      - call: [check.expect, { eq: [{ call: [below.contains, "pier_long"] }, false] }, "pier_long is no partner south"]
+      # Symmetrie und Vollstaendigkeit
+      - decl: [kinds, list<string>, { call: [joins.kinds] }]
+      - decl: [rows, list<string>, { call: [joins.sockets] }]
+      - call: [check.expect, { eq: [kinds.len, rows.len] }, "one socket row per kind"]
+      - decl: [ways, list<string>, ["north", "east", "south", "west"]]
+      - decl: [builder, ptr<SettlementBuilder>, { new: SettlementBuilder }]
+      - decl: [village, ptr<VillageCatalog>, { new: VillageCatalog }]
+      - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+      - decl: [parts, list<string>, { call: [builder.parts] }]
+      - decl: [k_idx, i32, 0]
+      - while:
+          condition: { lt: [k_idx, kinds.len] }
+          body:
+            - decl: [kind, string, { at: [kinds, k_idx] }]
+            - decl: [row, string, { at: [rows, k_idx] }]
+            - decl: [cells, list<string>, { call: [row.split, ","] }]
+            - call: [check.expect, { eq: [cells.len, 4] }, "${kind}: four sockets"]
+            - decl: [known, bool, { or: [{ eq: [{ call: [parts.contains, kind] }, true] }, { call: [village.has, kind] }, { call: [props.has, kind] }] }]
+            - call: [check.expect, known, "${kind}: in an image catalog"]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, kinds.len] }
+                body:
+                  - decl: [other, string, { at: [kinds, o_idx] }]
+                  - decl: [w_idx, i32, 0]
+                  - while:
+                      condition: { lt: [w_idx, 4] }
+                      body:
+                        - decl: [way, string, { at: [ways, w_idx] }]
+                        - decl: [there, bool, { call: [joins.fits, kind, way, other] }]
+                        - decl: [back, bool, { call: [joins.fits, other, { call: [joins.opposite, way] }, kind] }]
+                        - call: [check.expect, { eq: [there, back] }, "${kind} ${way} ${other}: not symmetric"]
+                        - set: [w_idx, { +: [w_idx, 1] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - set: [k_idx, { +: [k_idx, 1] }]
+      - if: [{ gt: [check.failures, 0] }, true]
+        then:
+          - print: ["test_tile_joins: ${check.failures} failures"]
+          - return: 1
+      - print: ["test_tile_joins: ok (${kinds.len} kinds)"]
+      - return: 0

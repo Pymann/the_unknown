@@ -97,6 +97,18 @@
                   then:
                     - print: ["Fehler: ${stem}.png nicht geschrieben"]
                     - return: 1
+                # Innenraeume (Thronsaal, Stollen): <stem>_<ortstyp>.png
+                - decl: [p_idx, i32, 0]
+                - while:
+                    condition: { lt: [p_idx, ask.places.len] }
+                    body:
+                      - decl: [place, Place, { at: [ask.places, p_idx] }]
+                      - if: [{ gt: [place.inside.width, 0] }, true]
+                        then:
+                          - call: [painter.paint, place.inside]
+                          - call: [painter.picture.save, "${stem}_${place.place_type}.png"]
+                          - print: ["  innen: ${stem}_${place.place_type}.png ${place.inside.width}x${place.inside.height} objects=${place.inside.objects.len}"]
+                      - set: [p_idx, { +: [p_idx, 1] }]
             - set: [n_idx, { +: [n_idx, 1] }]
       - decl: [without, i32, { call: [painter.missing_count] }]
       - if: [{ gt: [without, 0] }, true]
