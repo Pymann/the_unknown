@@ -35,5 +35,8 @@
       - decl: [route, MovementRoute]
       - if: [{ eq: [{ call: [server.movement_gate.reachable, map, gates, profile, route] }, false] }, true]
         then: [{ return: 6 }]
+      - decl: [evolution, CombatEvolutionBook]
+      - if: [{ neq: [{ call: [server.combat_evolution.next_stage, evolution, "missing"] }, 0] }, true]
+        then: [{ return: 7 }]
       - return: 0
 
