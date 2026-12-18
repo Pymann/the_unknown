@@ -1,0 +1,184 @@
+- import: "src/shared/craft/training_state.aiml"
+
+- class:
+    name: TrainingRules
+    methods:
+      - def:
+          name: index_of
+          args: [[book, ref<TrainingBook>], [skill_id, string]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.rows.len] }
+                body:
+                  - decl: [track, TrainingTrack, { call: [sys.deserialize, { at: [book.rows, idx] }, "TrainingTrack"] }]
+                  - if: [{ eq: [track.policy.skill_id, skill_id] }, true]
+                    then: [{ return: idx }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: get
+          access: public
+          args: [[book, ref<TrainingBook>], [skill_id, string]]
+          return: TrainingTrack
+          body:
+            - decl: [idx, i32, { call: [<.index_of, book, skill_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - decl: [empty, TrainingTrack]
+                - return: empty
+            - return: { call: [sys.deserialize, { at: [book.rows, idx] }, "TrainingTrack"] }
+
+      - def:
+          name: save
+          args: [[book, ref<TrainingBook>], [track, TrainingTrack]]
+          body:
+            - decl: [idx, i32, { call: [<.index_of, book, track.policy.skill_id] }]
+            - if: [{ ge: [idx, 0] }, true]
+              then:
+                - decl: [raw, string, { call: [sys.serialize, track] }]
+                - idx: [book.rows, idx, raw]
+
+      - def:
+          name: policy_valid
+          args: [[policy, TrainingPolicy]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [policy.skill_id.len, 0] }, { gt: [policy.skill_id.len, 128] }, { lt: [policy.application_xp, 0] }, { gt: [policy.application_xp, 100000] }, { lt: [policy.teaching_xp, 0] }, { gt: [policy.teaching_xp, 100000] }, { lt: [policy.online_xp_per_second, 0] }, { gt: [policy.online_xp_per_second, 100000] }, { gt: [policy.thresholds.len, 63] }, { and: [{ neq: [policy.kind, TrainingKind.craft] }, { neq: [policy.kind, TrainingKind.harvest] }, { neq: [policy.kind, TrainingKind.mechanic] }] }] }, true]
+              then: [{ return: false }]
+            - decl: [prior, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, policy.thresholds.len] }
+                body:
+                  - decl: [next, i32, { at: [policy.thresholds, idx] }]
+                  - if: [{ le: [next, prior] }, true]
+                    then: [{ return: false }]
+                  - set: [prior, next]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: learn
+          access: public
+          args: [[book, ref<TrainingBook>], [policy, TrainingPolicy]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [{ call: [<.policy_valid, policy] }, false] }, { ge: [{ call: [<.index_of, book, policy.skill_id] }, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [track, TrainingTrack]
+            - set: [track.policy, policy]
+            - call: [book.rows.push, { call: [sys.serialize, track] }]
+            - return: true
+
+      - def:
+          name: rank
+          access: public
+          args: [[track, TrainingTrack]]
+          return: i32
+          body:
+            - if: [{ eq: [track.policy.skill_id.len, 0] }, true]
+              then: [{ return: 0 }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, track.policy.thresholds.len] }
+                body:
+                  - if: [{ lt: [track.experience, { at: [track.policy.thresholds, idx] }] }, true]
+                    then: [{ return: { +: [idx, 1] } }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: { +: [idx, 1] }
+
+      - def:
+          name: award
+          args: [[book, ref<TrainingBook>], [track, TrainingTrack], [amount, i32]]
+          body:
+            - if: [{ or: [{ le: [amount, 0] }, { lt: [track.experience, 0] }] }, true]
+              then: [{ return: null }]
+            - decl: [cap, i32, 2147483647]
+            - if: [{ gt: [track.policy.thresholds.len, 0] }, true]
+              then: [{ set: [cap, { at: [track.policy.thresholds, { -: [track.policy.thresholds.len, 1] }] }] }]
+            - if: [{ ge: [track.experience, cap] }, true]
+              then: [{ return: null }]
+            - if: [{ gt: [amount, { -: [cap, track.experience] }] }, true]
+              then: [{ set: [track.experience, cap] }]
+              else: [{ set: [track.experience, { +: [track.experience, amount] }] }]
+            - call: [<.save, book, track]
+
+      - def:
+          name: record
+          access: public
+          args: [[book, ref<TrainingBook>], [skill_id, string], [event, TrainingEvent]]
+          return: bool
+          body:
+            - decl: [track, TrainingTrack, { call: [<.get, book, skill_id] }]
+            - if: [{ eq: [track.policy.skill_id.len, 0] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [event, TrainingEvent.application] }, true]
+              then:
+                - call: [<.award, book, track, track.policy.application_xp]
+                - return: true
+            - if: [{ eq: [event, TrainingEvent.teaching] }, true]
+              then:
+                - call: [<.award, book, track, track.policy.teaching_xp]
+                - return: true
+            - return: false
+
+      - def:
+          name: begin
+          access: public
+          args: [[session, ref<TrainingSession>], [now, i64]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [session.online, true] }, { lt: [now, 0] }] }, true]
+              then: [{ return: false }]
+            - set: [session.cursor, now]
+            - set: [session.online, true]
+            - return: true
+
+      - def:
+          name: tick
+          access: public
+          args: [[book, ref<TrainingBook>], [session, ref<TrainingSession>], [now, i64]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [session.online, false] }, { lt: [now, session.cursor] }] }, true]
+              then: [{ return: false }]
+            - decl: [elapsed, i64, { -: [now, session.cursor] }]
+            - set: [session.cursor, now]
+            - if: [{ gt: [elapsed, 60] }, true]
+              then: [{ set: [elapsed, 60] }]
+            - if: [{ or: [{ eq: [book.selected.len, 0] }, { eq: [elapsed, 0] }] }, true]
+              then: [{ return: true }]
+            - decl: [track, TrainingTrack, { call: [<.get, book, book.selected] }]
+            - if: [{ or: [{ eq: [track.policy.skill_id.len, 0] }, { eq: [track.policy.kind, TrainingKind.mechanic] }] }, true]
+              then: [{ return: false }]
+            - decl: [amount, i32, { "*": [{ cast: [elapsed, i32] }, track.policy.online_xp_per_second] }]
+            - call: [<.award, book, track, amount]
+            - return: true
+
+      - def:
+          name: select
+          access: public
+          args: [[book, ref<TrainingBook>], [session, ref<TrainingSession>], [skill_id, string], [now, i64]]
+          return: bool
+          body:
+            - if: [{ neq: [skill_id.len, 0] }, true]
+              then:
+                - decl: [track, TrainingTrack, { call: [<.get, book, skill_id] }]
+                - if: [{ or: [{ eq: [track.policy.skill_id.len, 0] }, { eq: [track.policy.kind, TrainingKind.mechanic] }] }, true]
+                  then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.tick, book, session, now] }, false] }, true]
+              then: [{ return: false }]
+            - set: [book.selected, "${skill_id}"]
+            - return: true
+
+      - def:
+          name: end
+          access: public
+          args: [[book, ref<TrainingBook>], [session, ref<TrainingSession>], [now, i64]]
+          body:
+            - call: [<.tick, book, session, now]
+            - set: [session.online, false]
+            - set: [session.cursor, 0]
