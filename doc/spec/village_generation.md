@@ -119,8 +119,27 @@ Objekte).  Beim Umwandeln gilt:
   Innenraum bekommen `has_door: false`; die gemalte Tür ist dann verschlossen.
 
 Innenräume: Ein schlichter Raumgenerator (Dielen, Wände, Bett, Tisch, Truhe)
-analog zu `hall_map`.  Pro Dorf haben 1 bis 3 Häuser einen Innenraum: das Haus
+analog zu `hall_map`.  Beim Bau haben 1 bis 3 Häuser einen Innenraum: das Haus
 eines Bewohners und, falls geplant, Herberge oder Händler.
+
+**Häuser öffnen sich mit der Zeit** (Nikolai, 18.12.2026: „Vllt werden alle
+mal betretbar von zeit zu zeit“).  Jedes Haus mit Tür-Port kann später einen
+Innenraum bekommen:
+
+- Ein Haus ohne Innenraum behält seine Version und Position; nur `has_door`
+  ist `false`.  Die Türkachel ist durch den Katalog schon festgelegt.
+- Ein Ereignis auf dem Server öffnet ein Haus: ein Quest braucht den Ort, ein
+  neuer Bewohner zieht ein, oder es vergeht genug Spielzeit.  Das Ereignis
+  legt einen neuen `Place` mit Innenraum an und setzt am bestehenden Objekt
+  `has_door: true` und `door_target_place_id`.  Sonst ändert sich an der Zone
+  nichts.
+- Die geänderte Zone geht durch `MapValidator` und die Prüfung aus
+  Abschnitt 5, bevor der `WorldService` sie speichert.  Öffnen ist eine
+  Weltänderung für alle Spieler, kein Clientwunsch.
+- Ein Haus öffnet sich höchstens einmal und schließt sich nicht wieder.
+- Wann und wie oft das passiert, legt eine Regel im Server fest (Vorschlag:
+  höchstens ein Haus pro Zone und Spieltag).  Der Inhalt des Innenraums kann
+  später aus einem `ZonePlan` oder einer Episode kommen.
 
 `MapView` zeichnet Objekte weiter über den alten Texturweg nach `kind`.  Die
 `asset_version` ändert die Darstellung erst, wenn der verwaltete Cache NEAREST
@@ -164,6 +183,9 @@ laufen weiter nur durch die alten Regeln.
 - `test_village_door_validation`: Server lehnt ein Haus mit verschobener Tür
   und eine Tür an einer Version ohne Tür ab; alte Objekte ohne
   `asset_version` bleiben gültig.
+- `test_village_house_open`: ein geschlossenes Haus öffnen ergibt Tür genau am
+  Katalog-Port und einen neuen Place; zweites Öffnen wird abgelehnt; die
+  übrige Karte bleibt gleich.
 - `test_zone_plan_settlement`: `village` aus dem Plan erzwingt ein Dorf;
   unbekannte Werte werden abgelehnt.
 - UI-Test: Screenshot einer Dorfzone in `logs/ui/`.
@@ -175,7 +197,8 @@ laufen weiter nur durch die alten Regeln.
 3. `VillageBuilder` mit `MapObject.asset_version` (Abschnitte 3 und 4).
 4. Serverprüfung und Anschluss an `settlement_roll` und `ZonePlan`
    (Abschnitte 5 und 6).
-5. Später: neue Hausbilder über PixelLab, Startort nach Volk, Darstellung über
+5. Häuser öffnen mit der Zeit (Ende von Abschnitt 4).
+6. Später: neue Hausbilder über PixelLab, Startort nach Volk, Darstellung über
    den verwalteten Cache.
 
 ## Offen
@@ -183,4 +206,3 @@ laufen weiter nur durch die alten Regeln.
 - Welche weiteren Hausbilder sollen in den ersten Satz?  Ein einziges
   Hausbild lässt das Dorf eintönig wirken.  Mindestens drei Varianten mit
   Tür nach Süden und je eine mit Tür nach Osten und Westen wären gut.
-- Sollen alle Häuser betretbar sein, oder reichen 1 bis 3 pro Dorf?
