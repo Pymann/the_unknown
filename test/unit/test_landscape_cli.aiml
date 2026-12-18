@@ -1,0 +1,70 @@
+# Unit-Test: Landschafts-CLI (ZonePicture, doc/spec/landscape_cli.md).
+# Ein Dorf aus festem Seed: das Bild hat 32 px je Kachel, Boden ist gemalt,
+# die Textkarte hat eine Zeile je Kachelreihe und zeigt Objekte; jede Art im
+# Dorf hat eine Bilddatei.  Gleicher Seed ergibt dieselbe Textkarte.
+
+- import: "src/tools/zone_picture.aiml"
+- import: "src/shared/world/zone_generator.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [maker, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [maker.settlement_force, "village"]
+      - decl: [ask, WorldFragment, { call: [maker.generate, 7, "start_town", "north"] }]
+      - if: [{ gt: [maker.last_error.len, 0] }, true]
+        then:
+          - print: ["FAIL village invalid"]
+          - return: 1
+      - decl: [painter, ptr<ZonePicture>, { new: ZonePicture }]
+      - set: [painter.overlay, true]
+      - call: [painter.paint, ask.map]
+      - if: [{ or: [{ neq: [painter.picture.width, { "*": [ask.map.width, 32] }] }, { neq: [painter.picture.height, { "*": [ask.map.height, 32] }] }] }, true]
+        then:
+          - print: ["FAIL picture size"]
+          - return: 2
+      - if: [{ eq: [{ call: [painter.picture.channel, 1, 1, 3] }, 0] }, true]
+        then:
+          - print: ["FAIL ground not painted"]
+          - return: 3
+      - if: [{ gt: [{ call: [painter.missing_count] }, 0] }, true]
+        then:
+          - print: ["FAIL kinds without image file"]
+          - return: 4
+      - decl: [lines, list<string>, { call: [painter.text, ask.map] }]
+      - if: [{ neq: [lines.len, ask.map.height] }, true]
+        then:
+          - print: ["FAIL text rows"]
+          - return: 5
+      - decl: [marks, i32, 0]
+      - decl: [l_idx, i32, 0]
+      - while:
+          condition: { lt: [l_idx, lines.len] }
+          body:
+            - decl: [line, string, { at: [lines, l_idx] }]
+            - if: [{ call: [line.contains, "o"] }, true]
+              then:
+                - set: [marks, { +: [marks, 1] }]
+            - set: [l_idx, { +: [l_idx, 1] }]
+      - if: [{ eq: [marks, 0] }, true]
+        then:
+          - print: ["FAIL no objects in text map"]
+          - return: 6
+      - decl: [again, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - set: [again.settlement_force, "village"]
+      - decl: [twin, WorldFragment, { call: [again.generate, 7, "start_town", "north"] }]
+      - decl: [twin_lines, list<string>, { call: [painter.text, twin.map] }]
+      - set: [l_idx, 0]
+      - while:
+          condition: { lt: [l_idx, lines.len] }
+          body:
+            - decl: [first, string, { at: [lines, l_idx] }]
+            - decl: [second, string, { at: [twin_lines, l_idx] }]
+            - if: [{ neq: [first, second] }, true]
+              then:
+                - print: ["FAIL same seed, different zone (row ${l_idx})"]
+                - return: 7
+            - set: [l_idx, { +: [l_idx, 1] }]
+      - print: ["landscape cli PASS"]
+      - return: 0
