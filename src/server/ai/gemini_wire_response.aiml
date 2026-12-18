@@ -1,0 +1,16 @@
+- import: "src/server/ai/gemini_wire_request.aiml"
+
+- model:
+    name: GeminiUsage
+    fields:
+      - [prompt_tokens, i64, 0, { alias: "promptTokenCount" }]
+      - [cached_tokens, i64, 0, { alias: "cachedContentTokenCount" }]
+      - [candidate_tokens, i64, 0, { alias: "candidatesTokenCount" }]
+      - [thought_tokens, i64, 0, { alias: "thoughtsTokenCount" }]
+
+- model:
+    name: GeminiResponse
+    fields:
+      - [candidates, list<GeminiCandidate>]
+      - [promptFeedback, GeminiPromptFeedback]
+      - [usageMetadata, GeminiUsage]
