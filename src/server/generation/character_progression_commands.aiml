@@ -1,5 +1,6 @@
 - import: "src/server/store/character_progression_store.aiml"
 - import: "src/shared/skill/combat_evolution_rules.aiml"
+- import: "src/shared/world/movement_gate.aiml"
 
 # Trusted server-loop commands; not an RPC surface.
 - class:
@@ -112,3 +113,23 @@
             - if: [{ eq: [{ call: [<.training.record, draft.training, skill_id, event] }, false] }, true]
               then: [{ return: false }]
             - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: movement_profile
+          access: public
+          args: [[character_id, string]]
+          return: MovementProfile
+          body:
+            - decl: [profile, MovementProfile]
+            - if: [{ or: [{ eq: [<.progression, null] }, { eq: [<.training, null] }] }, true]
+              then: [{ return: profile }]
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then: [{ return: profile }]
+            - decl: [swim, TrainingTrack, { call: [<.training.get, snapshot.training, "swimming"] }]
+            - if: [{ and: [{ gt: [swim.policy.skill_id.len, 0] }, { eq: [swim.policy.kind, TrainingKind.mechanic] }] }, true]
+              then: [{ set: [profile.swimming_rank, { call: [<.training.rank, swim] }] }]
+            - decl: [climb, TrainingTrack, { call: [<.training.get, snapshot.training, "climbing"] }]
+            - if: [{ and: [{ gt: [climb.policy.skill_id.len, 0] }, { eq: [climb.policy.kind, TrainingKind.mechanic] }] }, true]
+              then: [{ set: [profile.climbing_rank, { call: [<.training.rank, climb] }] }]
+            - return: profile
