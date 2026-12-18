@@ -1,0 +1,17 @@
+- enum:
+    name: TrainingKind
+    values: [craft, harvest, mechanic]
+
+- enum:
+    name: TrainingEvent
+    values: [application, teaching]
+
+- model:
+    name: TrainingPolicy
+    fields:
+      - [skill_id, string]
+      - [kind, TrainingKind]
+      - [thresholds, list<i32>]
+      - [application_xp, i32]
+      - [teaching_xp, i32]
+      - [online_xp_per_second, i32]
