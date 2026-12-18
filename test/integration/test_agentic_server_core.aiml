@@ -38,5 +38,9 @@
       - decl: [evolution, CombatEvolutionBook]
       - if: [{ neq: [{ call: [server.combat_evolution.next_stage, evolution, "missing"] }, 0] }, true]
         then: [{ return: 7 }]
+      - decl: [craft, CraftRequest]
+      - decl: [result, CraftResult, { call: [server.crafts.resolve, craft] }]
+      - if: [{ eq: [result.success, true] }, true]
+        then: [{ return: 8 }]
       - return: 0
 
