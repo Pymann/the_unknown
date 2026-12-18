@@ -36,7 +36,7 @@ flowchart TD
 | Shared storyline | Public NPC facts and reciprocal world connections, bounded context | World age participation rules, NPC death and consequences across all gameplay systems, portals and realms, guild progression |
 | Text providers | Existing Claude route plus OpenAI/Gemini codecs and dispatch, provider choice in client model, mock async client/server tests, token accounting | Provider selection UI, real provider smoke tests with authorized credentials; not every per-provider episode variant is end-to-end tested |
 | Assets | Versioned footprint, solid/visual mask, draw layer, directed overlap, ports, full layout validation, verified asset manifest and AIML cache bridge | Actual TileMap/renderer and collision integration, publication of layouts with world fragments, PixelLab download/generation worker |
-| Movement | Reachability validation for swimming/climbing gates | Persist gates, runtime movement enforcement and visual feedback |
+| Movement | Persisted swimming/climbing gates; the active character’s server-derived rank controls the hero collision grid on gated maps, without changing the NPC or legacy grid | Live rank refresh after new training, visual feedback and multiplayer enforcement |
 | Combat skills | 25 combat skill limit in new book; stages 0–IV; 3 ultimates; V–VI only when configured; lost V–VI histories on demotion; material and original delivery identity preserved | Connect legacy SkillBook, combat usage, evolution prompts including teacher RAG, VFX creation; define V/VI thresholds |
 | Crafting | Composition, tags, quality, recipe and output rules, tag/effect predictor interfaces, mocked model tests | DataCreatures trained-model adapters, inventory transaction, actual recipes and UI |
 | Training | Use/teach experience, one online craft/harvest training slot, mechanical skills, no offline XP; persisted per character; trusted revision-checked commands | Bind actual authenticated session clock, connect harvesting, crafting and movement/combat gameplay; configure XP policies |
@@ -73,6 +73,6 @@ The additional `test_character_progression_commands` passed and the
 These numbers describe the available local suite (not every test in the full
 repository, nor an Android build).
 
-Next priorities: integrate placement and movement into the playable maps;
+Next priorities: integrate asset placement and gate feedback into the playable maps;
 connect authoritative skill/craft events; implement bounded idle and asset
 workers; connect actual crafting models; comprehensive compile and CI verification.

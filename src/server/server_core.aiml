@@ -142,7 +142,7 @@
 
       - class: GameApiServer
         instance: api
-        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds, npc_story, episodes.episode_worker]
+        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds, npc_story, episodes.episode_worker, progression_commands]
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
