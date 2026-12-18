@@ -33,7 +33,9 @@
                   "mine_tunnel_track", "mine_tunnel_rails", "mine_rock_wall_a", "mine_rock_wall_b", "mine_plank_wall",
                   "coast_cliff_wide", "coast_cliff_a", "coast_cliff_b", "coast_cliff_c", "coast_cliff_d", "coast_cliff_e",
                   "coast_cliff_f", "coast_cliff_g", "coast_cliff_h", "coast_cliff_i", "coast_cliff_flowers",
-                  "coast_cliff_vines", "coast_cliff_small", "coast_cliff_gap"]
+                  "coast_cliff_vines", "coast_cliff_small", "coast_cliff_gap",
+                  "cliff_wall_a", "cliff_wall_b", "cliff_wall_crack", "cliff_wall_vines", "cliff_wall_flowers", "cliff_wall_falls",
+                  "cliff_end_left", "cliff_end_right"]
 
       # Je Art "nord,ost,sued,west" (gleiche Reihenfolge wie kinds).
       - def:
@@ -49,7 +51,9 @@
                   ",,rail,", ",,rail,", ",rock_wall,,rock_wall", ",rock_wall,,rock_wall", ",plank,,plank",
                   ",cliff_low,,cliff_low", ",cliff,,cliff", ",cliff_low,,cliff_low", ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff",
                   ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff", ",cliff,,cliff",
-                  ",cliff,,cliff", ",cliff_low,,cliff_low", ",cliff,,cliff"]
+                  ",cliff,,cliff", ",cliff_low,,cliff_low", ",cliff,,cliff",
+                  ",cliff_wall,,cliff_wall", ",cliff_wall,,cliff_wall", ",cliff_wall,,cliff_wall", ",cliff_wall,,cliff_wall",
+                  ",cliff_wall,,cliff_wall", ",cliff_wall,,cliff_wall", ",cliff_wall,,", ",,,cliff_wall"]
 
       # Platz der Richtung: north 0, east 1, south 2, west 3, sonst -1.
       - def:
