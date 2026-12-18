@@ -1,0 +1,37 @@
+# New workflow adapter; the legacy client and asynchronous line stay unchanged.
+- import: "src/server/ai/text_provider.aiml"
+- import: "src/server/ai/claude_client.aiml"
+
+- class:
+    name: ClaudeTextProvider
+    implements: [TextProvider]
+    members:
+      - [client, ptr<ClaudeClient>, null, { access: public }]
+    methods:
+      - def:
+          name: endpoint
+          args: []
+          return: string
+          body:
+            - return: "${<.client.url}"
+
+      - def:
+          name: header_lines
+          args: [[model, string]]
+          return: string
+          body:
+            - return: { call: [<.client.header_lines, model] }
+
+      - def:
+          name: request
+          args: [[job, ref<ClaudeJob>]]
+          return: string
+          body:
+            - return: { call: [<.client.request, job] }
+
+      - def:
+          name: evaluate
+          args: [[status, i32], [body, string], [attempt, i32]]
+          return: ClaudeResult
+          body:
+            - return: { call: [<.client.evaluate, status, body, attempt] }

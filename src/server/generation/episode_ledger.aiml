@@ -1,0 +1,212 @@
+- import: "src/shared/api/episode_models.aiml"
+- import: "src/server/store/data_store.aiml"
+
+- model:
+    name: EpisodeLedgerEntry
+    fields:
+      - [character_id, string]
+      - [zone_id, string]
+      - [npc_id, string]
+      - [signature, string]
+      - [status, EpisodeStatus]
+
+- model:
+    name: EpisodeLedgerBook
+    fields:
+      - [version, i32, 0]
+      - [rows, list<string>]
+
+- class:
+    name: EpisodeLedger
+    members:
+      - [data, ref<DataStore>, null, { access: public }]
+      # Isolated fixture key for device tests; production uses v1.
+      - [storage_key, string, "v1", { access: public }]
+    methods:
+      - def:
+          name: response
+          args: [[req, EpisodePollReq], [state, EpisodeState], [notice, string]]
+          return: EpisodeStatus
+          body:
+            - decl: [result, EpisodeStatus]
+            - set: [result.request_id, "${req.request_id}"]
+            - set: [result.state, state]
+            - set: [result.notice, "${notice}"]
+            - return: result
+
+      - def:
+          name: load
+          return: EpisodeLedgerBook
+          static_off: [str_cmp]
+          body:
+            - decl: [book, EpisodeLedgerBook]
+            - if: [{ eq: [<.data, null] }, true]
+              then: [{ return: book }]
+            - decl: [backend, string, { call: [<.data.label] }]
+            - if: [{ and: [{ neq: [backend, "memory"] }, { neq: [backend, "device"] }] }, true]
+              then: [{ return: book }]
+            - decl: [raw, string, { call: [<.data.read, "episode_ledger", <.storage_key] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then:
+                - set: [book.version, 1]
+                - return: book
+            - if: [{ gt: [raw.len, 1500000] }, true]
+              then: [{ return: book }]
+            - return: { call: [sys.deserialize, raw, "EpisodeLedgerBook"] }
+
+      - def:
+          name: save
+          args: [[book, ref<EpisodeLedgerBook>]]
+          return: bool
+          body:
+            - if: [{ or: [{ neq: [book.version, 1] }, { gt: [book.rows.len, 256] }] }, true]
+              then: [{ return: false }]
+            - decl: [snapshot, EpisodeLedgerBook, book]
+            - decl: [raw, string, { call: [sys.serialize, snapshot] }]
+            - if: [{ gt: [raw.len, 1500000] }, true]
+              then: [{ return: false }]
+            - call: [<.data.write, "episode_ledger", <.storage_key, raw]
+            - return: { eq: [{ call: [<.data.read, "episode_ledger", <.storage_key] }, raw] }
+
+      - def:
+          name: find
+          args: [[book, ref<EpisodeLedgerBook>], [req, EpisodePollReq]]
+          return: i32
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.rows.len] }
+                body:
+                  - decl: [row, EpisodeLedgerEntry, { call: [sys.deserialize, { at: [book.rows, idx] }, "EpisodeLedgerEntry"] }]
+                  - if: [{ and: [{ eq: [row.character_id, req.character_id] }, { eq: [row.status.request_id, req.request_id] }] }, true]
+                    then: [{ return: idx }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: -1
+
+      - def:
+          name: get
+          access: public
+          args: [[req, EpisodePollReq]]
+          return: EpisodeLedgerEntry
+          body:
+            - decl: [book, EpisodeLedgerBook, { call: [<.load] }]
+            - decl: [missing, EpisodeLedgerEntry]
+            - if: [{ neq: [book.version, 1] }, true]
+              then:
+                - set: [missing.status, { call: [<.response, req, EpisodeState.storage_error, "Episode ledger unavailable."] }]
+                - return: missing
+            - decl: [idx, i32, { call: [<.find, book, req] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - set: [missing.status, { call: [<.response, req, EpisodeState.unknown, "Unknown episode request."] }]
+                - return: missing
+            - return: { call: [sys.deserialize, { at: [book.rows, idx] }, "EpisodeLedgerEntry"] }
+
+      - def:
+          name: begin
+          access: public
+          args: [[req, EpisodePollReq], [zone_id, string], [npc_id, string]]
+          return: bool
+          body:
+            - decl: [book, EpisodeLedgerBook, { call: [<.load] }]
+            - if: [{ or: [{ neq: [book.version, 1] }, { ge: [book.rows.len, 256] }, { eq: [req.character_id.len, 0] }, { eq: [req.request_id.len, 0] }, { eq: [zone_id.len, 0] }, { eq: [npc_id.len, 0] }, { ge: [{ call: [<.find, book, req] }, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [entry, EpisodeLedgerEntry]
+            - set: [entry.character_id, "${req.character_id}"]
+            - set: [entry.zone_id, "${zone_id}"]
+            - set: [entry.npc_id, "${npc_id}"]
+            - set: [entry.status, { call: [<.response, req, EpisodeState.running, ""] }]
+            - call: [book.rows.push, { call: [sys.serialize, entry] }]
+            - return: { call: [<.save, book] }
+
+      - def:
+          name: fingerprint
+          args: [[quest, Quest]]
+          return: string
+          body:
+            - decl: [signature, string, "${quest.quest_giver_npc.len}:${quest.quest_giver_npc}"]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, quest.steps.len] }
+                body:
+                  - decl: [step, QuestStep, { at: [quest.steps, idx] }]
+                  - set: [signature, "${signature}${step.kind.len}:${step.kind}${step.target_id.len}:${step.target_id}"]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: signature
+
+      - def:
+          name: finish
+          access: public
+          args: [[req, EpisodePollReq], [status, EpisodeStatus]]
+          return: bool
+          body:
+            - decl: [book, EpisodeLedgerBook, { call: [<.load] }]
+            - if: [{ or: [{ neq: [book.version, 1] }, { neq: [req.request_id, status.request_id] }, { and: [{ neq: [status.state, EpisodeState.offered] }, { neq: [status.state, EpisodeState.rejected] }] }] }, true]
+              then: [{ return: false }]
+            - decl: [slot, i32, { call: [<.find, book, req] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then: [{ return: false }]
+            - decl: [entry, EpisodeLedgerEntry, { call: [sys.deserialize, { at: [book.rows, slot] }, "EpisodeLedgerEntry"] }]
+            - if: [{ neq: [entry.status.state, EpisodeState.running] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [status.state, EpisodeState.offered] }, true]
+              then:
+                - if: [{ or: [{ neq: [status.quest.quest_giver_npc, entry.npc_id] }, { eq: [status.quest.steps.len, 0] }, { eq: [status.quest.quest_id.len, 0] }] }, true]
+                  then: [{ return: false }]
+                - set: [entry.signature, { call: [<.fingerprint, status.quest] }]
+            - set: [entry.status, status]
+            - idx: [book.rows, slot, { call: [sys.serialize, entry] }]
+            - return: { call: [<.save, book] }
+
+      - def:
+          name: reserve
+          access: public
+          args: [[req, EpisodePollReq]]
+          return: EpisodeStatus
+          body:
+            - decl: [book, EpisodeLedgerBook, { call: [<.load] }]
+            - if: [{ neq: [book.version, 1] }, true]
+              then: [{ return: { call: [<.response, req, EpisodeState.storage_error, "Episode ledger unavailable."] } }]
+            - decl: [slot, i32, { call: [<.find, book, req] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then: [{ return: { call: [<.response, req, EpisodeState.unknown, "Unknown episode request."] } }]
+            - decl: [entry, EpisodeLedgerEntry, { call: [sys.deserialize, { at: [book.rows, slot] }, "EpisodeLedgerEntry"] }]
+            - if: [{ neq: [entry.status.state, EpisodeState.offered] }, true]
+              then: [{ return: entry.status }]
+            - if: [{ eq: [entry.signature.len, 0] }, true]
+              then: [{ return: { call: [<.response, req, EpisodeState.storage_error, "Missing quest signature."] } }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.rows.len] }
+                body:
+                  - decl: [other, EpisodeLedgerEntry, { call: [sys.deserialize, { at: [book.rows, idx] }, "EpisodeLedgerEntry"] }]
+                  - if: [{ and: [{ or: [{ eq: [other.status.state, EpisodeState.reserved] }, { eq: [other.status.state, EpisodeState.accepted] }] }, { eq: [other.signature, entry.signature] }] }, true]
+                    then: [{ return: { call: [<.response, req, EpisodeState.conflict, "This quest pattern is already reserved."] } }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [entry.status.state, EpisodeState.reserved]
+            - idx: [book.rows, slot, { call: [sys.serialize, entry] }]
+            - if: [{ eq: [{ call: [<.save, book] }, false] }, true]
+              then: [{ return: { call: [<.response, req, EpisodeState.storage_error, "Could not persist reservation."] } }]
+            - return: entry.status
+
+      # Called only after the reserved QuestBook entry has been verified.
+      - def:
+          name: mark_accepted
+          access: public
+          args: [[req, EpisodePollReq]]
+          return: EpisodeStatus
+          body:
+            - decl: [book, EpisodeLedgerBook, { call: [<.load] }]
+            - if: [{ neq: [book.version, 1] }, true]
+              then: [{ return: { call: [<.response, req, EpisodeState.storage_error, "Episode ledger unavailable."] } }]
+            - decl: [slot, i32, { call: [<.find, book, req] }]
+            - if: [{ lt: [slot, 0] }, true]
+              then: [{ return: { call: [<.response, req, EpisodeState.unknown, "Unknown episode request."] } }]
+            - decl: [entry, EpisodeLedgerEntry, { call: [sys.deserialize, { at: [book.rows, slot] }, "EpisodeLedgerEntry"] }]
+            - if: [{ neq: [entry.status.state, EpisodeState.reserved] }, true]
+              then: [{ return: entry.status }]
+            - set: [entry.status.state, EpisodeState.accepted]
+            - idx: [book.rows, slot, { call: [sys.serialize, entry] }]
+            - if: [{ eq: [{ call: [<.save, book] }, false] }, true]
+              then: [{ return: { call: [<.response, req, EpisodeState.storage_error, "Could not finalize acceptance. Retry the same request."] } }]
+            - return: entry.status

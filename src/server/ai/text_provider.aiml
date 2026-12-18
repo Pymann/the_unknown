@@ -1,0 +1,11 @@
+# Provider-specific HTTP codec. The existing DTO names remain compatible.
+- import: "src/server/ai/claude_job.aiml"
+- import: "src/server/ai/claude_result.aiml"
+
+- interface:
+    name: TextProvider
+    methods:
+      - [endpoint, [], string]
+      - [header_lines, [[model, string]], string]
+      - [request, [[job, ref<ClaudeJob>]], string]
+      - [evaluate, [[status, i32], [body, string], [attempt, i32]], ClaudeResult]

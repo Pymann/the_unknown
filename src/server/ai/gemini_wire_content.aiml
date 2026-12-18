@@ -1,0 +1,18 @@
+- model:
+    name: GeminiPart
+    fields:
+      - [text, string]
+      - [thought, bool]
+
+- model:
+    name: GeminiContent
+    fields:
+      - [role, string]
+      - [parts, list<GeminiPart>]
+
+- model:
+    name: GeminiGenerationConfig
+    fields:
+      - [max_output_tokens, i32, 0, { alias: "maxOutputTokens" }]
+      - [response_mime_type, string, "", { alias: "responseMimeType" }]
+      - [response_json_schema, string, "", { alias: "responseJsonSchema" }]

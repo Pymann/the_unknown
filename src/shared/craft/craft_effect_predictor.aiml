@@ -1,0 +1,11 @@
+# The matchup model is independent from generating material tags.
+- model:
+    name: CraftEffectOutput
+    fields:
+      - [success, bool]
+      - [score, i32]
+
+- interface:
+    name: CraftEffectPredictor
+    methods:
+      - [score, [[item_tags, list<string>], [opponent_tags, list<string>]], CraftEffectOutput]

@@ -1,0 +1,17 @@
+- model:
+    name: OpenAiContent
+    fields:
+      - [kind, string, "", { alias: "type" }]
+      - [text, string]
+
+- model:
+    name: OpenAiOutputItem
+    fields:
+      - [kind, string, "", { alias: "type" }]
+      - [role, string]
+      - [content, list<OpenAiContent>]
+
+- model:
+    name: OpenAiIncomplete
+    fields:
+      - [reason, string]

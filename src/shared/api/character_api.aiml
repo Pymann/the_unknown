@@ -2,6 +2,7 @@
 # (doc/spec/rpc.md).  Eine character_id vergibt der Server.
 
 - import: "src/shared/player/save_state.aiml"
+- import: "src/shared/world/movement_gate.aiml"
 
 # Anfrage fuer alles, was nur einen Charakter nennt (leer bei character_list
 # und character_new).
@@ -19,6 +20,7 @@
       - [character_ids, list<string>]
       - [states,        list<SaveState>]
       - [found,         bool]
+      - [movement_profile, MovementProfile]
 
 - model:
     name: CharacterSaveReq
@@ -27,3 +29,4 @@
       - [state,        SaveState]
       # true: in die Liste der Charaktere aufnehmen (nach der Erstellung)
       - [enlist,       bool]
+

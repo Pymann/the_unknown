@@ -1,0 +1,85 @@
+- import: "src/shared/craft/training_rules.aiml"
+
+- def:
+    name: policy
+    args: [[skill_id, string], [kind, TrainingKind]]
+    return: TrainingPolicy
+    body:
+      - decl: [out, TrainingPolicy]
+      - set: [out.skill_id, "${skill_id}"]
+      - set: [out.kind, kind]
+      - set: [out.thresholds, [10, 30, 60]]
+      - set: [out.application_xp, 5]
+      - set: [out.teaching_xp, 10]
+      - set: [out.online_xp_per_second, 1]
+      - return: out
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [rules, ptr<TrainingRules>, { new: TrainingRules }]
+      - decl: [book, TrainingBook]
+      - decl: [session, TrainingSession]
+      - decl: [smith, TrainingPolicy, { call: [policy, "smith", TrainingKind.craft] }]
+      - decl: [wood, TrainingPolicy, { call: [policy, "wood", TrainingKind.harvest] }]
+      - decl: [swim, TrainingPolicy, { call: [policy, "swim", TrainingKind.mechanic] }]
+      - call: [rules.learn, book, smith]
+      - call: [rules.learn, book, wood]
+      - call: [rules.learn, book, swim]
+      - call: [rules.tick, book, session, 1000]
+      - call: [rules.begin, session, 1000]
+      - if: [{ call: [rules.select, book, session, "swim", 1000] }, true]
+        then: [{ return: 1 }]
+      - if: [{ eq: [{ call: [rules.select, book, session, "smith", 1000] }, false] }, true]
+        then: [{ return: 2 }]
+      - call: [rules.tick, book, session, 1005]
+      - if: [{ eq: [{ call: [rules.select, book, session, "wood", 1010] }, false] }, true]
+        then: [{ return: 3 }]
+      - decl: [track, TrainingTrack, { call: [rules.get, book, "smith"] }]
+      - if: [{ or: [{ neq: [track.experience, 10] }, { neq: [{ call: [rules.rank, track] }, 2] }] }, true]
+        then: [{ return: 4 }]
+      - call: [rules.tick, book, session, 1015]
+      - call: [rules.end, book, session, 1020]
+      - call: [rules.tick, book, session, 2000]
+      - set: [track, { call: [rules.get, book, "wood"] }]
+      - if: [{ neq: [track.experience, 10] }, true]
+        then: [{ return: 5 }]
+      - call: [rules.begin, session, 2000]
+      - call: [rules.tick, book, session, 2005]
+      - call: [rules.tick, book, session, 1990]
+      - set: [track, { call: [rules.get, book, "wood"] }]
+      - if: [{ neq: [track.experience, 15] }, true]
+        then: [{ return: 6 }]
+      - call: [rules.record, book, "swim", TrainingEvent.application]
+      - call: [rules.record, book, "swim", TrainingEvent.teaching]
+      - set: [track, { call: [rules.get, book, "swim"] }]
+      - if: [{ neq: [track.experience, 15] }, true]
+        then: [{ return: 7 }]
+      - if: [{ neq: [book.selected, "wood"] }, true]
+        then: [{ return: 8 }]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 30] }
+          body:
+            - decl: [extra, TrainingPolicy, { call: [policy, "craft_${idx}", TrainingKind.craft] }]
+            - if: [{ eq: [{ call: [rules.learn, book, extra] }, false] }, true]
+              then: [{ return: 9 }]
+            - set: [idx, { +: [idx, 1] }]
+      - if: [{ neq: [book.rows.len, 33] }, true]
+        then: [{ return: 10 }]
+      - decl: [long_policy, TrainingPolicy, { call: [policy, "long", TrainingKind.craft] }]
+      - set: [long_policy.thresholds, [10000]]
+      - call: [rules.learn, book, long_policy]
+      - call: [rules.select, book, session, "long", 2005]
+      - call: [rules.tick, book, session, 3005]
+      - set: [track, { call: [rules.get, book, "long"] }]
+      - if: [{ neq: [track.experience, 60] }, true]
+        then: [{ return: 11 }]
+      - call: [rules.select, book, session, "", 3005]
+      - call: [rules.tick, book, session, 3010]
+      - set: [track, { call: [rules.get, book, "long"] }]
+      - if: [{ or: [{ neq: [track.experience, 60] }, { neq: [book.selected.len, 0] }] }, true]
+        then: [{ return: 12 }]
+      - print: ["craft training PASS"]
+      - return: 0

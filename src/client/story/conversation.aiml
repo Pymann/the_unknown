@@ -60,6 +60,9 @@
       - [new_quests, list<Quest>, null, { access: public }]
       # true = Claude schreibt gerade eine Quest fuer diesen NPC (vor dem Dialog)
       - [quest_phase, bool, false, { access: public }]
+      - [episode_mode, bool, false]
+      - [episode_query, EpisodePollReq]
+      - [episode_offer, Quest]
       # How people take the hero (SocialRules.context_line, set by the game)
       - [social_line, string, "", { access: public }]
       # Quest reward gold in % after persuasion (SocialRules), 100 = as written
@@ -163,6 +166,8 @@
           access: public
           args: [[npc, Npc], [thanks, bool]]
           body:
+            - set: [<.episode_mode, false]
+            - set: [<.quest_phase, false]
             - set: [<.npc, npc]
             - set: [<.sentence, { call: [<.templates.for_npc, npc] }]
             - decl: [idx, i32, { call: [<.templates.dialog_index, <.sentence, npc.role] }]
@@ -185,7 +190,12 @@
                 - call: [<.ai_profile_build]
                 - if: [{ call: [<.ai_quest_needed] }, true]
                   then:
-                    - call: [<.ai_quest_requests]
+                    # Older/unbound GameStory hosts retain the original
+                    # dialog and quest generator. Actual player slots use
+                    # the durable, owner-scoped episode API.
+                    - if: [{ eq: [<.ai_client.character_id.len, 0] }, true]
+                      then: [{ call: [<.ai_quest_requests] }]
+                      else: [{ call: [<.episode_start] }]
                     - return: null
                 - call: [<.ai_requests, ""]
                 - return: null
@@ -241,6 +251,10 @@
                 - set: [<.runs, false]
                 - return: null
             - decl: [reply, DialogAnswer, { at: [<.node.turn.answers, choice] }]
+            - if: [{ eq: [<.episode_mode, true] }, true]
+              then:
+                - call: [<.episode_choose, reply]
+                - return: null
             - if: [{ and: [{ eq: [reply.follow_up, "quest_accept"] }, { eq: [<.node.turn.action.kind, "quest_offer"] }] }, true]
               then:
                 - call: [<.quest_accept, <.node.turn.action.ref_id]
@@ -406,6 +420,90 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: true
 
+      # Stable identity per player/NPC/completed episode count. No new
+      # charge when the same NPC offer is reopened.
+      - def:
+          name: episode_start
+          body:
+            - if: [{ neq: [<.ai_client.state, 0] }, true]
+              then:
+                - call: [<.ai_give_up]
+                - return: null
+            - decl: [scope, string, "${<.npc.zone_id}|${<.npc.npc_id}"]
+            - decl: [digest, i32, { call: [hash.crc32, scope] }]
+            - decl: [number, i32, { call: [<.done_from_npc] }]
+            - decl: [req, EpisodeSubmitReq]
+            - set: [req.character_id, "${<.quest_book.character_id}"]
+            - set: [req.request_id, "e${digest}_${number}"]
+            - set: [req.npc_id, "${<.npc.npc_id}"]
+            - set: [req.zone_id, "${<.npc.zone_id}"]
+            - set: [req.api_key, "${<.ai_client.key}"]
+            - set: [req.provider, <.ai_client.provider]
+            - set: [req.provider_model, "${<.ai_client.provider_model}"]
+            - decl: [sync_req, FactSaveReq]
+            - set: [sync_req.character_id, "${req.character_id}"]
+            - set: [sync_req.facts, <.facts.facts]
+            - decl: [synced, CheckResp, { call: [<.link.facts_save, sync_req] }]
+            - if: [{ gt: [synced.error.len, 0] }, true]
+              then:
+                - call: [<.ai_give_up]
+                - return: null
+            - set: [<.episode_mode, true]
+            - set: [<.episode_query.character_id, "${req.character_id}"]
+            - set: [<.episode_query.request_id, "${req.request_id}"]
+            - call: [<.link.pump, <.now_ms]
+            - decl: [status, EpisodeStatus, { call: [<.link.episode_submit, req] }]
+            - call: [<.episode_show, status]
+
+      - def:
+          name: episode_show
+          args: [[status, EpisodeStatus]]
+          body:
+            - if: [{ eq: [status.state, EpisodeState.running] }, true]
+              then:
+                - call: [<.neutral, "..."]
+                - set: [<.waits, true]
+                - return: null
+            - set: [<.waits, false]
+            - if: [{ and: [{ or: [{ eq: [status.state, EpisodeState.offered] }, { eq: [status.state, EpisodeState.reserved] }, { eq: [status.state, EpisodeState.accepted] }] }, { eq: [status.quest.quest_giver_npc, <.npc.npc_id] }, { gt: [status.quest.quest_id.len, 0] }] }, true]
+              then:
+                - set: [<.episode_offer, status.quest]
+                - decl: [node, DialogNode]
+                - set: [node.node_id, "episode"]
+                - set: [node.turn.npc_id, "${<.npc.npc_id}"]
+                - set: [node.turn.text, "${status.quest.title}: ${status.quest.occasion}"]
+                - set: [node.turn.action.kind, "quest_offer"]
+                - set: [node.turn.action.ref_id, "${status.quest.quest_id}"]
+                - decl: [yes_answer, DialogAnswer]
+                - set: [yes_answer.text, "Accept"]
+                - set: [yes_answer.follow_up, "quest_accept"]
+                - call: [node.turn.answers.push, yes_answer]
+                - decl: [no_answer, DialogAnswer]
+                - set: [no_answer.text, "Decline"]
+                - set: [no_answer.follow_up, "end"]
+                - call: [node.turn.answers.push, no_answer]
+                - set: [<.node, node]
+                - set: [<.runs, true]
+                - return: null
+            - set: [<.episode_mode, false]
+            - call: [<.ai_give_up]
+
+      - def:
+          name: episode_choose
+          args: [[reply, DialogAnswer]]
+          body:
+            - if: [{ eq: [reply.follow_up, "quest_accept"] }, true]
+              then:
+                - decl: [known, bool, { call: [<.quest_book.knows, <.episode_offer.quest_id] }]
+                - if: [{ eq: [{ call: [<.quest_book.accept_episode, <.episode_query] }, false] }, true]
+                  then:
+                    - call: [<.quest_book.notices.push, "Quest not accepted. You can try again."]
+                    - return: null
+                - if: [{ eq: [known, false] }, true]
+                  then: [{ call: [<.new_quests.push, <.episode_offer] }]
+            - set: [<.episode_mode, false]
+            - set: [<.runs, false]
+
       - def:
           name: ai_quest_requests
           access: public
@@ -519,6 +617,22 @@
           return: bool
           body:
             - set: [<.now_ms, now]
+            - if: [{ eq: [<.episode_mode, true] }, true]
+              then:
+                - if: [{ eq: [<.waits, true] }, true]
+                  then:
+                    - call: [<.link.pump, now]
+                    - decl: [status, EpisodeStatus, { call: [<.link.episode_poll, <.episode_query] }]
+                    - if: [{ eq: [<.runs, false] }, true]
+                      then:
+                        - if: [{ neq: [status.state, EpisodeState.running] }, true]
+                          then:
+                            - set: [<.waits, false]
+                            - set: [<.episode_mode, false]
+                        - return: false
+                    - call: [<.episode_show, status]
+                    - return: { eq: [<.waits, false] }
+                - return: false
             - call: [<.ai_client.tick, now]
             - if: [{ eq: [{ call: [<.ai_client.done] }, false] }, true]
               then:
@@ -657,3 +771,4 @@
             - decl: [empty, list<string>]
             - set: [<.gifts, empty]
             - return: out
+

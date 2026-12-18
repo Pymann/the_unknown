@@ -1,0 +1,19 @@
+- import: "src/server/ai/gemini_wire_content.aiml"
+
+- model:
+    name: GeminiRequest
+    fields:
+      - [systemInstruction, GeminiContent]
+      - [contents, list<GeminiContent>]
+      - [generationConfig, GeminiGenerationConfig]
+
+- model:
+    name: GeminiCandidate
+    fields:
+      - [finish_reason, string, "", { alias: "finishReason" }]
+      - [content, GeminiContent]
+
+- model:
+    name: GeminiPromptFeedback
+    fields:
+      - [block_reason, string, "", { alias: "blockReason" }]

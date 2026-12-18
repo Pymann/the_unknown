@@ -1,0 +1,96 @@
+- import: "src/client/story/game_story.aiml"
+
+- def:
+    name: mock_provider
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - decl: [turn, DialogTurn]
+      - set: [turn.npc_id, "start_town_innkeeper"]
+      - set: [turn.text, "Hello from selected provider"]
+      - set: [turn.action.kind, "none"]
+      - decl: [answer, DialogAnswer]
+      - set: [answer.text, "Thanks"]
+      - set: [answer.follow_up, "end"]
+      - call: [turn.answers.push, answer]
+      - decl: [style, JsonStyle]
+      - set: [style.bare, 1]
+      - decl: [payload, string, { call: [sys.serialize, turn, style] }]
+      - decl: [body, string, req.body]
+      - if: [{ ge: [{ call: [body.index_of, '"max_output_tokens"'] }, 0] }, true]
+        then:
+          - decl: [reply, OpenAiResponse]
+          - set: [reply.status, "completed"]
+          - set: [reply.usage.input_tokens, 12]
+          - set: [reply.usage.input_tokens_details.cached_tokens, 2]
+          - set: [reply.usage.output_tokens, 5]
+          - decl: [item, OpenAiOutputItem]
+          - set: [item.kind, "message"]
+          - set: [item.role, "assistant"]
+          - decl: [part, OpenAiContent]
+          - set: [part.kind, "output_text"]
+          - set: [part.text, payload]
+          - call: [item.content.push, part]
+          - call: [reply.output.push, item]
+          - set: [resp.status, 200]
+          - set: [resp.body, { call: [sys.serialize, reply, style] }]
+        else:
+          - decl: [reply, GeminiResponse]
+          - set: [reply.usageMetadata.prompt_tokens, 15]
+          - set: [reply.usageMetadata.cached_tokens, 3]
+          - set: [reply.usageMetadata.candidate_tokens, 6]
+          - decl: [candidate, GeminiCandidate]
+          - set: [candidate.finish_reason, "STOP"]
+          - decl: [part, GeminiPart]
+          - set: [part.text, payload]
+          - call: [candidate.content.parts.push, part]
+          - call: [reply.candidates.push, candidate]
+          - set: [resp.status, 200]
+          - set: [resp.body, { call: [sys.serialize, reply, style] }]
+      - call: [resp.send]
+
+- def:
+    name: run
+    args: [[story, ref<GameStory>], [provider, TextProviderKind]]
+    return: bool
+    body:
+      - set: [story.ai_client.provider, provider]
+      - set: [story.ai_client.provider_model, "fixture-model"]
+      - call: [story.ai_client.key_set, "fixture-key"]
+      - decl: [job, AiJob]
+      - set: [job.kind, "dialog_turn"]
+      - set: [job.profile.npc_id, "start_town_innkeeper"]
+      - set: [job.task, "Write a greeting."]
+      - set: [job.zone_id, "start_town"]
+      - if: [{ eq: [{ call: [story.ai_client.start, job, 100] }, false] }, true]
+        then: [{ return: false }]
+      - decl: [now, i32, 100]
+      - while:
+          condition: { and: [{ eq: [{ call: [story.ai_client.done] }, false] }, { lt: [now, 5100] }] }
+          body:
+            - call: [time.sleep_ms, 10]
+            - set: [now, { +: [now, 10] }]
+            - call: [story.ai_client.tick, now]
+      - decl: [result, AiResult, { call: [story.ai_client.collect] }]
+      - return: { and: [{ eq: [result.source, "ai"] }, { ge: [{ call: [result.json.index_of, "Hello from selected provider"] }, 0] }] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 18947] }]
+      - call: [srv.route, "POST", "/mock", mock_provider]
+      - decl: [thread, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 100]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - call: [story.link.server.claude.provider_target_set, "http://127.0.0.1:18947/mock"]
+      - decl: [oai, bool, { call: [run, story, TextProviderKind.openai] }]
+      - decl: [gem, bool, { call: [run, story, TextProviderKind.gemini] }]
+      - decl: [tally, UsageTally, { call: [story.link.server.claude.ledger.tally, "dialog_turn"] }]
+      - call: [story.ai_client.finish]
+      - call: [srv.stop]
+      - call: [thread.join]
+      - if: [{ or: [{ eq: [oai, false] }, { eq: [gem, false] }, { neq: [tally.calls, 2] }, { neq: [tally.input, 22] }, { neq: [tally.cache_read, 5] }, { neq: [tally.output, 11] }] }, true]
+        then: [{ return: 1 }]
+      - print: ["text provider dispatch PASS"]
+      - return: 0

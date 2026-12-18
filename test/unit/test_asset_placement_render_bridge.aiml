@@ -1,0 +1,29 @@
+# The server-issued immutable version ID reaches the real AIML cache.
+- import: "src/client/assets/managed_asset_catalog.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [catalog, ptr<ManagedAssetCatalog>, { new: ManagedAssetCatalog }]
+      - decl: [asset, AssetPlacementVersion]
+      - set: [asset.version_id, "bridge_path_v1"]
+      - set: [asset.asset_ref, "tile_path_0"]
+      - set: [asset.kind, "ground"]
+      - set: [asset.style, "pixel"]
+      - set: [asset.pixel_width, 32]
+      - set: [asset.pixel_height, 32]
+      - call: [asset.tags.push, "path"]
+      - decl: [folder, string, "assets/map"]
+      - if: [{ eq: [{ call: [catalog.add_placement_version, asset, "${folder}/tile_path_0.png"] }, false] }, true]
+        then: [{ return: 1 }]
+      - if: [{ neq: [{ call: [catalog.resolve, "ground", "pixel", asset.tags] }, asset.version_id] }, true]
+        then: [{ return: 2 }]
+      - decl: [lease, i64, { call: [catalog.acquire, asset.version_id] }]
+      - if: [{ eq: [lease, 0] }, true]
+        then: [{ return: 3 }]
+      - call: [catalog.release, lease]
+      - if: [{ neq: [{ call: [gl.asset_cache_close] }, 0] }, true]
+        then: [{ return: 4 }]
+      - print: ["placement render bridge PASS"]
+      - return: 0

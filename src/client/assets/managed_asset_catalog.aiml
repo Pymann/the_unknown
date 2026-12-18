@@ -1,0 +1,112 @@
+- import: "src/shared/assets/asset_version.aiml"
+
+# File-backed metadata. No GPU handle is exposed to gameplay/AI.
+- model:
+    name: ManagedAssetVersion
+    fields:
+      - [version_id, string]
+      - [path, string]
+      - [kind, string]
+      - [style, string]
+      - [width, i32]
+      - [height, i32]
+      - [z_layer, i32, 0]
+      - [tags, list<string>]
+
+- class:
+    name: ManagedAssetCatalog
+    members:
+      - [ids, list<string>]
+      - [records, list<string>]
+    methods:
+      - def:
+          name: alias_for
+          args: [[version_id, string]]
+          return: string
+          body:
+            - return: "tu_version:${version_id}"
+
+      - def:
+          name: add_version
+          access: public
+          args: [[asset, ManagedAssetVersion]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [asset.version_id.len, 0] }, { gt: [asset.version_id.len, 128] }, { ge: [{ call: [<.ids.index_of, asset.version_id] }, 0] }, { eq: [asset.path.len, 0] }, { eq: [asset.kind.len, 0] }, { eq: [asset.style.len, 0] }, { le: [asset.width, 0] }, { le: [asset.height, 0] }, { gt: [asset.tags.len, 64] }] }, true]
+              then: [{ return: false }]
+            - if: [{ neq: [{ call: [gl.asset_register_path, { call: [<.alias_for, asset.version_id] }, asset.path] }, 0] }, true]
+              then: [{ return: false }]
+            - call: [<.ids.push, asset.version_id]
+            - call: [<.records.push, { call: [sys.serialize, asset] }]
+            - return: true
+
+      # Only the version ID and renderer metadata cross this boundary.
+      # The resolved local file path is supplied by the trusted client.
+      - def:
+          name: add_placement_version
+          access: public
+          args: [[asset, AssetPlacementVersion], [path, string]]
+          return: bool
+          body:
+            - decl: [render, ManagedAssetVersion]
+            - set: [render.version_id, asset.version_id]
+            - set: [render.path, path]
+            - set: [render.kind, asset.kind]
+            - set: [render.style, asset.style]
+            - set: [render.width, asset.pixel_width]
+            - set: [render.height, asset.pixel_height]
+            - set: [render.tags, asset.tags]
+            - return: { call: [<.add_version, render] }
+
+      - def:
+          name: resolve
+          access: public
+          args: [[kind, string], [style, string], [tags, list<string>]]
+          return: string
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.records.len] }
+                body:
+                  - decl: [asset, ManagedAssetVersion, { call: [sys.deserialize, { at: [<.records, idx] }, "ManagedAssetVersion"] }]
+                  - if: [{ and: [{ eq: [asset.kind, kind] }, { eq: [asset.style, style] }] }, true]
+                    then:
+                      - decl: [tag_idx, i32, 0]
+                      - decl: [fits, bool, true]
+                      - while:
+                          condition: { and: [{ lt: [tag_idx, tags.len] }, fits] }
+                          body:
+                            - if: [{ eq: [{ call: [asset.tags.contains, { at: [tags, tag_idx] }] }, 0] }, true]
+                              then: [{ set: [fits, false] }]
+                            - set: [tag_idx, { +: [tag_idx, 1] }]
+                      - if: [{ eq: [fits, true] }, true]
+                        then: [{ return: asset.version_id }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      - def:
+          name: acquire
+          access: public
+          args: [[version_id, string]]
+          return: i64
+          body:
+            - if: [{ lt: [{ call: [<.ids.index_of, version_id] }, 0] }, true]
+              then: [{ return: 0 }]
+            - return: { call: [gl.asset_acquire, { call: [<.alias_for, version_id] }] }
+
+      - def:
+          name: release
+          access: public
+          args: [[lease, i64]]
+          return: i32
+          body:
+            - return: { call: [gl.asset_release, lease] }
+
+      - def:
+          name: evict
+          access: public
+          args: [[max_bytes, i64], [idle_ms, i64]]
+          return: i32
+          body:
+            - return: { call: [gl.asset_evict, max_bytes, idle_ms] }
+

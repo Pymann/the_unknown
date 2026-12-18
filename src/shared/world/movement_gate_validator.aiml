@@ -1,0 +1,41 @@
+- import: "src/shared/world/movement_gate.aiml"
+- import: "src/shared/world/map_validator.aiml"
+
+- model:
+    name: MovementRoute
+    fields:
+      - [start_x, i32]
+      - [start_y, i32]
+      - [target_x, i32]
+      - [target_y, i32]
+
+- class:
+    name: MovementGateValidator
+    methods:
+      - def:
+          name: inside
+          args: [[map, ref<TileMap>], [column, i32], [row, i32]]
+          return: bool
+          body:
+            - return: { and: [{ ge: [column, 0] }, { ge: [row, 0] }, { lt: [column, map.width] }, { lt: [row, map.height] }] }
+
+      - def:
+          name: reachable
+          access: public
+          args: [[map, TileMap], [gates, list<MovementGate>], [profile, MovementProfile], [route, MovementRoute]]
+          return: bool
+          body:
+            - decl: [collision, ptr<MapCollision>, { new: MapCollision }]
+            - if: [{ or: [{ eq: [{ call: [<.inside, map, route.start_x, route.start_y] }, false] }, { eq: [{ call: [<.inside, map, route.target_x, route.target_y] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [grid, list<i32>, { call: [collision.grid_with_gates, map, gates, profile] }]
+            - if: [{ eq: [grid.len, 0] }, true]
+              then: [{ return: false }]
+            - decl: [start, i32, { +: [{ "*": [route.start_y, map.width] }, route.start_x] }]
+            - decl: [target, i32, { +: [{ "*": [route.target_y, map.width] }, route.target_x] }]
+            - if: [{ or: [{ neq: [{ at: [grid, start] }, 0] }, { neq: [{ at: [grid, target] }, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [start_tiles, list<i32>, [start]]
+            - decl: [validator, ptr<MapValidator>, { new: MapValidator }]
+            - decl: [reached, list<i32>, { call: [validator.flood, map, grid, start_tiles] }]
+            - return: { eq: [{ at: [reached, target] }, 1] }

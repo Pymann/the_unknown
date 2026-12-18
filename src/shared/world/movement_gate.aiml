@@ -1,0 +1,17 @@
+- enum:
+    name: MovementKind
+    values: [swimming, climbing]
+
+- model:
+    name: MovementGate
+    fields:
+      - [kind, MovementKind]
+      - [column, i32]
+      - [row, i32]
+      - [minimum_rank, i32]
+
+- model:
+    name: MovementProfile
+    fields:
+      - [swimming_rank, i32]
+      - [climbing_rank, i32]

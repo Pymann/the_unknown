@@ -1,0 +1,19 @@
+- import: "src/shared/craft/training_policy.aiml"
+
+- model:
+    name: TrainingTrack
+    fields:
+      - [policy, TrainingPolicy]
+      - [experience, i32]
+
+- model:
+    name: TrainingBook
+    fields:
+      - [selected, string]
+      - [rows, list<string>]
+
+- model:
+    name: TrainingSession
+    fields:
+      - [online, bool]
+      - [cursor, i64]

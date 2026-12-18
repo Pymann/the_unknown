@@ -142,6 +142,49 @@
           body:
             - call: [<.data.write, "quest_books", character_id, { call: [sys.serialize, book] }]
 
+      # Additive server-only handoff. Preserve progress on replay; do not
+      # overwrite an existing quest with a different payload.
+      - def:
+          name: quest_insert_active
+          access: public
+          args: [[character_id, string], [quest, Quest]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [character_id.len, 0] }, { eq: [quest.quest_id.len, 0] }, { neq: [quest.claims.len, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [book, QuestBookProgress, { call: [<.quests_read, character_id] }]
+            - if: [{ neq: [book.quests.len, book.states.len] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - decl: [matches, i32, 0]
+            - decl: [wanted, string, { call: [sys.serialize, quest] }]
+            - while:
+                condition: { lt: [idx, book.quests.len] }
+                body:
+                  - decl: [known, Quest, { at: [book.quests, idx] }]
+                  - decl: [progress, QuestProgress, { at: [book.states, idx] }]
+                  - if: [{ neq: [known.quest_id, progress.quest_id] }, true]
+                    then: [{ return: false }]
+                  - if: [{ eq: [known.quest_id, quest.quest_id] }, true]
+                    then:
+                      - decl: [known_text, string, { call: [sys.serialize, known] }]
+                      - if: [{ neq: [known_text, wanted] }, true]
+                        then: [{ return: false }]
+                      - set: [matches, { +: [matches, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [matches, 0] }, true]
+              then: [{ return: { eq: [matches, 1] } }]
+            - decl: [progress, QuestProgress]
+            - set: [progress.quest_id, "${quest.quest_id}"]
+            - set: [progress.status, "active"]
+            - call: [book.quests.push, quest]
+            - call: [book.states.push, progress]
+            - call: [<.quests_write, character_id, book]
+            - decl: [saved, QuestBookProgress, { call: [<.quests_read, character_id] }]
+            - decl: [saved_text, string, { call: [sys.serialize, saved] }]
+            - decl: [book_text, string, { call: [sys.serialize, book] }]
+            - return: { eq: [saved_text, book_text] }
+
       # Stand, Zonen und Quests loeschen und aus der Liste nehmen.
       - def:
           name: erase
@@ -152,6 +195,7 @@
             - call: [<.data.remove, "character_zones", character_id]
             - call: [<.data.remove, "quest_books", character_id]
             - call: [<.data.remove, "character_facts", character_id]
+            - call: [<.data.remove, "character_progression", character_id]
             - decl: [list_of, SlotListOf]
             - decl: [known, list<string>, { call: [<.ids] }]
             - decl: [idx, i32, 0]
@@ -187,3 +231,4 @@
             - decl: [stored, FactList]
             - set: [stored.facts, facts]
             - call: [<.data.write, "character_facts", character_id, { call: [sys.serialize, stored] }]
+

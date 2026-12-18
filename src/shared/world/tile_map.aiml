@@ -20,6 +20,8 @@
 #
 # Neue Felder nur am ENDE anhaengen, damit gespeicherte Zonen lesbar bleiben.
 
+- import: "src/shared/world/movement_gate.aiml"
+
 - model:
     name: MapObject
     fields:
@@ -50,6 +52,7 @@
       # (Huegel-Zonen), "cursed" (Sumpf-Zonen), "dungeon" (Hoehlen).  Draussen
       # ersetzt sie Grund und Weg, drinnen Grund und Wand (MapView).
       - [skin, string]
+      - [movement_gates, list<MovementGate>]
 
 # Kollision: aus der Karte ein Raster machen, das Client (Laufen) und Server
 # (Validator) gleich auslegen.  Werte: 0 frei, 1 blockiert, 2 Tuer (Ausloeser).
@@ -225,3 +228,102 @@
                       - return: o_idx
                   - set: [o_idx, { +: [o_idx, 1] }]
             - return: -1
+
+
+      - def:
+          name: inside
+          args: [[map, ref<TileMap>], [column, i32], [row, i32]]
+          return: bool
+          body:
+            - return: { and: [{ ge: [column, 0] }, { ge: [row, 0] }, { lt: [column, map.width] }, { lt: [row, map.height] }] }
+
+      - def:
+          name: profile_shape_valid
+          args: [[map, ref<TileMap>]]
+          return: bool
+          body:
+            - if: [{ or: [{ le: [map.width, 0] }, { gt: [map.width, 128] }, { le: [map.height, 0] }, { gt: [map.height, 128] }, { neq: [map.ground.len, map.height] }, { gt: [map.objects.len, 512] }] }, true]
+              then: [{ return: false }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, map.height] }
+                body:
+                  - decl: [line, string, { at: [map.ground, row] }]
+                  - if: [{ neq: [line.len, map.width] }, true]
+                    then: [{ return: false }]
+                  - decl: [column, i32, 0]
+                  - while:
+                      condition: { lt: [column, map.width] }
+                      body:
+                        - if: [{ eq: [{ call: [<.ground_known, { call: [line.substr, column, 1] }] }, false] }, true]
+                          then: [{ return: false }]
+                        - set: [column, { +: [column, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ or: [{ le: [obj.width, 0] }, { le: [obj.height, 0] }, { lt: [obj.pos_x, 0] }, { lt: [obj.pos_y, 0] }, { gt: [obj.width, map.width] }, { gt: [obj.height, map.height] }, { gt: [obj.pos_x, { -: [map.width, obj.width] }] }, { gt: [obj.pos_y, { -: [map.height, obj.height] }] }] }, true]
+                    then: [{ return: false }]
+                  - if: [{ and: [obj.has_door, { or: [{ lt: [obj.door_dx, 0] }, { lt: [obj.door_dy, 0] }, { ge: [obj.door_dx, obj.width] }, { ge: [obj.door_dy, obj.height] }] }] }, true]
+                    then: [{ return: false }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: gate_valid
+          static_off: [str_cmp]
+          args: [[map, ref<TileMap>], [gate, MovementGate]]
+          return: bool
+          body:
+            - if: [{ or: [{ le: [gate.minimum_rank, 0] }, { eq: [{ call: [<.inside, map, gate.column, gate.row] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [line, string, { at: [map.ground, gate.row] }]
+            - decl: [terrain, string, { call: [line.substr, gate.column, 1] }]
+            - if: [{ eq: [{ or: [{ and: [{ eq: [gate.kind, MovementKind.swimming] }, { eq: [terrain, "~"] }] }, { and: [{ eq: [gate.kind, MovementKind.climbing] }, { eq: [terrain, "#"] }] }] }, false] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, idx] }]
+                  - if: [{ and: [{ ge: [gate.column, obj.pos_x] }, { ge: [gate.row, obj.pos_y] }, { lt: [gate.column, { +: [obj.pos_x, obj.width] }] }, { lt: [gate.row, { +: [obj.pos_y, obj.height] }] }] }, true]
+                    then: [{ return: false }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: grid_with_gates
+          access: public
+          args: [[map, TileMap], [gates, list<MovementGate>], [profile, MovementProfile]]
+          return: list<i32>
+          body:
+            - decl: [empty, list<i32>]
+            - if: [{ or: [{ gt: [gates.len, 256] }, { lt: [profile.swimming_rank, 0] }, { lt: [profile.climbing_rank, 0] }, { eq: [{ call: [<.profile_shape_valid, map] }, false] }] }, true]
+              then: [{ return: empty }]
+            - decl: [grid, list<i32>, { call: [<.grid, map] }]
+            - decl: [seen, list<i32>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, gates.len] }
+                body:
+                  - decl: [gate, MovementGate, { at: [gates, idx] }]
+                  - if: [{ eq: [{ call: [<.gate_valid, map, gate] }, false] }, true]
+                    then: [{ return: empty }]
+                  - decl: [pos, i32, { +: [{ "*": [gate.row, map.width] }, gate.column] }]
+                  - if: [{ or: [{ ge: [{ call: [seen.index_of, pos] }, 0] }, { neq: [{ at: [grid, pos] }, 1] }] }, true]
+                    then: [{ return: empty }]
+                  - call: [seen.push, pos]
+                  - if: [{ or: [{ and: [{ eq: [gate.kind, MovementKind.swimming] }, { ge: [profile.swimming_rank, gate.minimum_rank] }] }, { and: [{ eq: [gate.kind, MovementKind.climbing] }, { ge: [profile.climbing_rank, gate.minimum_rank] }] }] }, true]
+                    then: [{ idx: [grid, pos, 0] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: grid
+
+      - def:
+          name: grid_for_profile
+          access: public
+          args: [[map, TileMap], [profile, MovementProfile]]
+          return: list<i32>
+          body:
+            - return: { call: [<.grid_with_gates, map, map.movement_gates, profile] }

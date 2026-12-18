@@ -1,0 +1,21 @@
+- import: "src/shared/craft/craft_request.aiml"
+
+- model:
+    name: CraftTagInput
+    fields:
+      - [recipe_id, string]
+      - [output_id, string]
+      - [rank, i32]
+      - [quality, i32]
+      - [inputs, list<CraftIngredient>]
+
+- model:
+    name: CraftTagOutput
+    fields:
+      - [success, bool]
+      - [tags, list<string>]
+
+- interface:
+    name: CraftTagPredictor
+    methods:
+      - [predict, [[input, CraftTagInput]], CraftTagOutput]

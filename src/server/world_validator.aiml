@@ -119,7 +119,7 @@
                 condition: { lt: [o_idx, ask.places.len] }
                 body:
                   - decl: [place, Place, { at: [ask.places, o_idx] }]
-                  - if: [{ gt: [place.inside.width, 0] }, true]
+                  - if: [{ or: [{ gt: [place.inside.width, 0] }, { gt: [place.inside.movement_gates.len, 0] }] }, true]
                     then:
                       - decl: [inside_error, list<string>]
                       - decl: [maps, ptr<MapValidator>, { new: MapValidator }]
@@ -158,7 +158,7 @@
             - call: [<.check_places, error, ask, place_ids]
             - call: [<.npcs_check, error, ask, place_ids]
             # Kachelkarte nur, wenn das Fragment eine hat (breite > 0).
-            - if: [{ gt: [ask.map.width, 0] }, true]
+            - if: [{ or: [{ gt: [ask.map.width, 0] }, { gt: [ask.map.movement_gates.len, 0] }] }, true]
               then:
                 - decl: [maps, ptr<MapValidator>, { new: MapValidator }]
                 - decl: [k_idx, i32, 0]
@@ -219,3 +219,4 @@
                     else:
                       - call: [error.push, "${name} needs a map"]
                   - set: [idx, { +: [idx, 1] }]
+

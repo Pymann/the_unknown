@@ -1,0 +1,31 @@
+- import: "src/shared/assets/asset_geometry.aiml"
+
+- model:
+    name: AssetPlacementVersion
+    fields:
+      - [version_id, string]
+      - [asset_ref, string]
+      - [kind, string]
+      - [style, string]
+      - [pixel_width, i32]
+      - [pixel_height, i32]
+      - [footprint_width, i32]
+      - [footprint_height, i32]
+      - [tags, list<string>]
+      - [masks, list<AssetPlacementMask>]
+      - [ports, list<AssetPort>]
+
+- model:
+    name: AssetCover
+    fields:
+      - [upper_version, string]
+      - [lower_version, string]
+
+- model:
+    name: AssetJoin
+    fields:
+      - [first_version, string]
+      - [first_port, string]
+      - [second_version, string]
+      - [second_port, string]
+

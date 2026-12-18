@@ -22,6 +22,24 @@
 # entfernten Server gibt, der ServerLink im Client.
 
 - import: "src/server/api/game_api_server.aiml"
+- import: "src/server/generation/generation_planner.aiml"
+- import: "src/server/generation/npc_episode_context.aiml"
+- import: "src/server/generation/episode_runtime.aiml"
+
+- import: "src/server/generation/asset_layout_validator.aiml"
+
+- import: "src/shared/world/movement_gate_validator.aiml"
+
+- import: "src/shared/skill/combat_evolution_rules.aiml"
+
+- import: "src/shared/craft/craft_resolver.aiml"
+
+- import: "src/shared/craft/training_rules.aiml"
+
+- import: "src/server/store/character_progression_store.aiml"
+
+- import: "src/server/generation/idle_generation_queue.aiml"
+- import: "src/server/generation/character_progression_commands.aiml"
 
 - classgroup:
     name: ServerCore
@@ -46,6 +64,10 @@
         instance: skills
         sees: [skill_catalog]
 
+      - class: CombatEvolutionRules
+        instance: combat_evolution
+        sees: [skills]
+
       - class: DataStore
         instance: data
         constructor: [use_memory]
@@ -53,6 +75,10 @@
       - class: CharacterRepository
         instance: characters
         sees: [data]
+
+      - class: CharacterProgressionStore
+        instance: progression
+        sees: [data, characters]
 
       - class: ChronicleKeeper
         instance: chronicle
@@ -78,8 +104,47 @@
         constructor: [load_default]
         sees: [data, world]
 
+      - class: AssetPlacementCatalog
+        instance: asset_placement
+        sees: [data]
+
+      - class: AssetLayoutValidator
+        instance: asset_layout
+        sees: [asset_placement]
+
+      - class: MovementGateValidator
+        instance: movement_gate
+
+      - class: CraftResolver
+        instance: crafts
+
+      - class: TrainingRules
+        instance: training
+
+      - class: CharacterProgressionCommands
+        instance: progression_commands
+        sees: [progression, combat_evolution, training]
+
+      - class: IdleGenerationQueue
+        instance: idle_generation
+        sees: [data]
+
+      - class: GenerationPlanner
+        instance: generation
+
+      - class: NpcPublicStory
+        instance: npc_story
+        sees: [data, world]
+
+      - class: NpcEpisodeContextReader
+        instance: episode_context
+        sees: [characters, chronicle, world, npc_story]
+
       - class: GameApiServer
         instance: api
-        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds]
+        sees: [world, characters, claude, tiles, facts, validator, skills, chronicle, guilds, npc_story, episodes.episode_worker, progression_commands]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api]
+    subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
+
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution, crafts, training, progression, idle_generation, progression_commands]
+

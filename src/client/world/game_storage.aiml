@@ -23,6 +23,7 @@
       - [link,   ref<ServerLink>, null, { access: public }]
       # letzte Fehler des Servers beim Schreiben (leer = gespeichert)
       - [error,  list<string>, null, { access: public }]
+      - [movement_profile, MovementProfile, null, { access: public }]
     methods:
       - def:
           name: own
@@ -109,7 +110,13 @@
           access: public
           return: SaveState
           body:
-            - return: { call: [<.progress_from, <.prefix] }
+            - decl: [resp, CharacterListResp, { call: [<.link.character_load, { call: [<.own] }] }]
+            - decl: [profile, MovementProfile]
+            - if: [{ eq: [resp.found, true] }, true]
+              then: [{ set: [profile, resp.movement_profile] }]
+            - set: [<.movement_profile, profile]
+            - decl: [progress, SaveState, { at: [resp.states, 0] }]
+            - return: progress
 
       - def:
           name: zone_write

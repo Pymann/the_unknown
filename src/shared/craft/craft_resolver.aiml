@@ -1,0 +1,151 @@
+- import: "src/shared/craft/craft_tag_predictor.aiml"
+
+- class:
+    name: CraftResolver
+    members:
+      - [predictor, ref<CraftTagPredictor>, null]
+      - [ready, bool, false]
+    methods:
+      - def:
+          name: bind
+          access: public
+          args: [[provider, ref<CraftTagPredictor>]]
+          body:
+            - set: [<.predictor, provider]
+            - set: [<.ready, true]
+
+      - def:
+          name: tags_valid
+          args: [[tags, list<string>]]
+          return: bool
+          body:
+            - if: [{ gt: [tags.len, 64] }, true]
+              then: [{ return: false }]
+            - decl: [seen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, tags.len] }
+                body:
+                  - decl: [tag, string, { at: [tags, idx] }]
+                  - if: [{ or: [{ eq: [tag.len, 0] }, { gt: [tag.len, 64] }, { ge: [{ call: [seen.index_of, tag] }, 0] }] }, true]
+                    then: [{ return: false }]
+                  - call: [seen.push, tag]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: definition_valid
+          args: [[defn, CraftDefinition]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [defn.definition_id.len, 0] }, { gt: [defn.definition_id.len, 128] }, { eq: [defn.name.len, 0] }, { gt: [defn.name.len, 128] }, { lt: [defn.quality, 0] }, { gt: [defn.components.len, 32] }, { and: [{ eq: [defn.elementary, true] }, { gt: [defn.components.len, 0] }] }, { and: [{ eq: [defn.elementary, false] }, { eq: [defn.components.len, 0] }] }, { eq: [{ call: [<.tags_valid, defn.tags] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [seen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, defn.components.len] }
+                body:
+                  - decl: [component, CraftComponent, { at: [defn.components, idx] }]
+                  - if: [{ or: [{ eq: [component.definition_id.len, 0] }, { gt: [component.definition_id.len, 128] }, { eq: [component.definition_id, defn.definition_id] }, { le: [component.count, 0] }, { ge: [{ call: [seen.index_of, component.definition_id] }, 0] }] }, true]
+                    then: [{ return: false }]
+                  - call: [seen.push, component.definition_id]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: request_valid
+          args: [[req, ref<CraftRequest>]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [req.recipe.recipe_id.len, 0] }, { gt: [req.recipe.recipe_id.len, 128] }, { eq: [req.skill.skill_id.len, 0] }, { gt: [req.skill.skill_id.len, 128] }, { neq: [req.recipe.skill_id, req.skill.skill_id] }, { lt: [req.skill.rank, 1] }, { gt: [req.skill.rank, 64] }, { lt: [req.skill.guaranteed_tags.len, req.skill.rank] }, { eq: [{ call: [<.tags_valid, req.skill.guaranteed_tags] }, false] }, { eq: [req.recipe.inputs.len, 0] }, { gt: [req.recipe.inputs.len, 32] }, { neq: [req.inputs.len, req.recipe.inputs.len] }, { eq: [req.recipe.outputs.len, 0] }, { gt: [req.recipe.outputs.len, 16] }] }, true]
+              then: [{ return: false }]
+            - decl: [seen, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, req.inputs.len] }
+                body:
+                  - decl: [actual, CraftIngredient, { at: [req.inputs, idx] }]
+                  - if: [{ or: [{ le: [actual.count, 0] }, { eq: [{ call: [<.definition_valid, actual.definition] }, false] }, { ge: [{ call: [seen.index_of, actual.definition.definition_id] }, 0] }] }, true]
+                    then: [{ return: false }]
+                  - call: [seen.push, actual.definition.definition_id]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [required, list<string>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, req.recipe.inputs.len] }
+                body:
+                  - decl: [need, CraftComponent, { at: [req.recipe.inputs, idx] }]
+                  - decl: [found, i32, { call: [seen.index_of, need.definition_id] }]
+                  - if: [{ or: [{ lt: [found, 0] }, { le: [need.count, 0] }, { ge: [{ call: [required.index_of, need.definition_id] }, 0] }] }, true]
+                    then: [{ return: false }]
+                  - decl: [actual, CraftIngredient, { at: [req.inputs, found] }]
+                  - if: [{ neq: [actual.count, need.count] }, true]
+                    then: [{ return: false }]
+                  - call: [required.push, need.definition_id]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, req.recipe.outputs.len] }
+                body:
+                  - decl: [spec, CraftOutputSpec, { at: [req.recipe.outputs, idx] }]
+                  - if: [{ or: [{ eq: [spec.definition_id.len, 0] }, { gt: [spec.definition_id.len, 128] }, { eq: [spec.name.len, 0] }, { gt: [spec.name.len, 128] }, { lt: [spec.quality, 0] }, { le: [spec.count, 0] }, { ge: [{ call: [seen.index_of, spec.definition_id] }, 0] }] }, true]
+                    then: [{ return: false }]
+                  - call: [seen.push, spec.definition_id]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: merge_tags
+          args: [[predicted, list<string>], [skill, CraftSkillSpec]]
+          return: list<string>
+          body:
+            - decl: [tags, list<string>]
+            - call: [tags.extend, predicted]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, skill.rank] }
+                body:
+                  - decl: [tag, string, { at: [skill.guaranteed_tags, idx] }]
+                  - if: [{ lt: [{ call: [tags.index_of, tag] }, 0] }, true]
+                    then: [{ call: [tags.push, tag] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: tags
+
+      - def:
+          name: resolve
+          access: public
+          args: [[req, CraftRequest]]
+          return: CraftResult
+          body:
+            - decl: [empty, CraftResult]
+            - if: [{ or: [{ eq: [<.ready, false] }, { eq: [{ call: [<.request_valid, req] }, false] }] }, true]
+              then: [{ return: empty }]
+            - decl: [out, CraftResult]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, req.recipe.outputs.len] }
+                body:
+                  - decl: [spec, CraftOutputSpec, { at: [req.recipe.outputs, idx] }]
+                  - decl: [input, CraftTagInput]
+                  - set: [input.recipe_id, "${req.recipe.recipe_id}"]
+                  - set: [input.output_id, "${spec.definition_id}"]
+                  - set: [input.rank, req.skill.rank]
+                  - set: [input.quality, spec.quality]
+                  - set: [input.inputs, req.inputs]
+                  - decl: [predicted, CraftTagOutput, { call: [<.predictor.predict, input] }]
+                  - if: [{ or: [{ eq: [predicted.success, false] }, { eq: [{ call: [<.tags_valid, predicted.tags] }, false] }] }, true]
+                    then: [{ return: empty }]
+                  - decl: [tags, list<string>, { call: [<.merge_tags, predicted.tags, req.skill] }]
+                  - if: [{ gt: [tags.len, 64] }, true]
+                    then: [{ return: empty }]
+                  - decl: [product, CraftIngredient]
+                  - set: [product.definition.definition_id, "${spec.definition_id}"]
+                  - set: [product.definition.name, "${spec.name}"]
+                  - set: [product.definition.quality, spec.quality]
+                  - set: [product.definition.tags, tags]
+                  - set: [product.definition.components, req.recipe.inputs]
+                  - set: [product.count, spec.count]
+                  - call: [out.outputs.push, product]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [out.success, true]
+            - return: out

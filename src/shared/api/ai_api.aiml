@@ -7,6 +7,7 @@
 # Faktenstand des Charakters, gegen den geprueft wird (bis die Fakten auf dem
 # Server leben, schickt ihn der Client mit).
 
+- import: "src/shared/api/text_provider_choice.aiml"
 - import: "src/shared/api/ai_job.aiml"
 - import: "src/shared/story/world_fact.aiml"
 - import: "src/shared/story/quest.aiml"
@@ -19,6 +20,8 @@
       - [facts,   list<WorldFact>]
       # wessen Chronik der Server erinnert ("" = ohne Gedaechtnis)
       - [character_id, string]
+      - [provider, TextProviderKind]
+      - [provider_model, string]
 
 # ai_poll: take = true holt ein fertiges Ergebnis ab, danach ist die Leitung frei.
 - model:
@@ -38,3 +41,4 @@
       # ai_submit: der Server hat den geschickten Faktenstand fuer den
       # Charakter gespeichert; bis er sich aendert, muss er nicht mehr mit
       - [facts_stored,    bool]
+

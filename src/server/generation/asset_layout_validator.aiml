@@ -1,0 +1,117 @@
+- import: "src/shared/assets/asset_layout.aiml"
+- import: "src/server/generation/asset_placement_catalog.aiml"
+
+- class:
+    name: AssetLayoutValidator
+    members:
+      - [asset_placement, ref<AssetPlacementCatalog>, null, { access: public }]
+    methods:
+      - def:
+          name: endpoint
+          args: [[one, AssetLayoutInstance], [port, string]]
+          return: AssetEndpoint
+          body:
+            - decl: [out, AssetEndpoint]
+            - set: [out.version_id, "${one.version_id}"]
+            - set: [out.port_id, "${port}"]
+            - set: [out.pose, one.pose]
+            - return: out
+
+      - def:
+          name: links_valid
+          args: [[book, ref<AssetPlacementBook>], [layout, ref<AssetLayout>], [ids, list<string>]]
+          return: bool
+          body:
+            - decl: [used, list<string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, layout.links.len] }
+                body:
+                  - decl: [link, AssetLayoutLink, { at: [layout.links, idx] }]
+                  - decl: [first, i32, { call: [ids.index_of, link.first_instance] }]
+                  - decl: [second, i32, { call: [ids.index_of, link.second_instance] }]
+                  - if: [{ or: [{ lt: [first, 0] }, { lt: [second, 0] }, { eq: [first, second] }] }, true]
+                    then: [{ return: false }]
+                  - decl: [first_one, AssetLayoutInstance, { at: [layout.instances, first] }]
+                  - decl: [second_one, AssetLayoutInstance, { at: [layout.instances, second] }]
+                  - decl: [a_key, string, "${first}:${link.first_port}"]
+                  - decl: [b_key, string, "${second}:${link.second_port}"]
+                  - if: [{ or: [{ ge: [{ call: [used.index_of, a_key] }, 0] }, { ge: [{ call: [used.index_of, b_key] }, 0] }] }, true]
+                    then: [{ return: false }]
+                  - decl: [a_end, AssetEndpoint, { call: [<.endpoint, first_one, link.first_port] }]
+                  - decl: [b_end, AssetEndpoint, { call: [<.endpoint, second_one, link.second_port] }]
+                  - if: [{ eq: [{ call: [<.asset_placement.can_connect_in, book, a_end, b_end] }, false] }, true]
+                    then: [{ return: false }]
+                  - call: [used.push, a_key]
+                  - call: [used.push, b_key]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: paint
+          args: [[grid, list<i32>], [width, i32], [one, AssetLayoutInstance], [asset, AssetPlacementVersion]]
+          body:
+            - decl: [layer, i32, 0]
+            - while:
+                condition: { lt: [layer, asset.masks.len] }
+                body:
+                  - decl: [mask, AssetPlacementMask, { at: [asset.masks, layer] }]
+                  - decl: [cell_y, i32, 0]
+                  - while:
+                      condition: { lt: [cell_y, asset.footprint_height] }
+                      body:
+                        - decl: [row, string, { at: [mask.cells, cell_y] }]
+                        - decl: [cell_x, i32, 0]
+                        - while:
+                            condition: { lt: [cell_x, asset.footprint_width] }
+                            body:
+                              - if: [{ eq: [{ call: [row.substr, cell_x, 1] }, "S"] }, true]
+                                then:
+                                  - decl: [pos, i32, { +: [{ "*": [{ +: [cell_y, one.pose.anchor_y] }, width] }, { +: [cell_x, one.pose.anchor_x] }] }]
+                                  - idx: [grid, pos, 1]
+                              - set: [cell_x, { +: [cell_x, 1] }]
+                        - set: [cell_y, { +: [cell_y, 1] }]
+                  - set: [layer, { +: [layer, 1] }]
+
+      - def:
+          name: solid_raster
+          access: public
+          args: [[layout, AssetLayout]]
+          return: list<i32>
+          body:
+            - decl: [empty, list<i32>]
+            - if: [{ or: [{ eq: [<.asset_placement, null] }, { le: [layout.width, 0] }, { gt: [layout.width, 128] }, { le: [layout.height, 0] }, { gt: [layout.height, 128] }, { gt: [layout.instances.len, 64] }, { gt: [layout.links.len, 128] }] }, true]
+              then: [{ return: empty }]
+            - decl: [book, AssetPlacementBook, { call: [<.asset_placement.load] }]
+            - if: [{ neq: [book.version, 1] }, true]
+              then: [{ return: empty }]
+            - decl: [grid, list<i32>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { "*": [layout.width, layout.height] }] }
+                body:
+                  - call: [grid.push, 0]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [ids, list<string>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, layout.instances.len] }
+                body:
+                  - decl: [one, AssetLayoutInstance, { at: [layout.instances, idx] }]
+                  - decl: [asset, AssetPlacementVersion, { call: [<.asset_placement.lookup, book, one.version_id] }]
+                  - if: [{ or: [{ eq: [one.instance_id.len, 0] }, { gt: [one.instance_id.len, 128] }, { ge: [{ call: [ids.index_of, one.instance_id] }, 0] }, { eq: [asset.version_id.len, 0] }, { neq: [one.pose.elevation, 0] }, { lt: [one.pose.anchor_x, 0] }, { lt: [one.pose.anchor_y, 0] }, { gt: [one.pose.anchor_x, { -: [layout.width, asset.footprint_width] }] }, { gt: [one.pose.anchor_y, { -: [layout.height, asset.footprint_height] }] }] }, true]
+                    then: [{ return: empty }]
+                  - decl: [prior, i32, 0]
+                  - while:
+                      condition: { lt: [prior, idx] }
+                      body:
+                        - decl: [other, AssetLayoutInstance, { at: [layout.instances, prior] }]
+                        - if: [{ eq: [{ call: [<.asset_placement.can_place_in, book, one.version_id, one.pose, other.version_id, other.pose] }, false] }, true]
+                          then: [{ return: empty }]
+                        - set: [prior, { +: [prior, 1] }]
+                  - call: [ids.push, one.instance_id]
+                  - call: [<.paint, grid, layout.width, one, asset]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [{ call: [<.links_valid, book, layout, ids] }, false] }, true]
+              then: [{ return: empty }]
+            - return: grid

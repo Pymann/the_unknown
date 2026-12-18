@@ -1,0 +1,398 @@
+- import: "src/server/store/data_store.aiml"
+
+- import: "src/shared/assets/asset_placement_models.aiml"
+
+- class:
+    name: AssetPlacementCatalog
+    members:
+      - [data, ref<DataStore>, null, { access: public }]
+    methods:
+      - def:
+          name: load
+          access: public
+          return: AssetPlacementBook
+          static_off: [str_cmp]
+          body:
+            - decl: [book, AssetPlacementBook]
+            - if: [{ eq: [<.data, null] }, true]
+              then: [{ return: book }]
+            - decl: [backend, string, { call: [<.data.label] }]
+            - if: [{ and: [{ neq: [backend, "memory"] }, { neq: [backend, "device"] }] }, true]
+              then: [{ return: book }]
+            - decl: [raw, string, { call: [<.data.read, "asset_placement_catalog", "v1"] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then:
+                - set: [book.version, 1]
+                - return: book
+            - if: [{ gt: [raw.len, 4000000] }, true]
+              then: [{ return: book }]
+            - set: [book, { call: [sys.deserialize, raw, "AssetPlacementBook"] }]
+            - if: [{ or: [{ gt: [book.versions.len, 256] }, { gt: [book.joins.len, 1024] }, { gt: [book.covers.len, 1024] }] }, true]
+              then: [{ set: [book.version, 0] }]
+            - return: book
+
+      - def:
+          name: lookup
+          access: public
+          args: [[book, ref<AssetPlacementBook>], [version_id, string]]
+          return: AssetPlacementVersion
+          body:
+            - decl: [empty, AssetPlacementVersion]
+            - if: [{ neq: [book.version, 1] }, true]
+              then: [{ return: empty }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.versions.len] }
+                body:
+                  - decl: [asset, AssetPlacementVersion, { call: [sys.deserialize, { at: [book.versions, idx] }, "AssetPlacementVersion"] }]
+                  - if: [{ eq: [asset.version_id, version_id] }, true]
+                    then: [{ return: asset }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: empty
+
+      - def:
+          name: get
+          access: public
+          args: [[version_id, string]]
+          return: AssetPlacementVersion
+          body:
+            - decl: [book, AssetPlacementBook, { call: [<.load] }]
+            - return: { call: [<.lookup, book, version_id] }
+
+      - def:
+          name: port_get
+          args: [[asset, ref<AssetPlacementVersion>], [port_id, string]]
+          return: AssetPort
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, asset.ports.len] }
+                body:
+                  - decl: [one, AssetPort, { at: [asset.ports, idx] }]
+                  - if: [{ eq: [one.port_id, port_id] }, true]
+                    then: [{ return: one }]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [empty, AssetPort]
+            - return: empty
+
+      - def:
+          name: boundary
+          args: [[asset, ref<AssetPlacementVersion>], [one, AssetPort]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [one.port_id.len, 0] }, { gt: [one.port_id.len, 64] }, { lt: [one.cell_x, 0] }, { lt: [one.cell_y, 0] }, { ge: [one.cell_x, asset.footprint_width] }, { ge: [one.cell_y, asset.footprint_height] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [one.direction, AssetDirection.north] }, true]
+              then: [{ return: { eq: [one.cell_y, 0] } }]
+            - if: [{ eq: [one.direction, AssetDirection.south] }, true]
+              then: [{ return: { eq: [one.cell_y, { -: [asset.footprint_height, 1] }] } }]
+            - if: [{ eq: [one.direction, AssetDirection.west] }, true]
+              then: [{ return: { eq: [one.cell_x, 0] } }]
+            - if: [{ eq: [one.direction, AssetDirection.east] }, true]
+              then: [{ return: { eq: [one.cell_x, { -: [asset.footprint_width, 1] }] } }]
+            - return: false
+
+      - def:
+          name: valid
+          args: [[asset, ref<AssetPlacementVersion>]]
+          return: bool
+          static_off: [str_cmp]
+          body:
+            - if: [{ or: [{ eq: [asset.version_id.len, 0] }, { gt: [asset.version_id.len, 128] }, { eq: [asset.asset_ref.len, 0] }, { gt: [asset.asset_ref.len, 512] }, { eq: [asset.kind.len, 0] }, { gt: [asset.kind.len, 64] }, { eq: [asset.style.len, 0] }, { gt: [asset.style.len, 64] }, { le: [asset.pixel_width, 0] }, { gt: [asset.pixel_width, 8192] }, { le: [asset.pixel_height, 0] }, { gt: [asset.pixel_height, 8192] }, { le: [asset.footprint_width, 0] }, { gt: [asset.footprint_width, 32] }, { le: [asset.footprint_height, 0] }, { gt: [asset.footprint_height, 32] }, { eq: [asset.masks.len, 0] }, { gt: [asset.masks.len, 17] }, { gt: [asset.ports.len, 64] }, { gt: [asset.tags.len, 64] }] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - decl: [levels, list<i32>]
+            - decl: [occupied, bool, false]
+            - while:
+                condition: { lt: [idx, asset.masks.len] }
+                body:
+                  - decl: [mask, AssetPlacementMask, { at: [asset.masks, idx] }]
+                  - if: [{ or: [{ lt: [mask.draw_z, -8] }, { gt: [mask.draw_z, 8] }, { eq: [{ call: [levels.contains, mask.draw_z] }, 1] }, { neq: [mask.cells.len, asset.footprint_height] }] }, true]
+                    then: [{ return: false }]
+                  - call: [levels.push, mask.draw_z]
+                  - decl: [row_idx, i32, 0]
+                  - while:
+                      condition: { lt: [row_idx, mask.cells.len] }
+                      body:
+                        - decl: [row, string, { at: [mask.cells, row_idx] }]
+                        - if: [{ neq: [row.len, asset.footprint_width] }, true]
+                          then: [{ return: false }]
+                        - decl: [col, i32, 0]
+                        - while:
+                            condition: { lt: [col, row.len] }
+                            body:
+                              - decl: [cell, string, { call: [row.substr, col, 1] }]
+                              - if: [{ and: [{ neq: [cell, "."] }, { neq: [cell, "S"] }, { neq: [cell, "V"] }] }, true]
+                                then: [{ return: false }]
+                              - if: [{ neq: [cell, "."] }, true]
+                                then: [{ set: [occupied, true] }]
+                              - set: [col, { +: [col, 1] }]
+                        - set: [row_idx, { +: [row_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ eq: [occupied, false] }, true]
+              then: [{ return: false }]
+            - decl: [seen, list<string>]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, asset.ports.len] }
+                body:
+                  - decl: [one, AssetPort, { at: [asset.ports, idx] }]
+                  - if: [{ or: [{ eq: [{ call: [<.boundary, asset, one] }, false] }, { eq: [{ call: [seen.contains, one.port_id] }, 1] }] }, true]
+                    then: [{ return: false }]
+                  - call: [seen.push, one.port_id]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, asset.tags.len] }
+                body:
+                  - decl: [tag, string, { at: [asset.tags, idx] }]
+                  - if: [{ or: [{ eq: [tag.len, 0] }, { gt: [tag.len, 64] }] }, true]
+                    then: [{ return: false }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: true
+
+      - def:
+          name: opposite
+          args: [[first, AssetDirection], [second, AssetDirection]]
+          return: bool
+          body:
+            - return: { or: [{ and: [{ eq: [first, AssetDirection.north] }, { eq: [second, AssetDirection.south] }] }, { and: [{ eq: [first, AssetDirection.south] }, { eq: [second, AssetDirection.north] }] }, { and: [{ eq: [first, AssetDirection.east] }, { eq: [second, AssetDirection.west] }] }, { and: [{ eq: [first, AssetDirection.west] }, { eq: [second, AssetDirection.east] }] }] }
+
+      - def:
+          name: cover_has
+          args: [[book, ref<AssetPlacementBook>], [upper, string], [lower, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.covers.len] }
+                body:
+                  - decl: [entry, AssetCover, { call: [sys.deserialize, { at: [book.covers, idx] }, "AssetCover"] }]
+                  - if: [{ and: [{ eq: [entry.upper_version, upper] }, { eq: [entry.lower_version, lower] }] }, true]
+                    then: [{ return: true }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      - def:
+          name: join_has
+          args: [[book, ref<AssetPlacementBook>], [a_version, string], [a_port, string], [b_version, string], [b_port, string]]
+          return: bool
+          body:
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.joins.len] }
+                body:
+                  - decl: [entry, AssetJoin, { call: [sys.deserialize, { at: [book.joins, idx] }, "AssetJoin"] }]
+                  - if: [{ or: [{ and: [{ eq: [entry.first_version, a_version] }, { eq: [entry.first_port, a_port] }, { eq: [entry.second_version, b_version] }, { eq: [entry.second_port, b_port] }] }, { and: [{ eq: [entry.first_version, b_version] }, { eq: [entry.first_port, b_port] }, { eq: [entry.second_version, a_version] }, { eq: [entry.second_port, a_port] }] }] }, true]
+                    then: [{ return: true }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: false
+
+      - def:
+          name: register_batch
+          access: public
+          args: [[batch, AssetPlacementBatch]]
+          return: bool
+          body:
+            - decl: [book, AssetPlacementBook, { call: [<.load] }]
+            - if: [{ or: [{ neq: [book.version, 1] }, { gt: [batch.versions.len, 256] }, { gt: [batch.covers.len, 1024] }, { gt: [batch.joins.len, 1024] }] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, batch.versions.len] }
+                body:
+                  - decl: [asset, AssetPlacementVersion, { at: [batch.versions, idx] }]
+                  - if: [{ eq: [{ call: [<.valid, asset] }, false] }, true]
+                    then: [{ return: false }]
+                  - decl: [known, AssetPlacementVersion, { call: [<.lookup, book, asset.version_id] }]
+                  - decl: [encoded, string, { call: [sys.serialize, asset] }]
+                  - if: [{ gt: [known.version_id.len, 0] }, true]
+                    then:
+                      - decl: [prior, string, { call: [sys.serialize, known] }]
+                      - if: [{ neq: [prior, encoded] }, true]
+                        then: [{ return: false }]
+                    else:
+                      - call: [book.versions.push, encoded]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, batch.covers.len] }
+                body:
+                  - decl: [edge, AssetCover, { at: [batch.covers, idx] }]
+                  - decl: [upper, AssetPlacementVersion, { call: [<.lookup, book, edge.upper_version] }]
+                  - decl: [lower, AssetPlacementVersion, { call: [<.lookup, book, edge.lower_version] }]
+                  - if: [{ or: [{ eq: [upper.version_id.len, 0] }, { eq: [lower.version_id.len, 0] }] }, true]
+                    then: [{ return: false }]
+                  - if: [{ eq: [{ call: [<.cover_has, book, edge.upper_version, edge.lower_version] }, false] }, true]
+                    then: [{ call: [book.covers.push, { call: [sys.serialize, edge] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, batch.joins.len] }
+                body:
+                  - decl: [edge, AssetJoin, { at: [batch.joins, idx] }]
+                  - decl: [first, AssetPlacementVersion, { call: [<.lookup, book, edge.first_version] }]
+                  - decl: [second, AssetPlacementVersion, { call: [<.lookup, book, edge.second_version] }]
+                  - decl: [first_port, AssetPort, { call: [<.port_get, first, edge.first_port] }]
+                  - decl: [second_port, AssetPort, { call: [<.port_get, second, edge.second_port] }]
+                  - if: [{ or: [{ eq: [first_port.port_id.len, 0] }, { eq: [second_port.port_id.len, 0] }, { eq: [{ call: [<.opposite, first_port.direction, second_port.direction] }, false] }] }, true]
+                    then: [{ return: false }]
+                  - if: [{ eq: [{ call: [<.join_has, book, edge.first_version, edge.first_port, edge.second_version, edge.second_port] }, false] }, true]
+                    then: [{ call: [book.joins.push, { call: [sys.serialize, edge] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ or: [{ gt: [book.versions.len, 256] }, { gt: [book.covers.len, 1024] }, { gt: [book.joins.len, 1024] }] }, true]
+              then: [{ return: false }]
+            - decl: [raw, string, { call: [sys.serialize, book] }]
+            - if: [{ gt: [raw.len, 4000000] }, true]
+              then: [{ return: false }]
+            - call: [<.data.write, "asset_placement_catalog", "v1", raw]
+            - decl: [saved, string, { call: [<.data.read, "asset_placement_catalog", "v1"] }]
+            - return: { eq: [saved, raw] }
+
+      - def:
+          name: resolve
+          access: public
+          args: [[kind, string], [style, string], [tags, list<string>]]
+          return: string
+          body:
+            - decl: [book, AssetPlacementBook, { call: [<.load] }]
+            - if: [{ neq: [book.version, 1] }, true]
+              then: [{ return: "" }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, book.versions.len] }
+                body:
+                  - decl: [asset, AssetPlacementVersion, { call: [sys.deserialize, { at: [book.versions, idx] }, "AssetPlacementVersion"] }]
+                  - if: [{ and: [{ eq: [asset.kind, kind] }, { eq: [asset.style, style] }] }, true]
+                    then:
+                      - decl: [fits, bool, true]
+                      - decl: [pos, i32, 0]
+                      - while:
+                          condition: { and: [fits, { lt: [pos, tags.len] }] }
+                          body:
+                            - if: [{ eq: [{ call: [asset.tags.contains, { at: [tags, pos] }] }, 0] }, true]
+                              then: [{ set: [fits, false] }]
+                            - set: [pos, { +: [pos, 1] }]
+                      - if: [{ eq: [fits, true] }, true]
+                        then: [{ return: asset.version_id }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""
+
+      - def:
+          name: pose_valid
+          args: [[pose, AssetPose]]
+          return: bool
+          body:
+            - return: { and: [{ eq: [pose.elevation, 0] }, { ge: [pose.anchor_x, -1000000] }, { le: [pose.anchor_x, 1000000] }, { ge: [pose.anchor_y, -1000000] }, { le: [pose.anchor_y, 1000000] }] }
+
+      # Positive = first draws over second, negative = second over first.
+      - def:
+          name: depth
+          args: [[first, AssetPose], [first_z, i32], [second, AssetPose], [second_z, i32]]
+          return: i32
+          body:
+            - if: [{ neq: [first_z, second_z] }, true]
+              then: [{ return: { -: [first_z, second_z] } }]
+            - if: [{ neq: [first.anchor_y, second.anchor_y] }, true]
+              then: [{ return: { -: [first.anchor_y, second.anchor_y] } }]
+            - return: { -: [first.anchor_x, second.anchor_x] }
+
+      - def:
+          name: can_place
+          access: public
+          args: [[first_id, string], [first_pose, AssetPose], [second_id, string], [second_pose, AssetPose]]
+          return: bool
+          body:
+            - decl: [book, AssetPlacementBook, { call: [<.load] }]
+            - return: { call: [<.can_place_in, book, first_id, first_pose, second_id, second_pose] }
+
+      - def:
+          name: can_place_in
+          access: public
+          args: [[book, ref<AssetPlacementBook>], [first_id, string], [first_pose, AssetPose], [second_id, string], [second_pose, AssetPose]]
+          return: bool
+          static_off: [str_cmp]
+          body:
+            - if: [{ or: [{ eq: [{ call: [<.pose_valid, first_pose] }, false] }, { eq: [{ call: [<.pose_valid, second_pose] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [first, AssetPlacementVersion, { call: [<.lookup, book, first_id] }]
+            - decl: [second, AssetPlacementVersion, { call: [<.lookup, book, second_id] }]
+            - if: [{ or: [{ eq: [first.version_id.len, 0] }, { eq: [second.version_id.len, 0] }] }, true]
+              then: [{ return: false }]
+            - decl: [start_x, i32, { call: [math.max, first_pose.anchor_x, second_pose.anchor_x] }]
+            - decl: [start_y, i32, { call: [math.max, first_pose.anchor_y, second_pose.anchor_y] }]
+            - decl: [end_x, i32, { call: [math.min, { +: [first_pose.anchor_x, first.footprint_width] }, { +: [second_pose.anchor_x, second.footprint_width] }] }]
+            - decl: [end_y, i32, { call: [math.min, { +: [first_pose.anchor_y, first.footprint_height] }, { +: [second_pose.anchor_y, second.footprint_height] }] }]
+            - if: [{ or: [{ ge: [start_x, end_x] }, { ge: [start_y, end_y] }] }, true]
+              then: [{ return: true }]
+            - decl: [first_cover, bool, { call: [<.cover_has, book, first_id, second_id] }]
+            - decl: [second_cover, bool, { call: [<.cover_has, book, second_id, first_id] }]
+            - decl: [first_idx, i32, 0]
+            - while:
+                condition: { lt: [first_idx, first.masks.len] }
+                body:
+                  - decl: [first_mask, AssetPlacementMask, { at: [first.masks, first_idx] }]
+                  - decl: [second_idx, i32, 0]
+                  - while:
+                      condition: { lt: [second_idx, second.masks.len] }
+                      body:
+                        - decl: [second_mask, AssetPlacementMask, { at: [second.masks, second_idx] }]
+                        - decl: [depth, i32, { call: [<.depth, first_pose, first_mask.draw_z, second_pose, second_mask.draw_z] }]
+                        - decl: [pos_y, i32, start_y]
+                        - while:
+                            condition: { lt: [pos_y, end_y] }
+                            body:
+                              - decl: [first_row, string, { at: [first_mask.cells, { -: [pos_y, first_pose.anchor_y] }] }]
+                              - decl: [second_row, string, { at: [second_mask.cells, { -: [pos_y, second_pose.anchor_y] }] }]
+                              - decl: [pos_x, i32, start_x]
+                              - while:
+                                  condition: { lt: [pos_x, end_x] }
+                                  body:
+                                    - decl: [a_cell, string, { call: [first_row.substr, { -: [pos_x, first_pose.anchor_x] }, 1] }]
+                                    - decl: [b_cell, string, { call: [second_row.substr, { -: [pos_x, second_pose.anchor_x] }, 1] }]
+                                    - if: [{ and: [{ neq: [a_cell, "."] }, { neq: [b_cell, "."] }] }, true]
+                                      then:
+                                        - if: [{ or: [{ and: [{ eq: [a_cell, "S"] }, { eq: [b_cell, "S"] }] }, { eq: [depth, 0] }, { and: [{ gt: [depth, 0] }, { eq: [first_cover, false] }] }, { and: [{ lt: [depth, 0] }, { eq: [second_cover, false] }] }] }, true]
+                                          then: [{ return: false }]
+                                    - set: [pos_x, { +: [pos_x, 1] }]
+                              - set: [pos_y, { +: [pos_y, 1] }]
+                        - set: [second_idx, { +: [second_idx, 1] }]
+                  - set: [first_idx, { +: [first_idx, 1] }]
+            - return: true
+
+      - def:
+          name: can_connect
+          access: public
+          args: [[a_end, AssetEndpoint], [b_end, AssetEndpoint]]
+          return: bool
+          body:
+            - decl: [book, AssetPlacementBook, { call: [<.load] }]
+            - return: { call: [<.can_connect_in, book, a_end, b_end] }
+
+      - def:
+          name: can_connect_in
+          access: public
+          args: [[book, ref<AssetPlacementBook>], [a_end, AssetEndpoint], [b_end, AssetEndpoint]]
+          return: bool
+          body:
+            - if: [{ eq: [{ call: [<.can_place_in, book, a_end.version_id, a_end.pose, b_end.version_id, b_end.pose] }, false] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.join_has, book, a_end.version_id, a_end.port_id, b_end.version_id, b_end.port_id] }, false] }, true]
+              then: [{ return: false }]
+            - decl: [first, AssetPlacementVersion, { call: [<.lookup, book, a_end.version_id] }]
+            - decl: [second, AssetPlacementVersion, { call: [<.lookup, book, b_end.version_id] }]
+            - decl: [a_port, AssetPort, { call: [<.port_get, first, a_end.port_id] }]
+            - decl: [b_port, AssetPort, { call: [<.port_get, second, b_end.port_id] }]
+            - if: [{ or: [{ eq: [a_port.port_id.len, 0] }, { eq: [b_port.port_id.len, 0] }, { eq: [{ call: [<.opposite, a_port.direction, b_port.direction] }, false] }] }, true]
+              then: [{ return: false }]
+            - decl: [want_x, i32, { +: [a_end.pose.anchor_x, a_port.cell_x] }]
+            - decl: [want_y, i32, { +: [a_end.pose.anchor_y, a_port.cell_y] }]
+            - if: [{ eq: [a_port.direction, AssetDirection.north] }, true]
+              then: [{ set: [want_y, { -: [want_y, 1] }] }]
+            - if: [{ eq: [a_port.direction, AssetDirection.south] }, true]
+              then: [{ set: [want_y, { +: [want_y, 1] }] }]
+            - if: [{ eq: [a_port.direction, AssetDirection.west] }, true]
+              then: [{ set: [want_x, { -: [want_x, 1] }] }]
+            - if: [{ eq: [a_port.direction, AssetDirection.east] }, true]
+              then: [{ set: [want_x, { +: [want_x, 1] }] }]
+            - return: { and: [{ eq: [want_x, { +: [b_end.pose.anchor_x, b_port.cell_x] }] }, { eq: [want_y, { +: [b_end.pose.anchor_y, b_port.cell_y] }] }] }

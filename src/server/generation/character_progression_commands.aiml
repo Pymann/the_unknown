@@ -1,0 +1,135 @@
+- import: "src/server/store/character_progression_store.aiml"
+- import: "src/shared/skill/combat_evolution_rules.aiml"
+- import: "src/shared/world/movement_gate.aiml"
+
+# Trusted server-loop commands; not an RPC surface.
+- class:
+    name: CharacterProgressionCommands
+    members:
+      - [progression, ref<CharacterProgressionStore>, null, { access: public }]
+      - [combat_evolution, ref<CombatEvolutionRules>, null, { access: public }]
+      - [training, ref<TrainingRules>, null, { access: public }]
+    methods:
+      - def:
+          name: load_expected
+          args: [[character_id, string], [revision, i32]]
+          return: CharacterProgression
+          body:
+            - decl: [empty, CharacterProgression]
+            - if: [{ or: [{ eq: [<.progression, null] }, { lt: [revision, 0] }] }, true]
+              then: [{ return: empty }]
+            - decl: [draft, CharacterProgression, { call: [<.progression.load, character_id] }]
+            - if: [{ neq: [draft.revision, revision] }, true]
+              then: [{ return: empty }]
+            - return: draft
+
+      - def:
+          name: learn_combat
+          access: public
+          args: [[character_id, string], [revision, i32], [proposal, CombatEvolutionProposal]]
+          return: bool
+          body:
+            - decl: [draft, CharacterProgression, { call: [<.load_expected, character_id, revision] }]
+            - if: [{ or: [{ eq: [draft.character_id.len, 0] }, { eq: [<.combat_evolution, null] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.combat_evolution.learn, draft.combat, proposal] }, false] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: record_combat_uses
+          access: public
+          args: [[character_id, string], [revision, i32], [skill_id, string], [count, i32]]
+          return: bool
+          body:
+            - decl: [draft, CharacterProgression, { call: [<.load_expected, character_id, revision] }]
+            - if: [{ or: [{ eq: [draft.character_id.len, 0] }, { eq: [<.combat_evolution, null] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.combat_evolution.record_uses, draft.combat, skill_id, count] }, false] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: evolve_combat
+          access: public
+          args: [[character_id, string], [revision, i32], [skill_id, string], [proposal, CombatEvolutionProposal]]
+          return: bool
+          body:
+            - decl: [draft, CharacterProgression, { call: [<.load_expected, character_id, revision] }]
+            - if: [{ or: [{ eq: [draft.character_id.len, 0] }, { eq: [<.combat_evolution, null] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.combat_evolution.evolve, draft.combat, skill_id, proposal] }, false] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: set_ultimate
+          access: public
+          args: [[character_id, string], [revision, i32], [skill_id, string], [enabled, bool]]
+          return: bool
+          body:
+            - decl: [draft, CharacterProgression, { call: [<.load_expected, character_id, revision] }]
+            - if: [{ or: [{ eq: [draft.character_id.len, 0] }, { eq: [<.combat_evolution, null] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.combat_evolution.set_ultimate, draft.combat, skill_id, enabled] }, false] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: forget_combat
+          access: public
+          args: [[character_id, string], [revision, i32], [skill_id, string]]
+          return: bool
+          body:
+            - decl: [draft, CharacterProgression, { call: [<.load_expected, character_id, revision] }]
+            - if: [{ or: [{ eq: [draft.character_id.len, 0] }, { eq: [<.combat_evolution, null] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.combat_evolution.forget, draft.combat, skill_id] }, false] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: learn_training
+          access: public
+          args: [[character_id, string], [revision, i32], [policy, TrainingPolicy]]
+          return: bool
+          body:
+            - decl: [draft, CharacterProgression, { call: [<.load_expected, character_id, revision] }]
+            - if: [{ or: [{ eq: [draft.character_id.len, 0] }, { eq: [<.training, null] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.training.learn, draft.training, policy] }, false] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: record_training
+          access: public
+          args: [[character_id, string], [revision, i32], [skill_id, string], [event, TrainingEvent]]
+          return: bool
+          body:
+            - decl: [draft, CharacterProgression, { call: [<.load_expected, character_id, revision] }]
+            - if: [{ or: [{ eq: [draft.character_id.len, 0] }, { eq: [<.training, null] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [{ call: [<.training.record, draft.training, skill_id, event] }, false] }, true]
+              then: [{ return: false }]
+            - return: { call: [<.progression.commit, draft] }
+
+      - def:
+          name: movement_profile
+          access: public
+          args: [[character_id, string]]
+          return: MovementProfile
+          body:
+            - decl: [profile, MovementProfile]
+            - if: [{ or: [{ eq: [<.progression, null] }, { eq: [<.training, null] }] }, true]
+              then: [{ return: profile }]
+            - decl: [snapshot, CharacterProgression, { call: [<.progression.load, character_id] }]
+            - if: [{ eq: [snapshot.character_id.len, 0] }, true]
+              then: [{ return: profile }]
+            - decl: [swim, TrainingTrack, { call: [<.training.get, snapshot.training, "swimming"] }]
+            - if: [{ and: [{ gt: [swim.policy.skill_id.len, 0] }, { eq: [swim.policy.kind, TrainingKind.mechanic] }] }, true]
+              then: [{ set: [profile.swimming_rank, { call: [<.training.rank, swim] }] }]
+            - decl: [climb, TrainingTrack, { call: [<.training.get, snapshot.training, "climbing"] }]
+            - if: [{ and: [{ gt: [climb.policy.skill_id.len, 0] }, { eq: [climb.policy.kind, TrainingKind.mechanic] }] }, true]
+              then: [{ set: [profile.climbing_rank, { call: [<.training.rank, climb] }] }]
+            - return: profile

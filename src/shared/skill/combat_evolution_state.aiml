@@ -1,0 +1,26 @@
+- import: "src/shared/skill/skill.aiml"
+
+- model:
+    name: CombatEvolutionProposal
+    fields:
+      - [skill, Skill]
+      - [material, string]
+      - [delivery, string]
+      - [expected_stage, i32]
+      - [visual_ref, string]
+
+- model:
+    name: CombatEvolutionTrack
+    fields:
+      - [skill_id, string]
+      - [material, string]
+      - [delivery, string]
+      - [uses, i32]
+      - [ultimate, bool]
+      # Index 0 is the learned base; index 1..6 is the committed evolution.
+      - [versions, list<string>]
+
+- model:
+    name: CombatEvolutionBook
+    fields:
+      - [rows, list<string>]

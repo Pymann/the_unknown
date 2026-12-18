@@ -1,0 +1,32 @@
+- import: "src/shared/api/text_provider_choice.aiml"
+- import: "src/shared/story/quest.aiml"
+
+- enum:
+    name: EpisodeState
+    values: [unknown, unavailable, running, offered, rejected, busy, reserved, conflict, interrupted, storage_error, accepted]
+
+- model:
+    name: EpisodeSubmitReq
+    fields:
+      - [character_id, string]
+      - [request_id, string]
+      - [zone_id, string]
+      - [npc_id, string]
+      - [api_key, string]
+      - [provider, TextProviderKind]
+      - [provider_model, string]
+
+- model:
+    name: EpisodePollReq
+    fields:
+      - [character_id, string]
+      - [request_id, string]
+
+- model:
+    name: EpisodeStatus
+    fields:
+      - [request_id, string]
+      - [state, EpisodeState]
+      - [quest, Quest]
+      - [notice, string]
+

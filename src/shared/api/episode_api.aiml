@@ -1,0 +1,9 @@
+- import: "src/shared/api/episode_models.aiml"
+
+# Additive local interface: legacy GameApi implementers need no changes.
+- interface:
+    name: EpisodeApi
+    methods:
+      - [episode_submit, [[req, EpisodeSubmitReq]], EpisodeStatus]
+      - [episode_poll, [[req, EpisodePollReq]], EpisodeStatus]
+      - [episode_accept, [[req, EpisodePollReq]], EpisodeStatus]

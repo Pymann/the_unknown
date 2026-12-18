@@ -1,0 +1,62 @@
+- import: "src/server/store/character_repository.aiml"
+- import: "src/shared/skill/combat_evolution_state.aiml"
+- import: "src/shared/craft/training_rules.aiml"
+
+- model:
+    name: CharacterProgression
+    fields:
+      - [character_id, string]
+      - [revision, i32]
+      - [combat, CombatEvolutionBook]
+      - [training, TrainingBook]
+
+- class:
+    name: CharacterProgressionStore
+    members:
+      - [data, ref<DataStore>, null, { access: public }]
+      - [characters, ref<CharacterRepository>, null, { access: public }]
+    methods:
+      - def:
+          name: load
+          access: public
+          args: [[character_id, string]]
+          return: CharacterProgression
+          static_off: [str_cmp]
+          body:
+            - decl: [empty, CharacterProgression]
+            - if: [{ or: [{ eq: [<.data, null] }, { eq: [<.characters, null] }, { eq: [character_id.len, 0] }, { gt: [character_id.len, 128] }] }, true]
+              then: [{ return: empty }]
+            - decl: [backend, string, { call: [<.data.label] }]
+            - if: [{ and: [{ neq: [backend, "memory"] }, { neq: [backend, "device"] }] }, true]
+              then: [{ return: empty }]
+            - decl: [state, SaveState, { call: [<.characters.state_read, character_id] }]
+            - if: [{ eq: [state.name.len, 0] }, true]
+              then: [{ return: empty }]
+            - decl: [raw, string, { call: [<.data.read, "character_progression", character_id] }]
+            - if: [{ eq: [raw.len, 0] }, true]
+              then:
+                - set: [empty.character_id, "${character_id}"]
+                - return: empty
+            - if: [{ gt: [raw.len, 4000000] }, true]
+              then: [{ return: empty }]
+            - decl: [snapshot, CharacterProgression, { call: [sys.deserialize, raw, "CharacterProgression"] }]
+            - if: [{ or: [{ neq: [snapshot.character_id, character_id] }, { le: [snapshot.revision, 0] }, { gt: [snapshot.combat.rows.len, 25] }] }, true]
+              then: [{ return: empty }]
+            - return: snapshot
+
+      - def:
+          name: commit
+          access: public
+          args: [[draft, CharacterProgression]]
+          return: bool
+          body:
+            - decl: [current, CharacterProgression, { call: [<.load, draft.character_id] }]
+            - if: [{ or: [{ eq: [current.character_id.len, 0] }, { neq: [current.revision, draft.revision] }, { ge: [draft.revision, 2147483647] }, { gt: [draft.combat.rows.len, 25] }] }, true]
+              then: [{ return: false }]
+            - set: [draft.revision, { +: [draft.revision, 1] }]
+            - decl: [raw, string, { call: [sys.serialize, draft] }]
+            - if: [{ or: [{ eq: [raw.len, 0] }, { gt: [raw.len, 4000000] }] }, true]
+              then: [{ return: false }]
+            - call: [<.data.write, "character_progression", draft.character_id, raw]
+            - decl: [saved, string, { call: [<.data.read, "character_progression", draft.character_id] }]
+            - return: { eq: [saved, raw] }

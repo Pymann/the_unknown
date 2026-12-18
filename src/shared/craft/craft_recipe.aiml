@@ -1,0 +1,24 @@
+- import: "src/shared/craft/craft_definition.aiml"
+
+- model:
+    name: CraftOutputSpec
+    fields:
+      - [definition_id, string]
+      - [name, string]
+      - [quality, i32]
+      - [count, i32]
+
+- model:
+    name: CraftRecipe
+    fields:
+      - [recipe_id, string]
+      - [skill_id, string]
+      - [inputs, list<CraftComponent>]
+      - [outputs, list<CraftOutputSpec>]
+
+- model:
+    name: CraftSkillSpec
+    fields:
+      - [skill_id, string]
+      - [rank, i32]
+      - [guaranteed_tags, list<string>]

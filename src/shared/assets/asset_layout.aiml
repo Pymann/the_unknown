@@ -1,0 +1,24 @@
+- import: "src/shared/assets/asset_placement_models.aiml"
+
+- model:
+    name: AssetLayoutInstance
+    fields:
+      - [instance_id, string]
+      - [version_id, string]
+      - [pose, AssetPose]
+
+- model:
+    name: AssetLayoutLink
+    fields:
+      - [first_instance, string]
+      - [first_port, string]
+      - [second_instance, string]
+      - [second_port, string]
+
+- model:
+    name: AssetLayout
+    fields:
+      - [width, i32]
+      - [height, i32]
+      - [instances, list<AssetLayoutInstance>]
+      - [links, list<AssetLayoutLink>]

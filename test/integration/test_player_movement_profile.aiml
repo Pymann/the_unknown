@@ -1,0 +1,93 @@
+- import: "src/client/world/game_storage.aiml"
+- import: "src/client/world/world_scene.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [link, ptr<ServerLink>, { new: ServerLink }]
+      - call: [link.open, "memory"]
+      - decl: [save, SaveState]
+      - set: [save.name, "Swimmer"]
+      - call: [link.server.characters.state_write, "swimmer", save]
+      - set: [save.name, "Walker"]
+      - call: [link.server.characters.state_write, "walker", save]
+      - decl: [policy, TrainingPolicy]
+      - set: [policy.skill_id, "swimming"]
+      - set: [policy.kind, TrainingKind.mechanic]
+      - set: [policy.application_xp, 10]
+      - set: [policy.thresholds, [10, 100]]
+      - if: [{ eq: [{ call: [link.server.progression_commands.learn_training, "swimmer", 0, policy] }, false] }, true]
+        then: [{ return: 1 }]
+      - set: [policy.kind, TrainingKind.craft]
+      - if: [{ eq: [{ call: [link.server.progression_commands.learn_training, "walker", 0, policy] }, false] }, true]
+        then: [{ return: 2 }]
+      - decl: [store, ptr<GameStorage>, { new: GameStorage }]
+      - set: [store.link, link]
+      - set: [store.prefix, "swimmer"]
+      - decl: [swimmer_save, SaveState, { call: [store.progress_read] }]
+      - if: [{ or: [{ neq: [store.movement_profile.swimming_rank, 1] }, { neq: [store.movement_profile.climbing_rank, 0] }] }, true]
+        then: [{ return: 3 }]
+      - decl: [walker_save, SaveState, { call: [store.progress_from, "walker"] }]
+      - if: [{ neq: [store.movement_profile.swimming_rank, 1] }, true]
+        then: [{ return: 4 }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - set: [scene.with_graphics, 0]
+      - set: [scene.collision, { new: MapCollision }]
+      - set: [scene.hero, { new: HeroMovement }]
+      - decl: [map, TileMap]
+      - set: [map.width, 3]
+      - set: [map.height, 3]
+      - set: [map.ground, [".~.", ".~.", ".~."]]
+      - decl: [gate, MovementGate]
+      - set: [gate.kind, MovementKind.swimming]
+      - set: [gate.minimum_rank, 2]
+      - set: [gate.column, 1]
+      - set: [gate.row, 1]
+      - call: [map.movement_gates.push, gate]
+      - set: [scene.fragment.map, map]
+      - call: [scene.map_set, map]
+      - call: [scene.movement_profile_set, store.movement_profile]
+      - call: [scene.hero.up_tile, 0, 1, "east"]
+      - decl: [step_idx, i32, 0]
+      - while:
+          condition: { lt: [step_idx, 12] }
+          body:
+            - call: [scene.step, 1.0, 0.0, 0.06]
+            - set: [step_idx, { +: [step_idx, 1] }]
+      - if: [{ neq: [{ call: [scene.hero.column] }, 0] }, true]
+        then: [{ return: 5 }]
+      - if: [{ eq: [{ call: [link.server.progression_commands.record_training, "swimmer", 1, "swimming", TrainingEvent.application] }, false] }, true]
+        then: [{ return: 6 }]
+      - set: [swimmer_save, { call: [store.progress_read] }]
+      - if: [{ neq: [store.movement_profile.swimming_rank, 2] }, true]
+        then: [{ return: 7 }]
+      - call: [scene.movement_profile_set, store.movement_profile]
+      - call: [scene.hero.up_tile, 0, 1, "east"]
+      - set: [step_idx, 0]
+      - while:
+          condition: { lt: [step_idx, 15] }
+          body:
+            - call: [scene.step, 1.0, 0.0, 0.06]
+            - set: [step_idx, { +: [step_idx, 1] }]
+      - if: [{ or: [{ neq: [{ call: [scene.hero.column] }, 2] }, { neq: [{ at: [scene.grid, 4] }, 1] }] }, true]
+        then: [{ return: 8 }]
+      - set: [store.prefix, "walker"]
+      - set: [walker_save, { call: [store.progress_read] }]
+      - if: [{ neq: [store.movement_profile.swimming_rank, 0] }, true]
+        then: [{ return: 9 }]
+      # Creature grid and legacy temporary swimming effect must not bypass rank.
+      - call: [scene.movement_profile_set, store.movement_profile]
+      - set: [scene.collision.walkable_grounds, ".=:_+~"]
+      - call: [scene.map_set, map]
+      - call: [scene.hero.up_tile, 0, 1, "east"]
+      - set: [step_idx, 0]
+      - while:
+          condition: { lt: [step_idx, 12] }
+          body:
+            - call: [scene.step, 1.0, 0.0, 0.06]
+            - set: [step_idx, { +: [step_idx, 1] }]
+      - if: [{ neq: [{ call: [scene.hero.column] }, 0] }, true]
+        then: [{ return: 10 }]
+      - print: ["player movement profile PASS"]
+      - return: 0

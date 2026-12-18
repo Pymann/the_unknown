@@ -1,0 +1,22 @@
+- model:
+    name: OpenAiFormat
+    fields:
+      - [kind, string, "", { alias: "type" }]
+      - [name, string]
+      - [strict, bool]
+      - [schema, string]
+
+- model:
+    name: OpenAiTextSettings
+    fields:
+      - [format, OpenAiFormat]
+
+- model:
+    name: OpenAiRequest
+    fields:
+      - [model, string]
+      - [instructions, string]
+      - [input, string]
+      - [max_output_tokens, i32]
+      - [store, bool]
+      - [text, OpenAiTextSettings]

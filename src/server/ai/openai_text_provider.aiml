@@ -1,0 +1,102 @@
+- import: "src/server/ai/provider_wire_rules.aiml"
+- import: "src/server/ai/openai_wire_request.aiml"
+- import: "src/server/ai/openai_wire_response.aiml"
+
+- class:
+    name: OpenAiTextProvider
+    implements: [TextProvider]
+    members:
+      - [key, string, "", { access: public }]
+      - [model, string, "", { access: public }]
+    methods:
+      - def:
+          name: endpoint
+          args: []
+          return: string
+          body:
+            - return: "https://api.openai.com/v1/responses"
+
+      - def:
+          name: header_lines
+          args: [[model, string]]
+          return: string
+          body:
+            - decl: [rules, ptr<ProviderWireRules>, { new: ProviderWireRules }]
+            - if: [{ eq: [{ call: [rules.safe_token, <.key, 512] }, false] }, true]
+              then: [{ return: "" }]
+            - return: "Authorization: Bearer ${<.key}\ncontent-type: application/json"
+
+      - def:
+          name: request
+          args: [[job, ref<ClaudeJob>]]
+          return: string
+          body:
+            - decl: [rules, ptr<ProviderWireRules>, { new: ProviderWireRules }]
+            - if: [{ or: [{ eq: [{ call: [rules.safe_token, <.model, 128] }, false] }, { eq: [job.schema_json.len, 0] }, { le: [job.max_tokens, 0] }] }, true]
+              then: [{ return: "" }]
+            - decl: [req, OpenAiRequest]
+            - set: [req.model, "${<.model}"]
+            - set: [req.instructions, { call: [rules.instructions, job] }]
+            - set: [req.input, { call: [rules.prompt, job] }]
+            - set: [req.max_output_tokens, job.max_tokens]
+            - set: [req.store, false]
+            - set: [req.text.format.kind, "json_schema"]
+            - set: [req.text.format.name, "game_output"]
+            - set: [req.text.format.strict, true]
+            - set: [req.text.format.schema, "@@SCHEMA@@"]
+            - decl: [style, JsonStyle]
+            - set: [style.bare, 1]
+            - decl: [raw, string, { call: [sys.serialize, req, style] }]
+            - return: { call: [raw.replace, '"@@SCHEMA@@"', job.schema_json] }
+
+      - def:
+          name: evaluate
+          static_off: [str_cmp]
+          args: [[status, i32], [body, string], [attempt, i32]]
+          return: ClaudeResult
+          body:
+            - decl: [rules, ptr<ProviderWireRules>, { new: ProviderWireRules }]
+            - decl: [res, ClaudeResult, { call: [rules.status, status, attempt] }]
+            - if: [{ neq: [status, 200] }, true]
+              then: [{ return: res }]
+            - decl: [reply, OpenAiResponse, { call: [sys.deserialize, body, "OpenAiResponse"] }]
+            - set: [res.usage, { call: [rules.usage, reply.usage.input_tokens, reply.usage.input_tokens_details.cached_tokens, reply.usage.output_tokens] }]
+            - set: [res.state, "error"]
+            - set: [res.notice, "No completed structured reply."]
+            - if: [{ and: [{ eq: [reply.status, "incomplete"] }, { eq: [reply.incomplete_details.reason, "max_output_tokens"] }] }, true]
+              then:
+                - set: [res.state, "cut"]
+                - return: res
+            - if: [{ eq: [reply.incomplete_details.reason, "content_filter"] }, true]
+              then:
+                - set: [res.state, "rejection"]
+                - return: res
+            - if: [{ neq: [reply.status, "completed"] }, true]
+              then: [{ return: res }]
+            - decl: [idx, i32, 0]
+            - decl: [payload, string, ""]
+            - while:
+                condition: { lt: [idx, reply.output.len] }
+                body:
+                  - decl: [item, OpenAiOutputItem, { at: [reply.output, idx] }]
+                  - if: [{ and: [{ eq: [item.kind, "message"] }, { eq: [item.role, "assistant"] }] }, true]
+                    then:
+                      - decl: [part_idx, i32, 0]
+                      - while:
+                          condition: { lt: [part_idx, item.content.len] }
+                          body:
+                            - decl: [part, OpenAiContent, { at: [item.content, part_idx] }]
+                            - if: [{ eq: [part.kind, "refusal"] }, true]
+                              then:
+                                - set: [res.state, "rejection"]
+                                - return: res
+                            - if: [{ eq: [part.kind, "output_text"] }, true]
+                              then: [{ set: [payload, "${payload}${part.text}"] }]
+                            - set: [part_idx, { +: [part_idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ gt: [payload.len, 0] }, true]
+              then:
+                - set: [res.state, "ok"]
+                - set: [res.json, "${payload}"]
+                - set: [res.notice, ""]
+            - return: res

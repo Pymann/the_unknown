@@ -21,6 +21,8 @@
       - [link,  ref<ServerLink>, null, { access: public }]
       - [facts, ref<FactBasis>,  null, { access: public }]
       - [key, string, "", { access: public }]
+      - [provider, TextProviderKind, TextProviderKind.claude, { access: public }]
+      - [provider_model, string, "", { access: public }]
       - [enabled, bool, true, { access: public }]
       # vom Server gemeldet: der Abruf-Thread lief nicht an (WASM ohne Threads)
       - [without_threads, bool, false, { access: public }]
@@ -87,6 +89,8 @@
             - decl: [copy, AiJob, job]
             - set: [req.job, copy]
             - set: [req.character_id, "${<.character_id}"]
+            - set: [req.provider, <.provider]
+            - set: [req.provider_model, "${<.provider_model}"]
             - decl: [stand, FactList]
             - set: [stand.facts, <.facts.facts]
             - decl: [sum, i32, { call: [hash.crc32, { call: [sys.serialize, stand] }] }]
@@ -161,3 +165,4 @@
           access: public
           body:
             - call: [<.link.close]
+

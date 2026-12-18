@@ -1,0 +1,172 @@
+- enum:
+    name: GenerationKind
+    values: [episode, npc_story, quest, location, monster, skill, evolution, puzzle, art, asset_metadata, canon]
+
+- enum:
+    name: GenerationState
+    values: [queued, running, staged, validated, rejected]
+
+- model:
+    name: GenerationJob
+    fields:
+      - [job_id, string]
+      - [kind, GenerationKind]
+      - [dependencies, list<string>]
+      - [text_calls, i32, 0]
+      - [art_calls, i32, 0]
+      - [state, GenerationState]
+      - [draft_ref, string, ""]
+
+- class:
+    name: GenerationPlan
+    members:
+      - [owner, string, ""]
+      - [text_left, i32, 0]
+      - [art_left, i32, 0]
+      - [ids, list<string>]
+      - [rows, list<string>]
+    methods:
+      - def:
+          name: open
+          access: public
+          args: [[owner, string], [text_cap, i32], [art_cap, i32]]
+          return: bool
+          body:
+            - if: [{ or: [{ gt: [<.owner.len, 0] }, { eq: [owner.len, 0] }, { lt: [text_cap, 0] }, { lt: [art_cap, 0] }] }, true]
+              then: [{ return: false }]
+            - set: [<.owner, "${owner}"]
+            - set: [<.text_left, text_cap]
+            - set: [<.art_left, art_cap]
+            - return: true
+
+      - def:
+          name: get
+          access: public
+          args: [[job_id, string]]
+          return: GenerationJob
+          body:
+            - decl: [idx, i32, { call: [<.ids.index_of, job_id] }]
+            - if: [{ lt: [idx, 0] }, true]
+              then:
+                - decl: [missing, GenerationJob]
+                - return: missing
+            - return: { call: [sys.deserialize, { at: [<.rows, idx] }, "GenerationJob"] }
+
+      - def:
+          name: store_job
+          args: [[job, GenerationJob]]
+          body:
+            - decl: [idx, i32, { call: [<.ids.index_of, job.job_id] }]
+            - decl: [encoded, string, { call: [sys.serialize, job] }]
+            - idx: [<.rows, idx, encoded]
+
+      - def:
+          name: add
+          access: public
+          args: [[job, GenerationJob]]
+          return: bool
+          body:
+            - if: [{ or: [{ eq: [<.owner.len, 0] }, { eq: [job.job_id.len, 0] }, { gt: [job.job_id.len, 128] }, { ge: [<.ids.len, 128] }, { ge: [{ call: [<.ids.index_of, job.job_id] }, 0] }] }, true]
+              then: [{ return: false }]
+            - if: [{ or: [{ lt: [job.text_calls, 0] }, { gt: [job.text_calls, <.text_left] }, { lt: [job.art_calls, 0] }, { gt: [job.art_calls, <.art_left] }] }, true]
+              then: [{ return: false }]
+            - if: [{ or: [{ and: [{ eq: [job.kind, GenerationKind.art] }, { eq: [job.art_calls, 0] }] }, { and: [{ neq: [job.kind, GenerationKind.art] }, { gt: [job.art_calls, 0] }] }] }, true]
+              then: [{ return: false }]
+            - if: [{ or: [{ neq: [job.state, GenerationState.queued] }, { gt: [job.draft_ref.len, 0] }, { gt: [job.dependencies.len, 32] }] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - decl: [seen, list<string>]
+            - while:
+                condition: { lt: [idx, job.dependencies.len] }
+                body:
+                  - decl: [dep, string, { at: [job.dependencies, idx] }]
+                  - if: [{ or: [{ lt: [{ call: [<.ids.index_of, dep] }, 0] }, { ge: [{ call: [seen.index_of, dep] }, 0] }] }, true]
+                    then: [{ return: false }]
+                  - call: [seen.push, dep]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [<.ids.push, job.job_id]
+            - call: [<.rows.push, { call: [sys.serialize, job] }]
+            - set: [<.text_left, { -: [<.text_left, job.text_calls] }]
+            - set: [<.art_left, { -: [<.art_left, job.art_calls] }]
+            - return: true
+
+      - def:
+          name: start
+          access: public
+          args: [[job_id, string], [text_ready, bool], [art_ready, bool]]
+          return: bool
+          body:
+            - decl: [job, GenerationJob, { call: [<.get, job_id] }]
+            - if: [{ or: [{ eq: [job.job_id.len, 0] }, { neq: [job.state, GenerationState.queued] }] }, true]
+              then: [{ return: false }]
+            - decl: [idx, i32, 0]
+            - decl: [ready, bool, true]
+            - while:
+                condition: { lt: [idx, job.dependencies.len] }
+                body:
+                  - decl: [parent, GenerationJob, { call: [<.get, { at: [job.dependencies, idx] }] }]
+                  - if: [{ eq: [parent.state, GenerationState.rejected] }, true]
+                    then:
+                      - set: [job.state, GenerationState.rejected]
+                      - call: [<.store_job, job]
+                      - return: false
+                  - if: [{ neq: [parent.state, GenerationState.validated] }, true]
+                    then: [{ set: [ready, false] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - if: [{ or: [{ eq: [ready, false] }, { and: [{ gt: [job.text_calls, 0] }, { eq: [text_ready, false] }] }, { and: [{ gt: [job.art_calls, 0] }, { eq: [art_ready, false] }] }] }, true]
+              then: [{ return: false }]
+            - set: [job.state, GenerationState.running]
+            - call: [<.store_job, job]
+            - return: true
+
+      - def:
+          name: stage
+          access: public
+          args: [[job_id, string], [draft, string]]
+          return: bool
+          body:
+            - decl: [job, GenerationJob, { call: [<.get, job_id] }]
+            - if: [{ or: [{ eq: [job.job_id.len, 0] }, { neq: [job.state, GenerationState.running] }, { eq: [draft.len, 0] }, { gt: [draft.len, 512] }] }, true]
+              then: [{ return: false }]
+            - set: [job.state, GenerationState.staged]
+            - set: [job.draft_ref, "${draft}"]
+            - call: [<.store_job, job]
+            - return: true
+
+      - def:
+          name: validate
+          access: public
+          args: [[job_id, string], [valid, bool]]
+          return: bool
+          body:
+            - decl: [job, GenerationJob, { call: [<.get, job_id] }]
+            - if: [{ or: [{ eq: [job.job_id.len, 0] }, { neq: [job.state, GenerationState.staged] }] }, true]
+              then: [{ return: false }]
+            - if: [{ eq: [valid, true] }, true]
+              then: [{ set: [job.state, GenerationState.validated] }]
+              else: [{ set: [job.state, GenerationState.rejected] }]
+            - call: [<.store_job, job]
+            - return: true
+
+      - def:
+          name: job_ids
+          access: public
+          return: list<string>
+          body:
+            - decl: [out, list<string>]
+            - decl: [source, list<string>, <.ids]
+            - call: [out.extend, source]
+            - return: out
+
+      - def:
+          name: reject
+          access: public
+          args: [[job_id, string]]
+          return: bool
+          body:
+            - decl: [job, GenerationJob, { call: [<.get, job_id] }]
+            - if: [{ or: [{ eq: [job.job_id.len, 0] }, { neq: [job.state, GenerationState.running] }] }, true]
+              then: [{ return: false }]
+            - set: [job.state, GenerationState.rejected]
+            - call: [<.store_job, job]
+            - return: true

@@ -16,7 +16,7 @@
 
 - class:
     name: ServerLink
-    implements: [GameApi]
+    implements: [GameApi, EpisodeApi]
     members:
       - [server, ptr<ServerCore>, null, { access: public }]
       - [calls,  i32, 0, { access: public }]
@@ -48,6 +48,7 @@
           access: public
           body:
             - call: [<.server.claude.finish]
+            - call: [<.server.episodes.episode_worker.close]
 
       - def:
           name: join
@@ -360,3 +361,40 @@
             - decl: [server_resp, GuildResp, { call: [<.server.api.guild_battle, server_req] }]
             - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
             - return: { call: [sys.deserialize, wire_out, "GuildResp"] }
+
+
+      - def:
+          name: episode_submit
+          args: [[req, EpisodeSubmitReq]]
+          return: EpisodeStatus
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, EpisodeSubmitReq, { call: [sys.deserialize, wire_in, "EpisodeSubmitReq"] }]
+            - decl: [server_resp, EpisodeStatus, { call: [<.server.api.episode_submit, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "EpisodeStatus"] }
+
+      - def:
+          name: episode_poll
+          args: [[req, EpisodePollReq]]
+          return: EpisodeStatus
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, EpisodePollReq, { call: [sys.deserialize, wire_in, "EpisodePollReq"] }]
+            - decl: [server_resp, EpisodeStatus, { call: [<.server.api.episode_poll, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "EpisodeStatus"] }
+
+      - def:
+          name: episode_accept
+          args: [[req, EpisodePollReq]]
+          return: EpisodeStatus
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, EpisodePollReq, { call: [sys.deserialize, wire_in, "EpisodePollReq"] }]
+            - decl: [server_resp, EpisodeStatus, { call: [<.server.api.episode_accept, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "EpisodeStatus"] }
