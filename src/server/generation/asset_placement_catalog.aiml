@@ -33,6 +33,7 @@
 
       - def:
           name: lookup
+          access: public
           args: [[book, ref<AssetPlacementBook>], [version_id, string]]
           return: AssetPlacementVersion
           body:
@@ -301,11 +302,19 @@
           access: public
           args: [[first_id, string], [first_pose, AssetPose], [second_id, string], [second_pose, AssetPose]]
           return: bool
+          body:
+            - decl: [book, AssetPlacementBook, { call: [<.load] }]
+            - return: { call: [<.can_place_in, book, first_id, first_pose, second_id, second_pose] }
+
+      - def:
+          name: can_place_in
+          access: public
+          args: [[book, ref<AssetPlacementBook>], [first_id, string], [first_pose, AssetPose], [second_id, string], [second_pose, AssetPose]]
+          return: bool
           static_off: [str_cmp]
           body:
             - if: [{ or: [{ eq: [{ call: [<.pose_valid, first_pose] }, false] }, { eq: [{ call: [<.pose_valid, second_pose] }, false] }] }, true]
               then: [{ return: false }]
-            - decl: [book, AssetPlacementBook, { call: [<.load] }]
             - decl: [first, AssetPlacementVersion, { call: [<.lookup, book, first_id] }]
             - decl: [second, AssetPlacementVersion, { call: [<.lookup, book, second_id] }]
             - if: [{ or: [{ eq: [first.version_id.len, 0] }, { eq: [second.version_id.len, 0] }] }, true]
@@ -357,9 +366,17 @@
           args: [[a_end, AssetEndpoint], [b_end, AssetEndpoint]]
           return: bool
           body:
-            - if: [{ eq: [{ call: [<.can_place, a_end.version_id, a_end.pose, b_end.version_id, b_end.pose] }, false] }, true]
-              then: [{ return: false }]
             - decl: [book, AssetPlacementBook, { call: [<.load] }]
+            - return: { call: [<.can_connect_in, book, a_end, b_end] }
+
+      - def:
+          name: can_connect_in
+          access: public
+          args: [[book, ref<AssetPlacementBook>], [a_end, AssetEndpoint], [b_end, AssetEndpoint]]
+          return: bool
+          body:
+            - if: [{ eq: [{ call: [<.can_place_in, book, a_end.version_id, a_end.pose, b_end.version_id, b_end.pose] }, false] }, true]
+              then: [{ return: false }]
             - if: [{ eq: [{ call: [<.join_has, book, a_end.version_id, a_end.port_id, b_end.version_id, b_end.port_id] }, false] }, true]
               then: [{ return: false }]
             - decl: [first, AssetPlacementVersion, { call: [<.lookup, book, a_end.version_id] }]
