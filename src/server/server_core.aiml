@@ -30,6 +30,8 @@
 
 - import: "src/shared/world/movement_gate_validator.aiml"
 
+- import: "src/shared/skill/combat_evolution_rules.aiml"
+
 - classgroup:
     name: ServerCore
     instances:
@@ -52,6 +54,10 @@
       - class: SkillValidator
         instance: skills
         sees: [skill_catalog]
+
+      - class: CombatEvolutionRules
+        instance: combat_evolution
+        sees: [skills]
 
       - class: DataStore
         instance: data
@@ -113,5 +119,5 @@
 
     subgroups: [[episodes, EpisodeRuntime, { catalogs: catalogs, data: data, skills: skills, chronicle: chronicle, characters: characters, world: world, episode_context: episode_context }]]
 
-    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate]
+    export: [catalogs, facts, validator, skill_catalog, skills, data, characters, chronicle, world, claude, tiles, guilds, api, generation, episode_context, npc_story, asset_placement, asset_layout, movement_gate, combat_evolution]
 
