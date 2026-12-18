@@ -190,7 +190,12 @@
                 - call: [<.ai_profile_build]
                 - if: [{ call: [<.ai_quest_needed] }, true]
                   then:
-                    - call: [<.episode_start]
+                    # Older/unbound GameStory hosts retain the original
+                    # dialog and quest generator. Actual player slots use
+                    # the durable, owner-scoped episode API.
+                    - if: [{ eq: [<.ai_client.character_id.len, 0] }, true]
+                      then: [{ call: [<.ai_quest_requests] }]
+                      else: [{ call: [<.episode_start] }]
                     - return: null
                 - call: [<.ai_requests, ""]
                 - return: null
