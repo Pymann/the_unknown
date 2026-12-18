@@ -581,3 +581,32 @@ training:
   mechanics:
     - [swim, swimming]
     - [climb, climbing]
+
+# Handwerk (doc/spec/crafting_in_game.md).  Probe-Rezepte; die Tags der
+# Erzeugnisse schreibt bis zum trainierten Modell (DataCreatures) ein
+# Zufallsgenerator hinter derselben Schnittstelle (CraftTagPredictor).
+crafting:
+  # [id, Name, Tag] elementare Materialien
+  materials:
+    - [herb, Herb, plant]
+    - [berry, Berries, fruit]
+    - [mushroom, Mushroom, fungus]
+  # [rezept, skill, erzeugnis-id, Name, Qualitaet, Anzahl, zutat, anzahl, ...]
+  recipes:
+    - [healing_salve, alchemy, salve, Healing Salve, 1, 1, herb, 2, berry, 1]
+    - [forest_tonic, alchemy, tonic, Forest Tonic, 2, 1, mushroom, 1, herb, 1]
+    - [berry_mash, cooking, mash, Berry Mash, 1, 2, berry, 3]
+  # [skill, garantierter Tag je Rang 1..5]
+  skills:
+    - [alchemy, pure, potent, lasting, rare, masterwork]
+    - [cooking, tasty, filling, fresh, rich, feast]
+  # Wortschatz des Zufallsgenerators (Ersatz fuer das Modell)
+  tags: [bitter, sweet, glowing, calming, sharp, earthy, misty, warm, cold, sticky]
+
+# Leerlauf-Queue (doc/spec/idle_generation_budget.md, "Im Spiel"): was der
+# Server vorbereiten darf, wenn kein Spieler da ist.  Kein Spieler-Schluessel.
+idle:
+  text_cap: 20             # Text-Auftraege je Tag
+  monthly_art_cap: 0       # Grafik in Milli-Generierungen (0 = keine)
+  daily_art_cap: 0
+  daily_candidates: 4      # neue Skill-Kandidaten je Tag

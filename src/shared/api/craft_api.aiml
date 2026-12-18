@@ -1,0 +1,37 @@
+# CraftApi: Handwerk im Spiel (doc/spec/crafting_in_game.md).  Zusaetzlich
+# zu GameApi.
+#
+#   craft_book  Materialien, Rezepte und der Rang des Charakters je
+#               Handwerks-Skill
+#   craft_make  ein Rezept mit Materialien aus dem Beutel (nur Id und Anzahl);
+#               der Server nimmt seine eigenen Definitionen, prueft das Rezept
+#               (CraftResolver), laesst die Tags vom Modell schreiben (bis
+#               dahin: Zufalls-Ersatz) und zaehlt eine Anwendung des Skills
+#
+# Tags, Qualitaet oder Rang kann der Client nicht setzen.
+
+- import: "src/shared/craft/craft_book.aiml"
+- import: "src/shared/api/training_view.aiml"
+
+- model:
+    name: CraftReq
+    fields:
+      - [character_id, string]
+      - [recipe_id, string]
+      - [inputs, list<CraftComponent>]
+
+- model:
+    name: CraftResp
+    fields:
+      - [error, string]
+      - [book, CraftBook]
+      # Erzeugnisse von craft_make (Definition mit Tags, Anzahl)
+      - [made, list<CraftIngredient>]
+      # Handwerks-Trainings des Charakters
+      - [views, list<TrainingView>]
+
+- interface:
+    name: CraftApi
+    methods:
+      - [craft_book, [[req, CraftReq]], CraftResp]
+      - [craft_make, [[req, CraftReq]], CraftResp]

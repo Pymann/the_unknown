@@ -1,0 +1,116 @@
+# CraftService und die Zufalls-Ersatzmodelle (doc/spec/crafting_in_game.md):
+# Buch aus der Weltbibel, Herstellen nach Rezept, garantierte Tags des Rangs,
+# reproduzierbare Zufalls-Tags, falsche Mengen und fremde Materialien
+# abgelehnt, Training des Handwerks-Skills, Effekt-Ersatz im Bereich.
+- import: "src/server/generation/craft_service.aiml"
+
+- def:
+    name: part
+    args: [[definition_id, string], [count, i32]]
+    return: CraftComponent
+    body:
+      - decl: [one, CraftComponent]
+      - set: [one.definition_id, "${definition_id}"]
+      - set: [one.count, count]
+      - return: one
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [data, ptr<DataStore>, { new: DataStore }]
+      - call: [data.use_memory]
+      - decl: [characters, ptr<CharacterRepository>, { new: CharacterRepository }]
+      - set: [characters.data, data]
+      - decl: [store, ptr<CharacterProgressionStore>, { new: CharacterProgressionStore }]
+      - set: [store.data, data]
+      - set: [store.characters, characters]
+      - decl: [catalog, ptr<SkillCatalog>, { new: SkillCatalog }]
+      - call: [catalog.load_default]
+      - decl: [validator, ptr<SkillValidator>, { new: SkillValidator }]
+      - set: [validator.skill_catalog, catalog]
+      - decl: [combat, ptr<CombatEvolutionRules>, { new: CombatEvolutionRules }]
+      - set: [combat.skills, validator]
+      - decl: [training, ptr<TrainingRules>, { new: TrainingRules }]
+      - decl: [commands, ptr<CharacterProgressionCommands>, { new: CharacterProgressionCommands }]
+      - set: [commands.progression, store]
+      - set: [commands.combat_evolution, combat]
+      - set: [commands.training, training]
+      - decl: [trainer, ptr<TrainingService>, { new: TrainingService }]
+      - call: [trainer.load_default]
+      - set: [trainer.progression_commands, commands]
+      - set: [trainer.progression, store]
+      - set: [trainer.training, training]
+      - set: [trainer.skills, validator]
+      - decl: [shop, ptr<CraftService>, { new: CraftService }]
+      - call: [shop.load_default]
+      - set: [shop.progression_commands, commands]
+      - set: [shop.progression, store]
+      - set: [shop.training, training]
+      - set: [shop.trainer, trainer]
+
+      # Buch aus der Weltbibel
+      - if: [{ or: [{ neq: [shop.book.materials.len, 3] }, { neq: [shop.book.recipes.len, 3] }, { neq: [shop.book.skills.len, 2] }, { lt: [shop.book.tags.len, 5] }] }, true]
+        then: [{ return: 1 }]
+      - decl: [salve, CraftRecipe, { call: [shop.recipe, "healing_salve"] }]
+      - if: [{ or: [{ neq: [salve.inputs.len, 2] }, { neq: [salve.skill_id.len, 7] }] }, true]
+        then: [{ return: 2 }]
+
+      - decl: [state, SaveState]
+      - set: [state.name, "A"]
+      - call: [characters.state_write, "a", state]
+      - decl: [req, CraftReq]
+      - set: [req.character_id, "a"]
+      - set: [req.recipe_id, "healing_salve"]
+      # falsche Menge
+      - call: [req.inputs.push, { call: [part, "herb", 1] }]
+      - call: [req.inputs.push, { call: [part, "berry", 1] }]
+      - decl: [resp, CraftResp, { call: [shop.make, req] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 3 }]
+      # fremdes Material
+      - call: [req.inputs.clear]
+      - call: [req.inputs.push, { call: [part, "gold_dust", 2] }]
+      - call: [req.inputs.push, { call: [part, "berry", 1] }]
+      - set: [resp, { call: [shop.make, req] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 4 }]
+      # richtig: Salbe mit dem garantierten Tag von Rang 1 ("pure")
+      - call: [req.inputs.clear]
+      - call: [req.inputs.push, { call: [part, "herb", 2] }]
+      - call: [req.inputs.push, { call: [part, "berry", 1] }]
+      - set: [resp, { call: [shop.make, req] }]
+      - if: [{ or: [{ gt: [resp.error.len, 0] }, { neq: [resp.made.len, 1] }] }, true]
+        then: [{ return: 5 }]
+      - decl: [made, CraftIngredient, { at: [resp.made, 0] }]
+      - decl: [salve_def, CraftDefinition, made.definition]
+      - if: [{ or: [{ eq: [{ call: [salve_def.tags.contains, "pure"] }, false] }, { lt: [salve_def.tags.len, 2] }, { neq: [made.count, 1] }, { neq: [salve_def.components.len, 2] }] }, true]
+        then: [{ return: 6 }]
+      # Training: alchemy gelernt, eine Anwendung (10 EP)
+      - if: [{ neq: [resp.views.len, 1] }, true]
+        then: [{ return: 7 }]
+      - decl: [view, TrainingView, { at: [resp.views, 0] }]
+      - if: [{ or: [{ neq: [view.experience, 10] }, { neq: [view.rank, 1] }] }, true]
+        then: [{ return: 8 }]
+      # gleiche Eingabe, gleiche Tags (reproduzierbarer Zufall)
+      - decl: [again, CraftResp, { call: [shop.make, req] }]
+      - decl: [made2, CraftIngredient, { at: [again.made, 0] }]
+      - decl: [again_def, CraftDefinition, made2.definition]
+      - decl: [first_tags, string, { call: [salve_def.tags.join, ","] }]
+      - decl: [second_tags, string, { call: [again_def.tags.join, ","] }]
+      - if: [{ neq: [first_tags, second_tags] }, true]
+        then: [{ return: 9 }]
+      # Effekt-Ersatz: -100..100, gleiche Eingabe gleicher Wert
+      - decl: [effect, ptr<RandomCraftEffectPredictor>, { new: RandomCraftEffectPredictor }]
+      - decl: [mine, list<string>, ["pure", "sweet"]]
+      - decl: [theirs, list<string>, ["undead"]]
+      - decl: [one, CraftEffectOutput, { call: [effect.score, mine, theirs] }]
+      - decl: [two, CraftEffectOutput, { call: [effect.score, mine, theirs] }]
+      - if: [{ or: [{ eq: [one.success, false] }, { lt: [one.score, -100] }, { gt: [one.score, 100] }, { neq: [one.score, two.score] }] }, true]
+        then: [{ return: 10 }]
+      # ohne Wortschatz: kein Modell, das Rezept loest nicht auf
+      - call: [shop.model.words.clear]
+      - set: [resp, { call: [shop.make, req] }]
+      - if: [{ eq: [resp.error.len, 0] }, true]
+        then: [{ return: 11 }]
+      - return: 0

@@ -1,0 +1,35 @@
+# Handwerk und Leerlauf-Queue ueber den echten ServerLink (JSON hin und
+# zurueck) und die ServerCore-Verdrahtung.
+- import: "src/client/story/game_story.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - decl: [hero, SaveState]
+      - set: [hero.name, "Brom"]
+      - call: [story.link.server.characters.state_write, "tu_", hero]
+      - decl: [req, CraftReq]
+      - set: [req.character_id, "tu_"]
+      - decl: [resp, CraftResp, { call: [story.link.craft_book, req] }]
+      - if: [{ or: [{ gt: [resp.error.len, 0] }, { neq: [resp.book.recipes.len, 3] }, { neq: [resp.views.len, 0] }] }, true]
+        then: [{ return: 1 }]
+      - set: [req.recipe_id, "berry_mash"]
+      - decl: [need, CraftComponent]
+      - set: [need.definition_id, "berry"]
+      - set: [need.count, 3]
+      - call: [req.inputs.push, need]
+      - set: [resp, { call: [story.link.craft_make, req] }]
+      - if: [{ or: [{ gt: [resp.error.len, 0] }, { neq: [resp.made.len, 1] }, { neq: [resp.views.len, 1] }] }, true]
+        then: [{ return: 2 }]
+      - decl: [made, CraftIngredient, { at: [resp.made, 0] }]
+      - decl: [mash, CraftDefinition, made.definition]
+      - if: [{ or: [{ neq: [made.count, 2] }, { eq: [{ call: [mash.tags.contains, "tasty"] }, false] }] }, true]
+        then: [{ return: 3 }]
+      # die Leerlauf-Queue ist im ServerCore verdrahtet
+      - decl: [done, string, { call: [story.link.server.idle_worker.tick, 20261218, true] }]
+      - if: [{ eq: [done.len, 0] }, true]
+        then: [{ return: 4 }]
+      - return: 0

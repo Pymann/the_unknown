@@ -1,0 +1,112 @@
+# CraftBook: Materialien, Rezepte und Handwerks-Skills aus der Weltbibel
+# (Abschnitt `crafting`, doc/spec/crafting_in_game.md).  Client (Werkbank)
+# und Server (CraftService) lesen dieselbe Datei; der Server nimmt nur seine
+# eigenen Definitionen, nie die eines Clients.
+
+- import: "src/shared/craft/craft_recipe.aiml"
+
+- model:
+    name: CraftBook
+    fields:
+      - [materials, list<CraftDefinition>]
+      - [recipes, list<CraftRecipe>]
+      # je Handwerks-Skill die garantierten Tags fuer Rang 1..n
+      - [skills, list<CraftSkillSpec>]
+      # Wortschatz des Zufallsgenerators
+      - [tags, list<string>]
+
+- class:
+    name: CraftBookLoader
+    methods:
+      - def:
+          name: scalar
+          args: [[row, ref<yaml_node>], [idx, i32]]
+          return: string
+          body:
+            - return: { call: [yaml.scalar, { call: [yaml.item, row, idx] }] }
+
+      - def:
+          name: load
+          access: public
+          args: [[path, string]]
+          return: CraftBook
+          body:
+            - decl: [book, CraftBook]
+            - decl: [doc, ptr<yaml_doc>, { call: [yaml.parse_file, path] }]
+            - decl: [sec, ref<yaml_node>, { call: [yaml.get, { call: [yaml.root, doc] }, "crafting"] }]
+            - if: [{ neq: [{ call: [yaml.kind, sec] }, yaml.mapping] }, true]
+              then:
+                - return: book
+            - decl: [rows, ref<yaml_node>, { call: [yaml.get, sec, "materials"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, rows] }] }
+                body:
+                  - decl: [row, ref<yaml_node>, { call: [yaml.item, rows, idx] }]
+                  - decl: [one, CraftDefinition]
+                  - set: [one.definition_id, { call: [<.scalar, row, 0] }]
+                  - set: [one.name, { call: [<.scalar, row, 1] }]
+                  - set: [one.elementary, true]
+                  - call: [one.tags.push, { call: [<.scalar, row, 2] }]
+                  - call: [book.materials.push, one]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [rows, { call: [yaml.get, sec, "recipes"] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, rows] }] }
+                body:
+                  - decl: [row, ref<yaml_node>, { call: [yaml.item, rows, idx] }]
+                  - decl: [recipe, CraftRecipe]
+                  - set: [recipe.recipe_id, { call: [<.scalar, row, 0] }]
+                  - set: [recipe.skill_id, { call: [<.scalar, row, 1] }]
+                  - decl: [made, CraftOutputSpec]
+                  - set: [made.definition_id, { call: [<.scalar, row, 2] }]
+                  - set: [made.name, { call: [<.scalar, row, 3] }]
+                  - decl: [quality_text, string, { call: [<.scalar, row, 4] }]
+                  - set: [made.quality, { call: [quality_text.parse_i32] }]
+                  - decl: [count_text, string, { call: [<.scalar, row, 5] }]
+                  - set: [made.count, { call: [count_text.parse_i32] }]
+                  - call: [recipe.outputs.push, made]
+                  - decl: [cell, i32, 6]
+                  - while:
+                      condition: { lt: [{ +: [cell, 1] }, { call: [yaml.len, row] }] }
+                      body:
+                        - decl: [need, CraftComponent]
+                        - set: [need.definition_id, { call: [<.scalar, row, cell] }]
+                        - decl: [need_text, string, { call: [<.scalar, row, { +: [cell, 1] }] }]
+                        - set: [need.count, { call: [need_text.parse_i32] }]
+                        - call: [recipe.inputs.push, need]
+                        - set: [cell, { +: [cell, 2] }]
+                  - call: [book.recipes.push, recipe]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [rows, { call: [yaml.get, sec, "skills"] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, rows] }] }
+                body:
+                  - decl: [row, ref<yaml_node>, { call: [yaml.item, rows, idx] }]
+                  - decl: [skill, CraftSkillSpec]
+                  - set: [skill.skill_id, { call: [<.scalar, row, 0] }]
+                  - decl: [cell, i32, 1]
+                  - while:
+                      condition: { lt: [cell, { call: [yaml.len, row] }] }
+                      body:
+                        - call: [skill.guaranteed_tags.push, { call: [<.scalar, row, cell] }]
+                        - set: [cell, { +: [cell, 1] }]
+                  - call: [book.skills.push, skill]
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [words, ref<yaml_node>, { call: [yaml.get, sec, "tags"] }]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, { call: [yaml.len, words] }] }
+                body:
+                  - call: [book.tags.push, { call: [yaml.scalar, { call: [yaml.item, words, idx] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: book
+
+      - def:
+          name: load_default
+          access: public
+          return: CraftBook
+          body:
+            - return: { call: [<.load, "data/world/world_bible.yaml"] }

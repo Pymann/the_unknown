@@ -1,0 +1,74 @@
+# IdleWorker mit Zufalls-Generator (doc/spec/idle_generation_budget.md, "Im
+# Spiel"): nur im Leerlauf, Kandidaten je Tag, Budget, gepruefte Ergebnisse
+# im Speicher, nie doppelt; Asset-Ergebnisse gegen den PropCatalog.
+- import: "src/server/generation/idle_worker.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [data, ptr<DataStore>, { new: DataStore }]
+      - call: [data.use_memory]
+      - decl: [catalog, ptr<SkillCatalog>, { new: SkillCatalog }]
+      - call: [catalog.load_default]
+      - decl: [validator, ptr<SkillValidator>, { new: SkillValidator }]
+      - set: [validator.skill_catalog, catalog]
+      - decl: [queue, ptr<IdleGenerationQueue>, { new: IdleGenerationQueue }]
+      - set: [queue.data, data]
+      - decl: [worker, ptr<IdleWorker>, { new: IdleWorker }]
+      - call: [worker.load_default]
+      - set: [worker.idle_generation, queue]
+      - set: [worker.data, data]
+      - set: [worker.skills, validator]
+      - set: [worker.skill_catalog, catalog]
+      - if: [{ or: [{ neq: [worker.text_cap, 20] }, { neq: [worker.daily_candidates, 4] }] }, true]
+        then: [{ return: 1 }]
+      # mit Spieler: nichts
+      - decl: [done, string, { call: [worker.tick, 20261218, false] }]
+      - if: [{ gt: [done.len, 0] }, true]
+        then: [{ return: 2 }]
+      # im Leerlauf: vier Kandidaten, je Takt einer fertig
+      - decl: [ready, list<string>]
+      - decl: [step, i32, 0]
+      - while:
+          condition: { lt: [step, 6] }
+          body:
+            - set: [done, { call: [worker.tick, 20261218, true] }]
+            - if: [{ gt: [done.len, 0] }, true]
+              then:
+                - call: [ready.push, done]
+            - set: [step, { +: [step, 1] }]
+      - if: [{ neq: [ready.len, 4] }, true]
+        then: [{ return: 3 }]
+      - decl: [book, IdleQueueBook, { call: [queue.load] }]
+      - if: [{ or: [{ neq: [book.rows.len, 4] }, { neq: [book.text_used, 4] }] }, true]
+        then: [{ return: 4 }]
+      - decl: [first, IdleCandidate, { call: [sys.deserialize, { at: [book.rows, 0] }, "IdleCandidate"] }]
+      - if: [{ or: [{ neq: [first.state, IdleCandidateState.ready] }, { eq: [first.result_ref.len, 0] }] }, true]
+        then: [{ return: 5 }]
+      # das Ergebnis ist ein gueltiger Skill
+      - decl: [raw, string, { call: [data.read, "idle_result", first.candidate_id] }]
+      - decl: [skill, Skill, { call: [sys.deserialize, raw, "Skill"] }]
+      - decl: [wrong, list<string>, { call: [validator.skill_check, skill] }]
+      - if: [{ or: [{ gt: [wrong.len, 0] }, { eq: [skill.name.len, 0] }] }, true]
+        then: [{ return: 6 }]
+      # derselbe Tag: keine neuen Kandidaten; der naechste Tag: vier neue
+      - set: [worker.seeded_day, 20261218]
+      - set: [done, { call: [worker.tick, 20261218, true] }]
+      - if: [{ gt: [done.len, 0] }, true]
+        then: [{ return: 7 }]
+      - set: [done, { call: [worker.tick, 20261219, true] }]
+      - if: [{ eq: [done.len, 0] }, true]
+        then: [{ return: 8 }]
+      # Asset-Pruefung
+      - if: [{ eq: [{ call: [worker.valid, IdleCandidateKind.asset, "obj_coast_boulder_a"] }, false] }, true]
+        then: [{ return: 9 }]
+      - if: [{ call: [worker.valid, IdleCandidateKind.asset, "obj_spaceship"] }, true]
+        then: [{ return: 10 }]
+      - decl: [gen, ptr<RandomIdleGenerator>, { new: RandomIdleGenerator }]
+      - decl: [ask, IdleCandidate]
+      - set: [ask.kind, IdleCandidateKind.asset]
+      - decl: [art, IdleGenerationOutput, { call: [gen.generate, ask, 12345] }]
+      - if: [{ eq: [{ call: [worker.valid, IdleCandidateKind.asset, art.payload] }, false] }, true]
+        then: [{ return: 11 }]
+      - return: 0

@@ -16,7 +16,7 @@
 
 - class:
     name: ServerLink
-    implements: [GameApi, EpisodeApi, EvolutionApi, TrainingApi]
+    implements: [GameApi, EpisodeApi, EvolutionApi, TrainingApi, CraftApi]
     members:
       - [server, ptr<ServerCore>, null, { access: public }]
       - [calls,  i32, 0, { access: public }]
@@ -470,3 +470,27 @@
             - decl: [server_resp, TrainingResp, { call: [<.server.api.training_use, server_req] }]
             - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
             - return: { call: [sys.deserialize, wire_out, "TrainingResp"] }
+
+      - def:
+          name: craft_book
+          args: [[req, CraftReq]]
+          return: CraftResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CraftReq, { call: [sys.deserialize, wire_in, "CraftReq"] }]
+            - decl: [server_resp, CraftResp, { call: [<.server.api.craft_book, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CraftResp"] }
+
+      - def:
+          name: craft_make
+          args: [[req, CraftReq]]
+          return: CraftResp
+          body:
+            - set: [<.calls, { +: [<.calls, 1] }]
+            - decl: [wire_in, string, { call: [sys.serialize, req] }]
+            - decl: [server_req, CraftReq, { call: [sys.deserialize, wire_in, "CraftReq"] }]
+            - decl: [server_resp, CraftResp, { call: [<.server.api.craft_make, server_req] }]
+            - decl: [wire_out, string, { call: [sys.serialize, server_resp] }]
+            - return: { call: [sys.deserialize, wire_out, "CraftResp"] }

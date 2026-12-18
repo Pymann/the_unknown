@@ -1,0 +1,47 @@
+# RandomIdleGenerator: Zufalls-Ersatz hinter IdleCandidateGenerator
+# (Nikolai, 18.12.2026).  Skill: eine Vorlage (SkillTemplates) mit Schule,
+# Art und Stufe aus dem Seed.  Asset: ein vorhandenes Kartenbild aus dem
+# PropCatalog ("obj_<art>").  Kein Netz, kein Schluessel.
+
+- import: "src/server/generation/idle_candidate_generator.aiml"
+- import: "src/shared/skill/skill_templates.aiml"
+- import: "src/shared/world/prop_catalog.aiml"
+
+- class:
+    name: RandomIdleGenerator
+    implements: [IdleCandidateGenerator]
+    members:
+      - [templates, ptr<SkillTemplates>, null, { access: public }]
+    methods:
+      - def:
+          name: generate
+          args: [[candidate, IdleCandidate], [seed, i32]]
+          return: IdleGenerationOutput
+          body:
+            - decl: [out, IdleGenerationOutput]
+            - decl: [roll, i32, seed]
+            - if: [{ lt: [roll, 0] }, true]
+              then:
+                - set: [roll, { -: [0, { +: [roll, 1] }] }]
+            - if: [{ eq: [candidate.kind, IdleCandidateKind.asset] }, true]
+              then:
+                - decl: [props, ptr<PropCatalog>, { new: PropCatalog }]
+                - decl: [kinds, list<string>, { call: [props.kinds] }]
+                - decl: [pick, i32, { "%": [roll, kinds.len] }]
+                - decl: [kind, string, { at: [kinds, pick] }]
+                - set: [out.payload, "obj_${kind}"]
+                - set: [out.success, true]
+                - return: out
+            - if: [{ eq: [<.templates, null] }, true]
+              then:
+                - return: out
+            - decl: [ask, SkillContext]
+            - set: [ask.school, { "%": [roll, 6] }]
+            - set: [ask.use, { "%": [{ "/": [roll, 6] }, 3] }]
+            - set: [ask.tier, { +: [1, { "%": [{ "/": [roll, 18] }, 2] }] }]
+            - set: [ask.level, 1]
+            - decl: [skill, Skill, { call: [<.templates.make, ask] }]
+            - set: [skill.skill_id, "idle_${candidate.candidate_id}"]
+            - set: [out.payload, { call: [sys.serialize, skill] }]
+            - set: [out.success, true]
+            - return: out
