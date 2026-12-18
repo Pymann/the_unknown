@@ -1,5 +1,7 @@
 - import: "src/shared/craft/craft_resolver.aiml"
 
+- import: "src/shared/craft/craft_effect_predictor.aiml"
+
 - class:
     name: FixtureCraftPredictor
     implements: [CraftTagPredictor]
@@ -16,8 +18,23 @@
             - decl: [out, CraftTagOutput]
             - if: [{ or: [{ eq: [<.fail, true] }, { neq: [input.inputs.len, 1] }, { neq: [input.rank, 2] }] }, true]
               then: [{ return: out }]
-            - set: [out.ok, true]
+            - set: [out.success, true]
             - set: [out.tags, ["model_tag", "sharp"]]
+            - return: out
+
+- class:
+    name: FixtureMatchupPredictor
+    implements: [CraftEffectPredictor]
+    methods:
+      - def:
+          name: score
+          args: [[item_tags, list<string>], [opponent_tags, list<string>]]
+          return: CraftEffectOutput
+          body:
+            - decl: [out, CraftEffectOutput]
+            - set: [out.success, true]
+            - if: [{ and: [{ ge: [{ call: [item_tags.index_of, "sharp"] }, 0] }, { ge: [{ call: [opponent_tags.index_of, "stone"] }, 0] }] }, true]
+              then: [{ set: [out.score, -1] }]
             - return: out
 
 - def:
@@ -53,20 +70,37 @@
       - set: [request.skill.rank, 2]
       - set: [request.skill.guaranteed_tags, ["sharp", "fine", "heavy"]]
       - decl: [result, CraftResult, { call: [resolver.resolve, request] }]
-      - if: [{ eq: [result.ok, true] }, true]
+      - if: [{ eq: [result.success, true] }, true]
         then: [{ return: 1 }]
-      - set: [resolver.predictor, predictor]
+      - call: [resolver.bind, predictor]
       - set: [result, { call: [resolver.resolve, request] }]
-      - if: [{ or: [{ eq: [result.ok, false] }, { neq: [result.outputs.len, 1] }] }, true]
+      - if: [{ or: [{ eq: [result.success, false] }, { neq: [result.outputs.len, 1] }] }, true]
         then: [{ return: 2 }]
       - decl: [product, CraftIngredient, { at: [result.outputs, 0] }]
       - if: [{ or: [{ neq: [product.definition.definition_id, "sword"] }, { neq: [product.definition.quality, 3] }, { neq: [product.count, 1] }, { neq: [product.definition.components.len, 1] }, { neq: [product.definition.tags.len, 3] }] }, true]
         then: [{ return: 3 }]
       - if: [{ or: [{ eq: [{ call: [product.definition.tags.contains, "fine"] }, 0] }, { eq: [{ call: [product.definition.tags.contains, "model_tag"] }, 0] }, { eq: [{ call: [product.definition.tags.contains, "sharp"] }, 0] }] }, true]
         then: [{ return: 4 }]
-      - set: [predictor.fail, true]
+      - decl: [failing, ptr<FixtureCraftPredictor>, { new: FixtureCraftPredictor }]
+      - set: [failing.fail, true]
+      - call: [resolver.bind, failing]
       - set: [result, { call: [resolver.resolve, request] }]
-      - if: [{ or: [result.ok, { neq: [result.outputs.len, 0] }] }, true]
+      - if: [{ or: [result.success, { neq: [result.outputs.len, 0] }] }, true]
         then: [{ return: 5 }]
+      - decl: [wrong, CraftComponent]
+      - set: [wrong.definition_id, "ore"]
+      - set: [wrong.count, 3]
+      - decl: [needs, list<CraftComponent>]
+      - call: [needs.push, wrong]
+      - set: [request.recipe.inputs, needs]
+      - decl: [prior_calls, i32, failing.calls]
+      - set: [result, { call: [resolver.resolve, request] }]
+      - if: [{ or: [result.success, { neq: [failing.calls, prior_calls] }] }, true]
+        then: [{ return: 6 }]
+      - decl: [matchup, ptr<FixtureMatchupPredictor>, { new: FixtureMatchupPredictor }]
+      - decl: [stone, list<string>, ["stone"]]
+      - decl: [score, CraftEffectOutput, { call: [matchup.score, product.definition.tags, stone] }]
+      - if: [{ or: [{ eq: [score.success, false] }, { neq: [score.score, -1] }] }, true]
+        then: [{ return: 7 }]
       - print: ["craft tag resolution PASS"]
       - return: 0
