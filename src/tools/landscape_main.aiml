@@ -1,0 +1,112 @@
+# Landschafts-CLI: erzeugt Zonen mit dem ZoneGenerator, ohne Spiel und ohne
+# Fenster, und schreibt sie als PNG und Textkarte.  Beschreibung:
+# doc/spec/landscape_cli.md.
+#
+#   aiml src/tools/landscape_main.aiml -- --seed 7 --settlement village --out /tmp/zones
+#   aiml src/tools/landscape_main.aiml -- --seed 1 --count 6 --settlement wild --overlay true
+#
+# --settlement: "" (wuerfeln wie im Spiel), village, castle, harbor, mine,
+# wild (keine Siedlung).  --terrain: forest, hills, swamp ("" = wuerfeln).
+# --exit: Richtung, in die man die Vorgaengerzone verlassen hat (Ankunft
+# von der Gegenseite).  Schreibt <out>/zone_<settlement>_<seed>.png und .txt.
+
+- import: "src/tools/zone_picture.aiml"
+- import: "src/shared/world/zone_generator.aiml"
+
+- model:
+    name: LandscapeOptions
+    fields:
+      - [positional, list<string>, []]
+      - [seed, i32, 1]
+      - [count, i32, 1]
+      - [settlement, string, ""]
+      - [terrain, string, ""]
+      - [exit, string, "north"]
+      - [out, string, "landscape_out"]
+      - [assets, string, "assets/map"]
+      - [overlay, bool, false]
+      - [png, bool, true]
+      - [given, list<string>, []]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [options, LandscapeOptions]
+      - call: [sys.arg_dump, options]
+      - decl: [known, list<string>, ["", "village", "castle", "harbor", "mine", "wild"]]
+      - if: [{ eq: [{ call: [known.contains, options.settlement] }, false] }, true]
+        then:
+          - print: ["Fehler: --settlement ${options.settlement} unbekannt (village, castle, harbor, mine, wild)"]
+          - return: 2
+      - call: [io.mkdir_all, options.out]
+      - decl: [maker, ptr<ZoneGenerator>, { new: ZoneGenerator }]
+      - decl: [painter, ptr<ZonePicture>, { new: ZonePicture }]
+      - set: [painter.assets, "${options.assets}"]
+      - set: [painter.overlay, options.overlay]
+      - decl: [failures, i32, 0]
+      - decl: [n_idx, i32, 0]
+      - while:
+          condition: { lt: [n_idx, options.count] }
+          body:
+            - decl: [seed, i32, { +: [options.seed, n_idx] }]
+            - if: [{ eq: [options.settlement, "wild"] }, true]
+              then:
+                - set: [maker.castle_percent, 0]
+                - set: [maker.harbor_percent, 0]
+                - set: [maker.village_percent, 0]
+                - set: [maker.mine_percent, 0]
+              else:
+                - set: [maker.settlement_force, "${options.settlement}"]
+            - if: [{ gt: [options.terrain.len, 0] }, true]
+              then:
+                - decl: [plan, ZonePlan]
+                - set: [plan.name, "Testzone"]
+                - set: [plan.terrain, "${options.terrain}"]
+                - set: [plan.special_place, "none"]
+                - call: [maker.plan_set, plan]
+            - decl: [ask, WorldFragment, { call: [maker.generate, seed, "start_town", "${options.exit}"] }]
+            - decl: [kind, string, "${maker.settlement}"]
+            - if: [{ eq: [kind.len, 0] }, true]
+              then:
+                - set: [kind, "wild"]
+            - decl: [stem, string, "${options.out}/zone_${kind}_${seed}"]
+            - decl: [lines, list<string>, { call: [painter.text, ask.map] }]
+            - decl: [handle, file_handle, { call: [io.open, "${stem}.txt", "w"] }]
+            - if: [{ neq: [handle, null] }, true]
+              then:
+                - decl: [l_idx, i32, 0]
+                - while:
+                    condition: { lt: [l_idx, lines.len] }
+                    body:
+                      - decl: [one_line, string, { at: [lines, l_idx] }]
+                      - call: [io.write, handle, "${one_line}\n"]
+                      - set: [l_idx, { +: [l_idx, 1] }]
+                - call: [io.close, handle]
+            - decl: [state, string, "ok"]
+            - if: [{ gt: [maker.last_error.len, 0] }, true]
+              then:
+                - decl: [first_error, string, { at: [maker.last_error, 0] }]
+                - set: [state, "INVALID ${first_error}"]
+                - set: [failures, { +: [failures, 1] }]
+            - print: ["${stem} ${ask.map.width}x${ask.map.height} ${ask.zone.terrain} objects=${ask.map.objects.len} places=${ask.places.len} ${state}"]
+            - if: [{ eq: [options.png, true] }, true]
+              then:
+                - call: [painter.paint, ask.map]
+                - if: [{ neq: [{ call: [painter.picture.save, "${stem}.png"] }, 0] }, true]
+                  then:
+                    - print: ["Fehler: ${stem}.png nicht geschrieben"]
+                    - return: 1
+            - set: [n_idx, { +: [n_idx, 1] }]
+      - decl: [without, i32, { call: [painter.missing_count] }]
+      - if: [{ gt: [without, 0] }, true]
+        then:
+          - print: ["ohne Bild (grauer Kasten):"]
+          - decl: [m_idx, i32, 0]
+          - while:
+              condition: { lt: [m_idx, without] }
+              body:
+                - decl: [missing_kind, string, { at: [painter.missing, m_idx] }]
+                - print: ["  ${missing_kind}"]
+                - set: [m_idx, { +: [m_idx, 1] }]
+      - return: failures

@@ -1,0 +1,278 @@
+# ZonePicture: malt eine Zone (WorldFragment) headless als PNG und als
+# Textkarte, fuer das Landschafts-CLI (src/tools/landscape_main.aiml,
+# doc/spec/landscape_cli.md).  Braucht kein GL und kein Fenster.
+#
+# Boden: eine Farbe je Bodenzeichen (TileMap), leicht schachbrettartig, damit
+# man Kacheln zaehlen kann.  Objekte: das Bild assets/map/obj_<art>.png (sonst
+# object_<art>.png), unten mittig auf der Grundflaeche wie in der MapView,
+# nach Fusslinie sortiert; ohne Bild ein grauer Kasten.  Mit `overlay` zeigt
+# es die Grundflaechen (rot, begehbare Arten tuerkis) und Tuerkacheln (gelb).
+
+- import: "src/shared/assetprep/picture.aiml"
+- import: "src/shared/world/world_fragment.aiml"
+- import: "src/shared/world/settlement_builder.aiml"
+- import: "src/shared/world/village_catalog.aiml"
+
+- class:
+    name: ZonePicture
+    members:
+      - [assets, string, "assets/map", { access: public }]
+      - [overlay, bool, false, { access: public }]
+      - [names, list<string>, null, { access: public }]
+      - [images, list<ptr<Picture>>, null, { access: public }]
+      - [picture, ptr<Picture>, null, { access: public }]
+      # Arten ohne Bilddatei (grauer Kasten)
+      - [missing, list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: ground_color
+          access: public
+          static_off: ["str_cmp"]
+          args: [[char, string]]
+          return: i64
+          body:
+            - if: [{ eq: [char, "."] }, true]
+              then: [{ return: 1569340671 }]
+            - if: [{ eq: [char, "="] }, true]
+              then: [{ return: 3097127679 }]
+            - if: [{ eq: [char, ":"] }, true]
+              then: [{ return: 3636759295 }]
+            - if: [{ eq: [char, "~"] }, true]
+              then: [{ return: 980329983 }]
+            - if: [{ eq: [char, "#"] }, true]
+              then: [{ return: 1852466431 }]
+            - if: [{ eq: [char, "^"] }, true]
+              then: [{ return: 794438399 }]
+            - if: [{ eq: [char, "_"] }, true]
+              then: [{ return: 2322220287 }]
+            - if: [{ eq: [char, "|"] }, true]
+              then: [{ return: 1245724927 }]
+            - if: [{ eq: [char, "+"] }, true]
+              then: [{ return: 2052733695 }]
+            - return: 4278255615
+
+      # Jede zweite Kachel etwas dunkler (Schachbrett).
+      - def:
+          name: shade
+          access: public
+          args: [[rgba, i64]]
+          return: i64
+          body:
+            - decl: [red, i64, { band: [{ shr: [rgba, 24] }, 255] }]
+            - decl: [green, i64, { band: [{ shr: [rgba, 16] }, 255] }]
+            - decl: [blue, i64, { band: [{ shr: [rgba, 8] }, 255] }]
+            - set: [red, { "/": [{ "*": [red, 92] }, 100] }]
+            - set: [green, { "/": [{ "*": [green, 92] }, 100] }]
+            - set: [blue, { "/": [{ "*": [blue, 92] }, 100] }]
+            - return: { bor: [{ bor: [{ bor: [{ shl: [red, 24] }, { shl: [green, 16] }] }, { shl: [blue, 8] }] }, 255] }
+
+      - def:
+          name: missing_count
+          access: public
+          return: i32
+          body:
+            - if: [{ eq: [<.missing, null] }, true]
+              then: [{ return: 0 }]
+            - return: <.missing.len
+
+      # Platz des Bilds einer Art in `images` (zwischengespeichert);
+      # -1 = keine Datei.
+      - def:
+          name: image
+          access: public
+          args: [[kind, string]]
+          return: i32
+          body:
+            - if: [{ eq: [<.names, null] }, true]
+              then:
+                - set: [<.names, []]
+                - set: [<.images, []]
+                - set: [<.missing, []]
+            - decl: [spot, i32, { call: [<.names.index_of, kind] }]
+            - if: [{ ge: [spot, 0] }, true]
+              then: [{ return: spot }]
+            - if: [{ call: [<.missing.contains, kind] }, true]
+              then: [{ return: -1 }]
+            - decl: [found, ptr<Picture>, { new: Picture }]
+            - decl: [status, i32, { call: [found.load, "${<.assets}/obj_${kind}.png"] }]
+            - if: [{ neq: [status, 0] }, true]
+              then:
+                - set: [status, { call: [found.load, "${<.assets}/object_${kind}.png"] }]
+            - if: [{ neq: [status, 0] }, true]
+              then:
+                - call: [<.missing.push, kind]
+                - return: -1
+            - call: [<.names.push, kind]
+            - call: [<.images.push, found]
+            - return: { -: [<.names.len, 1] }
+
+      - def:
+          name: frame
+          access: public
+          args: [[rect, list<i32>], [thick, i32], [rgba, i64]]
+          body:
+            - decl: [left, i32, { at: [rect, 0] }]
+            - decl: [top, i32, { at: [rect, 1] }]
+            - decl: [wide, i32, { at: [rect, 2] }]
+            - decl: [high, i32, { at: [rect, 3] }]
+            - decl: [step, i32, 0]
+            - while:
+                condition: { lt: [step, thick] }
+                body:
+                  - decl: [col, i32, left]
+                  - while:
+                      condition: { lt: [col, { +: [left, wide] }] }
+                      body:
+                        - call: [<.picture.put, col, { +: [top, step] }, rgba]
+                        - call: [<.picture.put, col, { -: [{ +: [top, high] }, { +: [step, 1] }] }, rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - decl: [row, i32, top]
+                  - while:
+                      condition: { lt: [row, { +: [top, high] }] }
+                      body:
+                        - call: [<.picture.put, { +: [left, step] }, row, rgba]
+                        - call: [<.picture.put, { -: [{ +: [left, wide] }, { +: [step, 1] }] }, row, rgba]
+                        - set: [row, { +: [row, 1] }]
+                  - set: [step, { +: [step, 1] }]
+
+      # Malt die Karte in `picture` (32 px je Kachel).
+      - def:
+          name: paint
+          access: public
+          args: [[map, TileMap]]
+          body:
+            - set: [<.picture, { new: Picture }]
+            - call: [<.picture.blank, { "*": [map.width, 32] }, { "*": [map.height, 32] }]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, map.height] }
+                body:
+                  - decl: [line, string, { at: [map.ground, row] }]
+                  - decl: [col, i32, 0]
+                  - while:
+                      condition: { lt: [col, map.width] }
+                      body:
+                        - decl: [rgba, i64, { call: [<.ground_color, { call: [line.substr, col, 1] }] }]
+                        - if: [{ eq: [{ "%": [{ +: [row, col] }, 2] }, 1] }, true]
+                          then:
+                            - set: [rgba, { call: [<.shade, rgba] }]
+                        - call: [<.picture.block, { "*": [col, 32] }, { "*": [row, 32] }, 32, rgba]
+                        - set: [col, { +: [col, 1] }]
+                  - set: [row, { +: [row, 1] }]
+            # Reihenfolge: flache Arten zuerst, dann nach Fusslinie.
+            - decl: [rules, ptr<MapCollision>, { new: MapCollision }]
+            - decl: [order, list<i32>]
+            - decl: [keys, list<i32>]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - decl: [key, i32, { +: [obj.pos_y, obj.height] }]
+                  - if: [{ call: [rules.passable, obj.kind] }, true]
+                    then:
+                      - set: [key, -1]
+                  - decl: [spot, i32, 0]
+                  - while:
+                      condition: { and: [{ lt: [spot, keys.len] }, { le: [{ at: [keys, spot] }, key] }] }
+                      body:
+                        - set: [spot, { +: [spot, 1] }]
+                  - call: [keys.insert, spot, key]
+                  - call: [order.insert, spot, o_idx]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - set: [o_idx, 0]
+            - while:
+                condition: { lt: [o_idx, order.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, { at: [order, o_idx] }] }]
+                  - decl: [spot, i32, { call: [<.image, obj.kind] }]
+                  - decl: [foot, i32, { "*": [{ +: [obj.pos_y, obj.height] }, 32] }]
+                  - if: [{ lt: [spot, 0] }, true]
+                    then:
+                      - call: [<.picture.block, { +: [{ "*": [obj.pos_x, 32] }, 4] }, { +: [{ "*": [obj.pos_y, 32] }, 4] }, 24, 2593823487]
+                    else:
+                      - decl: [art, ref<Picture>, { at: [<.images, spot] }]
+                      - decl: [left, i32, { +: [{ "*": [obj.pos_x, 32] }, { "/": [{ -: [{ "*": [obj.width, 32] }, art.width] }, 2] }] }]
+                      - call: [<.picture.paste, art, left, { -: [foot, art.height] }, 1]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - if: [{ eq: [<.overlay, true] }, true]
+              then:
+                - set: [o_idx, 0]
+                - while:
+                    condition: { lt: [o_idx, map.objects.len] }
+                    body:
+                      - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                      - decl: [edge, i64, 3761254655]
+                      - if: [{ call: [rules.passable, obj.kind] }, true]
+                        then:
+                          - set: [edge, 818991359]
+                      - decl: [box, list<i32>, [{ "*": [obj.pos_x, 32] }, { "*": [obj.pos_y, 32] }, { "*": [obj.width, 32] }, { "*": [obj.height, 32] }]]
+                      - call: [<.frame, box, 2, edge]
+                      - if: [{ eq: [obj.has_door, true] }, true]
+                        then:
+                          - decl: [door_box, list<i32>, [{ "*": [{ +: [obj.pos_x, obj.door_dx] }, 32] }, { "*": [{ +: [obj.pos_y, obj.door_dy] }, 32] }, 32, 32]]
+                          - decl: [door_color, i64, 4040171775]
+                          - call: [<.frame, door_box, 3, door_color]
+                        else:
+                          # Geschlossene Tuer laut Katalog (orange).
+                          - decl: [homes, ptr<VillageCatalog>, { new: VillageCatalog }]
+                          - decl: [door_col, i32, { call: [homes.door_column, obj.kind] }]
+                          - if: [{ ge: [door_col, 0] }, true]
+                            then:
+                              - decl: [shut_box, list<i32>, [{ "*": [{ +: [obj.pos_x, door_col] }, 32] }, { "*": [{ -: [{ +: [obj.pos_y, obj.height] }, 1] }, 32] }, 32, 32]]
+                              - decl: [shut_color, i64, 4036505855]
+                              - call: [<.frame, shut_box, 3, shut_color]
+                      - set: [o_idx, { +: [o_idx, 1] }]
+
+      - def:
+          name: mark_cell
+          access: public
+          args: [[lines, list<string>], [cell_x, i32], [cell_y, i32], [mark, string]]
+          body:
+            - if: [{ or: [{ lt: [cell_y, 0] }, { ge: [cell_y, lines.len] }, { lt: [cell_x, 0] }] }, true]
+              then: [{ return: null }]
+            - decl: [old, string, { at: [lines, cell_y] }]
+            - if: [{ ge: [cell_x, old.len] }, true]
+              then: [{ return: null }]
+            - decl: [head, string, { call: [old.substr, 0, cell_x] }]
+            - decl: [tail, string, { call: [old.substr, { +: [cell_x, 1] }] }]
+            - idx: [lines, cell_y, "${head}${mark}${tail}"]
+
+      # Textkarte: Boden, Objekte als "o", Tueren als "D".
+      - def:
+          name: text
+          access: public
+          args: [[map, TileMap]]
+          return: list<string>
+          body:
+            - decl: [lines, list<string>]
+            - decl: [row, i32, 0]
+            - while:
+                condition: { lt: [row, map.height] }
+                body:
+                  - decl: [ground_line, string, { at: [map.ground, row] }]
+                  - call: [lines.push, "${ground_line}"]
+                  - set: [row, { +: [row, 1] }]
+            - decl: [o_idx, i32, 0]
+            - while:
+                condition: { lt: [o_idx, map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [map.objects, o_idx] }]
+                  - decl: [cell_y, i32, obj.pos_y]
+                  - while:
+                      condition: { lt: [cell_y, { +: [obj.pos_y, obj.height] }] }
+                      body:
+                        - decl: [cell_x, i32, obj.pos_x]
+                        - while:
+                            condition: { lt: [cell_x, { +: [obj.pos_x, obj.width] }] }
+                            body:
+                              - decl: [mark, string, "o"]
+                              - if: [{ and: [{ eq: [obj.has_door, true] }, { eq: [cell_x, { +: [obj.pos_x, obj.door_dx] }] }, { eq: [cell_y, { +: [obj.pos_y, obj.door_dy] }] }] }, true]
+                                then:
+                                  - set: [mark, "D"]
+                              - call: [<.mark_cell, lines, cell_x, cell_y, mark]
+                              - set: [cell_x, { +: [cell_x, 1] }]
+                        - set: [cell_y, { +: [cell_y, 1] }]
+                  - set: [o_idx, { +: [o_idx, 1] }]
+            - return: lines
+
