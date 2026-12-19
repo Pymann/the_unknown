@@ -233,7 +233,25 @@
             - decl: [zone_id, string, "${scene.fragment.zone.zone_id}"]
             - decl: [puzzle_id, string, "${zone_id}_pz${scene.fragment.puzzles.len}"]
             - decl: [map_new, TileMap, scene.fragment.map]
-            - decl: [puzzle, Puzzle, { call: [<.builder.place, plan, map_new, puzzle_id, seal_obj, { call: [<.roll_seed] }] }]
+            - decl: [roll, i32, { call: [<.roll_seed] }]
+            - decl: [puzzle, Puzzle, { call: [<.builder.place, plan, map_new, puzzle_id, seal_obj, roll] }]
+            # kein Platz: wildes Kraut (GatherWorld, "g_...") weicht dem Raetsel
+            - if: [{ eq: [puzzle.puzzle_id.len, 0] }, true]
+              then:
+                - decl: [kept, list<MapObject>]
+                - decl: [o_idx, i32, 0]
+                - while:
+                    condition: { lt: [o_idx, map_new.objects.len] }
+                    body:
+                      - decl: [obj, MapObject, { at: [map_new.objects, o_idx] }]
+                      - if: [{ eq: [{ call: [obj.object_id.starts_with, "g_"] }, false] }, true]
+                        then:
+                          - call: [kept.push, obj]
+                      - set: [o_idx, { +: [o_idx, 1] }]
+                - if: [{ lt: [kept.len, map_new.objects.len] }, true]
+                  then:
+                    - set: [map_new.objects, kept]
+                    - set: [puzzle, { call: [<.builder.place, plan, map_new, puzzle_id, seal_obj, roll] }]
             - if: [{ eq: [puzzle.puzzle_id.len, 0] }, true]
               then:
                 - call: [log.warn, "[puzzle] no room for a ${plan.kind} puzzle in ${zone_id}"]

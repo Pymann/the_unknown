@@ -48,8 +48,8 @@ die drei Probe-Rezepte).
   Quest-Sammeldinge (`q_...`) zaehlen weiter fuer die Quest und geben
   zusaetzlich das Material.
 - **Material im Beutel** (`CraftPlay.material`): Item `mat_<id>`, Symbol
-  `essence`, Tags `material` plus die Tags der Definition.  Eine Einheit je
-  Platz (der Beutel hat 16); Stapel kommen spaeter.
+  `essence`, Tags `material` plus die Tags der Definition.  Gleiche
+  Materialien und Erzeugnisse stapeln sich (character_system.md, "Beutel").
 - **Werkbank** (`WorkbenchWindow`, im Beutel "WORKBENCH"): je Rezept eine
   Zeile "Erzeugnis xN (Skill): Material vorhanden/noetig", MAKE ist golden
   umrandet, wenn der Beutel reicht.  MAKE schickt nur Rezept-Id und Anzahlen

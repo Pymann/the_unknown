@@ -2,7 +2,9 @@
 # zwei Inventare nebeneinander seit 16.12.2026).
 #
 # Links die Waren des Haendlers (3x4 Faecher, Pfeile blaettern), rechts der
-# Beutel des Spielers (4x4) wie im Beutelfenster.  Ein Tipp waehlt ein Fach;
+# Beutel des Spielers (4x4 je Seite, Pfeile blaettern) wie im Beutelfenster;
+# Stapel zeigen ihre Anzahl, verkauft wird ein Stueck.  Nach einem Verkauf
+# ist das naechstgelegene Fach gewaehlt (Nikolai, 19.12.2026).  Ein Tipp waehlt ein Fach;
 # darunter stehen Name, Preis bzw. Ankaufpreis, die Beschreibung und bei
 # anlegbaren Items der Vergleich mit dem Getragenen (GearRules, gruen besser,
 # rot schlechter).  Der Knopf BUY bzw. SELL handelt.
@@ -26,7 +28,7 @@
       - { name: buy_title, type: label, pos_x: 12, pos_y: 34, width: 60, height: 8, label: "WARES", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
       - { name: buy_back, type: button, pos_x: 100, pos_y: 28, width: 30, height: 18, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: buy_before, type: button, pos_x: 138, pos_y: 28, width: 30, height: 18, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
-      - { name: sell_title, type: label, pos_x: 188, pos_y: 34, width: 200, height: 8, label: "YOUR BAG", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: sell_title, type: label, pos_x: 188, pos_y: 34, width: 136, height: 8, label: "YOUR BAG", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
       - { name: sep_middle, type: rect, pos_x: 178, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
       - { name: ware_0, type: button, pos_x: 12, pos_y: 52, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: ware_image_0, type: sprite, pos_x: 18, pos_y: 58, width: 36, height: 36 }
@@ -84,6 +86,24 @@
       - { name: bag_image_14, type: sprite, pos_x: 302, pos_y: 220, width: 36, height: 36 }
       - { name: bag_15, type: button, pos_x: 350, pos_y: 214, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: bag_image_15, type: sprite, pos_x: 356, pos_y: 220, width: 36, height: 36 }
+      - { name: bag_count_0, type: label, pos_x: 190, pos_y: 88, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_1, type: label, pos_x: 244, pos_y: 88, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_2, type: label, pos_x: 298, pos_y: 88, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_3, type: label, pos_x: 352, pos_y: 88, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_4, type: label, pos_x: 190, pos_y: 142, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_5, type: label, pos_x: 244, pos_y: 142, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_6, type: label, pos_x: 298, pos_y: 142, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_7, type: label, pos_x: 352, pos_y: 142, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_8, type: label, pos_x: 190, pos_y: 196, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_9, type: label, pos_x: 244, pos_y: 196, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_10, type: label, pos_x: 298, pos_y: 196, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_11, type: label, pos_x: 352, pos_y: 196, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_12, type: label, pos_x: 190, pos_y: 250, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_13, type: label, pos_x: 244, pos_y: 250, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_14, type: label, pos_x: 298, pos_y: 250, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_count_15, type: label, pos_x: 352, pos_y: 250, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_back, type: button, pos_x: 330, pos_y: 28, width: 30, height: 18, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: bag_next, type: button, pos_x: 368, pos_y: 28, width: 30, height: 18, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: sep_bottom, type: rect, pos_x: 408, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
       - { name: info_name, type: label, pos_x: 418, pos_y: 34, width: 170, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: info_price, type: label, pos_x: 418, pos_y: 54, width: 170, height: 12, anchor: right, label: "", color: 0xFFC94AFF, font: "press_start", font_size: 8 }
@@ -178,6 +198,38 @@
                 - set: [thing, { at: [<.inv.bag, <.selection_idx] }]
             - return: thing
 
+      # Seiten des Beutels.
+      - def:
+          name: bag_pages
+          access: public
+          return: i32
+          body:
+            - return: { "/": [{ +: [<.inv.bag_max, { -: [<.inv.page_size, 1] }] }, <.inv.page_size] }
+
+      # Nach einem Verkauf: das naechstgelegene Fach waehlen (derselbe Platz,
+      # auf den der Rest des Stapels oder das naechste Item rueckt, sonst das
+      # letzte) und dessen Seite zeigen.  Leerer Beutel: nichts gewaehlt.
+      - def:
+          name: select_near
+          access: public
+          args: [[slot, i32]]
+          body:
+            - if: [{ eq: [<.inv.bag.len, 0] }, true]
+              then:
+                - set: [<.selection_kind, 0]
+                - set: [<.selection_idx, -1]
+                - return: null
+            - decl: [near, i32, slot]
+            - if: [{ ge: [near, <.inv.bag.len] }, true]
+              then:
+                - set: [near, { -: [<.inv.bag.len, 1] }]
+            - if: [{ lt: [near, 0] }, true]
+              then:
+                - set: [near, 0]
+            - set: [<.selection_kind, 2]
+            - set: [<.selection_idx, near]
+            - set: [<.sell_side, { "/": [near, <.inv.page_size] }]
+
       # Faecher, Symbole und die Info zur Auswahl neu setzen.
       - def:
           name: refresh
@@ -208,26 +260,33 @@
                       - call: [<.panel.set_child_visible, "ware_image_${cell}", 0]
                   - set: [cell, { +: [cell, 1] }]
             - set: [cell, 0]
+            - decl: [bag_first, i32, { "*": [<.sell_side, <.inv.page_size] }]
             - while:
                 condition: { lt: [cell, 16] }
                 body:
+                  - decl: [at_bag, i32, { +: [bag_first, cell] }]
                   - call: [<.panel.set_border_color, "bag_${cell}", 0x5C6699FF]
-                  - if: [{ lt: [cell, <.inv.bag.len] }, true]
+                  - call: [<.panel.set_text, "bag_count_${cell}", ""]
+                  - if: [{ lt: [at_bag, <.inv.bag.len] }, true]
                     then:
-                      - decl: [own, Item, { at: [<.inv.bag, cell] }]
+                      - decl: [own, Item, { at: [<.inv.bag, at_bag] }]
                       - call: [<.panel.set_texture, "bag_image_${cell}", { call: [<.symbols.get, own.symbol] }]
                       - call: [<.panel.set_child_visible, "bag_image_${cell}", 1]
-                      - if: [{ and: [{ eq: [<.selection_kind, 2] }, { eq: [<.selection_idx, cell] }] }, true]
+                      - if: [{ gt: [own.count, 1] }, true]
+                        then:
+                          - call: [<.panel.set_text, "bag_count_${cell}", "${own.count}"]
+                      - if: [{ and: [{ eq: [<.selection_kind, 2] }, { eq: [<.selection_idx, at_bag] }] }, true]
                         then:
                           - call: [<.panel.set_border_color, "bag_${cell}", 0xFFD86BFF]
                     else:
                       - call: [<.panel.set_child_visible, "bag_image_${cell}", 0]
                   - set: [cell, { +: [cell, 1] }]
+            - decl: [side_shown, i32, { +: [<.sell_side, 1] }]
             - if: [{ eq: [<.inv.bag.len, 0] }, true]
               then:
                 - call: [<.panel.set_text, "sell_title", "YOUR BAG (empty)"]
               else:
-                - call: [<.panel.set_text, "sell_title", "YOUR BAG"]
+                - call: [<.panel.set_text, "sell_title", "YOUR BAG ${side_shown}/${{ call: [<.bag_pages] }}"]
             - call: [<.info_show]
 
       - def:
@@ -247,6 +306,9 @@
                 - return:
             - decl: [thing, Item, { call: [<.chosen] }]
             - call: [<.panel.set_text, "info_name", thing.name]
+            - if: [{ gt: [thing.count, 1] }, true]
+              then:
+                - call: [<.panel.set_text, "info_name", "${thing.name} x${thing.count}"]
             - call: [<.panel.set_child_visible, "button_action", 1]
             - if: [{ eq: [<.selection_kind, 1] }, true]
               then:
@@ -339,7 +401,8 @@
             - return: true
 
       # BUY bzw. SELL auf der Auswahl.  true = gehandelt.  Nach dem Verkauf
-      # ist nichts mehr gewaehlt, nach dem Kauf bleibt die Ware gewaehlt.
+      # ist das naechstgelegene Fach gewaehlt, nach dem Kauf bleibt die Ware
+      # gewaehlt.
       - def:
           name: act
           access: public
@@ -350,9 +413,9 @@
                 - return: { call: [<.buy, <.selection_idx] }
             - if: [{ eq: [<.selection_kind, 2] }, true]
               then:
-                - decl: [done, bool, { call: [<.sell, <.selection_idx] }]
-                - set: [<.selection_kind, 0]
-                - set: [<.selection_idx, -1]
+                - decl: [sold_at, i32, <.selection_idx]
+                - decl: [done, bool, { call: [<.sell, sold_at] }]
+                - call: [<.select_near, sold_at]
                 - return: done
             - return: false
 
@@ -370,6 +433,12 @@
                 - if: [{ gt: [<.buy_side, 0] }, true]
                   then:
                     - set: [<.buy_side, { -: [<.buy_side, 1] }]
+            - if: [{ and: [{ call: [<.panel.child_clicked, "bag_next"] }, { lt: [{ +: [<.sell_side, 1] }, { call: [<.bag_pages] }] }] }, true]
+              then:
+                - set: [<.sell_side, { +: [<.sell_side, 1] }]
+            - if: [{ and: [{ call: [<.panel.child_clicked, "bag_back"] }, { gt: [<.sell_side, 0] }] }, true]
+              then:
+                - set: [<.sell_side, { -: [<.sell_side, 1] }]
 
       # Rueckgabe 0 = nichts, 1 = schliessen, 2 = gehandelt (speichern).
       - def:
@@ -404,10 +473,11 @@
                 body:
                   - if: [{ call: [<.panel.child_clicked, "bag_${cell}"] }, true]
                     then:
-                      - if: [{ lt: [cell, <.inv.bag.len] }, true]
+                      - decl: [at_bag, i32, { +: [{ "*": [<.sell_side, <.inv.page_size] }, cell] }]
+                      - if: [{ lt: [at_bag, <.inv.bag.len] }, true]
                         then:
                           - set: [<.selection_kind, 2]
-                          - set: [<.selection_idx, cell]
+                          - set: [<.selection_idx, at_bag]
                           - set: [<.hint, ""]
                   - set: [cell, { +: [cell, 1] }]
             - if: [{ call: [<.panel.child_clicked, "button_action"] }, true]

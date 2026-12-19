@@ -32,3 +32,5 @@
       - [tags,        list<string>]
       # essence, book, rune ...: teaches a skill (LoreRules)
       - [lore,        Lore]
+      # Stapel: so viele Stueck liegen auf diesem Platz (0 = eines, alte Staende)
+      - [count,       i32]
