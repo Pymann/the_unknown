@@ -1,0 +1,256 @@
+# CraftPlay: Handwerk im laufenden Spiel (doc/spec/crafting_in_game.md,
+# "Spielbar").
+#
+#   material   ein Sammelding (Kraut, Beere, Pilz) als Item fuer den Beutel:
+#              item_id "mat_<id>", eine Einheit je Platz
+#   line       eine Zeile der Werkbank: Erzeugnis und was davon im Beutel ist
+#   make       ein Rezept an den Server (craft_make, nur Ids und Anzahlen);
+#              erst wenn er zustimmt, gehen die Materialien aus dem Beutel und
+#              die Erzeugnisse (mit den Tags des Servers) hinein
+#
+# Das Buch (Materialien, Rezepte) liest der Client aus der Weltbibel, um es
+# anzuzeigen; was zaehlt, entscheidet der Server mit seinen Definitionen.
+
+- import: "src/client/net/server_link.aiml"
+- import: "src/shared/player/inventory.aiml"
+
+- class:
+    name: CraftPlay
+    members:
+      - [link, ref<ServerLink>, null, { access: public }]
+      - [character_id, string, "", { access: public }]
+      - [book, CraftBook, null, { access: public }]
+      - [loaded, bool, false, { access: public }]
+      # Handwerks-Trainings aus der letzten Antwort des Servers
+      - [views, list<TrainingView>, [], { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          body:
+            - if: [{ eq: [<.loaded, true] }, true]
+              then:
+                - return: null
+            - decl: [loader, ptr<CraftBookLoader>, { new: CraftBookLoader }]
+            - set: [<.book, { call: [loader.load_default] }]
+            - set: [<.loaded, true]
+
+      - def:
+          name: online
+          access: public
+          return: bool
+          body:
+            - return: { and: [{ neq: [<.link, null] }, { gt: [<.character_id.len, 0] }] }
+
+      # Definition eines Materials (definition_id "" = keines).
+      - def:
+          name: material_def
+          access: public
+          static_off: [str_cmp]
+          args: [[kind, string]]
+          return: CraftDefinition
+          body:
+            - call: [<.setup]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.book.materials.len] }
+                body:
+                  - decl: [one, CraftDefinition, { at: [<.book.materials, idx] }]
+                  - if: [{ eq: [one.definition_id, kind] }, true]
+                    then:
+                      - return: one
+                  - set: [idx, { +: [idx, 1] }]
+            - decl: [none, CraftDefinition]
+            - return: none
+
+      - def:
+          name: is_material
+          access: public
+          args: [[kind, string]]
+          return: bool
+          body:
+            - decl: [one, CraftDefinition, { call: [<.material_def, kind] }]
+            - return: { gt: [one.definition_id.len, 0] }
+
+      # Ein Sammelding als Item (item_id "" = keines).
+      - def:
+          name: material
+          access: public
+          args: [[kind, string]]
+          return: Item
+          body:
+            - decl: [thing, Item]
+            - decl: [one, CraftDefinition, { call: [<.material_def, kind] }]
+            - if: [{ eq: [one.definition_id.len, 0] }, true]
+              then:
+                - return: thing
+            - set: [thing.item_id, "mat_${one.definition_id}"]
+            - set: [thing.name, "${one.name}"]
+            - set: [thing.symbol, "essence"]
+            - set: [thing.description, "A crafting material. Bring it to the workbench."]
+            - call: [thing.tags.push, "material"]
+            - decl: [t_idx, i32, 0]
+            - while:
+                condition: { lt: [t_idx, one.tags.len] }
+                body:
+                  - call: [thing.tags.push, { at: [one.tags, t_idx] }]
+                  - set: [t_idx, { +: [t_idx, 1] }]
+            - return: thing
+
+      # Ein Erzeugnis des Servers als Item.
+      - def:
+          name: product
+          access: public
+          args: [[made, CraftDefinition]]
+          return: Item
+          body:
+            - decl: [thing, Item]
+            - set: [thing.item_id, "craft_${made.definition_id}"]
+            - set: [thing.name, "${made.name}"]
+            - set: [thing.symbol, "potion"]
+            - set: [thing.description, "Made at the workbench. Quality ${made.quality}."]
+            - decl: [t_idx, i32, 0]
+            - while:
+                condition: { lt: [t_idx, made.tags.len] }
+                body:
+                  - call: [thing.tags.push, { at: [made.tags, t_idx] }]
+                  - set: [t_idx, { +: [t_idx, 1] }]
+            - return: thing
+
+      # Wie viele Einheiten eines Materials liegen im Beutel?
+      - def:
+          name: count
+          access: public
+          static_off: [str_cmp]
+          args: [[inventory, ref<Inventory>], [kind, string]]
+          return: i32
+          body:
+            - decl: [ident, string, "mat_${kind}"]
+            - decl: [total, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, inventory.bag.len] }
+                body:
+                  - decl: [thing, Item, { at: [inventory.bag, idx] }]
+                  - if: [{ eq: [thing.item_id, ident] }, true]
+                    then:
+                      - set: [total, { +: [total, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: total
+
+      # Reicht der Beutel fuer Rezept `idx`?
+      - def:
+          name: ready
+          access: public
+          args: [[inventory, ref<Inventory>], [idx, i32]]
+          return: bool
+          body:
+            - call: [<.setup]
+            - if: [{ or: [{ lt: [idx, 0] }, { ge: [idx, <.book.recipes.len] }] }, true]
+              then:
+                - return: false
+            - decl: [recipe, CraftRecipe, { at: [<.book.recipes, idx] }]
+            - decl: [n_idx, i32, 0]
+            - while:
+                condition: { lt: [n_idx, recipe.inputs.len] }
+                body:
+                  - decl: [need, CraftComponent, { at: [recipe.inputs, n_idx] }]
+                  - if: [{ lt: [{ call: [<.count, inventory, need.definition_id] }, need.count] }, true]
+                    then:
+                      - return: false
+                  - set: [n_idx, { +: [n_idx, 1] }]
+            - return: true
+
+      # Zeile der Werkbank: "Healing Salve x1 (alchemy): Herb 1/2, Berries 0/1".
+      - def:
+          name: line
+          access: public
+          args: [[inventory, ref<Inventory>], [idx, i32]]
+          return: string
+          body:
+            - call: [<.setup]
+            - if: [{ or: [{ lt: [idx, 0] }, { ge: [idx, <.book.recipes.len] }] }, true]
+              then:
+                - return: ""
+            - decl: [recipe, CraftRecipe, { at: [<.book.recipes, idx] }]
+            - decl: [parts, list<string>]
+            - decl: [n_idx, i32, 0]
+            - while:
+                condition: { lt: [n_idx, recipe.inputs.len] }
+                body:
+                  - decl: [need, CraftComponent, { at: [recipe.inputs, n_idx] }]
+                  - decl: [one, CraftDefinition, { call: [<.material_def, need.definition_id] }]
+                  - decl: [have, i32, { call: [<.count, inventory, need.definition_id] }]
+                  - call: [parts.push, "${one.name} ${have}/${need.count}"]
+                  - set: [n_idx, { +: [n_idx, 1] }]
+            - decl: [made, CraftOutputSpec, { at: [recipe.outputs, 0] }]
+            - decl: [needs, string, { call: [parts.join, ", "] }]
+            - return: "${made.name} x${made.count} (${recipe.skill_id}): ${needs}"
+
+      # Rezept `idx` herstellen.  Rueckgabe: Meldung fuer das Fenster.
+      - def:
+          name: make
+          access: public
+          args: [[inventory, ref<Inventory>], [idx, i32]]
+          return: string
+          body:
+            - call: [<.setup]
+            - if: [{ eq: [{ call: [<.online] }, false] }, true]
+              then:
+                - return: "The workbench needs the server."
+            - if: [{ eq: [{ call: [<.ready, inventory, idx] }, false] }, true]
+              then:
+                - return: "You lack materials for that."
+            - decl: [recipe, CraftRecipe, { at: [<.book.recipes, idx] }]
+            # Platz fuer die Erzeugnisse, nachdem die Materialien heraus sind
+            - decl: [spend, i32, 0]
+            - decl: [n_idx, i32, 0]
+            - while:
+                condition: { lt: [n_idx, recipe.inputs.len] }
+                body:
+                  - decl: [need, CraftComponent, { at: [recipe.inputs, n_idx] }]
+                  - set: [spend, { +: [spend, need.count] }]
+                  - set: [n_idx, { +: [n_idx, 1] }]
+            - decl: [output, CraftOutputSpec, { at: [recipe.outputs, 0] }]
+            - if: [{ gt: [{ +: [{ -: [inventory.bag.len, spend] }, output.count] }, inventory.bag_max] }, true]
+              then:
+                - return: "The bag is too full for the result."
+            - decl: [req, CraftReq]
+            - set: [req.character_id, "${<.character_id}"]
+            - set: [req.recipe_id, "${recipe.recipe_id}"]
+            - set: [req.inputs, recipe.inputs]
+            - decl: [resp, CraftResp, { call: [<.link.craft_make, req] }]
+            - if: [{ gt: [resp.error.len, 0] }, true]
+              then:
+                - return: "The workbench refuses: ${resp.error}"
+            - set: [<.views, resp.views]
+            - set: [n_idx, 0]
+            - while:
+                condition: { lt: [n_idx, recipe.inputs.len] }
+                body:
+                  - decl: [need, CraftComponent, { at: [recipe.inputs, n_idx] }]
+                  - decl: [taken, i32, 0]
+                  - while:
+                      condition: { lt: [taken, need.count] }
+                      body:
+                        - call: [inventory.consume, "mat_${need.definition_id}"]
+                        - set: [taken, { +: [taken, 1] }]
+                  - set: [n_idx, { +: [n_idx, 1] }]
+            - decl: [names, list<string>]
+            - decl: [m_idx, i32, 0]
+            - while:
+                condition: { lt: [m_idx, resp.made.len] }
+                body:
+                  - decl: [part, CraftIngredient, { at: [resp.made, m_idx] }]
+                  - decl: [made, CraftDefinition, part.definition]
+                  - decl: [piece, i32, 0]
+                  - while:
+                      condition: { lt: [piece, part.count] }
+                      body:
+                        - call: [inventory.pick_up, { call: [<.product, made] }]
+                        - set: [piece, { +: [piece, 1] }]
+                  - decl: [tag_text, string, { call: [made.tags.join, ", "] }]
+                  - call: [names.push, "${part.count} ${made.name} (${tag_text})"]
+                  - set: [m_idx, { +: [m_idx, 1] }]
+            - decl: [said, string, { call: [names.join, ", "] }]
+            - return: "You made ${said}."

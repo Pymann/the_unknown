@@ -1,0 +1,110 @@
+# GatherWorld: wildes Kraut, Beeren und Pilze zum Sammeln
+# (doc/spec/crafting_in_game.md, "Spielbar").
+#
+#   grow  betritt der Held in dieser Sitzung zum ersten Mal eine Zone mit
+#         freiem Gras draussen und liegt dort nichts Wildes mehr, wachsen bis
+#         zu `per_zone` Sammeldinge (Objekt-Id "g_<zone>_<art>_<n>")
+#   tick  steht der Held neben einem davon, verschwindet es von der Karte;
+#         Rueckgabe: seine Art (das Spiel legt sie als Material in den Beutel)
+#
+# Quest-Sammeldinge ("q_...") bleiben bei QuestWorld.
+
+- import: "src/client/world/combat_field.aiml"
+
+- class:
+    name: GatherWorld
+    members:
+      - [kinds, list<string>, null, { access: public }]
+      - [per_zone, i32, 3, { access: public }]
+      # Zonen, in denen in dieser Sitzung schon etwas gewachsen ist
+      - [grown, list<string>, null, { access: public }]
+    methods:
+      - def:
+          name: setup
+          access: public
+          args: [[kinds, list<string>]]
+          body:
+            - set: [<.kinds, kinds]
+
+      - def:
+          name: tally
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: i32
+          body:
+            - decl: [count, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.fragment.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.fragment.map.objects, idx] }]
+                  - if: [{ call: [obj.object_id.starts_with, "g_"] }, true]
+                    then:
+                      - set: [count, { +: [count, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: count
+
+      # Rueckgabe: wie viele Dinge gewachsen sind.
+      - def:
+          name: grow
+          access: public
+          args: [[scene, ref<WorldScene>], [field, ref<CombatField>]]
+          return: i32
+          body:
+            - if: [{ or: [{ eq: [<.kinds.len, 0] }, { eq: [{ call: [scene.has_map] }, false] }] }, true]
+              then:
+                - return: 0
+            - decl: [zone_id, string, "${scene.fragment.zone.zone_id}"]
+            - if: [{ call: [<.grown.contains, zone_id] }, true]
+              then:
+                - return: 0
+            - call: [<.grown.push, zone_id]
+            - if: [{ gt: [{ call: [<.tally, scene] }, 0] }, true]
+              then:
+                - return: 0
+            - decl: [number, i32, 0]
+            - decl: [tries, i32, 0]
+            - while:
+                condition: { and: [{ lt: [number, <.per_zone] }, { lt: [tries, <.per_zone] }] }
+                body:
+                  - set: [tries, { +: [tries, 1] }]
+                  - decl: [kind, string, { at: [<.kinds, { call: [math.random_int, 0, { -: [<.kinds.len, 1] }] }] }]
+                  - decl: [slot, list<i32>, { call: [field.slot_outside, scene] }]
+                  - if: [{ ge: [{ at: [slot, 0] }, 0] }, true]
+                    then:
+                      - decl: [new, MapObject]
+                      - set: [new.object_id, "g_${zone_id}_${kind}_${number}"]
+                      - set: [new.kind, "${kind}"]
+                      - set: [new.pos_x, { at: [slot, 0] }]
+                      - set: [new.pos_y, { at: [slot, 1] }]
+                      - set: [new.width, 1]
+                      - set: [new.height, 1]
+                      - call: [scene.object_outside, new]
+                      - set: [number, { +: [number, 1] }]
+            - return: number
+
+      # Neben einem wilden Sammelding?  Rueckgabe: seine Art oder "".
+      - def:
+          name: tick
+          access: public
+          args: [[scene, ref<WorldScene>]]
+          return: string
+          body:
+            - if: [{ or: [{ eq: [{ call: [scene.has_map] }, false] }, { ge: [scene.place_idx, 0] }] }, true]
+              then:
+                - return: ""
+            - decl: [h_x, i32, { call: [scene.hero.column] }]
+            - decl: [h_y, i32, { call: [scene.hero.row] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, scene.map.objects.len] }
+                body:
+                  - decl: [obj, MapObject, { at: [scene.map.objects, idx] }]
+                  - decl: [near, bool, { and: [{ ge: [h_x, { -: [obj.pos_x, 1] }] }, { le: [h_x, { +: [obj.pos_x, obj.width] }] }, { ge: [h_y, { -: [obj.pos_y, 1] }] }, { le: [h_y, { +: [obj.pos_y, obj.height] }] }] }]
+                  - if: [{ and: [{ eq: [near, true] }, { call: [obj.object_id.starts_with, "g_"] }] }, true]
+                    then:
+                      - decl: [kind, string, "${obj.kind}"]
+                      - call: [scene.object_remove, obj.object_id]
+                      - return: kind
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""

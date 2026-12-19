@@ -34,3 +34,31 @@ Ein Modell wird gebunden, indem `CraftService.resolver.bind` bzw. `IdleWorker.bi
 - Die Materialien führt der Client im Beutel, wie Beute und Gold.
 
 `IdleWorker` (ServerCore-Instanz `idle_worker`) arbeitet die Leerlauf-Queue ab, siehe `idle_generation_budget.md`, "Im Spiel".
+
+## Spielbar (19.12.2026)
+
+Nikolai: "Gleich spielbar machen" (Sammeln in den Beutel, Werkbank-Fenster,
+die drei Probe-Rezepte).
+
+- **Sammeln** (`GatherWorld`, src/client/world/gather_world.aiml): betritt
+  der Held in einer Sitzung zum ersten Mal eine Zone mit freiem Gras und liegt
+  dort nichts Wildes, wachsen bis zu drei Sammeldinge aus den Materialien der
+  Weltbibel (Objekt-Id `g_<zone>_<art>_<n>`, gespeichert mit der Zone).
+  Neben einem davon verschwindet es, und ein Material liegt im Beutel.
+  Quest-Sammeldinge (`q_...`) zaehlen weiter fuer die Quest und geben
+  zusaetzlich das Material.
+- **Material im Beutel** (`CraftPlay.material`): Item `mat_<id>`, Symbol
+  `essence`, Tags `material` plus die Tags der Definition.  Eine Einheit je
+  Platz (der Beutel hat 16); Stapel kommen spaeter.
+- **Werkbank** (`WorkbenchWindow`, im Beutel "WORKBENCH"): je Rezept eine
+  Zeile "Erzeugnis xN (Skill): Material vorhanden/noetig", MAKE ist golden
+  umrandet, wenn der Beutel reicht.  MAKE schickt nur Rezept-Id und Anzahlen
+  (`craft_make`); erst wenn der Server zustimmt, gehen die Materialien aus
+  dem Beutel und die Erzeugnisse hinein (Item `craft_<id>`, Tags vom Server).
+  Passt das Ergebnis nicht in den Beutel, fragt der Client gar nicht erst.
+- **Nutzen**: Healing Salve (`craft_salve`) heilt wie ein Heiltrank, wenn
+  keiner mehr im Beutel ist.  Forest Tonic und Berry Mash haben noch keine
+  Wirkung (Handel, Wirkungen der Tags: offen).
+
+Tests: test/unit/test_craft_play.aiml (Wachsen, Sammeln, Werkbank ueber den
+echten ServerLink), test/ui/test_game_ui.aiml (Beutel, WORKBENCH, MAKE).

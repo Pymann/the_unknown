@@ -373,6 +373,38 @@
       - return: 0
 
 - def:
+    name: workbench_check
+    static_off: ["same_arg"]
+    args: [[drv, ref<ui_test.UiTest>], [game, ref<GameUi>], [bag, prefab_instance]]
+    return: i32
+    body:
+      # 2b. Werkbank: drei Beeren im Beutel, WORKBENCH, MAKE bei Berry Mash.
+      # Der Test waehlt keinen Slot: ein Charakter fuer den Server von Hand.
+      - decl: [hero, SaveState]
+      - set: [hero.name, "Jorun"]
+      - call: [game.story.link.server.characters.state_write, "ui_bench", hero]
+      - set: [game.crafting.character_id, "ui_bench"]
+      - call: [game.inventory.pick_up, { call: [game.crafting.material, "berry"] }]
+      - call: [game.inventory.pick_up, { call: [game.crafting.material, "berry"] }]
+      - call: [game.inventory.pick_up, { call: [game.crafting.material, "berry"] }]
+      - call: [drv.click, bag, "button_area"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.click, game.inventory_window.panel, "button_craft"]
+      - call: [drv.wait_frames, 1]
+      - call: [drv.expect_visible, game.workbench.panel, "make_2", 1]
+      - call: [photo, drv, "03b_workbench"]
+      - call: [drv.click, game.workbench.panel, "make_2"]
+      - call: [drv.wait_frames, 1]
+      - if: [{ or: [{ neq: [{ call: [game.crafting.count, game.inventory, "berry"] }, 0] }, { eq: [{ call: [game.inventory.consume, "craft_mash"] }, false] }] }, true]
+        then:
+          - print: ["FAIL workbench made nothing (character '${game.crafting.character_id}')"]
+          - return: 1
+      - call: [game.inventory.consume, "craft_mash"]
+      - call: [drv.click, game.workbench.panel, "button_close"]
+      - call: [drv.wait_frames, 1]
+      - return: 0
+
+- def:
     name: main
     return: i32
     body:
@@ -439,6 +471,10 @@
       - if: [{ neq: [{ call: [game.inventory_window.visible] }, 0] }, true]
         then:
           - print: ["FAIL bag does not close"]
+          - return: 1
+
+      - if: [{ neq: [{ call: [workbench_check, drv, game, bag] }, 0] }, true]
+        then:
           - return: 1
 
       # 3. Held (CharacterSheet), per Taste C wieder zu
