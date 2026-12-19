@@ -1,6 +1,6 @@
 # Unit-Test Handwerk im Spiel (ohne Fenster): wildes Kraut waechst einmal je
 # Zone und Sitzung, neben ihm wird es gesammelt; CraftPlay legt es als
-# Material in den Beutel.  Mit drei Beeren macht die Werkbank (ueber den
+# Material in den Beutel (gleiche stapeln sich).  Mit drei Beeren macht die Werkbank (ueber den
 # echten ServerLink) Berry Mash: die Beeren gehen, zwei Erzeugnisse mit Tags
 # des Servers kommen.  Ohne Material oder ohne Server: keine Aenderung.
 
@@ -86,7 +86,7 @@
       - call: [inv.pick_up, { call: [play.material, "berry"] }]
       - call: [inv.pick_up, { call: [play.material, "berry"] }]
       - set: [said, { call: [play.make, inv, mash] }]
-      - if: [{ or: [{ neq: [said, "You lack materials for that."] }, { neq: [inv.bag.len, 3] }] }, true]
+      - if: [{ or: [{ neq: [said, "You lack materials for that."] }, { neq: [inv.bag.len, 2] }] }, true]
         then:
           - print: ["FAIL made without enough berries: ${said}"]
           - return: 8
@@ -101,12 +101,13 @@
           - print: ["FAIL line '${row}'"]
           - return: 10
       - set: [said, { call: [play.make, inv, mash] }]
-      - if: [{ or: [{ neq: [{ call: [play.count, inv, "berry"] }, 0] }, { neq: [{ call: [play.count, inv, "herb"] }, 1] }, { neq: [inv.bag.len, 3] }] }, true]
+      - if: [{ or: [{ neq: [{ call: [play.count, inv, "berry"] }, 0] }, { neq: [{ call: [play.count, inv, "herb"] }, 1] }, { neq: [inv.bag.len, 2] }] }, true]
         then:
           - print: ["FAIL bag after make (${inv.bag.len}): ${said}"]
           - return: 11
-      - decl: [dish, Item, { at: [inv.bag, 2] }]
-      - if: [{ or: [{ neq: [dish.item_id, "craft_mash"] }, { eq: [{ call: [dish.tags.contains, "tasty"] }, false] }, { neq: [play.views.len, 1] }] }, true]
+      # zwei Stueck Berry Mash auf einem Platz
+      - decl: [dish, Item, { at: [inv.bag, 1] }]
+      - if: [{ or: [{ neq: [dish.item_id, "craft_mash"] }, { neq: [dish.count, 2] }, { eq: [{ call: [dish.tags.contains, "tasty"] }, false] }, { neq: [play.views.len, 1] }] }, true]
         then:
           - print: ["FAIL product ${dish.item_id}: ${said}"]
           - return: 12

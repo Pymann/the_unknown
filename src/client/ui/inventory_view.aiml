@@ -69,6 +69,25 @@
       - { name: slot_15, type: button, pos_x: 356, pos_y: 196, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: slot_image_15, type: sprite, pos_x: 362, pos_y: 202, width: 36, height: 36 }
       - { name: button_craft, type: button, pos_x: 14, pos_y: 290, width: 156, height: 38, label: "WORKBENCH", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_0, type: label, pos_x: 196, pos_y: 70, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_1, type: label, pos_x: 250, pos_y: 70, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_2, type: label, pos_x: 304, pos_y: 70, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_3, type: label, pos_x: 358, pos_y: 70, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_4, type: label, pos_x: 196, pos_y: 124, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_5, type: label, pos_x: 250, pos_y: 124, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_6, type: label, pos_x: 304, pos_y: 124, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_7, type: label, pos_x: 358, pos_y: 124, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_8, type: label, pos_x: 196, pos_y: 178, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_9, type: label, pos_x: 250, pos_y: 178, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_10, type: label, pos_x: 304, pos_y: 178, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_11, type: label, pos_x: 358, pos_y: 178, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_12, type: label, pos_x: 196, pos_y: 232, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_13, type: label, pos_x: 250, pos_y: 232, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_14, type: label, pos_x: 304, pos_y: 232, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: slot_count_15, type: label, pos_x: 358, pos_y: 232, width: 42, height: 10, anchor: right, label: "", color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: page_back, type: button, pos_x: 194, pos_y: 290, width: 48, height: 38, label: "<", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: page_text, type: label, pos_x: 256, pos_y: 304, width: 90, height: 10, label: "", color: 0x8A93C0FF, font: "press_start", font_size: 8 }
+      - { name: page_next, type: button, pos_x: 356, pos_y: 290, width: 48, height: 38, label: ">", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0x5C6699FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: sep_bottom, type: rect, pos_x: 414, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
       - { name: info_name, type: label, pos_x: 426, pos_y: 34, width: 162, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: info_text, type: label, pos_x: 426, pos_y: 54, width: 162, height: 140, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
@@ -94,6 +113,8 @@
       # the hero's own values for the stat lines (without gear)
       - [own_strength,  i32, 0, { access: public }]
       - [own_dexterity, i32, 0, { access: public }]
+      # Seite des Beutels (je inventory.page_size Plaetze)
+      - [page, i32, 0, { access: public }]
     methods:
       - def:
           name: build
@@ -125,7 +146,16 @@
             - call: [<.panel.set_visible, 1]
             - set: [<.selection_kind, 0]
             - set: [<.selection_idx, -1]
+            - set: [<.page, 0]
             - call: [<.refresh, sym]
+
+      # Wie viele Seiten hat der Beutel?
+      - def:
+          name: pages
+          access: public
+          return: i32
+          body:
+            - return: { "/": [{ +: [<.inventory.bag_max, { -: [<.inventory.page_size, 1] }] }, <.inventory.page_size] }
 
       # Zwei kurze Zeilen fuer die linke Spalte unter der Ausruestung.  Mehr
       # passt nicht ueber die Trennlinie (sonst ragt es in die Item-Info).
@@ -196,20 +226,28 @@
                       - call: [<.panel.set_texture, image, { call: [sym.get_pale, { at: [<.slot_symbols, idx] }] }]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
+            - decl: [first, i32, { "*": [<.page, <.inventory.page_size] }]
             - while:
                 condition: { lt: [idx, 16] }
                 body:
                   - decl: [image, string, "slot_image_${idx}"]
                   - decl: [button, string, "slot_${idx}"]
+                  - decl: [at_bag, i32, { +: [first, idx] }]
                   - call: [<.panel.set_border_color, button, 0x5C6699FF]
-                  - if: [{ lt: [idx, <.inventory.bag.len] }, true]
+                  - call: [<.panel.set_text, "slot_count_${idx}", ""]
+                  - if: [{ lt: [at_bag, <.inventory.bag.len] }, true]
                     then:
-                      - decl: [thing, Item, { at: [<.inventory.bag, idx] }]
+                      - decl: [thing, Item, { at: [<.inventory.bag, at_bag] }]
                       - call: [<.panel.set_texture, image, { call: [sym.get, thing.symbol] }]
                       - call: [<.panel.set_child_visible, image, 1]
+                      - if: [{ gt: [thing.count, 1] }, true]
+                        then:
+                          - call: [<.panel.set_text, "slot_count_${idx}", "${thing.count}"]
                     else:
                       - call: [<.panel.set_child_visible, image, 0]
                   - set: [idx, { +: [idx, 1] }]
+            - decl: [shown_page, i32, { +: [<.page, 1] }]
+            - call: [<.panel.set_text, "page_text", "PAGE ${shown_page}/${{ call: [<.pages] }}"]
             - if: [{ gt: [<.stat_line.len, 0] }, true]
               then:
                 - set: [<.stat_line, { call: [<.stat_text_for, <.own_strength, <.own_dexterity, <.inventory.gold] }]
@@ -231,7 +269,10 @@
             - if: [{ eq: [<.selection_kind, 1] }, true]
               then:
                 - set: [thing, { at: [<.inventory.bag, <.selection_idx] }]
-                - call: [<.panel.set_border_color, "slot_${<.selection_idx}", 0xFFD86BFF]
+                - decl: [cell, i32, { -: [<.selection_idx, { "*": [<.page, <.inventory.page_size] }] }]
+                - if: [{ and: [{ ge: [cell, 0] }, { lt: [cell, 16] }] }, true]
+                  then:
+                    - call: [<.panel.set_border_color, "slot_${cell}", 0xFFD86BFF]
                 - if: [{ gt: [thing.slot.len, 0] }, true]
                   then:
                     - call: [<.panel.set_text, "button_action", "EQUIP"]
@@ -257,6 +298,9 @@
               then:
                 - return:
             - call: [<.panel.set_text, "info_name", thing.name]
+            - if: [{ gt: [thing.count, 1] }, true]
+              then:
+                - call: [<.panel.set_text, "info_name", "${thing.name} x${thing.count}"]
             - call: [<.panel.set_text, "info_text", thing.description]
             # Anlegbar: was es bringt statt der Marken
             - if: [{ gt: [thing.slot.len, 0] }, true]
@@ -306,16 +350,25 @@
               then:
                 - return: 5
             - decl: [new, i32, 0]
+            - if: [{ and: [{ call: [<.panel.child_clicked, "page_next"] }, { lt: [{ +: [<.page, 1] }, { call: [<.pages] }] }] }, true]
+              then:
+                - set: [<.page, { +: [<.page, 1] }]
+                - set: [new, 1]
+            - if: [{ and: [{ call: [<.panel.child_clicked, "page_back"] }, { gt: [<.page, 0] }] }, true]
+              then:
+                - set: [<.page, { -: [<.page, 1] }]
+                - set: [new, 1]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, 16] }
                 body:
                   - if: [{ call: [<.panel.child_clicked, "slot_${idx}"] }, true]
                     then:
-                      - if: [{ lt: [idx, <.inventory.bag.len] }, true]
+                      - decl: [at_bag, i32, { +: [{ "*": [<.page, <.inventory.page_size] }, idx] }]
+                      - if: [{ lt: [at_bag, <.inventory.bag.len] }, true]
                         then:
                           - set: [<.selection_kind, 1]
-                          - set: [<.selection_idx, idx]
+                          - set: [<.selection_idx, at_bag]
                           - set: [new, 1]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]

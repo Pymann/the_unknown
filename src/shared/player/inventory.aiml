@@ -1,4 +1,6 @@
-# Inventory: Beutel mit 16 Plaetzen und sechs Ausruestungsplaetze.
+# Inventory: Beutel mit 48 Plaetzen (drei Seiten zu 16) und sechs
+# Ausruestungsplaetze.  Heiltraenke, Materialien (mat_) und Erzeugnisse der
+# Werkbank (craft_) stapeln sich auf einem Platz (Item.count).
 #
 # Anlegen nimmt einen Item aus dem Beutel und legt ihn auf seinen Platz;
 # lag dort schon etwas, wandert das in den Beutel zurueck (Tausch).  Ablegen
@@ -13,7 +15,9 @@
       - [bag,      list<Item>, null, { access: public }]
       - [equipment, list<Item>, null, { access: public }]
       - [slots,     list<string>, null, { access: public }]
-      - [bag_max,  i32, 16, { access: public }]
+      - [bag_max,  i32, 48, { access: public }]
+      # Plaetze je Seite im Beutelfenster
+      - [page_size, i32, 16, { access: public }]
       # Waehrung (Nikolai, 13.12.2026): Beute, Quests, Truhen; ausgeben beim Haendler.
       - [gold,        i32, 0, { access: public }]
     methods:
@@ -52,25 +56,37 @@
                   - set: [idx, { +: [idx, 1] }]
             - return: -1
 
+      # Stapelt sich dieser Item?
       - def:
-          name: pick_up
+          name: stackable
           access: public
           args: [[thing, Item]]
-          return: string
-          body:
-            - if: [{ ge: [<.bag.len, <.bag_max] }, true]
-              then:
-                - return: "The bag is full."
-            - call: [<.bag.push, thing]
-            - return: ""
-
-      # Einen Item mit dieser id aus dem Beutel nehmen (Trank trinken).
-      # false = keiner da.
-      - def:
-          name: consume
-          access: public
-          args: [[ident, string]]
           return: bool
+          body:
+            - if: [{ or: [{ gt: [thing.slot.len, 0] }, { gt: [thing.lore.kind.len, 0] }] }, true]
+              then:
+                - return: false
+            - return: { or: [{ eq: [thing.item_id, "healing_potion"] }, { call: [thing.item_id.starts_with, "mat_"] }, { call: [thing.item_id.starts_with, "craft_"] }] }
+
+      # Stueck auf einem Platz (mindestens 1).
+      - def:
+          name: amount
+          access: public
+          args: [[thing, Item]]
+          return: i32
+          body:
+            - if: [{ lt: [thing.count, 1] }, true]
+              then:
+                - return: 1
+            - return: thing.count
+
+      # Platz eines Stapels mit dieser id, -1 = keiner.
+      - def:
+          name: stack_of
+          access: public
+          static_off: [str_cmp]
+          args: [[ident, string]]
+          return: i32
           body:
             - decl: [idx, i32, 0]
             - while:
@@ -79,10 +95,103 @@
                   - decl: [thing, Item, { at: [<.bag, idx] }]
                   - if: [{ eq: [thing.item_id, ident] }, true]
                     then:
-                      - call: [<.bag.remove, idx]
-                      - return: true
+                      - return: idx
                   - set: [idx, { +: [idx, 1] }]
-            - return: false
+            - return: -1
+
+      # Wie viele Stueck mit dieser id liegen im Beutel?
+      - def:
+          name: total
+          access: public
+          static_off: [str_cmp]
+          args: [[ident, string]]
+          return: i32
+          body:
+            - decl: [sum, i32, 0]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.bag.len] }
+                body:
+                  - decl: [thing, Item, { at: [<.bag, idx] }]
+                  - if: [{ eq: [thing.item_id, ident] }, true]
+                    then:
+                      - set: [sum, { +: [sum, { call: [<.amount, thing] }] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - return: sum
+
+      # Passt dieser Item noch hinein (auf einen Stapel oder einen freien Platz)?
+      - def:
+          name: room
+          access: public
+          args: [[thing, Item]]
+          return: bool
+          body:
+            - if: [{ and: [{ call: [<.stackable, thing] }, { ge: [{ call: [<.stack_of, thing.item_id] }, 0] }] }, true]
+              then:
+                - return: true
+            - return: { lt: [<.bag.len, <.bag_max] }
+
+      - def:
+          name: pick_up
+          access: public
+          args: [[thing, Item]]
+          return: string
+          body:
+            - if: [{ call: [<.stackable, thing] }, true]
+              then:
+                - decl: [at_idx, i32, { call: [<.stack_of, thing.item_id] }]
+                - if: [{ ge: [at_idx, 0] }, true]
+                  then:
+                    - decl: [pile, Item, { at: [<.bag, at_idx] }]
+                    - set: [pile.count, { +: [{ call: [<.amount, pile] }, { call: [<.amount, thing] }] }]
+                    - idx: [<.bag, at_idx, pile]
+                    - return: ""
+            - if: [{ ge: [<.bag.len, <.bag_max] }, true]
+              then:
+                - return: "The bag is full."
+            - decl: [own, Item, thing]
+            - set: [own.count, { call: [<.amount, thing] }]
+            - call: [<.bag.push, own]
+            - return: ""
+
+      # Ein Stueck von Platz `slot` nehmen (der Stapel wird kleiner, das
+      # letzte geht ganz).  Rueckgabe: das Stueck (item_id "" = nichts da).
+      - def:
+          name: take
+          access: public
+          args: [[slot, i32]]
+          return: Item
+          body:
+            - decl: [one, Item]
+            - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, <.bag.len] }] }, true]
+              then:
+                - return: one
+            - decl: [pile, Item, { at: [<.bag, slot] }]
+            - set: [one, pile]
+            - set: [one.count, 1]
+            - decl: [left, i32, { -: [{ call: [<.amount, pile] }, 1] }]
+            - if: [{ gt: [left, 0] }, true]
+              then:
+                - set: [pile.count, left]
+                - idx: [<.bag, slot, pile]
+              else:
+                - call: [<.bag.remove, slot]
+            - return: one
+
+      # Ein Stueck mit dieser id aus dem Beutel nehmen (Trank trinken).
+      # false = keines da.
+      - def:
+          name: consume
+          access: public
+          args: [[ident, string]]
+          return: bool
+          body:
+            - decl: [at_idx, i32, { call: [<.stack_of, ident] }]
+            - if: [{ lt: [at_idx, 0] }, true]
+              then:
+                - return: false
+            - call: [<.take, at_idx]
+            - return: true
 
       - def:
           name: occupied

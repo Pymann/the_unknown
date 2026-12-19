@@ -153,9 +153,9 @@
             - if: [{ or: [{ lt: [slot, 0] }, { ge: [slot, inv.bag.len] }] }, true]
               then:
                 - return: -1
-            - decl: [thing, Item, { at: [inv.bag, slot] }]
+            # ein Stueck; von einem Stapel bleibt der Rest liegen
+            - decl: [thing, Item, { call: [inv.take, slot] }]
             - decl: [proceeds, i32, { call: [<.purchase, thing.item_id] }]
-            - call: [inv.bag.remove, slot]
             - set: [inv.gold, { +: [inv.gold, proceeds] }]
             - return: proceeds
 

@@ -51,6 +51,21 @@
         then:
           - print: ["FAIL sale from an empty bag"]
           - set: [red, { +: [red, 1] }]
+      # Stapel: zwei Traenke auf einem Platz, verkauft wird eines
+      - set: [inv.gold, 40]
+      - call: [trade.buy, inv, idx, potion]
+      - call: [trade.buy, inv, idx, potion]
+      - if: [{ or: [{ neq: [inv.bag.len, 1] }, { neq: [{ call: [inv.total, "healing_potion"] }, 2] }] }, true]
+        then:
+          - print: ["FAIL potions do not stack"]
+          - set: [red, { +: [red, 1] }]
+      - call: [trade.sell, inv, 0]
+      - call: [trade.sell, inv, 0]
+      - if: [{ or: [{ neq: [inv.bag.len, 0] }, { neq: [inv.gold, 28] }] }, true]
+        then:
+          - print: ["FAIL stack sale: bag ${inv.bag.len}, gold ${inv.gold}"]
+          - set: [red, { +: [red, 1] }]
+      - set: [inv.gold, 14]
       # Unbekanntes kauft er fuer 1 Gold
       - if: [{ neq: [{ call: [trade.purchase, "pebble"] }, 1] }, true]
         then:

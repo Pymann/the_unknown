@@ -1,4 +1,4 @@
-# Unit-Test Inventory: Aufnehmen bis voll, Anlegen mit Tausch, Ablegen, und die
+# Unit-Test Inventory: Aufnehmen bis voll, Stapel, Anlegen mit Tausch, Ablegen, und die
 # Fehlertexte fuer nicht anlegbare Dinge und leere Plaetze.
 
 - import: "src/shared/player/inventory.aiml"
@@ -70,15 +70,47 @@
           - print: ["FAIL second potion consumed"]
           - return: 1
 
-      # Beutel voll
+      # Stapel: Heiltraenke und Materialien auf einem Platz
+      - decl: [before, i32, inv.bag.len]
+      - call: [inv.pick_up, { call: [thing, "healing_potion", ""] }]
+      - call: [inv.pick_up, { call: [thing, "healing_potion", ""] }]
+      - call: [inv.pick_up, { call: [thing, "mat_herb", ""] }]
+      - call: [inv.pick_up, { call: [thing, "mat_herb", ""] }]
+      - call: [inv.pick_up, { call: [thing, "mat_herb", ""] }]
+      - if: [{ or: [{ neq: [inv.bag.len, { +: [before, 2] }] }, { neq: [{ call: [inv.total, "healing_potion"] }, 2] }, { neq: [{ call: [inv.total, "mat_herb"] }, 3] }] }, true]
+        then:
+          - print: ["FAIL stacks: bag ${inv.bag.len}"]
+          - return: 1
+      # anlegbare Dinge stapeln sich nicht
+      - call: [inv.pick_up, { call: [thing, "craft_helm", "head"] }]
+      - call: [inv.pick_up, { call: [thing, "craft_helm", "head"] }]
+      - if: [{ neq: [inv.bag.len, { +: [before, 4] }] }, true]
+        then:
+          - print: ["FAIL equipment stacked"]
+          - return: 1
+      # ein Stueck nehmen: der Stapel schrumpft, das letzte geht ganz
+      - decl: [herb_at, i32, { call: [inv.stack_of, "mat_herb"] }]
+      - decl: [one, Item, { call: [inv.take, herb_at] }]
+      - if: [{ or: [{ neq: [one.count, 1] }, { neq: [{ call: [inv.total, "mat_herb"] }, 2] }] }, true]
+        then:
+          - print: ["FAIL take from a stack"]
+          - return: 1
+      - call: [inv.consume, "healing_potion"]
+      - call: [inv.consume, "healing_potion"]
+      - if: [{ or: [{ call: [inv.consume, "healing_potion"] }, { neq: [inv.bag.len, { +: [before, 3] }] }] }, true]
+        then:
+          - print: ["FAIL potion stack not used up"]
+          - return: 1
+
+      # Beutel voll (drei Seiten)
       - while:
-          condition: { lt: [inv.bag.len, 16] }
+          condition: { lt: [inv.bag.len, inv.bag_max] }
           body:
             - call: [inv.pick_up, { call: [thing, "stone", ""] }]
       - set: [notice, { call: [inv.pick_up, { call: [thing, "still_one_stone", ""] }] }]
       - if: [{ eq: [notice.len, 0] }, true]
         then:
-          - print: ["FAIL 17th item fits into the bag"]
+          - print: ["FAIL item past bag_max fits into the bag"]
           - return: 1
       - print: ["PASS inventory"]
       - return: 0

@@ -123,7 +123,7 @@
     body:
         # 4b. Handel: mit 50 Gold einen Heiltrank kaufen, ihn wieder verkaufen
         - set: [game.inventory.gold, 50]
-        - decl: [bag_prior, i32, game.inventory.bag.len]
+        - decl: [potions_prior, i32, { call: [game.inventory.total, "healing_potion"] }]
         - call: [game.window_open, 6]
         - call: [drv.wait_frames, 1]
         - call: [drv.click, game.trade_window.panel, "ware_0"]
@@ -131,7 +131,8 @@
         - call: [drv.expect_visible, game.trade_window.panel, "button_action", 1]
         - call: [drv.click, game.trade_window.panel, "button_action"]
         - call: [drv.wait_frames, 1]
-        - if: [{ or: [{ neq: [game.inventory.gold, 38] }, { neq: [game.inventory.bag.len, { +: [bag_prior, 1] }] }] }, true]
+        # Heiltraenke stapeln sich: ein Stueck mehr
+        - if: [{ or: [{ neq: [game.inventory.gold, 38] }, { neq: [{ call: [game.inventory.total, "healing_potion"] }, { +: [potions_prior, 1] }] }] }, true]
           then:
             - print: ["FAIL buy: gold ${game.inventory.gold}, bag ${game.inventory.bag.len}"]
             - return: 1
@@ -144,6 +145,12 @@
           then:
             - print: ["FAIL sale brings no gold"]
             - return: 1
+        # nach dem Verkauf ist das naechstgelegene Fach gewaehlt
+        - if: [{ or: [{ neq: [game.trade_window.selection_kind, 2] }, { neq: [game.trade_window.selection_idx, 0] }] }, true]
+          then:
+            - print: ["FAIL nothing selected after the sale (${game.trade_window.selection_kind}/${game.trade_window.selection_idx})"]
+            - return: 1
+        - call: [photo, drv, "05d_trade_after_sale"]
         - call: [drv.click, game.trade_window.panel, "button_close"]
         - call: [drv.wait_frames, 1]
         - if: [{ eq: [{ call: [game.trade_window.open] }, true] }, true]

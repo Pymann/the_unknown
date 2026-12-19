@@ -235,7 +235,11 @@
       - call: [drv.screenshot, "logs/ui/world_05_back.png"]
 
       # Speichern und wieder laden: Held steht wieder da, Zonen sind bekannt.
-      - call: [game.world.spots, 3, 10, "west"]
+      # ein freies Feld (wildes Kraut kann auf 3,10 wachsen)
+      - decl: [free, list<i32>, { call: [game.world.free_near, 3, 10] }]
+      - decl: [free_x, i32, { at: [free, 0] }]
+      - decl: [free_y, i32, { at: [free, 1] }]
+      - call: [game.world.spots, free_x, free_y, "west"]
       - call: [game.save]
       - call: [game.world.spots, 12, 3, "south"]
       - decl: [zone_prior, i32, game.travel.fragments.len]
@@ -245,7 +249,7 @@
           - return: 1
       - decl: [loaded_x, i32, { call: [game.world.hero.column] }]
       - decl: [loaded_y, i32, { call: [game.world.hero.row] }]
-      - if: [{ or: [{ neq: [loaded_x, 3] }, { neq: [loaded_y, 10] }, { neq: [game.travel.fragments.len, zone_prior] }, { neq: [game.hero.name, "Jorun"] }] }, true]
+      - if: [{ or: [{ neq: [loaded_x, free_x] }, { neq: [loaded_y, free_y] }, { neq: [game.travel.fragments.len, zone_prior] }, { neq: [game.hero.name, "Jorun"] }] }, true]
         then:
           - print: ["FAIL loaded: hero at ${loaded_x},${loaded_y}, ${game.travel.fragments.len} zones, name ${game.hero.name}"]
           - return: 1

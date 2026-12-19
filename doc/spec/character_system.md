@@ -192,6 +192,13 @@ passen.
   `ward_max`).  Werte je item_id, sonst je Platz.  Im Beutel zeigt die Info den
   Vergleich mit dem Getragenen (gruen besser, rot schlechter), beim Haendler
   steht er hinter dem Preis.
+- **Beutel** (Nikolai, 19.12.2026): 48 Plaetze auf drei Seiten zu 16, im
+  Beutel- und im Handelsfenster mit Pfeilen zu blaettern.  Heiltraenke,
+  Materialien (`mat_`) und Erzeugnisse der Werkbank (`craft_`) stapeln sich auf
+  einem Platz (`Item.count`, die Zahl steht unten rechts im Fach); anlegbare
+  Dinge und Lehr-Items nie.  Trinken und Verkaufen nehmen ein Stueck.  Nach
+  einem Verkauf ist beim Haendler das naechstgelegene Fach gewaehlt (derselbe
+  Platz, sonst das letzte), so laesst sich mehrmals hintereinander verkaufen.
 - **Gegnerstufe**: das Schild ueber dem naechsten Gegner zeigt `LV n`, rot ab
   drei Stufen ueber dem Helden, orange darueber, hell gleich, gruen darunter.
 - **Mitwachsen** (`EnemyScaling`, Weltbibel `combat.scaling`): beim Aufstellen

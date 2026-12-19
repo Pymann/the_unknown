@@ -2,7 +2,7 @@
 # "Spielbar").
 #
 #   material   ein Sammelding (Kraut, Beere, Pilz) als Item fuer den Beutel:
-#              item_id "mat_<id>", eine Einheit je Platz
+#              item_id "mat_<id>"; gleiche stapeln sich (Inventory)
 #   line       eine Zeile der Werkbank: Erzeugnis und was davon im Beutel ist
 #   make       ein Rezept an den Server (craft_make, nur Ids und Anzahlen);
 #              erst wenn er zustimmt, gehen die Materialien aus dem Beutel und
@@ -108,6 +108,7 @@
             - set: [thing.item_id, "craft_${made.definition_id}"]
             - set: [thing.name, "${made.name}"]
             - set: [thing.symbol, "potion"]
+            - set: [thing.count, 1]
             - set: [thing.description, "Made at the workbench. Quality ${made.quality}."]
             - decl: [t_idx, i32, 0]
             - while:
@@ -121,22 +122,10 @@
       - def:
           name: count
           access: public
-          static_off: [str_cmp]
           args: [[inventory, ref<Inventory>], [kind, string]]
           return: i32
           body:
-            - decl: [ident, string, "mat_${kind}"]
-            - decl: [total, i32, 0]
-            - decl: [idx, i32, 0]
-            - while:
-                condition: { lt: [idx, inventory.bag.len] }
-                body:
-                  - decl: [thing, Item, { at: [inventory.bag, idx] }]
-                  - if: [{ eq: [thing.item_id, ident] }, true]
-                    then:
-                      - set: [total, { +: [total, 1] }]
-                  - set: [idx, { +: [idx, 1] }]
-            - return: total
+            - return: { call: [inventory.total, "mat_${kind}"] }
 
       # Reicht der Beutel fuer Rezept `idx`?
       - def:
@@ -202,19 +191,14 @@
               then:
                 - return: "You lack materials for that."
             - decl: [recipe, CraftRecipe, { at: [<.book.recipes, idx] }]
-            # Platz fuer die Erzeugnisse, nachdem die Materialien heraus sind
-            - decl: [spend, i32, 0]
-            - decl: [n_idx, i32, 0]
-            - while:
-                condition: { lt: [n_idx, recipe.inputs.len] }
-                body:
-                  - decl: [need, CraftComponent, { at: [recipe.inputs, n_idx] }]
-                  - set: [spend, { +: [spend, need.count] }]
-                  - set: [n_idx, { +: [n_idx, 1] }]
+            # Platz fuer das Erzeugnis (es stapelt sich)
             - decl: [output, CraftOutputSpec, { at: [recipe.outputs, 0] }]
-            - if: [{ gt: [{ +: [{ -: [inventory.bag.len, spend] }, output.count] }, inventory.bag_max] }, true]
+            - decl: [probe, Item]
+            - set: [probe.item_id, "craft_${output.definition_id}"]
+            - if: [{ eq: [{ call: [inventory.room, probe] }, false] }, true]
               then:
                 - return: "The bag is too full for the result."
+            - decl: [n_idx, i32, 0]
             - decl: [req, CraftReq]
             - set: [req.character_id, "${<.character_id}"]
             - set: [req.recipe_id, "${recipe.recipe_id}"]
@@ -224,7 +208,6 @@
               then:
                 - return: "The workbench refuses: ${resp.error}"
             - set: [<.views, resp.views]
-            - set: [n_idx, 0]
             - while:
                 condition: { lt: [n_idx, recipe.inputs.len] }
                 body:
