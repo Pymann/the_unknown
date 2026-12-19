@@ -1,0 +1,18 @@
+# pre_linkage-Hook von exodus-apk.json: stellt JDK 17, Gradle 8.10.2 und das
+# Android-SDK bereit.  pre_compilation ist schon mit build_version.aiml belegt.
+# Orte, Quellen und Pruefsummen: src/shared/build/android_toolchain.aiml.
+
+- import: "src/shared/build/android_toolchain.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [chain, ptr<AndroidToolchain>, { new: AndroidToolchain }]
+      - call: [chain.locate_env]
+      - if: [{ not: { call: [chain.install] } }, true]
+        then:
+          - return: 1
+      - print: ["android_toolchain: JDK ${chain.java_home}"]
+      - print: ["android_toolchain: SDK ${chain.sdk_home}"]
+      - return: 0

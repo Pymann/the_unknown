@@ -1,0 +1,38 @@
+# Unit-Test ApkCheck: Schluessel, applicationId, versionCode, Dateiname.
+
+- import: "src/shared/build/apk_check.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<ApkCheck>, { new: ApkCheck }]
+      - decl: [certs, string, "Signer #1 certificate SHA-256 digest: f923b3d03ad1f7aa27e612a178665c9d014afb4663b00c07c75b3d983222c364\n"]
+      - decl: [badging, string, "package: name='de.theunknown.client' versionCode='507439' versionName='v0.1.0 build 507439 (54c55e9)'\n"]
+      - decl: [good, string, { call: [check.problem, certs, badging] }]
+      - if: [{ or: [{ gt: [good.len, 0] }, { neq: [check.code, 507439] }] }, true]
+        then:
+          - print: ["FAIL good APK refused: ${good} ${check.code}"]
+          - return: 1
+      - decl: [unsigned, string, { call: [check.problem, "", badging] }]
+      - if: [{ eq: [unsigned.len, 0] }, true]
+        then:
+          - print: ["FAIL foreign key accepted"]
+          - return: 1
+      - decl: [renamed, string, { call: [check.problem, certs, "package: name='de.other' versionCode='507439'"] }]
+      - if: [{ eq: [renamed.len, 0] }, true]
+        then:
+          - print: ["FAIL other applicationId accepted"]
+          - return: 1
+      - decl: [old, string, { call: [check.problem, certs, "package: name='de.theunknown.client' versionCode='102' x"] }]
+      - if: [{ eq: [old.len, 0] }, true]
+        then:
+          - print: ["FAIL old versionCode accepted"]
+          - return: 1
+      - decl: [file, string, { call: [check.file_name, 507439, "v0.1.0 build 507439 (54c55e9)"] }]
+      - if: [{ neq: [file, "out/the_unknown_507439_54c55e9.apk"] }, true]
+        then:
+          - print: ["FAIL file name ${file}"]
+          - return: 1
+      - print: ["ok apk_check"]
+      - return: 0
