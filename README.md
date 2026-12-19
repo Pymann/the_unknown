@@ -85,5 +85,12 @@ aiml src/tools/asset_prep_main.aiml -- sheet.png --out /tmp/set   # Asset-Set au
 
 Bauen: `exodus build` (Root-`exodus.json`, baut `src/main.aiml`); Server, Static-Host und Client mit `-c exodus-server.json`, `-c exodus-static.json` bzw. `-c exodus-client.json`.
 
+APK: `aiml build -c exodus-apk.json` baut den Web-Client und packt ihn per Gradle nach
+`out/the_unknown_<versionCode>_<commit>.apk`.  Der Hook `tools/hooks/android_toolchain.aiml` nimmt
+vorhandenes JDK 17 und Android-SDK und laedt sonst das Fehlende in den Cache der venv
+(`__exodus_cache/android`), `tools/hooks/apk.aiml` baut und prueft Schluessel und versionCode.  Das
+Android-SDK wird nur mit `ANDROID_SDK_LICENSE=accept` geladen
+([Lizenz](https://developer.android.com/studio/terms)).
+
 API-Schluessel gehoeren dem Spieler und bleiben in seinem Browser.  Der Server
 speichert keine Schluessel, und ins Repo kommt nie einer.

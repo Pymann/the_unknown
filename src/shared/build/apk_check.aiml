@@ -1,0 +1,61 @@
+# ApkCheck: prueft die Ausgaben von apksigner und aapt2.  Eine APK laesst sich
+# nur dann ueber die installierte App spielen, wenn Schluessel und
+# applicationId gleich bleiben und der versionCode steigt
+# (doc/issues/fixed/apk_update_statt_neuinstallation.md).
+
+- class:
+    name: ApkCheck
+    members:
+      - [code, i64, 0, { access: public }]
+    methods:
+      # Text zwischen `before` und dem naechsten Hochkomma.
+      - def:
+          name: field
+          access: public
+          return: string
+          args: [[content, string], [before, string]]
+          body:
+            - decl: [parts, list<string>, { call: [content.split, before] }]
+            - if: [{ lt: [parts.len, 2] }, true]
+              then:
+                - return: ""
+            - decl: [rest, string, { at: [parts, 1] }]
+            - decl: [ends, list<string>, { call: [rest.split, "'"] }]
+            - return: { at: [ends, 0] }
+
+      # "" = in Ordnung, sonst der Grund.  Setzt `code`.
+      - def:
+          name: problem
+          access: public
+          return: string
+          args: [[certs, string], [badging, string]]
+          body:
+            - if: [{ not: { call: [certs.contains, "SHA-256 digest: f923b3d03ad1f7aa27e612a178665c9d014afb4663b00c07c75b3d983222c364"] } }, true]
+              then:
+                - return: "APK nicht oder mit fremdem Schluessel signiert"
+            - if: [{ not: { call: [badging.contains, "package: name='de.theunknown.client'"] } }, true]
+              then:
+                - return: "applicationId ist nicht de.theunknown.client"
+            - decl: [digits, string, { call: [<.field, badging, "versionCode='"] }]
+            - decl: [num, i64, "${digits}"]
+            - set: [<.code, num]
+            # 102 = letzter Bau mit dem alten Schema (GITHUB_RUN_NUMBER)
+            - if: [{ le: [<.code, 102] }, true]
+              then:
+                - return: "versionCode ${<.code} nicht ueber 102"
+            - return: ""
+
+      # out/the_unknown_<code>_<commit>.apk, Commit aus "v... (abc1234)".
+      - def:
+          name: file_name
+          access: public
+          return: string
+          args: [[num, i64], [version, string]]
+          body:
+            - decl: [parts, list<string>, { call: [version.split, "("] }]
+            - if: [{ lt: [parts.len, 2] }, true]
+              then:
+                - return: "out/the_unknown_${num}.apk"
+            - decl: [tail, string, { at: [parts, 1] }]
+            - decl: [commit, string, { call: [tail.replace, ")", ""] }]
+            - return: "out/the_unknown_${num}_${commit}.apk"

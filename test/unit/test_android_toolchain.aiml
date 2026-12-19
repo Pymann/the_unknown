@@ -1,0 +1,67 @@
+# Unit-Test AndroidToolchain: Cache-Ort, vorhandenes JDK/SDK erkennen, ohne
+# Lizenz kein Download, Pruefsumme entscheidet.  Ohne Netz: file://-Archiv.
+
+- import: "src/shared/build/android_toolchain.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [chain, ptr<AndroidToolchain>, { new: AndroidToolchain }]
+      - if: [{ neq: [{ call: [chain.root_for, "/c", "/v"] }, "/c/android"] }, true]
+        then:
+          - print: ["FAIL EXODUS_CACHE must win"]
+          - return: 1
+      - if: [{ neq: [{ call: [chain.root_for, "", "/v"] }, "/v/__exodus_cache/android"] }, true]
+        then:
+          - print: ["FAIL venv cache"]
+          - return: 1
+      - decl: [box, string, "/tmp/the_unknown_toolchain_${{ call: [time.now] }}"]
+      - call: [io.mkdir_all, "${box}/jdk/bin"]
+      - call: [io.write_file, "${box}/jdk/bin/javac", "x"]
+      - call: [io.write_file, "${box}/jdk/release", "JAVA_VERSION=\"21.0.1\"\n"]
+      - if: [{ call: [chain.java_ok, "${box}/jdk"] }, true]
+        then:
+          - print: ["FAIL JDK 21 must not count as 17"]
+          - return: 1
+      - call: [io.write_file, "${box}/jdk/release", "JAVA_VERSION=\"17.0.21\"\n"]
+      - if: [{ not: { call: [chain.java_ok, "${box}/jdk"] } }, true]
+        then:
+          - print: ["FAIL JDK 17 not recognised"]
+          - return: 1
+      - if: [{ call: [chain.sdk_ok, "${box}/sdk"] }, true]
+        then:
+          - print: ["FAIL missing SDK recognised"]
+          - return: 1
+      # Ohne SDK und ohne Lizenz: nichts laden
+      - set: [chain.root, "${box}/cache"]
+      - set: [chain.accepted, false]
+      - if: [{ or: [{ call: [chain.install] }, { call: [io.exists, "${box}/cache"] }] }, true]
+        then:
+          - print: ["FAIL must not fetch without the licence"]
+          - return: 1
+      # Archiv holen: falsche Pruefsumme abgelehnt, richtige entpackt
+      - decl: [tar, list<string>, ["tar", "-czf", "${box}/p.tar.gz", "-C", box, "jdk"]]
+      - if: [{ not: { call: [chain.run, tar] } }, true]
+        then:
+          - print: ["FAIL tar"]
+          - return: 1
+      - decl: [sum, string, { call: [hash.sha256_file, "${box}/p.tar.gz"] }]
+      - decl: [pack, ptr<ToolPackage>, { new: ToolPackage }]
+      - call: [pack.make, "probe", "file://${box}/p.tar.gz", "sha256", "00", "a/probe"]
+      - if: [{ or: [{ call: [chain.fetch, pack] }, { call: [io.exists, "${box}/cache/a/probe"] }] }, true]
+        then:
+          - print: ["FAIL wrong digest accepted"]
+          - return: 1
+      - set: [pack.digest, sum]
+      - if: [{ not: { call: [chain.fetch, pack] } }, true]
+        then:
+          - print: ["FAIL fetch"]
+          - return: 1
+      - if: [{ not: { call: [chain.java_ok, "${box}/cache/a/probe"] } }, true]
+        then:
+          - print: ["FAIL unpacked tree not in place"]
+          - return: 1
+      - call: [io.remove_all, box]
+      - print: ["ok android_toolchain"]
+      - return: 0

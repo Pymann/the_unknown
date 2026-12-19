@@ -1,0 +1,84 @@
+# post_linkage-Hook von exodus-apk.json: packt den gebauten WASM-Client in die
+# Android-Huelle (android/), baut mit Gradle und prueft die APK wie
+# .github/workflows/apk.yml: Schluessel, applicationId, versionCode.
+# Ergebnis: out/the_unknown_<versionCode>_<commit>.apk
+
+- import: "src/shared/build/android_toolchain.aiml"
+- import: "src/shared/build/apk_check.aiml"
+- import: "src/shared/build/build_version.aiml"
+
+- def:
+    name: output_of
+    return: string
+    args: [[argv, list<string>]]
+    body:
+      - decl: [proc, process, { call: [sys.exe, argv, { capture: true, timeout: 120000 }] }]
+      - if: [{ eq: [proc, null] }, true]
+        then:
+          - return: ""
+      - if: [{ neq: [{ call: [proc.wait] }, 0] }, true]
+        then:
+          - return: ""
+      - decl: [out, string, proc.stdout_buffer]
+      - return: out
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [chain, ptr<AndroidToolchain>, { new: AndroidToolchain }]
+      - call: [chain.locate_env]
+      - if: [{ or: [{ eq: [chain.java_home.len, 0] }, { eq: [chain.sdk_home.len, 0] }] }, true]
+        then:
+          - print: ["apk: JDK oder Android-SDK fehlt (tools/hooks/android_toolchain.aiml)"]
+          - return: 1
+      # Web-Dateien in die Huelle
+      - decl: [web, string, "android/app/src/main/assets/web"]
+      - call: [io.remove_all, web]
+      - call: [io.mkdir_all, web]
+      - decl: [copy, list<string>, ["cp", "out/client_web/client_web.html", "out/client_web/client_web.js", "out/client_web/client_web.wasm", "out/client_web/client_web.data", web]]
+      - if: [{ not: { call: [chain.run, copy] } }, true]
+        then:
+          - print: ["apk: Web-Dateien nicht kopiert"]
+          - return: 1
+      # venv/assets wandert mit in jeden WASM-Bau (aiml spec/68 F68-129)
+      - if: [{ gt: [{ call: [io.file_size, "out/client_web/client_web.data"] }, 50000000] }, true]
+        then:
+          - print: ["apk: ACHTUNG, client_web.data ist ueber 50 MB: Asset-Pakete der venv stecken mit drin"]
+      # Gradle mit eigenem JDK, SDK und Cache
+      - decl: [vars, map<string:string>, { call: [sys.env] }]
+      - call: [vars.set, "JAVA_HOME", chain.java_home]
+      - call: [vars.set, "ANDROID_HOME", chain.sdk_home]
+      - call: [vars.set, "ANDROID_SDK_ROOT", chain.sdk_home]
+      - call: [vars.set, "GRADLE_USER_HOME", "${chain.root}/gradle-home"]
+      - decl: [build, list<string>, [{ call: [chain.gradle] }, "assembleRelease", "--no-daemon", "--console=plain"]]
+      - decl: [gradle, process, { call: [sys.exe, build, { cwd: "android", env: vars }] }]
+      - if: [{ eq: [gradle, null] }, true]
+        then:
+          - print: ["apk: Gradle startet nicht"]
+          - return: 1
+      - if: [{ neq: [{ call: [gradle.wait] }, 0] }, true]
+        then:
+          - print: ["apk: Gradle-Bau fehlgeschlagen"]
+          - return: 1
+      # Pruefen, bevor die APK an ihren Platz kommt
+      - decl: [built, string, "android/app/build/outputs/apk/release/app-release.apk"]
+      - decl: [check, ptr<ApkCheck>, { new: ApkCheck }]
+      # Das apksigner-Skript sucht java nur im PATH, daher das Jar direkt.
+      - decl: [verify, list<string>, ["${chain.java_home}/bin/java", "-jar", { call: [chain.build_tool, "lib/apksigner.jar"] }, "verify", "--print-certs", built]]
+      - decl: [badging, list<string>, [{ call: [chain.build_tool, "aapt2"] }, "dump", "badging", built]]
+      - decl: [problem, string, { call: [check.problem, { call: [output_of, verify] }, { call: [output_of, badging] }] }]
+      - if: [{ gt: [problem.len, 0] }, true]
+        then:
+          - print: ["apk: ${problem}"]
+          - return: 1
+      - decl: [ver, ptr<BuildVersion>, { new: BuildVersion }]
+      - call: [ver.load, "data/build/version.txt"]
+      - decl: [target, string, { call: [check.file_name, check.code, ver.name] }]
+      - decl: [place, list<string>, ["cp", built, target]]
+      - if: [{ not: { call: [chain.run, place] } }, true]
+        then:
+          - print: ["apk: ${target} nicht geschrieben"]
+          - return: 1
+      - print: ["apk: ${target} (versionCode ${check.code}, Signatur geprueft)"]
+      - return: 0
