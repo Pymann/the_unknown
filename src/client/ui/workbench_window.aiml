@@ -1,0 +1,111 @@
+# WorkbenchWindow: die Werkbank (doc/spec/crafting_in_game.md, "Spielbar").
+#
+# Im Beutel oeffnet "WORKBENCH" dieses Fenster: je Rezept eine Zeile mit dem
+# Erzeugnis und dem, was davon im Beutel ist, daneben "MAKE".  Die Logik
+# (Zeilen, Herstellen ueber den Server) steckt in CraftPlay und hat dort
+# ihren Unit-Test.
+
+- import: "src/client/ui/frame_painter.aiml"
+- import: "src/client/story/craft_play.aiml"
+
+- prefab:
+    name: WorkbenchPanel
+    width: 560
+    height: 260
+    children:
+      - { name: window_base, type: rect, pos_x: 0, pos_y: 0, width: 560, height: 260 }
+      - { name: title_text, type: label, pos_x: 12, pos_y: 10, width: 300, height: 10, label: "WORKBENCH", color: 0xFFD86BFF, font: "press_start", font_size: 8 }
+      - { name: button_close, type: button, pos_x: 526, pos_y: 6, width: 28, height: 20, label: "X", bg_color: 0x5A3A1AFF, hover_color: 0x7A5226FF, active_color: 0x9A6A32FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: recipe_0, type: label, pos_x: 12, pos_y: 46, width: 430, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: make_0, type: button, pos_x: 452, pos_y: 38, width: 96, height: 30, label: "MAKE", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: recipe_1, type: label, pos_x: 12, pos_y: 92, width: 430, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: make_1, type: button, pos_x: 452, pos_y: 84, width: 96, height: 30, label: "MAKE", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: recipe_2, type: label, pos_x: 12, pos_y: 138, width: 430, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: make_2, type: button, pos_x: 452, pos_y: 130, width: 96, height: 30, label: "MAKE", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: recipe_3, type: label, pos_x: 12, pos_y: 184, width: 430, height: 16, label: "", color: 0xF4F0E0FF, font: "pixelify", font_size: 16 }
+      - { name: make_3, type: button, pos_x: 452, pos_y: 176, width: 96, height: 30, label: "MAKE", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
+      - { name: hint_text, type: label, pos_x: 12, pos_y: 226, width: 536, height: 16, label: "", color: 0x8A93C0FF, font: "pixelify", font_size: 16 }
+
+- class:
+    name: WorkbenchWindow
+    members:
+      - [panel, prefab_instance, null, { access: public }]
+      - [rows, i32, 4, { access: public }]
+    methods:
+      - def:
+          name: build
+          access: public
+          args: [[painter, ref<FramePainter>]]
+          body:
+            - set: [<.panel, { call: [engine.instantiate, "WorkbenchPanel"] }]
+            - call: [painter.setup, 0]
+            - call: [<.panel.set_texture, "window_base", { call: [painter.texture, 560, 260] }]
+            - call: [<.panel.set_z, 50]
+            - call: [<.panel.set_input_blocking, 1]
+            - call: [<.hide]
+
+      - def:
+          name: show
+          access: public
+          args: [[craft, ref<CraftPlay>], [inventory, ref<Inventory>]]
+          body:
+            - call: [<.refresh, craft, inventory]
+            - call: [<.panel.set_text, "hint_text", "Gather herbs, berries and mushrooms outside."]
+            - call: [<.panel.set_pos, 0.0, 0.0]
+            - call: [<.panel.set_visible, 1]
+
+      - def:
+          name: refresh
+          access: public
+          args: [[craft, ref<CraftPlay>], [inventory, ref<Inventory>]]
+          body:
+            - call: [craft.setup]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.rows] }
+                body:
+                  - decl: [shown, i32, 0]
+                  - if: [{ lt: [idx, craft.book.recipes.len] }, true]
+                    then:
+                      - set: [shown, 1]
+                  - call: [<.panel.set_text, "recipe_${idx}", { call: [craft.line, inventory, idx] }]
+                  - call: [<.panel.set_child_visible, "make_${idx}", shown]
+                  - if: [{ call: [craft.ready, inventory, idx] }, true]
+                    then:
+                      - call: [<.panel.set_border_color, "make_${idx}", 0xFFD86BFF]
+                    else:
+                      - call: [<.panel.set_border_color, "make_${idx}", 0x5C6699FF]
+                  - set: [idx, { +: [idx, 1] }]
+
+      - def:
+          name: hide
+          access: public
+          body:
+            - call: [<.panel.set_visible, 0]
+
+      # Ein Bild.  Rueckgabe: "" nichts, "@close" schliessen, sonst die
+      # Meldung nach MAKE (der Beutel hat sich vielleicht geaendert).
+      - def:
+          name: tick
+          access: public
+          args: [[craft, ref<CraftPlay>], [inventory, ref<Inventory>]]
+          return: string
+          body:
+            - if: [{ eq: [{ call: [<.panel.get_visible] }, 0] }, true]
+              then:
+                - return: ""
+            - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
+              then:
+                - return: "@close"
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.rows] }
+                body:
+                  - if: [{ call: [<.panel.child_clicked, "make_${idx}"] }, true]
+                    then:
+                      - decl: [said, string, { call: [craft.make, inventory, idx] }]
+                      - call: [<.refresh, craft, inventory]
+                      - call: [<.panel.set_text, "hint_text", said]
+                      - return: said
+                  - set: [idx, { +: [idx, 1] }]
+            - return: ""

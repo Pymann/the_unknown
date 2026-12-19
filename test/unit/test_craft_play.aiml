@@ -1,0 +1,114 @@
+# Unit-Test Handwerk im Spiel (ohne Fenster): wildes Kraut waechst einmal je
+# Zone und Sitzung, neben ihm wird es gesammelt; CraftPlay legt es als
+# Material in den Beutel.  Mit drei Beeren macht die Werkbank (ueber den
+# echten ServerLink) Berry Mash: die Beeren gehen, zwei Erzeugnisse mit Tags
+# des Servers kommen.  Ohne Material oder ohne Server: keine Aenderung.
+
+- import: "src/client/story/craft_play.aiml"
+- import: "src/client/world/gather_world.aiml"
+- import: "src/client/story/game_story.aiml"
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [text, string, { call: [io.read_file, "data/world/start_town.json"] }]
+      - decl: [ask, WorldFragment, { call: [sys.deserialize, text, "WorldFragment"] }]
+      - decl: [scene, ptr<WorldScene>, { new: WorldScene }]
+      - call: [scene.load, ask, 0]
+      - decl: [field, ptr<CombatField>, { new: CombatField }]
+      - decl: [story, ptr<GameStory>, { new: GameStory }]
+      - call: [story.link.open, "memory"]
+      - decl: [hero, SaveState]
+      - set: [hero.name, "Brom"]
+      - call: [story.link.server.characters.state_write, "tu_", hero]
+      - decl: [play, ptr<CraftPlay>, { new: CraftPlay }]
+      - decl: [inv, ptr<Inventory>, { new: Inventory }]
+      - call: [inv.setup]
+
+      # 1. Materialien aus der Weltbibel
+      - if: [{ or: [{ eq: [{ call: [play.is_material, "herb"] }, false] }, { call: [play.is_material, "chest"] }] }, true]
+        then:
+          - print: ["FAIL material list"]
+          - return: 1
+      - decl: [herb, Item, { call: [play.material, "herb"] }]
+      - if: [{ or: [{ neq: [herb.item_id, "mat_herb"] }, { neq: [herb.name, "Herb"] }, { eq: [{ call: [herb.tags.contains, "plant"] }, false] }] }, true]
+        then:
+          - print: ["FAIL herb item ${herb.item_id} ${herb.name}"]
+          - return: 2
+
+      # 2. Wildes Kraut waechst einmal je Zone
+      - decl: [wild, ptr<GatherWorld>, { new: GatherWorld }]
+      - decl: [kinds, list<string>, ["herb"]]
+      - call: [wild.setup, kinds]
+      - decl: [grew, i32, { call: [wild.grow, scene, field] }]
+      - if: [{ or: [{ lt: [grew, 1] }, { neq: [{ call: [wild.tally, scene] }, grew] }] }, true]
+        then:
+          - print: ["FAIL grew ${grew}"]
+          - return: 3
+      - if: [{ neq: [{ call: [wild.grow, scene, field] }, 0] }, true]
+        then:
+          - print: ["FAIL grows twice"]
+          - return: 4
+      # neben dem ersten: gesammelt, weg von der Karte
+      - decl: [first, MapObject]
+      - decl: [o_idx, i32, 0]
+      - while:
+          condition: { lt: [o_idx, scene.fragment.map.objects.len] }
+          body:
+            - decl: [obj, MapObject, { at: [scene.fragment.map.objects, o_idx] }]
+            - if: [{ call: [obj.object_id.starts_with, "g_"] }, true]
+              then:
+                - set: [first, obj]
+            - set: [o_idx, { +: [o_idx, 1] }]
+      - decl: [slot, list<i32>, { call: [scene.free_near, first.pos_x, first.pos_y] }]
+      - call: [scene.spots, { at: [slot, 0] }, { at: [slot, 1] }, "south"]
+      - decl: [got, string, { call: [wild.tick, scene] }]
+      - if: [{ or: [{ neq: [got, "herb"] }, { neq: [{ call: [wild.tally, scene] }, { -: [grew, 1] }] }] }, true]
+        then:
+          - print: ["FAIL gathered '${got}'"]
+          - return: 5
+      - call: [inv.pick_up, { call: [play.material, got] }]
+      - if: [{ neq: [{ call: [play.count, inv, "herb"] }, 1] }, true]
+        then:
+          - print: ["FAIL herb not in the bag"]
+          - return: 6
+
+      # 3. Werkbank: Berry Mash (Rezept 2) braucht drei Beeren
+      - decl: [mash, i32, 2]
+      - decl: [said, string, { call: [play.make, inv, mash] }]
+      - if: [{ neq: [inv.bag.len, 1] }, true]
+        then:
+          - print: ["FAIL offline make changed the bag"]
+          - return: 7
+      - set: [play.link, story.link]
+      - set: [play.character_id, "tu_"]
+      - call: [inv.pick_up, { call: [play.material, "berry"] }]
+      - call: [inv.pick_up, { call: [play.material, "berry"] }]
+      - set: [said, { call: [play.make, inv, mash] }]
+      - if: [{ or: [{ neq: [said, "You lack materials for that."] }, { neq: [inv.bag.len, 3] }] }, true]
+        then:
+          - print: ["FAIL made without enough berries: ${said}"]
+          - return: 8
+      - call: [inv.pick_up, { call: [play.material, "berry"] }]
+      - if: [{ eq: [{ call: [play.ready, inv, mash] }, false] }, true]
+        then:
+          - print: ["FAIL three berries not ready"]
+          - return: 9
+      - decl: [row, string, { call: [play.line, inv, mash] }]
+      - if: [{ neq: [row, "Berry Mash x2 (cooking): Berries 3/3"] }, true]
+        then:
+          - print: ["FAIL line '${row}'"]
+          - return: 10
+      - set: [said, { call: [play.make, inv, mash] }]
+      - if: [{ or: [{ neq: [{ call: [play.count, inv, "berry"] }, 0] }, { neq: [{ call: [play.count, inv, "herb"] }, 1] }, { neq: [inv.bag.len, 3] }] }, true]
+        then:
+          - print: ["FAIL bag after make (${inv.bag.len}): ${said}"]
+          - return: 11
+      - decl: [dish, Item, { at: [inv.bag, 2] }]
+      - if: [{ or: [{ neq: [dish.item_id, "craft_mash"] }, { eq: [{ call: [dish.tags.contains, "tasty"] }, false] }, { neq: [play.views.len, 1] }] }, true]
+        then:
+          - print: ["FAIL product ${dish.item_id}: ${said}"]
+          - return: 12
+      - print: ["PASS craft_play"]
+      - return: 0

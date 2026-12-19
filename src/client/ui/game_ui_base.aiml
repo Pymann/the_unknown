@@ -43,6 +43,8 @@
 - import: "src/client/ui/sky_drum_window.aiml"
 - import: "src/client/world/world_events.aiml"
 - import: "src/client/net/ai_provider_choice.aiml"
+- import: "src/client/ui/workbench_window.aiml"
+- import: "src/client/world/gather_world.aiml"
 
 - class:
     name: GameUiBase
@@ -111,6 +113,10 @@
       - [events,     ptr<WorldEvents>, null, { access: public }]
       # KI-Anbieter und seine Schluessel (Menue)
       - [providers,  ptr<AiProviderChoice>, null, { access: public }]
+      # Handwerk: Sammeln draussen, die Werkbank (Beutel, WORKBENCH)
+      - [crafting,   ptr<CraftPlay>, null, { access: public }]
+      - [workbench,  ptr<WorkbenchWindow>, null, { access: public }]
+      - [gather,     ptr<GatherWorld>, null, { access: public }]
     methods:
       # Haendler-Waren aus der Weltbibel, Sonderorte, KI-Zonenplaene.
       # The hero's attributes among people: prices at the merchant, how NPCs
@@ -407,6 +413,38 @@
             - call: [<.hud.fill, <.hero, <.stats, zone.name]
             - call: [<.story.facts.off_fragment, <.world.fragment]
             - call: [<.quest_event, "go_to", zone.zone_id]
+            - if: [{ gt: [{ call: [<.gather.grow, <.world, <.field] }, 0] }, true]
+              then:
+                - call: [<.hud.report, "Wild herbs and berries grow nearby."]
+            - call: [<.save]
+
+      # Ein Sammelding (Kraut, Beere, Pilz) als Material in den Beutel.
+      - def:
+          name: material_give
+          access: public
+          args: [[kind, string]]
+          body:
+            - if: [{ eq: [{ call: [<.crafting.is_material, kind] }, false] }, true]
+              then:
+                - return: null
+            - decl: [thing, Item, { call: [<.crafting.material, kind] }]
+            - decl: [full, string, { call: [<.inventory.pick_up, thing] }]
+            - if: [{ gt: [full.len, 0] }, true]
+              then:
+                - call: [<.hud.report, "${full} ${thing.name} stays on the ground."]
+                - return: null
+            - call: [<.hud.report, "${thing.name} goes into your bag."]
+
+      # Neben wildem Kraut: sammeln.
+      - def:
+          name: gather_tick
+          access: public
+          body:
+            - decl: [kind, string, { call: [<.gather.tick, <.world] }]
+            - if: [{ eq: [kind.len, 0] }, true]
+              then:
+                - return: null
+            - call: [<.material_give, kind]
             - call: [<.save]
 
       # Alle bekannten Zonen fuer die Karte: die gemerkten Fragmente (mit den
@@ -482,7 +520,14 @@
                 - call: [<.hud.report, "You drink a healing potion. Tastes of mint."]
                 - call: [<.progress_remember]
               else:
-                - call: [<.hud.report, "No healing potion in the bag."]
+                - if: [{ call: [<.inventory.consume, "craft_salve"] }, true]
+                  then:
+                    - call: [<.hero_combat.fill_up, <.stats]
+                    - call: [<.stat_show]
+                    - call: [<.hud.report, "You rub in your healing salve."]
+                    - call: [<.progress_remember]
+                  else:
+                    - call: [<.hud.report, "No healing potion in the bag."]
 
       # Gold je nach Stufe; manchmal dazu ein Heiltrank.
       - def:

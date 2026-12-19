@@ -68,6 +68,7 @@
       - { name: slot_image_14, type: sprite, pos_x: 308, pos_y: 202, width: 36, height: 36 }
       - { name: slot_15, type: button, pos_x: 356, pos_y: 196, width: 48, height: 48, label: "", bg_color: 0x0B0B1AFF, hover_color: 0x1C2450FF, active_color: 0x2A3470FF, border_color: 0x5C6699FF, border_width: 1.0 }
       - { name: slot_image_15, type: sprite, pos_x: 362, pos_y: 202, width: 36, height: 36 }
+      - { name: button_craft, type: button, pos_x: 14, pos_y: 290, width: 156, height: 38, label: "WORKBENCH", bg_color: 0x1C2450FF, hover_color: 0x2A3470FF, active_color: 0x3A4490FF, border_color: 0xE8D9A8FF, border_width: 1.0, color: 0xFFE9A0FF, font: "press_start", font_size: 8 }
       - { name: sep_bottom, type: rect, pos_x: 414, pos_y: 30, width: 1, height: 302, bg_color: 0xE8D9A844 }
       - { name: info_name, type: label, pos_x: 426, pos_y: 34, width: 162, height: 16, label: "", color: 0xFFD86BFF, font: "pixelify", font_size: 16 }
       - { name: info_text, type: label, pos_x: 426, pos_y: 54, width: 162, height: 140, valign: top, label: "", color: 0xC8CCE8FF, font: "pixelify", font_size: 16 }
@@ -286,7 +287,8 @@
             - return: "${thing.description}\n${note}"
 
       # Ein Takt.  Rueckgabe 1, wenn das Fenster geschlossen werden soll, 2 =
-      # READ auf einem Lehr-Item in `read_slot`.
+      # READ auf einem Lehr-Item in `read_slot`, 3/4 = USE Wegstein/Trommel,
+      # 5 = WORKBENCH.
       - def:
           name: tick
           access: public
@@ -299,6 +301,10 @@
             - if: [{ call: [<.panel.child_clicked, "button_close"] }, true]
               then:
                 - return: 1
+            # die Werkbank (WorkbenchWindow)
+            - if: [{ call: [<.panel.child_clicked, "button_craft"] }, true]
+              then:
+                - return: 5
             - decl: [new, i32, 0]
             - decl: [idx, i32, 0]
             - while:

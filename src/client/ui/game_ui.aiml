@@ -82,6 +82,21 @@
             - call: [<.quest_log.build, <.painter]
             - set: [<.way, { new: WayMarks }]
             - call: [<.way.build]
+            - set: [<.crafting, { new: CraftPlay }]
+            - set: [<.crafting.link, <.story.link]
+            - call: [<.crafting.setup]
+            - set: [<.workbench, { new: WorkbenchWindow }]
+            - call: [<.workbench.build, <.painter]
+            - set: [<.gather, { new: GatherWorld }]
+            - decl: [wild, list<string>]
+            - decl: [m_idx, i32, 0]
+            - while:
+                condition: { lt: [m_idx, <.crafting.book.materials.len] }
+                body:
+                  - decl: [mat, CraftDefinition, { at: [<.crafting.book.materials, m_idx] }]
+                  - call: [wild.push, "${mat.definition_id}"]
+                  - set: [m_idx, { +: [m_idx, 1] }]
+            - call: [<.gather.setup, wild]
             - set: [<.waystone, { new: WaystoneWindow }]
             - call: [<.waystone.build, <.painter]
             - set: [<.drum, { new: SkyDrum }]
@@ -159,6 +174,7 @@
             - set: [<.story.ai_client.character_id, "${prefix}"]
             - set: [<.skill_play.evolution.character_id, "${prefix}"]
             - set: [<.skill_play.training.character_id, "${prefix}"]
+            - set: [<.crafting.character_id, "${prefix}"]
             - call: [<.story.quest_book.quests.clear]
             - call: [<.story.quest_book.states.clear]
             - call: [<.story.quest_book.read]
@@ -330,6 +346,22 @@
                 - call: [<.hud.report, "AI provider: ${{ call: [<.providers.title] }}."]
             - call: [<.menu_present]
 
+      # Werkbank-Fenster: MAKE schreibt den Beutel gleich mit.
+      - def:
+          name: workbench_tick
+          access: public
+          body:
+            - decl: [said, string, { call: [<.workbench.tick, <.crafting, <.inventory] }]
+            - if: [{ eq: [said.len, 0] }, true]
+              then:
+                - return: null
+            - if: [{ eq: [said, "@close"] }, true]
+              then:
+                - call: [<.window_close]
+                - return: null
+            - call: [<.hud.report, said]
+            - call: [<.progress_remember]
+
       # Wegstein-Fenster: MARK/GO; nach einem Sprung schliessen (schreibt).
       - def:
           name: waystone_tick
@@ -358,6 +390,7 @@
             - call: [<.skill_sheet.hide]
             - call: [<.dialog.hide]
             - call: [<.trade_window.hide]
+            - call: [<.workbench.hide]
             - call: [<.events.window.hide]
             - set: [<.world.locked, 0]
             - set: [<.trade_answer, -1]
@@ -368,7 +401,7 @@
                 - call: [<.progress_remember]
             - set: [<.open, -1]
 
-      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel, 7 Fokus, 8 Gilden, 9 Skill-Buch.  Nochmal derselbe: schliessen.
+      # Knopf 0 Beutel, 1 Held, 2 Karte, 3 Reden, 4 Quests, 5 Menue, 6 Handel, 7 Fokus, 8 Gilden, 9 Skill-Buch, 10 Werkbank.  Nochmal derselbe: schliessen.
       - def:
           name: window_open
           access: public
@@ -425,6 +458,10 @@
               then:
                 - call: [<.skill_sheet.book_show, 0.0, 0.0]
                 - call: [lay.fit, <.skill_sheet.book.panel, 600, 340, 56]
+            - if: [{ eq: [button, 10] }, true]
+              then:
+                - call: [<.workbench.show, <.crafting, <.inventory]
+                - call: [lay.fit, <.workbench.panel, 560, 260, 104]
 
       # Ausgang eines Schlags des Helden zeigen und auswerten (0..3, siehe
       # combat_state): besiegt gibt Erfahrung und zaehlt fuer Quests.
@@ -624,6 +661,9 @@
                 condition: { lt: [idx, <.quest_world.event_kinds.len] }
                 body:
                   - call: [<.quest_event, { at: [<.quest_world.event_kinds, idx] }, { at: [<.quest_world.event_targets, idx] }]
+                  - if: [{ eq: [{ at: [<.quest_world.event_kinds, idx] }, "gather"] }, true]
+                    then:
+                      - call: [<.material_give, { at: [<.quest_world.event_targets, idx] }]
                   - set: [idx, { +: [idx, 1] }]
             - call: [<.save]
 
@@ -803,6 +843,7 @@
             - call: [<.hud.charge_show, <.charge.value]
             - call: [<.combat_tick]
             - call: [<.quest_world_tick]
+            - call: [<.gather_tick]
             - call: [<.combat.tick]
             - call: [<.events_tick]
             - call: [<.way.tick, <.world, <.field, <.story.quest_book, <.travel.fragments]
@@ -836,6 +877,10 @@
                 - call: [<.waystone.show, 0.0, 0.0]
                 - call: [<.start.layout.fit, <.waystone.panel, 460, 240, 104]
             - call: [<.waystone_tick]
+            - if: [{ eq: [bag_choice, 5] }, true]
+              then:
+                - call: [<.window_open, 10]
+            - call: [<.workbench_tick]
             - if: [{ eq: [bag_choice, 4] }, true]
               then:
                 - call: [<.window_close]
